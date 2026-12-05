@@ -1,0 +1,178 @@
+local function install(env, world)
+    world.registeredCategories, world.openedCategories = {}, {}
+    env.SettingsControlMixin = {
+        Init = function(self, initializer)
+            self.data = initializer.data
+            self.data.setting.controls[self] = true
+        end,
+        GetSetting = function(self) return self.data.setting end,
+        EvaluateState = function() end,
+        Release = function(self)
+            self.data.setting.controls[self] = nil
+            self.data = nil
+        end,
+    }
+    env.MinimalSliderWithSteppersMixin = { Label = { Right = "Right" } }
+
+    local function makeSetting(key, label, default, get, set)
+        local setting = { key = key, label = label, default = default, get = get, set = set, controls = {} }
+        function setting:GetValue() return self.get() end
+        function setting:GetName() return self.label end
+        function setting:ApplyValue(value)
+            assert(type(value) == type(self.default))
+            if value ~= self:GetValue() then self.set(value) end
+            self.notifications = (self.notifications or 0) + 1
+            if self.changed then self.changed(self, value) end
+            for control in pairs(self.controls) do control:SetValue(value) end
+        end
+        function setting:SetValue(value)
+            self:ApplyValue(value)
+        end
+        function setting:SetValueToDefault()
+            self:ApplyValue(self.default)
+        end
+        function setting:SetValueChangedCallback(fn) self.changed = fn end
+        world.option.settings[key] = setting
+        return setting
+    end
+
+    local function addControl(_, setting, kind, tooltip, choices)
+        local option = world.option
+        option.rows[#option.rows + 1] = {
+            setting = setting, key = setting.key, label = setting.label, default = setting.default,
+            kind = kind, tooltip = tooltip, choices = choices,
+        }
+    end
+
+    env.Settings = {
+        VarType = { Boolean = "boolean", String = "string", Number = "number" },
+        RegisterVerticalLayoutCategory = function(name)
+            world.option = { settings = {}, rows = {}, id = 41 }
+            local category = { name = name, GetID = function() return world.option.id end }
+            local layout = { AddInitializer = function(_, initializer)
+                local rows = world.option.rows
+                rows[#rows + 1] = initializer
+            end }
+            return category, layout
+        end,
+        RegisterAddOnSetting = function(_, _, key, db, varType, label, default)
+            assert(type(default) == varType)
+            return makeSetting(key, label, default, function() return db[key] end,
+                function(value) db[key] = value end)
+        end,
+        RegisterProxySetting = function(_, variable, varType, label, default, get, set)
+            assert(variable == "HoldThePullMinimap" and varType == "boolean")
+            return makeSetting("minimap", label, default, get, set)
+        end,
+        CreateCheckbox = function(category, setting, tooltip)
+            addControl(category, setting, "checkbox", tooltip)
+        end,
+        CreateSliderOptions = function(min, max, step)
+            return { min = min, max = max, step = step, SetLabelFormatter = function(self, position, format)
+                self[position] = format
+            end }
+        end,
+        CreateSlider = function(category, setting, options, tooltip)
+            addControl(category, setting, "slider", tooltip, options)
+        end,
+        CreateDropdown = function(category, setting, options, tooltip)
+            addControl(category, setting, "dropdown", tooltip, options)
+        end,
+        CreateControlTextContainer = function()
+            local entries = {}
+            return {
+                Add = function(_, id, label) entries[#entries + 1] = { id = id, label = label } end,
+                GetData = function() return entries end,
+            }
+        end,
+        CreateSettingInitializerData = function(setting, options, tooltip)
+            return { name = setting:GetName(), setting = setting, options = options, tooltip = tooltip }
+        end,
+        CreateSettingInitializer = function(template, data)
+            return { template = template, data = data, AddSearchTags = function() end }
+        end,
+        RegisterAddOnCategory = function(category)
+            world.option.registered = category.name
+            world.registeredCategories[#world.registeredCategories + 1] = category.name
+        end,
+        OpenToCategory = function(categoryID)
+            world.openedCategories[#world.openedCategories + 1] = categoryID
+        end,
+    }
+    env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip, addSearchTags)
+        return {
+            name = name, buttonText = buttonText, buttonClick = buttonClick,
+            tooltip = tooltip, addSearchTags = addSearchTags,
+        }
+    end
+    env.CreateSettingsListSectionHeaderInitializer = function(name)
+        return { kind = "header", name = name }
+    end
+end
+
+local function rowName(row)
+    return row.name or (row.data and row.data.name) or row.label
+end
+
+local function findRow(option, name)
+    for _, row in ipairs(option.rows) do
+        if rowName(row) == name then return row end
+    end
+    error("missing Settings row " .. name)
+end
+
+local function widgetHandler(env, template, tag, key)
+    local element = "<" .. tag .. '%f[%s][^>]-%sparentKey%s*=%s*"' .. key .. '"[^>]*>(.-)</' .. tag .. ">"
+    local widget = assert(env[template]:match(element), "missing " .. key)
+    local scripts = assert(widget:match("<Scripts>(.-)</Scripts>"), "missing scripts for " .. key)
+    return function(event)
+        local name = key .. "." .. event
+        local body = assert(scripts:match("<" .. event .. "%f[%s>][^>]*>(.-)</" .. event .. ">"), name)
+        return setfenv(assert(loadstring("local self, userInput = ...\n" .. body, name)), env)
+    end
+end
+
+local function createMessageRow(env, initializer)
+    assert(initializer.template == "HoldThePullMessageControlTemplate")
+    local row = env.CreateFromMixins(env.HoldThePullMessageControlMixin)
+    local function getParent() return row end
+    local editorHandler = widgetHandler(env, initializer.template, "EditBox", "Editor")
+    row.Editor = {
+        GetParent = getParent,
+        OnEditFocusGained = editorHandler("OnEditFocusGained"),
+        OnEditFocusLost = editorHandler("OnEditFocusLost"),
+        OnTextChanged = editorHandler("OnTextChanged"),
+        SetText = function(self, text)
+            self.text = text
+            self.textWrites = (self.textWrites or 0) + 1
+        end,
+        TypeText = function(self, text)
+            assert(self.focused)
+            self.text = text
+            self:OnTextChanged(true)
+        end,
+        SetMaxBytes = function(self, maxBytes) self.maxBytes = maxBytes end,
+        GetText = function(self) return self.text end,
+        ClearFocus = function(self)
+            if self.focused then
+                self.focused = false
+                self:OnEditFocusLost()
+            end
+        end,
+        SetFocus = function(self)
+            self.focused = true
+            self:OnEditFocusGained()
+        end,
+    }
+    local resetHandler = widgetHandler(env, initializer.template, "Button", "Reset")
+    row.Reset = {
+        GetParent = getParent,
+        Click = resetHandler("OnClick"),
+        SetText = function(self, text) self.text = text end,
+        SetTooltipFunc = function() end,
+    }
+    row:Init(initializer)
+    return row
+end
+
+return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow }

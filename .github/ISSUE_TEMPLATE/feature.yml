@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a change or addition to Hold the Pull.
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: What you want
+      description: What the addon should do that it does not do now.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it helps
+      description: When this would come up, and why the current behavior falls short.
+  - type: input
+    id: version
+    attributes:
+      label: Hold the Pull version
+      description: Copy the version from the HoldThePull entry in the AddOns list. If a source checkout shows `@project-version@`, provide the Git tag or commit.

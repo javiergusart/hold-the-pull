@@ -1,0 +1,33 @@
+## Interface: 16001
+## Title: HoldThePull
+## Notes: When the addon recognizes your food or drink buff, it can send a Hold.
+## Author: javiergusart
+## Version: @project-version@
+## IconTexture: Interface\AddOns\HoldThePull\Media\icon
+## Category: Chat
+## X-License: All Rights Reserved
+## X-Website: https://github.com/javiergusart/hold-the-pull
+## SavedVariables: HoldThePullDB
+## Dependencies: Blizzard_Minimap, Blizzard_Settings_Shared
+
+Libs\LibStub.lua
+Libs\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0.lua
+SecretValues.lua
+Strings.lua
+Channels.lua
+Banner.lua
+Auras.lua
+Timing.lua
+Power.lua
+Comms.lua
+ThankBuffers.lua
+Runtime.lua
+Access.lua
+Minimap.lua
+SettingsMessage.lua
+SettingsMessage.xml
+Settings.lua
+Slash.lua
+HoldThePull.lua

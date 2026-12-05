@@ -1,0 +1,472 @@
+local client = dofile("tests/client.lua")
+local test, report = client.suite()
+local assert = client.assert
+local new, expect, secret, done = client.new, client.expect, client.secret, client.done
+local hold = "Hold the pull. Lin is eating/drinking."
+
+test("a short sender is ambiguous when a raid namesake cannot resolve its realm", function()
+    local w = new(nil, function(world) world.group = "RAID" end)
+    w.api.GetNormalizedRealmName = function() return nil end
+    w.roster.player = { "Mira", "MoonGuard" }
+    w.roster.raid1 = w.roster.player
+    w.roster.raid2, w.roster.raid3 = { "Lin", "" }, { "Lin", "Other" }
+    w:receive("D3:a1:0", "Lin")
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("a short sender is ambiguous when a party namesake has a secret realm", function()
+    local w = new()
+    w.roster.party2 = { "Lin", secret }
+    w:receive("D3:a1:0", "Lin")
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("two complete roster slots with the same name are ambiguous for a short sender", function()
+    local w = new()
+    w.roster.party2 = { "Lin", "Other" }
+    w:receive("D3:a1:0", "Lin")
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("a roster name without a readable realm cannot supply a sender key", function()
+    local w = new()
+    w.roster.party1 = { "Lin", secret }
+    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1:0", "Lin-MoonGuard")
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("a unique short sender shares the canonical key of its qualified name", function()
+    local w = new()
+    w.roster.party2 = { "Paz", secret }
+    w:receive("D3:a1:0", "Lin")
+    w:advance(10)
+    w:receive("F1:a1", "lIN-mOONgUARD")
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
+test("a qualified sender resolves only to an exact readable realm", function()
+    local w = new()
+    w.roster.party2 = { "Lin", secret }
+    w:receive("D3:a1:0", "Lin-Other")
+    expect(w.warnings)
+    expect(w.sounds)
+    w:receive("D3:a1:0", "lIN-mOONgUARD")
+    expect(w.warnings, "Hold the pull. lIN-mOONgUARD is eating/drinking.")
+    expect(w.sounds, 8959)
+end)
+
+for _, slot in ipairs({ { "secret", { secret, "Other" } }, { "missing" },
+    { "placeholder", { "Placeholder", "Other" } } }) do
+    test(slot[1] .. " roster names block short senders and allow exact qualified matches", function()
+        local w = new()
+        w.roster.party2 = slot[2]
+        w:receive("D3:a1:0", "Lin")
+        expect(w.warnings)
+        expect(w.sounds)
+        w:receive("D3:a1:0", "Lin-MoonGuard")
+        expect(w.warnings, "Hold the pull. Lin-MoonGuard is eating/drinking.")
+        expect(w.sounds, 8959)
+    end)
+end
+
+test("self suppression distinguishes a raid namesake on another realm", function()
+    local w = new(nil, function(world) world.group = "RAID" end)
+    w.roster.raid2 = { "Mira", "Other" }
+    w:receive("D3:a1:0", "Mira")
+    w:receive("D3:a1:0", "Mira-MoonGuard")
+    expect(w.warnings)
+    expect(w.sounds)
+    w:receive("D3:a1:0", "Mira-Other")
+    expect(w.warnings, "Hold the pull. Mira-Other is eating/drinking.")
+    expect(w.sounds, 8959)
+    w.roster.player = { "Mira", secret }
+    w:receive("D3:a2:0", "Mira-MoonGuard")
+    expect(w.warnings, "Hold the pull. Mira-Other is eating/drinking.")
+    expect(w.sounds, 8959)
+end)
+
+for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" } }) do
+    local event = args[1]
+    test(event .. " clears open Holds and queued Dones before rejoining", function()
+        local w = new()
+        w:receive("D3:a1:0", "Lin")
+        w:receive("D3:a2:0", "Paz-Other")
+        w:advance(10)
+        w.combat = true
+        w:receive("F1:a2", "Paz-Other")
+
+        w.group = nil
+        w:event(unpack(args))
+        w:advance(4)
+        w.group, w.combat = "PARTY", false
+        w:receive("F1:a1", "Lin")
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.")
+
+        w:receive("D3:a3:0", "Lin")
+        w:advance(10)
+        w:receive("F1:a3", "Lin")
+        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.", hold, done)
+        expect(w.sounds, 8959, 8959, 8959)
+    end)
+
+    test(event .. " retires open and queued state when the current roster excludes the senders", function()
+        local w = new()
+        w:receive("D3:a1:0", "Lin")
+        w:receive("D3:a2:0", "Paz-Other")
+        w:advance(10)
+        w.combat = true
+        w:receive("F1:a2", "Paz-Other")
+        w.roster.party1, w.roster.party2 = { "Nox" }, { "Zed" }
+        w:event(unpack(args))
+
+        w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
+        w.combat = false
+        w:receive("F1:a1", "Lin")
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.")
+        expect(w.sounds, 8959, 8959)
+    end)
+end
+
+test("an instance leave and an incomplete home roster preserve a long open Hold", function()
+    local w = new()
+    w:receive("D3:a1:0", "Lin")
+    w:event("GROUP_LEFT", 2, "Instance-1")
+    w.roster.party1, w.roster.party2 = { "Nox" }, { secret, "MoonGuard" }
+    w:event("GROUP_ROSTER_UPDATE")
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, hold)
+
+    w:advance(61)
+    w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
+    w:event("GROUP_ROSTER_UPDATE")
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
+test("a sender leaving the roster preserves another sender's Hold", function()
+    local w = new()
+    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a2:0", "Paz-Other")
+    w.roster.party1 = { "Nox" }
+    w:event("GROUP_ROSTER_UPDATE")
+    w.roster.party1 = { "Lin" }
+    w:advance(10)
+    w:receive("F1:a1", "Lin")
+    w:receive("F1:a2", "Paz-Other")
+    expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.", done)
+    expect(w.sounds, 8959, 8959)
+end)
+
+local function queueDone(w)
+    w:receive("D3:a1:0", "Lin")
+    w:advance(10)
+    w.combat = true
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, hold)
+end
+
+local function taggedBreak(channel, home)
+    local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, function(w)
+        w.group = channel
+        w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+        w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, nil
+        w.roster.party2 = nil
+        w.api.GetNumGroupMembers = function() return 2 end
+    end)
+    sender:event("GROUP_JOINED", 1, home)
+    sender:buffs(sender:drink())
+    local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+):0)$")
+    assert(payload and #id == 32 and #payload <= 40)
+    sender:power(100)
+    expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
+    return payload, id
+end
+
+for _, channel in ipairs({ "PARTY", "RAID" }) do
+    test(channel .. " preserves the tagged marker when a saved finish resumes", function()
+        local _, id = taggedBreak(channel, "Party-B")
+        local w = new({ partyChat = false, raidChat = false,
+            resumeBreak = { route = channel, marker = id, finished = true } }, function(reloaded)
+            reloaded.group, reloaded.reloading = channel, true
+        end)
+        w:advance(6)
+        expect(w.markers, channel .. " F1:" .. id)
+        expect(w.chat)
+    end)
+    test(channel .. " checks the sender's home against the receiving home", function()
+        local payload, id = taggedBreak(channel, "Party-A")
+        local peer = new(nil, function(w) w.group = channel end)
+        peer:event("GROUP_JOINED", 1, "Party-B")
+        peer:receive(payload, "Lin")
+        expect(peer.warnings)
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:receive(payload, "Lin")
+        peer:advance(10)
+        peer:receive("F1:" .. id, "Lin")
+        expect(peer.warnings, hold, done)
+    end)
+end
+test("a Hold blocked in combat preserves the previous queued Done", function()
+    local w = new()
+    queueDone(w)
+    w:advance(4)
+    w:receive("D3:a2:0", "Lin")
+    expect(w.warnings, hold)
+    w.combat = false
+    w:event("PLAYER_REGEN_ENABLED")
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
+for _, queued in ipairs({ false, true }) do
+    local pairing = queued and "queued Done" or "open Hold"
+    test("an unrelated unreadable realm cannot retain a departed sender's " .. pairing, function()
+        local w = new()
+        if queued then queueDone(w) else w:receive("D3:a1:0", "Lin") end
+        if not queued then w:advance(10) end
+        w.roster.party1, w.roster.party2 = { "Nox" }, { "Zed", secret }
+        w:event("GROUP_ROSTER_UPDATE")
+
+        w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
+        w.combat = false
+        w:event("PLAYER_REGEN_ENABLED")
+        w:receive("F1:a1", "Lin")
+        expect(w.warnings, hold)
+
+        w:advance(4)
+        w:receive("D3:a2:0", "Lin")
+        w:advance(10)
+        w:receive("F1:a2", "Lin")
+        expect(w.warnings, hold, hold, done)
+        expect(w.sounds, 8959, 8959)
+    end)
+end
+
+for _, reading in ipairs({
+    { "group membership", function(w)
+        w.api.IsInGroup = function(category) if category == 2 then return false end end
+    end },
+    { "raid membership", function(w)
+        w.api.IsInRaid = function() return secret end
+    end },
+    { "roster count", function(w)
+        w.api.GetNumGroupMembers = function() return secret end
+    end },
+    { "roster identity", function(w)
+        w.roster.party1 = { "Lin", secret }
+    end },
+    { "player identity", function(w)
+        w.roster.player = { "Mira", secret }
+    end },
+}) do
+    test("a queued Done waits for readable " .. reading[1], function()
+        local w = new()
+        local inGroup, inRaid, count = w.api.IsInGroup, w.api.IsInRaid, w.api.GetNumGroupMembers
+        local player, party1 = w.roster.player, w.roster.party1
+        queueDone(w)
+        reading[2](w)
+        w:event("GROUP_LEFT", 2, "Instance-1")
+        w.combat = false
+        w:event("PLAYER_REGEN_ENABLED")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.warnings, hold)
+
+        w.api.IsInGroup, w.api.IsInRaid, w.api.GetNumGroupMembers = inGroup, inRaid, count
+        w.roster.player, w.roster.party1 = player, party1
+        w:event("GROUP_ROSTER_UPDATE")
+        w:event("PLAYER_REGEN_ENABLED")
+        w:receive("F1:a1", "Lin")
+        expect(w.warnings, hold, done)
+        expect(w.sounds, 8959)
+    end)
+end
+
+test("confirmed home departure clears pairings even when HOME raid status is unreadable", function()
+    for _, event in ipairs({ "GROUP_LEFT", "GROUP_ROSTER_UPDATE" }) do
+        local w = new()
+        local home, instance = 1, w.api.LE_PARTY_CATEGORY_INSTANCE
+        local inHome, inInstance, homeRaid = true, false, false
+        w.api.LE_PARTY_CATEGORY_HOME = home
+        w.api.IsInGroup = function(category)
+            if category == home then return inHome end
+            if category == instance then return inInstance end
+            return inHome or inInstance
+        end
+        w.api.IsInRaid = function(category)
+            if category == home then return homeRaid end
+            return false
+        end
+        w:receive("D3:a2:0", "Paz-Other")
+        w:receive("D3:a1:0", "Lin")
+        w:advance(10)
+        w.combat = true
+        w:receive("F1:a1", "Lin")
+        inHome, inInstance, homeRaid = false, true, secret
+        if event == "GROUP_LEFT" then w:event(event, home, "Party-1") else w:event(event) end
+
+        inHome, inInstance, homeRaid, w.combat = true, false, false, false
+        w:receive("F1:a2", "Paz-Other")
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.warnings, "Hold the pull. Paz-Other is eating/drinking.", hold)
+        expect(w.sounds, 8959, 8959)
+    end
+end)
+
+for _, transition in ipairs({ { "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD", false, false },
+    { "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" } }) do
+    test(transition[2] .. " retires an open Hold on a confirmed solo return", function()
+        local w = new()
+        w:receive("D3:a1:0", "Lin")
+        w:event(transition[1])
+        w.group = nil
+        w:event(unpack(transition, 2))
+
+        w.group = "PARTY"
+        w:advance(10)
+        w:receive("F1:a1", "Lin")
+        expect(w.warnings, hold)
+
+        w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME, "Party-B")
+        w:advance(4)
+        w:receive("D3:a2:0", "Lin")
+        w:advance(10)
+        w:receive("F1:a2", "Lin")
+        w:receive("F1:a2", "Lin")
+        expect(w.warnings, hold, hold, done)
+        expect(w.sounds, 8959, 8959)
+    end)
+
+    test(transition[2] .. " preserves an open Hold when membership is unreadable", function()
+        local w = new()
+        w:receive("D3:a1:0", "Lin")
+        w:event(transition[1])
+        local inGroup = w.api.IsInGroup
+        w.api.IsInGroup = function() return secret end
+        w:event(unpack(transition, 2))
+
+        w.api.IsInGroup = inGroup
+        w:advance(10)
+        w:receive("F1:a1", "Lin")
+        expect(w.warnings, hold, done)
+        expect(w.sounds, 8959)
+    end)
+end
+
+test("PvP retires a queued Done even while membership is unreadable", function()
+    local w = new()
+    queueDone(w)
+    local inGroup = w.api.IsInGroup
+    w.api.IsInGroup = function() return secret end
+    w.zone, w.combat = "pvp", false
+    w:event("PLAYER_REGEN_ENABLED")
+    w.zone, w.api.IsInGroup = "none", inGroup
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.warnings, hold)
+    expect(w.sounds, 8959)
+end)
+
+test("an unreadable zone pauses a queued Done", function()
+    local w = new()
+    queueDone(w)
+    local inInstance = w.api.IsInInstance
+    w.api.IsInInstance = function() return true, secret end
+    w.combat = false
+    w:event("PLAYER_REGEN_ENABLED")
+    expect(w.warnings, hold)
+    w.api.IsInInstance = inInstance
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
+test("unavailable ordinary chat events leave addon Hold and Done usable", function()
+    local w = new(nil, function(world)
+        world.api.C_EventUtils.IsEventValid = function(event) return not event:match("^CHAT_MSG_") end
+    end)
+    assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
+    w:receive("D3:a1:0", "Lin")
+    w:advance(10)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
+for _, scenario in ipairs({
+    { "both loading events", true, true },
+    { "only the start event available", true, false },
+    { "only the end event available", false, true },
+    { "neither event available", false, false },
+    { "no validity predicate", true, true, "missing predicate" },
+    { "failed end event registration", true, false, "error or false" },
+    { "silently refused end event registration", true, false, "silent refusal" },
+}) do
+    local name, canStart, canEnd, probe = unpack(scenario)
+    test("two clients recover after loading with " .. name, function()
+        local function create(player, member)
+            return new({ partyChat = false, bannerCountdown = false }, function(w)
+                w.roster.player, w.roster.party1 = { player }, { member }
+                w.roster.party2 = nil
+                w.api.GetNumGroupMembers = function() return 2 end
+                if probe == "missing predicate" then
+                    w.api.C_EventUtils.IsEventValid = nil
+                else
+                    w.api.C_EventUtils.IsEventValid = function(event)
+                        if event == "LOADING_SCREEN_ENABLED" then return canStart end
+                        if event == "LOADING_SCREEN_DISABLED" then return canEnd or probe ~= nil end
+                        return true
+                    end
+                end
+                local register = w.frame.RegisterEvent
+                function w.frame:RegisterEvent(event)
+                    if probe and not canEnd and event == "LOADING_SCREEN_DISABLED" then
+                        if probe == "silent refusal" then return end
+                        if player == "Lin" then error("unsupported event") end
+                        return false
+                    end
+                    register(self, event)
+                end
+            end)
+        end
+        local lin, mira = create("Lin", "Mira"), create("Mira", "Lin")
+        for _, w in ipairs({ lin, mira }) do
+            assert((w.frame.events.LOADING_SCREEN_ENABLED == true) == (canStart and canEnd))
+            assert((w.frame.events.LOADING_SCREEN_DISABLED == true) == canEnd)
+        end
+        local function send(sender, peer, caster, round)
+            sender:power(25)
+            sender:buffs(sender:drink(round))
+            sender:event("PLAYER_STARTED_MOVING")
+            sender:buffs()
+            assert(#sender.markers == 2 * round, caster .. " sent " .. #sender.markers .. " markers")
+            peer:receive(assert(sender.markers[2 * round - 1]:match("^PARTY (.+)$")), caster)
+            peer:advance(10)
+            peer:receive(assert(sender.markers[2 * round]:match("^PARTY (.+)$")), caster)
+            assert(#peer.sounds == round and #peer.warnings == 2 * round and peer.warnings[2 * round] == done)
+        end
+        for round, at in ipairs({ 0, 20, 40 }) do
+            lin:advance(at - lin.now)
+            mira:advance(at - mira.now)
+            send(lin, mira, "Lin", round)
+            send(mira, lin, "Mira", round)
+            if round == 1 then
+                for _, w in ipairs({ lin, mira }) do
+                    if canStart and canEnd then w:event("LOADING_SCREEN_ENABLED") end
+                    w:event("PLAYER_LEAVING_WORLD")
+                    w:event("PLAYER_ENTERING_WORLD", false, false)
+                    if canEnd then w:event("LOADING_SCREEN_DISABLED") end
+                end
+            end
+        end
+    end)
+end
+
+report("Roster security scenarios", 43)

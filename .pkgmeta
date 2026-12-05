@@ -1,0 +1,16 @@
+package-as: HoldThePull
+
+move-folders:
+  HoldThePull/HoldThePull: HoldThePull
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - .github
+  - docs
+  - scripts
+  - tests
+  - README.md
+  - CHANGELOG.md

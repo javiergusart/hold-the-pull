@@ -1,0 +1,21 @@
+LibDBIcon-1.0 by Funkeh
+  WowAce source, Subversion revision 168.
+  https://www.wowace.com/projects/libdbicon-1-0/source
+  Matches the Lua file in the author's v12.1.2 Forever release.
+  https://www.curseforge.com/wow/addons/libdbicon-1-0/files/9278071
+  Ace3 Style BSD, as published by the project. See LICENSE.txt.
+  https://www.curseforge.com/wow/addons/libdbicon-1-0/license
+
+LibDataBroker-1.1 by tekkub and Elkano
+  https://github.com/tekkub/libdatabroker-1-1/tree/1a63ede0248c11aa1ee415187c1f9c9489ce3e02
+  The author directs addon authors to hard-embed LibDataBroker in addons.
+  The same Lua file is also embedded in the LibDBIcon release named above.
+  https://www.wowace.com/projects/libdatabroker-1-1
+
+CallbackHandler-1.0 from Ace3
+  https://github.com/WoWUIDev/Ace3/tree/075bafb435f950f940e10c620510b3bd66ec9695
+  Ace3 Style BSD. See LICENSE.txt.
+
+LibStub from Ace3
+  https://github.com/WoWUIDev/Ace3/tree/075bafb435f950f940e10c620510b3bd66ec9695
+  The source header dedicates LibStub to the public domain.

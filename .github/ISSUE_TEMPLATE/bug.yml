@@ -1,0 +1,47 @@
+name: Bug or Lua error
+description: Something does not work in Hold the Pull, or the game shows a Lua error from it.
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, and what the addon did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What you expected the addon to do.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Lua error text
+      description: Run `/console scriptErrors 1` to show Lua errors. Paste the error and stack trace with any personal details removed.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Hold the Pull version
+      description: Copy the version from the HoldThePull entry in the AddOns list. If a source checkout shows `@project-version@`, provide the Git tag or commit.
+    validations:
+      required: true
+  - type: input
+    id: client-version
+    attributes:
+      label: WoW Forever client version
+      description: Enter the version shown at login. Include the build number if available.
+  - type: textarea
+    id: addons
+    attributes:
+      label: Other addons enabled
+      description: Name the other addons that were enabled. Write "none" if Hold the Pull was the only one.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Number the steps that show the problem again.
+    validations:
+      required: true

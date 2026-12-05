@@ -1,0 +1,80 @@
+return function(env)
+    local noop = function() end
+    local function widget(parent)
+        local frame = { parent = parent, shown = true, scripts = {} }
+        function frame:GetParent() return self.parent end
+        function frame:GetScript(name) return self.scripts[name] end
+        function frame:SetScript(name, fn) self.scripts[name] = fn end
+        function frame:SetSize(width, height) self.width, self.height = width, height end
+        function frame:GetWidth() return self.width end
+        function frame:GetHeight() return self.height end
+        function frame:Show() self.shown = true end
+        function frame:Hide() self.shown = false end
+        function frame:IsShown() return self.shown end
+        function frame:CreateTexture() return widget(self) end
+        function frame:CreateAnimationGroup() return widget(self) end
+        function frame:CreateAnimation() return widget(self) end
+        function frame:SetTexCoord(...)
+            self.texCoord = { ... }
+            self.texCoordWrites = (self.texCoordWrites or 0) + 1
+        end
+        function frame:LockHighlight() self.highlightLocked = true end
+        function frame:UnlockHighlight() self.highlightLocked = false end
+        function frame.GetCenter() return 100, 100 end
+        function frame.GetEffectiveScale() return 1 end
+        function frame.GetVertexColor() return 1, 1, 1 end
+        local ignoredMethods = {
+            "SetFrameStrata", "SetFixedFrameStrata", "SetFrameLevel", "SetFixedFrameLevel",
+            "RegisterEvent", "RegisterForClicks", "RegisterForDrag",
+            "SetHighlightTexture", "ClearAllPoints", "SetPoint",
+            "SetTexture", "SetVertexColor", "SetOrder", "SetDuration", "SetFromAlpha",
+            "SetToAlpha", "SetStartDelay", "SetToFinalAlpha",
+        }
+        for _, method in ipairs(ignoredMethods) do frame[method] = noop end
+        return frame
+    end
+    env.securecallfunction = function(fn, ...) return fn(...) end
+    if not env.UIParent then
+        env.UIParent = widget()
+        env.UIParent:SetSize(800, 600)
+    end
+    env.Minimap = widget(env.UIParent)
+    env.Minimap:SetSize(200, 200)
+    env.Minimap.HookScript = noop
+    env.GetCursorPosition = function() return 100, 200 end
+    env.Enum.GameRule = { UserAddonsDisabled = 1 }
+    env.C_GameRules = { IsGameRuleActive = function() return false end }
+    local compartment = widget(env.Minimap)
+    compartment.registeredAddons = {}
+    function compartment:UpdateDisplay()
+        self.shown = #self.registeredAddons > 0
+            and not env.C_GameRules.IsGameRuleActive(env.Enum.GameRule.UserAddonsDisabled)
+    end
+    function compartment:RegisterAddon(entry)
+        self.registeredAddons[#self.registeredAddons + 1] = entry
+        self:UpdateDisplay()
+    end
+    compartment:UpdateDisplay()
+    env.AddonCompartmentFrame = compartment
+    local function createFrame(kind, _, parent)
+        local frame = widget(parent)
+        if kind == "GameTooltip" then
+            frame.shown, frame.lines, frame.writes = false, {}, {}
+            function frame:SetOwner(owner)
+                self.owner, self.lines = owner, {}
+            end
+            function frame:IsOwned(owner) return self.owner == owner end
+            function frame:AddLine(line) self.lines[#self.lines + 1] = line end
+            function frame:Hide() self.shown, self.owner = false, nil end
+            for _, method in ipairs({ "SetOwner", "SetPoint", "AddLine", "Show", "Hide" }) do
+                local apply = frame[method]
+                frame[method] = function(self, ...)
+                    self.writes[#self.writes + 1] = method
+                    apply(self, ...)
+                end
+            end
+        end
+        return frame
+    end
+    return createFrame
+end

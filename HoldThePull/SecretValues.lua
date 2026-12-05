@@ -1,0 +1,3 @@
+local _, addon = ...
+
+addon.isSecret = issecretvalue or function() return false end

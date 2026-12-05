@@ -1,0 +1,116 @@
+name: Package Hold the Pull
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      publish_to_curseforge:
+        description: Publish to CurseForge from a stable version tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      stable_tag: ${{ steps.archive.outputs.stable_tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
+          fetch-tags: true
+          persist-credentials: false
+
+      - uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        with:
+          args: -d -g forever -r "$RUNNER_TEMP/hold-the-pull"
+
+      - name: Verify the release ZIP
+        id: archive
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=("$RUNNER_TEMP"/hold-the-pull/*.zip)
+          if (( ${#archives[@]} != 1 )); then
+            echo "Expected exactly one Hold the Pull ZIP."
+            exit 1
+          fi
+          archive=${archives[0]}
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            expected_version=$GITHUB_REF_NAME
+          else
+            # Use the pinned packager's sort order when several tags point at HEAD.
+            expected_version=$(git for-each-ref --points-at HEAD --sort=-committerdate \
+              --sort=-v:refname --sort=-taggerdate --count=1 --format='%(refname:strip=2)' refs/tags)
+            if [[ -z "$expected_version" ]]; then
+              expected_version=$(git rev-parse --short=7 "$GITHUB_SHA^{commit}")
+            fi
+          fi
+          python3 scripts/package-preflight.py "$GITHUB_SHA" "$archive" --verify-version="$expected_version"
+          if [[ "$expected_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            printf 'stable_tag=true\n' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create a GitHub Release
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          scripts/changelog-section.sh "$GITHUB_REF_NAME" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+
+  publish-curseforge:
+    needs: package
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish_to_curseforge &&
+      github.ref_type == 'tag' && needs.package.outputs.stable_tag == 'true' &&
+      vars.CURSEFORGE_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: curseforge-release
+    permissions:
+      contents: read
+    steps:
+      - name: Verify CurseForge publishing requirements
+        id: publish_config
+        shell: bash
+        env:
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '0' }}
+          CF_API_KEY_CONFIGURED: ${{ secrets.CF_API_KEY != '' }}
+        run: |
+          if [[ ! "$CURSEFORGE_PROJECT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'Set CURSEFORGE_PROJECT_ID to the positive numeric CurseForge project ID.' >&2
+            exit 1
+          fi
+          if [[ "$CF_API_KEY_CONFIGURED" != true ]]; then
+            echo 'Set the CF_API_KEY secret in the curseforge-release environment.' >&2
+            exit 1
+          fi
+          printf 'project_id=%s\n' "$CURSEFORGE_PROJECT_ID" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Limit the changelog to this tag
+        shell: bash
+        run: |
+          scripts/changelog-section.sh "$GITHUB_REF_NAME" CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          cp "$RUNNER_TEMP/release-notes.md" CHANGELOG.md
+
+      - name: Publish to CurseForge
+        uses: BigWigsMods/packager@01e8631a69c69d7654c788d152630d5fed9e3812 # v2.7.0
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_KEY }}
+          CURSEFORGE_PROJECT_ID: ${{ steps.publish_config.outputs.project_id }}
+        with:
+          args: -g forever -p "$CURSEFORGE_PROJECT_ID" -r "$RUNNER_TEMP/hold-the-pull"

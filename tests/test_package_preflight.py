@@ -1,0 +1,141 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+
+PREFLIGHT = Path(__file__).resolve().parents[1] / "scripts" / "package-preflight.py"
+PIN = "a1" * 20
+OTHER_PIN = "b2" * 20
+PACKAGER = "BigWigsMods/packager"
+
+
+def workflow(package_pin, publish_pin):
+    return f"""\
+on: workflow_dispatch
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'uses: {PACKAGER}@main'
+      - {{"uses": "{PACKAGER}@{package_pin}"}}
+  publish-curseforge:
+    runs-on: ubuntu-latest
+    steps:
+      - 'uses': >-
+          {PACKAGER}@{publish_pin}
+"""
+
+
+class PackagePreflightTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.repo = self.root / "repo"
+        self.archive = self.root / "package.zip"
+        subprocess.run(["git", "init", "-q", "--template=", self.repo], check=True)
+        self.workflow = self.repo / ".github/workflows/release.yml"
+        self.workflow.parent.mkdir(parents=True)
+        addon = self.repo / "HoldThePull"
+        addon.mkdir()
+        (addon / "HoldThePull_Camelot.toc").touch()
+        curl = self.root / "curl"
+        curl.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 22\n')
+        curl.chmod(0o755)
+
+    def commit_workflow(self, content):
+        self.workflow.write_text(content)
+        return self.commit_fixture()
+
+    def commit_fixture(self):
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+             "-c", "commit.gpgSign=false", "commit", "-qm", "Fixture"],
+            cwd=self.repo, check=True,
+        )
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
+
+    def preflight(self, commit, *args):
+        return subprocess.run(
+            [sys.executable, PREFLIGHT, commit, self.archive, *args],
+            cwd=self.repo,
+            env={**os.environ, "PATH": str(self.root) + os.pathsep + os.environ["PATH"]},
+            capture_output=True,
+            text=True,
+        )
+
+    def test_download_uses_the_selected_workflow(self):
+        older = self.commit_workflow(workflow(PIN, PIN))
+        newer = self.commit_workflow(workflow(OTHER_PIN, OTHER_PIN))
+        self.workflow.write_text(workflow("main", "main"))
+        for commit, pin in ((older, PIN), (newer, OTHER_PIN)):
+            with self.subTest(pin=pin):
+                result = self.preflight(commit)
+                url = f"https://raw.githubusercontent.com/{PACKAGER}/{pin}/release.sh"
+                self.assertIn(url, result.stdout.splitlines(), result.stderr)
+
+    def test_rejects_invalid_pins_before_download(self):
+        valid = workflow(PIN, PIN)
+        for case, content in {
+            "only package changed": workflow(OTHER_PIN, PIN),
+            "only publish changed": workflow(PIN, OTHER_PIN),
+            "shared tag": workflow("v2", "v2"),
+            "shared short SHA": workflow(PIN[:7], PIN[:7]),
+            "publish step missing": valid.replace(f"          {PACKAGER}@{PIN}", f"          actions/checkout@{PIN}"),
+            "duplicate publish step": valid + f"      - uses: {PACKAGER}@{PIN}\n",
+        }.items():
+            with self.subTest(case=case):
+                result = self.preflight(self.commit_workflow(content))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("BigWigs Packager", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+    def test_verify_version_counts_toc_entries(self):
+        version = "1.2.3"
+        toc = (
+            b"## Author: javiergusart\n## Version: @project-version@\n"
+            b"\n# Addon files\nCore.lua\nMinimap.lua\n"
+        )
+        addon = self.repo / "HoldThePull"
+        (addon / "HoldThePull_Camelot.toc").write_bytes(toc)
+        payload = {
+            "LICENSE": b"Fixture license\n",
+            "Libs/LICENSE.txt": b"Library license\n",
+            "Libs/NOTICES.txt": b"Library notices\n",
+            "Media/icon.tga": b"\x00\x01",
+            "Core.lua": b"return {}\n",
+            "Minimap.lua": b"return nil\n",
+        }
+        with zipfile.ZipFile(self.archive, "w") as archive:
+            for directory in ("HoldThePull/", "HoldThePull/Libs/", "HoldThePull/Media/"):
+                archive.writestr(directory, b"")
+            packaged_toc = toc.replace(b"@project-version@", version.encode())
+            archive.writestr("HoldThePull/HoldThePull_Camelot.toc", packaged_toc)
+            for name, content in payload.items():
+                path = self.repo / name if name == "LICENSE" else addon / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+                archive.writestr(f"HoldThePull/{name}", content)
+        unzip = self.root / "unzip"
+        unzip.write_text(
+            "#!/bin/sh\n"
+            "exec python3 -c 'import sys, zipfile\n"
+            "with zipfile.ZipFile(sys.argv[1]) as archive:\n"
+            "    sys.exit(archive.testzip())' \"$2\"\n"
+        )
+        unzip.chmod(0o755)
+
+        result = self.preflight(self.commit_fixture(), "--verify-version", version)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,187 @@
+import argparse
+from collections import Counter
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import subprocess
+import tempfile
+import zipfile
+
+TOC = "HoldThePull_Camelot.toc"
+ADDON = "HoldThePull"
+
+
+def source_path(name):
+    if name == "LICENSE":
+        return name
+    return f"{ADDON}/{name}"
+CLEAN_ENV = {
+    "PATH": os.environ.get("PATH", os.defpath),
+    "LC_ALL": "C",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": os.devnull,
+}
+
+
+def git(*args, cwd=None):
+    return subprocess.check_output(("git", *args), cwd=cwd, env=CLEAN_ENV)
+
+
+def workflow_packager_pin(repo, commit):
+    try:
+        import yaml
+    except ModuleNotFoundError as error:
+        raise ValueError("Install PyYAML for this Python interpreter (Debian/Ubuntu package: python3-yaml).") from error
+
+    workflow = git("cat-file", "blob", f"{commit}:.github/workflows/release.yml", cwd=repo)
+    pins = []
+    try:
+        jobs = yaml.safe_load(workflow)["jobs"]
+        for job in ("package", "publish-curseforge"):
+            refs = []
+            for step in jobs[job]["steps"]:
+                action, _, ref = step.get("uses", "").partition("@")
+                if action.lower() == "bigwigsmods/packager":
+                    refs.append(ref.lower())
+            if len(refs) != 1 or not re.fullmatch(r"[0-9a-f]{40}", refs[0]):
+                raise ValueError(f"Expected one BigWigs Packager step pinned to a full commit SHA in {job}")
+            pins.append(refs[0])
+    except (yaml.YAMLError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError(f"Invalid release workflow in {commit}: {error}") from error
+    if pins[0] != pins[1]:
+        raise ValueError(f"BigWigs Packager pins differ: package uses {pins[0]}, publish-curseforge uses {pins[1]}")
+    return pins[0]
+
+
+def verify_zip(archive, source, commit, version):
+    subprocess.run(("unzip", "-tq", archive), env=CLEAN_ENV, check=True)
+    source_toc = git("cat-file", "blob", f"{commit}:{source_path(TOC)}", cwd=source).replace(b"\r\n", b"\n")
+    load_entries = []
+    for line in source_toc.decode("utf-8").splitlines():
+        entry = line.strip().replace("\\", "/")
+        if not entry or entry.startswith("#"):
+            continue
+        path = PurePosixPath(entry)
+        if (
+            path.is_absolute()
+            or ".." in path.parts
+            or path.as_posix() != entry
+            or path.suffix not in (".lua", ".xml")
+        ):
+            raise ValueError(f"Invalid TOC load entry {entry!r}")
+        load_entries.append(entry)
+    if not load_entries:
+        raise ValueError("Source TOC has no load entries")
+
+    payload_files = ["LICENSE", "Libs/LICENSE.txt", "Libs/NOTICES.txt", "Media/icon.tga"]
+    if b'"compartment-icon"' in git("cat-file", "blob", f"{commit}:{source_path('Minimap.lua')}", cwd=source):
+        payload_files.append("Media/compartment-icon.tga")
+    payload_files.extend(load_entries)
+    shipped_files = (TOC, *payload_files)
+    if len(set(shipped_files)) != len(shipped_files):
+        raise ValueError("Duplicate paths in the expected ZIP manifest")
+    expected_manifest = Counter(("HoldThePull/", "HoldThePull/Libs/", "HoldThePull/Media/"))
+    expected_manifest.update(f"HoldThePull/{name}" for name in shipped_files)
+
+    with zipfile.ZipFile(archive) as package:
+        actual_manifest = Counter(info.orig_filename for info in package.infolist())
+        if actual_manifest != expected_manifest:
+            missing = sorted((expected_manifest - actual_manifest).elements())
+            unexpected = sorted((actual_manifest - expected_manifest).elements())
+            raise ValueError(f"ZIP manifest mismatch. Missing {missing!r}. Unexpected {unexpected!r}.")
+
+        for info in package.infolist():
+            file_type = stat.S_IFDIR if info.is_dir() else stat.S_IFREG
+            if stat.S_IFMT(info.external_attr >> 16) not in (0, file_type):
+                raise ValueError(f"Unexpected ZIP entry type for {info.filename!r}")
+
+        toc = package.read(f"HoldThePull/{TOC}").replace(b"\r\n", b"\n")
+        version_bytes = version.encode("utf-8")
+        if toc != source_toc.replace(b"@project-version@", version_bytes):
+            raise ValueError("Packaged TOC differs from the source TOC after version substitution")
+        for field, value in ((b"Author", b"javiergusart"), (b"Version", version_bytes)):
+            fields = re.findall(rb"^[ \t]*##[ \t]*" + field + rb"[ \t]*:.*$", toc, re.I | re.M)
+            if fields != [b"## " + field + b": " + value]:
+                raise ValueError(f"Unexpected TOC {field.decode('ascii')} field")
+
+        for name in payload_files:
+            original = git("cat-file", "blob", f"{commit}:{source_path(name)}", cwd=source)
+            shipped = package.read(f"HoldThePull/{name}")
+            # The packager writes CRLF in these text formats.
+            if Path(name).suffix in (".lua", ".xml", ".txt"):
+                original = original.replace(b"\r\n", b"\n")
+                shipped = shipped.replace(b"\r\n", b"\n")
+            if shipped != original:
+                raise ValueError(f"Packaged file differs from the source blob for {name!r}")
+
+    print(f"Verified {len(shipped_files)} files under HoldThePull/ with {len(load_entries)} TOC load entries")
+    print(f"TOC version {version}, author javiergusart")
+    print(f"Source commit {commit}")
+    return len(shipped_files), len(load_entries)
+
+
+def build_zip(commit, output):
+    repo = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
+    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}", cwd=repo).decode("ascii").strip()
+    if git("ls-tree", "--name-only", commit, "--", ".env", cwd=repo):
+        raise ValueError("The selected commit contains .env")
+
+    output = output.parent.resolve(strict=True) / output.name
+    if repo in output.parents:
+        raise ValueError("Output path must be outside the checkout")
+    if os.path.lexists(output):
+        raise FileExistsError(f"Output already exists at {output}")
+
+    packager_pin = workflow_packager_pin(repo, commit)
+    with tempfile.TemporaryDirectory(prefix=".hold-the-pull-preflight-", dir=output.parent) as temp:
+        temp = Path(temp)
+        source = temp / "source"
+        git("init", "--quiet", "--template=", source)
+        git("fetch", "--quiet", "--depth=1", "--no-tags", repo, commit, cwd=source)
+        git("checkout", "--quiet", "--detach", commit, cwd=source)
+        version = git("rev-parse", "--short=7", "HEAD", cwd=source).decode("ascii").strip()
+
+        packager = temp / "release.sh"
+        url = f"https://raw.githubusercontent.com/BigWigsMods/packager/{packager_pin}/release.sh"
+        subprocess.run(
+            ("curl", "-q", "-fsSL", "--proto", "=https", "-o", packager, url),
+            env=CLEAN_ENV,
+            check=True,
+        )
+        release = temp / "release"
+        subprocess.run(
+            ("bash", packager, "-d", "-g", "forever", "-r", release),
+            cwd=source,
+            env=CLEAN_ENV,
+            check=True,
+        )
+
+        archives = list(release.glob("*.zip"))
+        if len(archives) != 1:
+            raise ValueError(f"Expected exactly one ZIP, found {len(archives)}")
+        archive = archives[0]
+        verify_zip(archive, source, commit, version)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        os.link(archive, output)
+
+    print(f"ZIP SHA-256 {digest}")
+    print(f"ZIP {output}")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Build or verify a Hold the Pull ZIP with uploads off.")
+    parser.add_argument("commit", help="source Git commit SHA")
+    parser.add_argument("archive", type=Path, help="path to the .zip file to create or verify")
+    parser.add_argument("--verify-version", metavar="VERSION", help="verify an existing ZIP against this TOC version")
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{7,40}", args.commit) or args.archive.suffix != ".zip":
+        parser.error("pass a Git commit SHA and a .zip path")
+    try:
+        if args.verify_version is None:
+            build_zip(args.commit, args.archive)
+        else:
+            verify_zip(args.archive, Path.cwd(), args.commit, args.verify_version)
+    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+        parser.exit(1, f"Preflight failed. {error}\n")

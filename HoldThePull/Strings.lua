@@ -1,0 +1,139 @@
+local _, addon = ...
+
+local enUS = {
+    title = "HoldThePull",
+    defaultHold = "Hold the pull, eating/drinking (food/mana break).",
+    finishMessage = "Done eating/drinking.",
+    localPrefix = "[HoldThePull] ",
+    warning = "Hold the pull. %s is eating/drinking.",
+    timedWarning = "Hold the pull. %s is eating/drinking, ready in about %ds.",
+    timedChatSuffix = " (ready in about %ds)",
+    fallbackPlayer = "Player",
+    enabled = "HoldThePull enabled.",
+    disabled = "HoldThePull disabled.",
+    slashHelp = "/htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts.",
+    noHeal = "None Selected",
+    rankedSpell = "%s (%s)",
+    manaPercent = "%d%%",
+    resetMessage = "Reset",
+    resetMessageTooltip = "Restore the default group chat line.",
+    preview = "Preview Banner",
+    previewButton = "Test",
+    previewTooltip = "Show the banner on your screen with the configured sound.",
+    minimapOpen = "Left-click to open settings.",
+    minimapToggle = "Right-click to toggle alerts.",
+    sections = {
+        general = "General",
+        announcements = "Announcements",
+        chat = "Chat",
+        banners = "Banners",
+        zones = "Where It's Active",
+        extras = "Extras",
+        access = "Access",
+    },
+    options = {
+        enabled = { "Enable HoldThePull", "Send break alerts and show banners from other players." },
+        onlyGrouped = { "Only When Grouped", "Announce breaks only while in a party or raid." },
+        drinks = { "Announce When Drinking", "Announce drink breaks when your drink buff is recognized." },
+        foods = { "Announce When Eating", "Announce food breaks when your food buff is recognized." },
+        ready = { "Announce When Done", "Send the fixed finish line when you finish a break." },
+        chatTime = { "Include Time to Full", "Show the estimated time to full in the group chat line when known." },
+        manaPercent = { "Only Announce Below Mana %", "Announce drinks below this mana percentage." },
+        needMana = { "Only When Low on a Key Heal", "Announce drinks when you cannot afford the selected heal." },
+        heal = { "Key Heal", "Choose a learned spell to use for the mana check." },
+        partyChat = { "Party Chat Line", "Send the group chat line in parties." },
+        raidChat = { "Raid Chat in Raids", "Send the group chat line in raids." },
+        raidWarning = { "Raid Warning When Lead or Assist", "Send a raid warning if you lead the raid or assist." },
+        sendBanner = { "Send Banner to Group", "Send a break banner to addon users in your party or raid." },
+        showBanners = { "Show Banners From Others", "Show break banners from other group members." },
+        bannerCountdown = { "Banner Countdown", "Show the estimated time to full in the banner when known." },
+        sound = { "Play Sound With Banner", "Play a sound when a HoldThePull banner appears." },
+        dungeons = { "Dungeons", "Allow break announcements in dungeons." },
+        raids = { "Raids", "Allow break announcements in raids." },
+        openWorld = { "Open World", "Allow break announcements in the open world." },
+        thankBuffers = { "Thank Buffers", "Tries /thank when another player buffs you." },
+        minimap = { "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
+        showCompartment = { "Show in Addon Compartment",
+            "Turn this off to disable the shortcut. An existing entry stays visible until you reload the UI." },
+        message = { "Group Chat Line", "Edit the line sent when a break starts." },
+    },
+}
+-- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
+local chatVisibleBytes = 255
+
+local function continuation(byte, first, last)
+    return byte and byte >= (first or 128) and byte <= (last or 191)
+end
+
+local function cleanUTF8(bytes)
+    local result, index = {}, 1
+    while index <= #bytes do
+        local a, b, c, d = bytes:byte(index, index + 3)
+        local width
+        if a >= 194 and a <= 223 and continuation(b) then
+            width = 2
+        elseif a >= 224 and a <= 239 and continuation(b, a == 224 and 160, a == 237 and 159)
+            and continuation(c) then
+            width = 3
+        elseif a >= 240 and a <= 244 and continuation(b, a == 240 and 144, a == 244 and 143)
+            and continuation(c) and continuation(d) then
+            width = 4
+        end
+        if width then result[#result + 1] = bytes:sub(index, index + width - 1) end
+        index = index + (width or 1)
+    end
+    return table.concat(result)
+end
+
+local function cleanMessage(text)
+    if type(text) ~= "string" then return enUS.defaultHold end
+    text = text:gsub("[%z\r\n]", "")
+    local previous
+    repeat
+        previous = text
+        text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+        text = text:gsub("|r", "")
+        text = text:gsub("|n", "")
+        text = text:gsub("|H.-|h(.-)|h", "%1")
+        text = text:gsub("|T.-|t", "")
+        text = text:gsub("|A.-|a", "")
+        text = text:gsub("|K.-|k", "")
+    until text == previous
+    text = text:gsub("|", "")
+    text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
+    return text:find("%S") and text or enUS.defaultHold
+end
+
+local function holdLine()
+    local message = HoldThePullDB and HoldThePullDB.message
+    if type(message) ~= "string" or message == "" then return enUS.defaultHold end
+    return message
+end
+
+local function warningMessage(name, seconds)
+    if seconds then return enUS.timedWarning:format(name, seconds) end
+    return enUS.warning:format(name)
+end
+
+local function chatHold(seconds)
+    local message = holdLine()
+    if not seconds or not HoldThePullDB.chatTime then return message end
+    local withTime = message .. enUS.timedChatSuffix:format(seconds)
+    if #withTime > chatVisibleBytes then return message end
+    return withTime
+end
+
+local function localMessage(message)
+    print(enUS.localPrefix .. message)
+end
+
+addon.strings = {
+    enUS = enUS,
+    defaultHold = enUS.defaultHold,
+    finishMessage = enUS.finishMessage,
+    chatVisibleBytes = chatVisibleBytes,
+    cleanMessage = cleanMessage,
+    warningMessage = warningMessage,
+    chatHold = chatHold,
+    localMessage = localMessage,
+}

@@ -1,0 +1,1837 @@
+local _, addon = ...
+local auras, power, comms, timing = addon.auras, addon.power, addon.comms, addon.timing
+local isSecret, channels = addon.isSecret, addon.channels
+local thankBuffers = addon.thankBuffers
+
+local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
+local naturalFinishDelay = 1
+local sampleWindow, sampleRetryInterval = 2.5, 0.5
+local maxDrinkIDs = 255
+local unnamedHome = ""
+local auraKinds = { "drink", "food" }
+local routes = { LOCAL = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
+local zones = { openWorld = true, dungeons = true, raids = true }
+local gainEvents = { UNIT_POWER_UPDATE = "drink", UNIT_POWER_FREQUENT = "drink", UNIT_HEALTH = "food" }
+local resourceEvents = { UNIT_MAXPOWER = "drink", UNIT_MAXHEALTH = "food" }
+local drinkSettings = { manaPercent = true, needMana = true, heal = true }
+local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
+local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true }
+local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true, GROUP_ROSTER_UPDATE = true,
+    PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true }
+local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true,
+    PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true }
+
+local state, saved, leaving, loading, inCombat
+local seen, unclear = {}, false
+local retiredDrink, partialDrinkIDs, ambiguousRetirement, lastOccupiedIDs
+local drinkSpellObservations, drinkSpellZone
+local drinkDeadlines = {}
+local unresolvedDrink = {}
+local unidentifiedIDs = { [false] = true }
+local wakeAt, savedDoneAt
+local suspendedFinishes, savedHomeFinishes = {}, {}
+local refresh, announce
+local rosterRoute, rosterMembers
+
+local function refreshRoster(channel)
+    if not channel then return end
+    local previous = rosterRoute == channel and rosterMembers or nil
+    local members, changed = channels.observeRoster(channel, previous)
+    local routeChanged = rosterRoute and channel ~= rosterRoute
+    rosterRoute, rosterMembers = channel, members
+    return routeChanged or (previous and changed)
+end
+
+
+local function waitUntil(at)
+    if wakeAt and wakeAt <= at then return end
+    wakeAt = at
+    C_Timer.After(math.max(0, at - GetTime()), function()
+        if wakeAt ~= at then return end
+        wakeAt = nil
+        refresh("TIMER")
+    end)
+end
+
+
+local function waitForSampleProof(owner, now, sampleUntil)
+    if now < sampleUntil then
+        waitUntil(sampleUntil)
+        return
+    end
+    owner.proofRetryUntil = owner.proofRetryUntil or now + sampleWindow
+    if now < owner.proofRetryUntil then
+        waitUntil(math.min(now + sampleRetryInterval, owner.proofRetryUntil))
+    end
+end
+
+local function stop(rearm, doneAt)
+    state.phase, state.doneAt = "finished", doneAt
+    if rearm then state.rearm = "awaiting-clear" end
+    state.samples, state.resumeKinds = nil, nil
+    state.pendingSamples, state.successor = nil, nil
+    state.qualifiedDrink, state.entryDrink, state.admittedGroup = nil, nil, nil
+end
+
+local function suspendFinish(finished)
+    local delivery = finished.delivery
+    local home = delivery.home or (delivery.laterHomes and unnamedHome)
+    if not home then return end
+    finished.successor, finished.doneAt = nil, nil
+    delivery.away = true
+    suspendedFinishes[home] = finished
+    savedHomeFinishes[home] = { route = delivery.route, marker = delivery.marker,
+        native = delivery.native, zone = finished.zone, laterHomes = delivery.laterHomes }
+end
+
+local function finishDelivery(owner, channel, zone, now)
+    if not HoldThePullDB.ready then owner.delivery = nil end
+    local delivery = owner.delivery
+    if delivery then
+        if delivery.route == "INSTANCE_CHAT" and delivery.away then
+            if not delivery.instance then owner.delivery = nil end
+            return true
+        end
+        if delivery.home and channel == "INSTANCE_CHAT" then
+            if channels.route() ~= channel then return end
+            delivery.away = true
+            return true
+        end
+        if suspendedFinishes[channels.pendingReturnHome()] then return end
+        if not channels.inDeliveryHome(delivery) then
+            if delivery.laterHomes then
+                return channel == "LOCAL" or channel == "INSTANCE_CHAT" or channels.senderHome(channel) ~= nil
+            end
+            return channels.homeBreakAvailable(channel)
+        end
+        if owner.doneAt and now < owner.doneAt then
+            waitUntil(owner.doneAt)
+            return
+        end
+        if not zone or not channel then return end
+        if delivery.route == "LOCAL" or channel ~= "LOCAL" then
+            local sent, result, readyAt = comms.done(delivery, channel)
+            if readyAt then
+                waitUntil(readyAt)
+                return
+            end
+            if sent or result ~= nil then owner.delivery = nil end
+        end
+    end
+    return true
+end
+
+local function finish(channel, zone, now)
+    local canTryHold = finishDelivery(state, channel, zone, now)
+    if not state.delivery and state.rearm == "clear" then state = nil end
+    return canTryHold
+end
+
+local function resumeHomeFinish(channel)
+    local home = channels.senderHome(channel)
+    local pending = suspendedFinishes[home]
+    if not pending then return end
+    local active = state and state.delivery
+    if active and active.route == "INSTANCE_CHAT" then
+        finishDelivery(pending, channel, channels.zone(), GetTime())
+        if pending.delivery then return end
+    else
+        local waitForClear = state and (state.phase == "holding" or state.rearm == "awaiting-clear")
+        if active then
+            if active.home == home or not (active.home or active.afterHome or active.laterHomes) then return end
+            stop(waitForClear)
+            suspendFinish(state)
+        end
+        if waitForClear then pending.rearm = "awaiting-clear" end
+        state = pending
+    end
+    suspendedFinishes[home], savedHomeFinishes[home] = nil, nil
+end
+
+local function unsafe()
+    local combat = UnitAffectingCombat("player")
+    local dead = UnitIsDead("player")
+    local ghost = UnitIsGhost("player")
+    return inCombat or isSecret(combat) or combat ~= false
+        or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+end
+
+local function observeResource(sample, kind, now, event, current, maximum)
+    if gainEvents[event] == kind then
+        timing.observe(sample, now, current, maximum)
+    elseif resourceEvents[event] == kind then
+        sample.gainAt, sample.rate = nil, nil
+        sample.current, sample.maximum = current, maximum
+    end
+end
+
+local function rememberDrink(record, id)
+    if record.ids[id] then return true end
+    if record.count == maxDrinkIDs then return false end
+    record.ids[id] = true
+    record.count = record.count + 1
+    return true
+end
+
+local function includeDrinks(record, ids, identifiedOnly, byID)
+    record = record or { ids = {}, count = 0 }
+    if not ids or (ids[false] and not identifiedOnly) then record.ids = nil end
+    if record.ids then
+        for id in pairs(ids) do
+            if id and not rememberDrink(record, id) then
+                record.ids = nil
+                break
+            end
+            local spell = byID and byID[id]
+            if spell and spell > 0 then
+                record.byID = record.byID or {}
+                record.byID[id] = spell
+            end
+        end
+    end
+    return record
+end
+
+local function forgetDrink(record, id)
+    if record and record.ids and record.ids[id] then
+        record.ids[id] = nil
+        if record.histories then record.histories[id] = nil end
+        if record.byID then record.byID[id] = nil end
+        record.count = record.count - 1
+        if record.count == 0 and not record.slots then return end
+    end
+    return record
+end
+
+local function retainVisibleDrinks(record, visible)
+    if not record or not visible or not next(visible) then return end
+    if not record.ids then
+        -- These are the only possible survivors of the unidentified Drink.
+        record.ids, record.count = {}, 0
+        return includeDrinks(record, visible)
+    end
+    for id in pairs(record.ids) do
+        if not visible[id] then forgetDrink(record, id) end
+    end
+    if record.count > 0 then return record end
+end
+
+local function retainDrinkIDs(record, aura, pending, histories)
+    if not (record and record.ids) then
+        if partialDrinkIDs then return record end
+        return retainVisibleDrinks(record, aura and aura.ids)
+    end
+    local observed = ambiguousRetirement or aura
+    local hidden = observed and observed.anonymous
+    for id in pairs(record.ids) do
+        local bound = record.byID and record.byID[id]
+        local spell = observed and observed.byID and observed.byID[id]
+        if spell and (not bound or spell == 0 or bound == spell) then
+            if not bound and spell > 0 then
+                record.byID = record.byID or {}
+                record.byID[id] = spell
+            end
+        elseif spell or (not unclear and not (hidden and (not bound or hidden[0] or hidden[bound]))) then
+            record = forgetDrink(record, id)
+            if pending then pending[id] = nil end
+            if histories then histories[id] = nil end
+        end
+    end
+    return record
+end
+
+local function expireDrink(record, id, spell, occupied)
+    if record and record.variants then
+        local records = {}
+        for _, branch in ipairs(record.variants) do
+            local slots = branch.slots
+            local bound = slots and slots.byID and slots.byID[id]
+            if not bound or spell == 0 or spell == bound or (slots.masked and slots.masked[id]) then
+                records[#records + 1] = expireDrink(branch, id, spell) or { ids = {}, count = 0 }
+            end
+        end
+        return auras.alternatives(records, record.zone)
+    end
+    if record and record.slots then
+        local slots = record.slots
+        local member = record.ids[id] or (slots.revealed and slots.revealed.ids[id])
+        -- A non-Drink ID can rule out a known candidate, but supplies no evidence about other slots.
+        if occupied and not (member or (slots.possible and slots.possible[id])) then return record end
+        if member then
+            spell = slots.byID and slots.byID[id] or spell
+            local key = slots.spells[spell] and spell or 0
+            if spell == 0 then
+                key = next(slots.spells)
+                if next(slots.spells, key) then key = nil end
+            end
+            local limit = slots.limit or slots.size
+            local spellLimit = slots.limits and slots.limits[key]
+            local optional = spellLimit and spellLimit < slots.spells[key]
+            local surviving = optional and limit or limit - 1
+            if surviving == 0 then return end
+            if slots.byID then slots.byID[id] = nil end
+            slots.revealed = forgetDrink(slots.revealed, id)
+            if key and slots.spells[key] then
+                local remaining = {}
+                for other, count in pairs(slots.spells) do
+                    if other == key then count = count - 1 end
+                    if count > 0 then remaining[other] = count end
+                end
+                slots.spells, slots.size = remaining, slots.size - 1
+                if spellLimit and spellLimit >= (remaining[key] or 0) then slots.limits[key] = nil end
+            end
+            -- Unbound expiry spends one slot without choosing which spell disappeared.
+            slots.limit = surviving < slots.size and surviving or nil
+        end
+        slots.expired = slots.expired or { ids = {}, count = 0 }
+        rememberDrink(slots.expired, id)
+    end
+    return forgetDrink(record, id)
+end
+
+local function updateDrinkDeadlines(visible, expired, now)
+    if not visible and not next(drinkDeadlines) then return end
+    local deadlines, count = {}, 0
+    for id, reading in pairs(visible or {}) do
+        local expiry = type(reading) == "number" and reading or drinkDeadlines[id]
+        if expiry and expiry > now then
+            deadlines[id] = expiry
+            count = count + 1
+        end
+    end
+    if partialDrinkIDs then
+        for id, expiry in pairs(drinkDeadlines) do
+            if count == maxDrinkIDs then break end
+            if not deadlines[id] and not expired[id] and expiry > now then
+                deadlines[id] = expiry
+                count = count + 1
+            end
+        end
+    end
+    drinkDeadlines = deadlines
+end
+
+local function matchDrinkSlots(record, aura)
+    local slots = record.slots
+    if not (aura and aura.size == slots.size) then return false end
+    if slots.limit and aura.size > slots.limit then return false end
+    local fresh = {}
+    if auras.matchDrinkGroup(record, aura, {}, false, fresh) and fresh.drink then return false end
+    for id in pairs(slots.expired and slots.expired.ids or {}) do
+        if aura.ids[id] and not record.ids[id] then return false end
+    end
+    local unnamed = aura.spells[0] or 0
+    for spell, count in pairs(slots.spells) do
+        if spell > 0 then
+            unnamed = unnamed - math.max(0, count - (aura.spells[spell] or 0))
+            if unnamed < 0 then return false end
+        end
+    end
+    -- IDs can return on separate scans. Their union still has to fit the admitted slots.
+    local count = record.count + (slots.revealed and slots.revealed.count or 0)
+    for id in pairs(aura.ids) do
+        if id and aura.byID[id] == 0 and not slots.spells[0] and not (slots.byID and slots.byID[id]) then
+            return false
+        end
+        if id and not record.ids[id] and not (slots.revealed and slots.revealed.ids[id]) then
+            count = count + 1
+        end
+    end
+    if count > slots.size then return false end
+    for id in pairs(aura.ids) do
+        if id and not record.ids[id] then
+            slots.revealed = slots.revealed or { ids = {}, count = 0 }
+            rememberDrink(slots.revealed, id)
+            if aura.byID[id] > 0 then
+                slots.byID = slots.byID or {}
+                slots.byID[id] = aura.byID[id]
+            end
+        end
+    end
+    return true
+end
+
+local function reconcileDrinkSlots(breakState, aura, now)
+    local ids = aura and aura.ids
+    local candidates, entry = breakState.qualifiedDrink, breakState.entryDrink
+    if not (candidates and candidates.slots) then return end
+    if entry then
+        for _, expiry in pairs(entry.ids) do
+            if type(expiry) == "number" and now >= expiry then return end
+        end
+    end
+    local watching = breakState.phase == "watching"
+    local matches = matchDrinkSlots(candidates, aura)
+    local resolved
+    if matches and not ids[false] and auras.allVisible(candidates.ids, ids) then
+        -- A first Hold needs a surviving admitted ID even when the whole group is recognizable.
+        if watching and entry and not entry.groupChanged and entry.count > 0
+            and auras.allVisible(candidates.ids, entry.ids) then
+            entry = includeDrinks(entry, ids, true, aura.byID)
+        end
+        candidates = includeDrinks(candidates, ids, true, aura.byID)
+        candidates.slots = nil
+        resolved = true
+    elseif not partialDrinkIDs or (not matches
+        and (not unclear or candidates.slots.possible or (aura and aura.size >= candidates.slots.size))) then
+        local matched, retained = auras.matchDrinkGroup(candidates, ambiguousRetirement or aura, {}, unclear)
+        if matched then
+            candidates = retained
+            resolved = not (retained and retained.slots)
+        else
+            candidates.slots = nil
+            if candidates.count == 0 then candidates = nil end
+        end
+        if entry then entry.groupChanged = true end
+    end
+    breakState.qualifiedDrink, breakState.entryDrink = candidates, entry
+    return resolved
+end
+
+local function disjointDrinkSpells(slots, aura)
+    if not aura or slots.spells[0] or aura.spells[0] then return false end
+    for spell in pairs(aura.spells) do
+        if slots.spells[spell] then return false end
+    end
+    return true
+end
+
+local function retainUncountedDrinks(record, aura)
+    -- The counted slots are gone. An exact ID from an earlier restricted scan can still match.
+    record.slots = nil
+    for id in pairs(record.ids) do
+        if not aura.ids[id] and not (record.byID and record.byID[id]) then
+            record = forgetDrink(record, id)
+        end
+    end
+    if record and record.count > 0 then return retainDrinkIDs(record, aura) end
+end
+
+local function releaseOccupiedRetirements(record, occupiedIDs)
+    if not record then return end
+    if record.variants then
+        local survivors = {}
+        for _, branch in ipairs(record.variants) do
+            survivors[#survivors + 1] = releaseOccupiedRetirements(branch, occupiedIDs) or { ids = {}, count = 0 }
+        end
+        return auras.alternatives(survivors, record.zone)
+    end
+    local revealed = record.slots and record.slots.revealed
+    for _, ids in ipairs({ record.ids, revealed and revealed.ids }) do
+        for id in pairs(ids) do
+            if occupiedIDs[id] then
+                record = expireDrink(record, id, 0)
+                if not record then return end
+            end
+        end
+    end
+    return record
+end
+
+local function rememberRetiredOccupancy(record, occupiedIDs, previous)
+    if not (record and occupiedIDs and next(occupiedIDs)) then return previous end
+    for _, branch in ipairs(record.variants or { record }) do
+        local slots = branch.slots
+        if slots and slots.size > branch.count + (slots.revealed and slots.revealed.count or 0) then
+            local occupied = previous or { ids = {}, count = 0 }
+            local age = occupied.generation or true
+            for id in pairs(occupiedIDs) do
+                if rememberDrink(occupied, id) then occupied.ids[id] = age end
+            end
+            return occupied
+        end
+    end
+    return previous
+end
+
+local function removeQualifiedDrink(owner, pending, id, spell, occupied)
+    local entry = owner.entryDrink
+    local sample = owner.samples and owner.samples.drink
+    if entry and entry.histories then entry.histories[id] = nil end
+    if sample and sample.histories then sample.histories[id] = nil end
+    if pending then pending[id] = nil end
+    owner.admittedGroup = forgetDrink(owner.admittedGroup, id)
+    owner.entryDrink = forgetDrink(entry, id)
+    owner.qualifiedDrink = expireDrink(owner.qualifiedDrink, id, spell, occupied)
+end
+
+local function scanAuras(now)
+    local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
+    seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs = auras.scan(now, drinkSpellObservations)
+    local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
+    lastOccupiedIDs = occupiedIDs
+    drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
+    local owner = state and (state.successor or state)
+    local wasQualified = owner and owner.qualifiedDrink
+    local pending = owner and owner.pendingSamples and owner.pendingSamples.drink
+    local retiredOccupancy = retiredDrink and retiredDrink.occupied
+    if owner or retiredDrink or next(drinkDeadlines) then
+        for id, spell in pairs(expiredDrinks) do
+            retiredDrink = expireDrink(retiredDrink, id, spell)
+            if owner then removeQualifiedDrink(owner, pending, id, spell) end
+        end
+        for id in pairs(occupiedIDs) do
+            replacedIDs[id] = true
+            drinkDeadlines[id] = nil
+            expiredDrinks[id] = 0
+            if owner then removeQualifiedDrink(owner, pending, id, 0, true) end
+        end
+    end
+    if retiredDrink and next(replacedIDs) then
+        retiredDrink = releaseOccupiedRetirements(retiredDrink, replacedIDs)
+        -- A spell change can predate retirement. A visible non-Drink rules out every retired Drink at its ID.
+        retiredOccupancy = rememberRetiredOccupancy(retiredDrink, occupiedIDs, retiredOccupancy)
+    end
+    if retiredDrink then retiredDrink.occupied = retiredOccupancy end
+    local seenRetired, survivors, matched, retained = auras.filterRetired(seen, unclear, observedSlots, expiredDrinks,
+        retiredDrink)
+    if matched then
+        retiredDrink = retained
+        if retiredDrink then retiredDrink.occupied = retiredOccupancy end
+    end
+    local eligibleIDs = seen.drink and seen.drink.ids
+    -- Keep a retired Drink as a possibility when an unreadable observation could match it.
+    ambiguousRetirement = seenRetired and seenRetired[false]
+    partialDrinkIDs = unclear or (eligibleIDs and eligibleIDs[false]) or ambiguousRetirement
+    updateDrinkDeadlines(ambiguousRetirement and ambiguousRetirement.ids or eligibleIDs, expiredDrinks, now)
+    local candidates = owner and owner.qualifiedDrink
+    local slots = candidates and candidates.slots
+    local observed = ambiguousRetirement or seen.drink
+    local resolved
+    if slots and (owner.resuming or pending) and disjointDrinkSpells(slots, observed) then
+        if not unclear then
+            owner.qualifiedDrink = retainUncountedDrinks(candidates, observed)
+            if not owner.qualifiedDrink then owner.entryDrink = nil end
+            if pending then
+                for id in pairs(pending) do
+                    if not (owner.qualifiedDrink and owner.qualifiedDrink.ids[id]) then pending[id] = nil end
+                end
+            end
+            resolved = true
+        end
+    elseif owner then
+        resolved = reconcileDrinkSlots(owner, seen.drink, now)
+    end
+    if resolved then
+        if pending then pending[false] = nil end
+        local sample = owner.samples.drink
+        if sample and sample.histories then sample.histories[false] = nil end
+    elseif pending and pending[false] and owner.phase == "holding" and not partialDrinkIDs
+        and seen.drink and seen.drink.size == 1 then
+        -- Bind the pending sample to the only Drink in this complete scan.
+        local id = next(eligibleIDs)
+        pending[id], pending[false] = pending[id] or pending[false], nil
+    end
+    if not matched and not unclear and retiredDrink and retiredDrink.slots then
+        if survivors == 0 then retiredDrink = nil else retiredDrink.slots.limit = survivors end
+    end
+    if not partialDrinkIDs then
+        if not matched then
+            if retiredDrink and retiredDrink.slots then
+                retiredDrink.slots = nil
+                retiredDrink = includeDrinks(retiredDrink, seenRetired)
+            end
+            retiredDrink = retainVisibleDrinks(retiredDrink, seenRetired)
+        end
+        if pending then
+            for id in pairs(pending) do
+                if not eligibleIDs or (id and not eligibleIDs[id]) then pending[id] = nil end
+            end
+        end
+    end
+    if owner then
+        local sample = owner.samples and owner.samples.drink
+        local histories = sample and sample.histories
+        if not (owner.qualifiedDrink and owner.qualifiedDrink.slots) then
+            owner.qualifiedDrink = retainDrinkIDs(owner.qualifiedDrink, seen.drink, pending, histories)
+        end
+        owner.entryDrink = retainDrinkIDs(owner.entryDrink, seen.drink, pending, histories)
+        owner.admittedGroup = retainDrinkIDs(owner.admittedGroup, seen.drink)
+    end
+    if wasQualified and not owner.qualifiedDrink then
+        if owner.resumeKinds then owner.resumeKinds.drink = nil end
+        owner.samples.drink = nil
+    end
+    if owner and owner.phase == "holding" and not unclear and not seen.food then
+        if owner.resumeKinds then owner.resumeKinds.food = nil end
+        owner.samples.food = nil
+        if owner.pendingSamples then owner.pendingSamples.food = nil end
+    end
+    if pending and next(pending) == nil then owner.pendingSamples.drink = nil end
+    if owner and owner.pendingSamples and not next(owner.pendingSamples) then owner.pendingSamples = nil end
+    return auraGap
+end
+
+local function visibleAdmission(group, aura, now)
+    if not (group and aura) then return end
+    local observed = ambiguousRetirement or aura
+    local visible, groupExpiry, timed, identified = 0, nil, true, false
+    for id, expiry in pairs(group.ids) do
+        local reading = observed.ids[id]
+        if reading and (expiry == true or now < expiry) then
+            visible = visible + 1
+            identified = identified or aura.ids[id]
+            timed = timed and type(reading) == "number" and (not groupExpiry or groupExpiry == reading)
+            groupExpiry = reading
+        end
+    end
+    if identified or visible > group.retired then return true, timed and groupExpiry or nil end
+end
+
+local function qualifiedDrinkExpiry(breakState, aura, admit, now)
+    if not aura then return end
+    local latest = admit and aura.expires
+    if admit and not latest then return true end
+    local record = breakState.qualifiedDrink
+    local possible = record and (record.slots or (partialDrinkIDs and not record.ids)) and math.huge or 0
+    if breakState.phase == "watching" then
+        record = breakState.entryDrink
+        local active, expiry = visibleAdmission(breakState.admittedGroup, aura, now)
+        if active and not expiry then return true end
+        if expiry then latest = math.max(latest or 0, expiry) end
+    end
+    if record and record.ids then
+        for id in pairs(record.ids) do
+            local reading = aura.ids[id]
+            if reading == true then return true end
+            if reading then
+                latest = math.max(latest or 0, reading)
+            elseif partialDrinkIDs then
+                possible = math.max(possible, drinkDeadlines[id] or math.huge)
+            end
+        end
+    end
+    if latest then return true, possible <= latest and latest or nil end
+end
+
+local function qualifiesDrink(breakState, aura, current, maximum, setting, now)
+    local admit = (aura or drinkSettings[setting]) and power.allowsDrink(current, maximum)
+    if not HoldThePullDB.drinks or HoldThePullDB.manaPercent == 0 or (drinkSettings[setting] and not admit) then
+        breakState.qualifiedDrink, breakState.entryDrink, breakState.admittedGroup = nil, nil, nil
+        return false
+    end
+    local ids = aura and aura.ids
+    local candidates = breakState.qualifiedDrink
+    local entry = breakState.entryDrink
+    local expired
+    if entry then
+        for id, expiry in pairs(entry.ids) do
+            if type(expiry) == "number" and now >= expiry then
+                candidates = expireDrink(candidates, id, 0)
+                entry.groupChanged = true
+                entry = forgetDrink(entry, id)
+                expired = true
+            end
+        end
+    end
+    if expired then
+        breakState.qualifiedDrink, breakState.entryDrink = candidates, entry
+        reconcileDrinkSlots(breakState, aura, now)
+        candidates, entry = breakState.qualifiedDrink, breakState.entryDrink
+    end
+    local watching = breakState.phase == "watching"
+    local group = breakState.admittedGroup
+    if group then
+        for id, expiry in pairs(group.ids) do
+            if type(expiry) == "number" and now >= expiry then group = forgetDrink(group, id) end
+        end
+    end
+    if admit and ids then
+        candidates = includeDrinks(candidates, ids, true, aura.byID)
+        local members = ids[false] and ambiguousRetirement
+        if members and not members.ids[false] then
+            -- Every member was either retired or eligible at admission. A disjoint ID cannot continue it.
+            candidates = includeDrinks(candidates, members.ids, true, members.byID)
+            candidates.slots = nil
+            if watching then
+                group = includeDrinks(nil, members.ids, true, members.byID)
+                group.retired = members.size - aura.size
+            end
+        elseif candidates.ids and ids[false] and aura.size > candidates.count then
+            local byID = {}
+            for id in pairs(candidates.ids) do byID[id] = candidates.byID and candidates.byID[id] end
+            candidates.slots = { spells = aura.spells, size = aura.size, byID = byID,
+                expired = candidates.slots and candidates.slots.expired }
+        elseif candidates.slots and candidates.count >= candidates.slots.size then
+            candidates.slots = nil
+        end
+        if watching then
+            entry = includeDrinks(entry, ids, true, aura.byID)
+            if not entry.ids then entry = includeDrinks(nil, ids, true, aura.byID) end
+            entry.groupChanged = nil
+        end
+    end
+    if entry then
+        for id in pairs(entry.ids) do
+            if drinkDeadlines[id] then entry.ids[id] = drinkDeadlines[id] end
+        end
+    end
+    if group then
+        for id in pairs(group.ids) do
+            if drinkDeadlines[id] then group.ids[id] = drinkDeadlines[id] end
+        end
+    end
+    breakState.admittedGroup = group
+    breakState.qualifiedDrink, breakState.entryDrink = candidates, entry
+    return qualifiedDrinkExpiry(breakState, aura, admit, now)
+end
+
+local function resource(readings, kind)
+    local pair = readings[kind]
+    if not pair then
+        pair = { power.resource(kind) }
+        readings[kind] = pair
+    end
+    return pair[1], pair[2]
+end
+
+local function resourceFull(readings, kind)
+    local current, maximum = resource(readings, kind)
+    return current and current == maximum
+end
+
+local function retirementSlots(record)
+    if record.slots then return record.slots end
+    local spells = {}
+    for id in pairs(record.ids) do
+        local spell = record.byID and record.byID[id] or 0
+        spells[spell] = (spells[spell] or 0) + 1
+    end
+    return { size = record.count, spells = spells, byID = record.byID }
+end
+
+local function addAnonymousAges(ages, record, slots, generation)
+    if slots.ages then
+        for spell, recorded in pairs(slots.ages) do
+            local list = ages[spell] or {}
+            for _, age in ipairs(recorded) do list[#list + 1] = age end
+            ages[spell] = list
+        end
+        return
+    end
+    local space = {}
+    for spell, size in pairs(slots.spells) do space[spell] = size end
+    local single = next(space)
+    if next(space, single) then single = nil end
+    for _, ids in ipairs({ record.ids, slots.revealed and slots.revealed.ids }) do
+        for id in pairs(ids) do
+            local spell = (slots.byID and slots.byID[id]) or single or 0
+            if space[spell] then space[spell] = space[spell] - 1 end
+        end
+    end
+    for spell, size in pairs(space) do
+        for _ = 1, size do
+            local list = ages[spell] or {}
+            list[#list + 1] = generation
+            ages[spell] = list
+        end
+    end
+end
+
+local function mergeRetirement(previousRecord, qualified, generation)
+    if previousRecord and previousRecord.variants then
+        local records = {}
+        for index, branch in ipairs(previousRecord.variants) do
+            records[index] = mergeRetirement((branch.slots or branch.count > 0) and branch, auras.copy(qualified),
+                generation)
+        end
+        return auras.alternatives(records, previousRecord.zone)
+    end
+    if not qualified.ids or (previousRecord and not previousRecord.ids) then return {} end
+    local added = retirementSlots(qualified)
+    if added.revealed then
+        includeDrinks(qualified, added.revealed.ids, true, added.byID)
+        added.revealed = nil
+    end
+    if not previousRecord then
+        qualified.slots = added
+        if generation then
+            added.ages = {}
+            addAnonymousAges(added.ages, qualified, added, generation)
+        end
+        return qualified
+    end
+    local previous = retirementSlots(previousRecord)
+    local spells, limits, size = {}, {}, 0
+    for _, slots in ipairs({ previous, added }) do
+        for spell, amount in pairs(slots.spells) do
+            size = size + amount
+            spells[spell] = (spells[spell] or 0) + amount
+            limits[spell] = (limits[spell] or 0) + (slots.limits and slots.limits[spell] or amount)
+        end
+    end
+    for id in pairs(qualified.ids) do
+        if previousRecord.ids[id] then
+            local spell = added.byID and added.byID[id] or 0
+            if not spells[spell] then return {} end
+            spells[spell], limits[spell], size = spells[spell] - 1, limits[spell] - 1, size - 1
+            if spells[spell] == 0 then spells[spell], limits[spell] = nil, nil end
+        end
+    end
+    if size > maxDrinkIDs then return {} end
+    local ages
+    if generation or previous.ages then
+        ages = {}
+        addAnonymousAges(ages, previousRecord, previous, 1)
+        addAnonymousAges(ages, qualified, added, generation or 1)
+    end
+    local record = includeDrinks(previousRecord, qualified.ids, true, qualified.byID)
+    local witness
+    if added.size == qualified.count then witness = previous
+    elseif previous.size + qualified.count == size then witness = added end
+    record.slots = { size = size, spells = spells, byID = record.byID, ages = ages,
+        expired = witness and witness.expired, possible = witness and witness.possible,
+        limits = (previous.limits or added.limits) and limits }
+    if previous.limit or added.limit then
+        record.slots.limit = math.min(size, (previous.limit or previous.size) + (added.limit or added.size))
+    end
+    return record
+end
+
+local function sampledDrinkIDs(owner, previous, visible)
+    local proof = owner.entryDrink or owner.qualifiedDrink
+    if not proof.ids then return visible end
+    if not partialDrinkIDs and auras.allVisible(visible, proof.ids) then return visible end
+    local ids = {}
+    for id in pairs(proof.ids) do
+        if visible[id] or (partialDrinkIDs and previous and previous[id]) then ids[id] = true end
+    end
+    if visible[false] and (not owner.qualifiedDrink.ids or owner.qualifiedDrink.slots) then ids[false] = true end
+    return ids
+end
+
+local function sampleResources(owner, kind, aura, now, event, current, maximum)
+    local sample = owner.samples[kind]
+    local entry = kind == "drink" and owner.entryDrink
+    if not (sample and sample.histories) then sample = { histories = entry and entry.histories or {} } end
+    local histories, best = sample.histories, nil
+    if entry then entry.histories = histories end
+    local ids = kind == "drink" and sampledDrinkIDs(owner, histories, aura.ids) or aura.ids
+    for id in pairs(histories) do
+        if not ids[id] then histories[id] = nil end
+    end
+    for id in pairs(ids) do
+        local history = histories[id]
+        if history then
+            observeResource(history, kind, now, event, current, maximum)
+        else
+            history = { current = current, maximum = maximum }
+            histories[id] = history
+        end
+        if aura.ids[id] and (not best or (history.rate and not best.rate)) then best = history end
+    end
+    if best then current, maximum = best.current, best.maximum end
+    sample.current, sample.maximum, sample.rate = current, maximum, best and best.rate
+    return sample
+end
+
+local function retireDrink(qualified, zone)
+    local occupied = retiredDrink and retiredDrink.occupied
+    local generation
+    if occupied and qualified.slots and qualified.slots.size > qualified.count then
+        -- Occupation excludes the anonymous capacity already retired when the ID was seen.
+        generation = (occupied.generation or 1) + 1
+        occupied.generation = generation
+    end
+    retiredDrink = mergeRetirement(retiredDrink, qualified, generation)
+    if retiredDrink then
+        retiredDrink.occupied = rememberRetiredOccupancy(retiredDrink, lastOccupiedIDs, occupied)
+        retiredDrink.zone = zone
+    end
+end
+
+local function retireWatchedDrink(owner, zone)
+    local qualified = owner.qualifiedDrink
+    local pending = owner.pendingSamples
+    if pending and pending.drink then
+        local anonymous = qualified and qualified.slots and qualified.slots.size > qualified.count
+        -- A pending anonymous sample can belong to a slot already counted in this break.
+        qualified = includeDrinks(qualified, pending.drink, anonymous)
+        pending.drink = nil
+        if not pending.food then owner.pendingSamples = nil end
+    end
+    if qualified then retireDrink(qualified, zone) end
+    owner.admittedGroup = nil
+    owner.samples.drink, owner.entryDrink, owner.qualifiedDrink = nil, nil, nil
+end
+
+local function recovery(breakState, now, event, setting, readings)
+    local db = HoldThePullDB
+    local samples = breakState.samples
+    local expiry, unknownExpiry, allFull, unknown, fresh = 0, false, true, false, true
+    for _, kind in ipairs(auraKinds) do
+        local aura, sample = seen[kind], samples[kind]
+        local obscured = kind == "drink" and (ambiguousRetirement or (unclear and breakState.qualifiedDrink))
+        local current, maximum
+        if aura or obscured or (kind == "drink" and drinkSettings[setting]) then
+            current, maximum = resource(readings, kind)
+        end
+        local eligible, expires
+        if kind == "drink" then
+            eligible, expires = qualifiesDrink(breakState, aura, current, maximum, setting, now)
+            local entry = breakState.entryDrink
+            if not eligible and partialDrinkIDs and entry and entry.histories
+                and (gainEvents[event] == kind or resourceEvents[event] == kind) then
+                local pending = breakState.pendingSamples and breakState.pendingSamples.drink
+                for id, history in pairs(entry.histories) do
+                    if not (pending and pending[id]) then
+                        observeResource(history, kind, now, event, current, maximum)
+                    end
+                end
+            end
+        elseif aura then
+            eligible, expires = true, aura.expires
+        end
+        if kind == "drink" and breakState.phase == "watching" and breakState.qualifiedDrink
+            and current and current == maximum then
+            retireWatchedDrink(breakState, breakState.zone)
+            eligible = false
+            if aura then scanAuras(now) end
+        end
+        if aura and db[kind .. "s"] and eligible then
+            sample = sampleResources(breakState, kind, aura, now, event, current, maximum)
+            samples[kind] = sample
+            allFull = allFull and current and current == maximum
+            unknown = unknown or current == nil
+            fresh = fresh and sample.current == current and sample.maximum == maximum
+            sample.expires = expires
+            unknownExpiry = unknownExpiry or not expires
+            expiry = math.max(expiry, expires or 0)
+        elseif kind == "drink" and breakState.qualifiedDrink and (aura or obscured)
+            and not (breakState.pendingSamples and breakState.pendingSamples.drink)
+            and (breakState.phase == "holding" or (db.foods and seen.food)) then
+            -- This Drink can delay Done, but cannot start a Hold or supply a time estimate.
+            samples.drink = unresolvedDrink
+            allFull = allFull and current and current == maximum
+            unknownExpiry = true
+        else
+            if sample and unclear and not aura then unknown = true end
+            samples[kind] = nil
+        end
+    end
+    local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
+        (not samples.drink or samples.drink == unresolvedDrink)
+    if next(samples) and not ambiguous then
+        breakState.expiry = not unknownExpiry and expiry or nil
+    end
+    return allFull, unknown, fresh
+end
+
+local function watcher(zone, channel, now)
+    return { phase = "watching", samples = {}, zone = zone, route = channel, sampleUntil = now + sampleWindow }
+end
+
+local function canResume(kinds, db, readings)
+    local drink = db.drinks and db.manaPercent > 0 and kinds.drink
+    local food = db.foods and kinds.food
+    if (not drink or seen.drink) and (not food or seen.food) then return true end
+    return (not drink or resourceFull(readings, "drink")) and (not food or resourceFull(readings, "food"))
+end
+
+local function heldResourcesFull(owner, db, readings)
+    local kinds, pending = owner.resumeKinds or owner.samples, owner.pendingSamples
+    local food = db.foods and (kinds.food or seen.food or (pending and pending.food))
+    if food and not resourceFull(readings, "food") then return false end
+    local drink = db.drinks and db.manaPercent > 0 and (kinds.drink or owner.qualifiedDrink
+        or (pending and pending.drink) or (seen.drink and power.allowsDrink(resource(readings, "drink"))))
+    if drink then return resourceFull(readings, "drink") end
+    return food
+end
+
+local function continuesAfterLoading(id, sample, after)
+    if after then
+        if sample.savedFood or (id and after.ids[id]) then return true end
+        if not id or after.ids[false] then return nil end
+    end
+    if not unclear then return false end
+end
+
+local function queueSamples(owner, kind, ids, histories)
+    local pending = owner.pendingSamples
+    local entries = kind == "drink" and owner.entryDrink and owner.entryDrink.ids
+    local candidates, count = pending[kind] or {}, 0
+    for id in pairs(candidates) do
+        if id then count = count + 1 end
+    end
+    for id in pairs(ids) do
+        local key = count < maxDrinkIDs and id or false
+        if not candidates[id] and not candidates[key] then
+            local history = histories and histories[id] or {}
+            history.sampleUntil = owner.sampleUntil
+            history.expiry = entries and entries[id]
+            -- A successor still behind an owed Done must match before its own deadline.
+            history.refreshOnMatch = owner.resuming and owner == state
+            candidates[key] = history
+            if key then count = count + 1 end
+        end
+    end
+    pending[kind] = candidates
+end
+
+local function resumeSamples(owner, now, event, setting, confirmedZone, readings)
+    local db = HoldThePullDB
+    local pendingUntil
+    -- Keep the sample history across incomplete scans and additional loading screens.
+    for kind, sample in pairs(owner.samples) do
+        if sample.histories then
+            queueSamples(owner, kind, sample.histories, sample.histories)
+        end
+        owner.samples[kind] = nil
+    end
+    if owner.phase == "watching" then
+        local entry = owner.entryDrink
+        if owner.resuming and owner.sampleUntil and entry and entry.ids and next(entry.ids) then
+            -- Keep qualified Drink candidates from entry even after the mana sample becomes unusable.
+            queueSamples(owner, "drink", entry.ids, entry.histories)
+        end
+        owner.sampleUntil = nil
+    end
+    for kind, candidates in pairs(owner.pendingSamples) do
+        local enabled = db[kind .. "s"] and (kind == "food" or (db.manaPercent > 0
+            and (not drinkSettings[setting] or power.allowsDrink(resource(readings, kind)))))
+        if enabled then
+            for id, sample in pairs(candidates) do
+                local continues = continuesAfterLoading(id, sample, seen[kind])
+                if type(sample.expiry) == "number" and now >= sample.expiry
+                    and (not sample.refreshOnMatch or (continues and not drinkDeadlines[id])) then
+                    continues = false
+                end
+                if continues == nil or (continues and not confirmedZone) then
+                    if owner.phase == "watching" then
+                        pendingUntil = math.min(pendingUntil or math.huge, sample.sampleUntil)
+                    end
+                    if gainEvents[event] == kind or resourceEvents[event] == kind then
+                        observeResource(sample, kind, now, event, resource(readings, kind))
+                    end
+                else
+                    if continues then
+                        local active = owner.samples[kind] or { histories = {} }
+                        sample.savedFood = nil
+                        active.histories[id] = sample
+                        owner.samples[kind] = active
+                        if kind == "drink" then
+                            local matched = { [id] = true }
+                            local byID = seen.drink and seen.drink.byID
+                            owner.qualifiedDrink = includeDrinks(owner.qualifiedDrink, matched, false, byID)
+                            if owner.phase == "watching" then
+                                owner.entryDrink = includeDrinks(owner.entryDrink, matched, false, byID)
+                                if not owner.entryDrink.ids then
+                                    owner.entryDrink = includeDrinks(nil, matched, false, byID)
+                                end
+                                owner.entryDrink.ids[id] = drinkDeadlines[id] or true
+                            end
+                        end
+                        if owner.phase == "watching" then
+                            owner.sampleUntil = math.min(owner.sampleUntil or math.huge, sample.sampleUntil)
+                        end
+                    elseif kind == "drink" then
+                        owner.entryDrink = forgetDrink(owner.entryDrink, id)
+                        owner.qualifiedDrink = forgetDrink(owner.qualifiedDrink, id)
+                    end
+                    candidates[id] = nil
+                end
+            end
+        end
+        if not enabled or next(candidates) == nil then owner.pendingSamples[kind] = nil end
+    end
+    if not next(owner.pendingSamples) then owner.pendingSamples = nil end
+    return pendingUntil
+end
+
+local function resumeWatcher(owner, now, event, setting, confirmedZone, readings)
+    owner.pendingSamples = owner.pendingSamples or {}
+    local pendingUntil = resumeSamples(owner, now, event, setting, confirmedZone, readings)
+    local watchedDrink = owner.samples.drink or (owner.pendingSamples and owner.pendingSamples.drink)
+    if (watchedDrink or owner.qualifiedDrink) and resourceFull(readings, "drink") then
+        retireWatchedDrink(owner, owner.zone)
+        if not owner.samples.food and not owner.pendingSamples then return end
+    end
+    owner.resuming = not confirmedZone or nil
+    if not owner.pendingSamples then
+        owner.proofRetryUntil = nil
+    elseif not next(owner.samples) then
+        waitForSampleProof(owner, now, pendingUntil)
+    end
+    return owner
+end
+
+local function waitingForRecovery(owner, readings)
+    if owner.pendingSamples then
+        for kind in pairs(owner.pendingSamples) do
+            if not owner.samples[kind] and not resourceFull(readings, kind) then return true end
+        end
+    end
+end
+
+local function canContinueWatcher(previous, now)
+    if not previous.expiry or now < previous.expiry then return true end
+    if previous.entryDrink then
+        local ids = seen.drink and seen.drink.ids
+        for id, expiry in pairs(previous.entryDrink.ids) do
+            if (expiry == true or now < expiry) and (partialDrinkIDs or (ids and ids[id])) then return true end
+        end
+    end
+end
+
+local function observe(event, setting)
+    local rosterCheck = rosterEvents[event]
+    local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
+    local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or (state and state.phase == "finished"
+        and state.delivery and (event == "GROUP_JOINED" or event == "GROUP_FORMED"))
+    local boundary = boundaries[event]
+    local db = HoldThePullDB
+    if state and state.delivery and state.delivery.route == "INSTANCE_CHAT" and not groupEvents[event] then
+        channels.observeInstanceRoster(state.delivery, channels.instanceMembership())
+    end
+    local channel
+    if next(suspendedFinishes) then
+        if db.ready then
+            channel = channels.route()
+            resumeHomeFinish(channel)
+        else
+            suspendedFinishes, savedHomeFinishes = {}, {}
+        end
+    end
+    if not state and not scan and not (retiredDrink and boundary) then return end
+    if not state and event == "SETTINGS" then return end
+    if state and state.phase == "finished" and not state.delivery and not state.rearm
+        and not scan and not boundaries[event] then return end
+
+    local now, readings = GetTime(), {}
+    local zone, zoneReadable = channels.zone()
+    channel = channel or channels.route()
+    local rosterChanged
+    if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
+    local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
+    if unchangedRoster and not state then return end
+    if state and state.phase == "watching" and channel and not boundary then
+        state = state.route == channel and state or nil
+        if not state then scan = true end
+    end
+    local resuming = state and state.resuming
+    local successor = state and state.successor
+    local checkingSuccessor = successor and (successor.resuming or successor.pendingSamples)
+    local checkingSamples = state and state.pendingSamples
+    local delivery = state and state.delivery
+    local watching = state and state.phase == "watching"
+    local sameRoute = delivery and channel == delivery.route
+    local routeChanged = delivery and channel and not sameRoute
+    local resourceScan = (resuming or checkingSamples or delivery or watching)
+        and (gainEvents[event] or resourceEvents[event])
+    local scanned = scan or boundary or (delivery and not sameRoute) or resourceScan
+    if zone then
+        drinkSpellObservations = zone == drinkSpellZone and drinkSpellObservations or nil
+        lastOccupiedIDs = zone == drinkSpellZone and lastOccupiedIDs or nil
+        drinkSpellZone = zone
+        if retiredDrink then retiredDrink = zone == retiredDrink.zone and retiredDrink or nil end
+    end
+    local auraGap = scanned and scanAuras(now)
+    if not state and not next(seen) then return end
+
+    local sameZone = state and state.zone == zone
+    local zoneChanged = (resuming or checkingSamples) and state.zone and zone and not sameZone
+    local homeChanged = delivery and not channels.inDeliveryHome(delivery)
+        and not (delivery.home and delivery.needsName)
+    local zoneEnabled = channels.zoneEnabled(zone)
+    local zoneBlocked = (zoneReadable or not (resuming or checkingSamples or checkingSuccessor)) and not zoneEnabled
+    local cleared = scanned and not partialDrinkIDs and not next(seen)
+    if delivery and cleared then state.auraCleared = true end
+    local interrupted = boundary or not db.enabled or unsafe()
+        or zoneBlocked or (channel == "LOCAL" and db.onlyGrouped)
+    if (resuming or checkingSamples) and state.phase == "watching" and not boundary then
+        if interrupted or zoneChanged then
+            state = nil
+        elseif not scanned then
+            return
+        else
+            state = resumeWatcher(state, now, event, setting, zoneReadable, readings)
+            if not state then wakeAt = nil end
+            if not zoneReadable then return end
+        end
+        resuming = nil
+    end
+    if state and (boundary or (state.phase == "holding" and (interrupted or routeChanged or homeChanged
+        or (rosterCheck and rosterChanged) or zoneChanged))) then
+        stop(boundary or zoneChanged)
+    end
+    if state and state.phase == "holding" and state.resuming then
+        if not scanned then return end
+        if cleared then
+            stop(true)
+        elseif not zoneReadable then
+            if not heldResourcesFull(state, db, readings) then return end
+            stop()
+        elseif unclear and not canResume(state.resumeKinds or state.samples, db, readings) then
+            return
+        end
+        if zoneReadable then state.resuming = nil end
+    elseif resuming and scanned and (cleared or (zoneReadable and (not unclear or zoneChanged))) then
+        if zoneReadable then state.resuming = nil end
+        if not state.rearm and (cleared or zoneChanged) then state.rearm = "awaiting-clear" end
+    end
+    local rearmed, nextBreak
+    local allFull, unknown, fresh
+    if state and state.phase == "finished" then
+        -- The aura gap distinguishes a fresh break from the same drink after a route change.
+        if (routeChanged or homeChanged) and not state.rearm then
+            state.rearm = state.auraCleared and "clear" or "awaiting-clear"
+        end
+        if auraGap or (state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
+        local freshBreak
+        if state.delivery and state.rearm == "clear" and scanned and (successor or (not unchangedRoster and next(seen)))
+            and not interrupted then
+            if successor and (not channel or successor.route == channel) then
+                if checkingSuccessor and (not zoneReadable or successor.zone == zone) then
+                    nextBreak = resumeWatcher(successor, now, event, setting, zoneReadable, readings)
+                elseif successor.zone == zone and canContinueWatcher(successor, now) then
+                    nextBreak = successor
+                end
+            end
+            if zoneEnabled and (nextBreak or channel) then
+                nextBreak = nextBreak or watcher(zone, channel, now)
+                allFull, unknown, fresh = recovery(nextBreak, now, event, setting, readings)
+                freshBreak = next(nextBreak.samples)
+                if freshBreak then
+                    nextBreak.sampleUntil = nextBreak.sampleUntil or now + sampleWindow
+                elseif not nextBreak.qualifiedDrink and not nextBreak.pendingSamples then
+                    nextBreak = nil
+                end
+            end
+        end
+        if routeChanged or homeChanged or interrupted then state.doneAt = nil end
+        local canAnnounce = freshBreak and not unchangedRoster and comms.canHold(channel)
+        local canTryHold = finish(channel, zone, now)
+        if state then
+            state.successor = nextBreak
+            if canAnnounce and canTryHold then
+                announce(nextBreak, channel, zone, now, allFull, unknown, fresh,
+                    waitingForRecovery(nextBreak, readings))
+            end
+            return
+        end
+        state = nextBreak
+        rearmed = true
+    end
+    if interrupted then
+        state = nil
+        return
+    end
+    if unchangedRoster and not (state and state.phase == "holding") then return end
+    if not state and not channel then return end
+    if not zoneEnabled then return end
+    if not next(seen) and not state then return end
+
+    if not state then
+        state = watcher(zone, channel, now)
+    end
+    if state.phase == "holding" and state.pendingSamples then
+        resumeSamples(state, now, event, setting, true, readings)
+    end
+    if not nextBreak then
+        allFull, unknown, fresh = recovery(state, now, event, setting, readings)
+    end
+    state.resumeKinds = nil
+    if state.phase == "watching" and state.qualifiedDrink and not next(state.samples) then return end
+    local pendingRecovery = waitingForRecovery(state, readings)
+    if not next(state.samples) or (unknown and state.phase == "holding") then
+        if state.pendingSamples and state.phase == "watching" then
+            state.sampleUntil = nil
+            return
+        end
+        if pendingRecovery then return end
+        if state.phase == "holding" then
+            local natural = event ~= "SETTINGS" and not unclear and not unknown
+                and state.expiry and now >= state.expiry - 0.05
+            stop(false, natural and now + naturalFinishDelay or nil)
+            if auraGap then state.rearm = "clear" end
+            finish(channel, zone, now)
+        else
+            state, wakeAt = nil, nil
+        end
+        return
+    end
+
+    if state.phase == "holding" then
+        state.zone = zone
+        if allFull and not pendingRecovery then
+            stop()
+            finish(channel, zone, now)
+        end
+        return
+    end
+
+    state.sampleUntil = state.sampleUntil or now + sampleWindow
+    if (event == "SETTINGS" and not rearmed) or not comms.canHold(channel) then return end
+    announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
+end
+
+announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
+    if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
+        and not channels.senderHome(channel) then return end
+    local db = HoldThePullDB
+    local seconds, waiting
+    if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
+        seconds, waiting = timing.estimate(candidate.samples, now)
+        -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
+        local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
+        if not fresh or unmeasured then seconds = nil end
+    end
+    if waiting and now < candidate.sampleUntil then
+        waitUntil(candidate.sampleUntil)
+        return
+    end
+    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted)
+    if not delivery then
+        if result ~= nil then candidate.markerAttempted = true end
+        if readyAt then waitUntil(readyAt) end
+        return
+    end
+    if state.delivery and state.delivery.away then suspendFinish(state) end
+    channels.admitDelivery(delivery)
+    -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
+    rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
+    state = candidate
+    state.entryDrink = nil
+    state.phase, state.delivery, state.zone = "holding", delivery, zone
+    if allFull and not pendingRecovery then
+        stop()
+        finish(channel, zone, now)
+    end
+end
+
+local function pendingDrinkIDs(candidates)
+    if candidates[false] then return true end
+    local ids = {}
+    for id in pairs(candidates) do ids[id] = true end
+    return ids
+end
+
+local function save()
+    if saved then return end
+    local db = HoldThePullDB
+    local previous = db.resumeBreak
+    local watching = not state or state.phase == "watching"
+    local homeFinishes = next(savedHomeFinishes) and savedHomeFinishes or nil
+    if watching and not homeFinishes and not retiredDrink then
+        if previous then db.resumeBreak = nil end
+        return
+    end
+
+    local delivery = not watching and state.delivery or nil
+    local route = delivery and delivery.route
+    local marker = delivery and delivery.marker
+    local native = delivery and delivery.native
+    local home, away = delivery and delivery.home, delivery and delivery.away
+    local instance = delivery and delivery.instance
+    local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
+    local currentHome, departedHome = channels.homeHistory()
+    local afterHome, laterHomes = delivery and delivery.afterHome, delivery and delivery.laterHomes
+    local zone = delivery and state.zone
+    local doneAt, auraCleared = delivery and state.doneAt, delivery and state.auraCleared
+    local finished = watching or state.phase == "finished"
+    local rearm = watching and "clear" or state.rearm
+    local kinds = not finished and (state.resumeKinds or state.samples) or nil
+    local drink, food = kinds and kinds.drink and true, kinds and kinds.food and true
+    local qualifiedIDs = not finished and state.qualifiedDrink and state.qualifiedDrink.ids or nil
+    local qualifiedSlots = not finished and state.qualifiedDrink and state.qualifiedDrink.slots or nil
+    local qualifiedSpells = not qualifiedSlots and not finished and state.qualifiedDrink and state.qualifiedDrink.byID
+        or nil
+    local previousKinds = previous and previous.kinds
+    local pending = not finished and state.pendingSamples
+    local retiredZone, retiredIDs = retiredDrink and retiredDrink.zone, retiredDrink and retiredDrink.ids
+    local retiredSlots = retiredDrink and retiredDrink.slots
+    local variants = retiredDrink and retiredDrink.variants
+    local occupied = retiredDrink and retiredDrink.occupied and retiredDrink.occupied.ids
+    local occupancyGeneration = retiredDrink and retiredDrink.occupied and retiredDrink.occupied.generation
+    local observedSpells = retiredDrink and drinkSpellObservations
+    if previous and previous.finished == finished and previous.route == route and previous.marker == marker
+        and previous.native == native and previous.home == home and previous.away == away
+        and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
+        and previous.currentHome == currentHome and previous.departedHome == departedHome
+        and previous.homeFinishes == homeFinishes and previous.afterHome == afterHome
+        and previous.laterHomes == laterHomes
+        and previous.zone == zone and previous.rearm == rearm
+        and previous.auraCleared == auraCleared
+        and previous.retiredDrinkZone == retiredZone and previous.retiredDrinkIDs == retiredIDs
+        and previous.retiredDrinkSlots == retiredSlots and previous.retiredDrinkVariants == variants
+        and previous.retiredDrinkOccupiedIDs == occupied
+        and previous.retiredDrinkOccupancyGeneration == occupancyGeneration
+        and previous.retiredDrinkObservedSpells == observedSpells
+        and previous.qualifiedDrinkSlots == qualifiedSlots
+        and previous.qualifiedDrinkIDs == qualifiedIDs and previous.qualifiedDrinkSpells == qualifiedSpells
+        and savedDoneAt == doneAt
+        and not pending and not previous.pendingDrinkIDs and not previous.pendingFood
+        and (previousKinds and previousKinds.drink) == drink and (previousKinds and previousKinds.food) == food then
+        return
+    end
+
+    local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
+    if doneAt and not doneServerAt then
+        local now = GetTime()
+        doneServerAt = GetServerTime() + (doneAt - now)
+    end
+    db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
+        instance = instance, pendingInstanceJoin = pendingInstanceJoin,
+        currentHome = currentHome, departedHome = departedHome,
+        finished = finished, zone = zone, homeFinishes = homeFinishes, afterHome = afterHome, laterHomes = laterHomes,
+        rearm = rearm, auraCleared = auraCleared, kinds = kinds and { drink = drink, food = food },
+        pendingDrinkIDs = pending and pending.drink and pendingDrinkIDs(pending.drink) or nil,
+        pendingFood = pending and pending.food and true or nil,
+        qualifiedDrinkIDs = qualifiedIDs, retiredDrinkZone = retiredZone, retiredDrinkIDs = retiredIDs,
+        retiredDrinkVariants = variants, retiredDrinkObservedSpells = observedSpells,
+        retiredDrinkOccupiedIDs = occupied, retiredDrinkOccupancyGeneration = occupancyGeneration,
+        qualifiedDrinkSlots = qualifiedSlots, qualifiedDrinkSpells = qualifiedSpells, retiredDrinkSlots = retiredSlots,
+        doneServerAt = doneServerAt }
+    savedDoneAt = doneAt
+end
+
+refresh = function(event, setting)
+    if saved then return end
+    if leaving or loading then
+        if state and boundaries[event] then
+            stop(not state.rearm)
+            save()
+        end
+        return
+    end
+    observe(event, setting)
+    save()
+end
+
+local function hasSavedRoute(record, route)
+    return not isSecret(record) and type(record) == "table"
+        and not isSecret(record[route]) and record[route] == true
+end
+
+local function importBreak(db)
+    local old = db.midBreak
+    if isSecret(old) or type(old) ~= "table" then return end
+    local phase, route = old.phase, old.channel
+    if isSecret(phase) or isSecret(route) or not routes[route]
+        or (phase ~= "active" and phase ~= "route-changed" and phase ~= "observing") then return end
+    local marker = (route == "PARTY" or route == "RAID") and hasSavedRoute(db.midDrinkBannerChannels, route)
+        and comms.validId(db.midDrinkWarning) and db.midDrinkWarning or nil
+    local text = phase ~= "observing" and hasSavedRoute(db.midDrinkChannels, route)
+    local markerOnly = marker and not isSecret(old.markerOnly) and marker == old.markerOnly
+    if text or markerOnly then
+        local native = text and route == "RAID" and not isSecret(db.midDrinkWarning) and db.midDrinkWarning == "native"
+        return { route = route, marker = marker, native = native, finished = phase == "route-changed" }
+    end
+end
+
+local function validDelivery(route, marker, native)
+    if isSecret(route) or isSecret(marker) or isSecret(native) or not routes[route]
+        or not (native == nil or type(native) == "boolean") then return end
+    if native then return route == "RAID" and marker == nil end
+    return marker == nil or ((route == "PARTY" or route == "RAID") and comms.validId(marker))
+end
+
+local function loadResume(db)
+    local resume = db.resumeBreak
+    if isSecret(resume) then return end
+    if resume == nil then return importBreak(db) end
+    if type(resume) ~= "table" then return end
+
+    local finished, route, marker, native = resume.finished, resume.route, resume.marker, resume.native
+    if isSecret(finished) or type(finished) ~= "boolean"
+        or isSecret(route) or isSecret(marker) or isSecret(native) then return end
+    if route == nil then
+        if finished and marker == nil and native == nil then return resume end
+        return
+    end
+    if validDelivery(route, marker, native) then return resume end
+end
+
+local function initialize()
+    local db = HoldThePullDB
+    thankBuffers.loadCooldowns()
+    saved = loadResume(db)
+    if not saved then db.resumeBreak = nil end
+    db.midBreak, db.midDrink, db.midDrinkChannels = nil, nil, nil
+    db.midDrinkWarning, db.midDrinkBannerChannels = nil, nil
+    db.retiredAuraIDs, db.exactAuraRetirements = nil, nil
+end
+
+local function readDrinkIDs(ids, allowEmpty, generation, excluded)
+    if isSecret(ids) or not (type(ids) == "table" and (allowEmpty or next(ids))) then return end
+    local count = 0
+    for id, value in pairs(ids) do
+        count = count + 1
+        if count > maxDrinkIDs or isSecret(value) or not auras.validInstanceID(id)
+            or (excluded and excluded[id]) then return end
+        if value ~= true and not (generation and auras.validInstanceID(value) and value <= generation) then return end
+    end
+    return { ids = ids, count = count, generation = generation }
+end
+
+local function readSlotCount(slots)
+    if isSecret(slots) or not (type(slots) == "table" and next(slots)) then return end
+    local count = 0
+    for spell, amount in pairs(slots) do
+        if isSecret(spell) or not (spell == 0 or auras.validInstanceID(spell))
+            or not auras.validInstanceID(amount) then return end
+        count = count + amount
+        if count > maxDrinkIDs then return end
+    end
+    return count
+end
+
+local function readRetiredGeneration(resume)
+    local generation = resume.retiredDrinkOccupancyGeneration
+    if auras.validInstanceID(generation) and generation > 1 and generation < 2 ^ 52 then return generation end
+end
+
+local function readAnonymousAges(lists, spells, generation)
+    local readable = not isSecret(lists) and type(lists) == "table"
+    if not generation or not readable then return end
+    local ages = {}
+    for spell, list in pairs(lists) do
+        if isSecret(spell) or not spells[spell] or isSecret(list)
+            or not (type(list) == "table" and next(list)) then return end
+        local count, latest = 0, 0
+        for index, age in pairs(list) do
+            count = count + 1
+            if not auras.validInstanceID(index) or index > spells[spell]
+                or not auras.validInstanceID(age) or age > generation then return end
+        end
+        for index = 1, count do
+            local age = list[index]
+            if not age or age < latest then return end
+            latest = age
+        end
+        ages[spell] = list
+    end
+    return ages
+end
+
+local function readDrinkSpells(bindings, ids, revealed, size)
+    if isSecret(bindings) or not (type(bindings) == "table" and next(bindings)) then return end
+    local byID, count = {}, 0
+    for id, spell in pairs(bindings) do
+        count = count + 1
+        if count > size or not auras.validInstanceID(id) or not auras.validInstanceID(spell)
+            or (ids and not (ids[id] or (revealed and revealed.ids[id]))) then return end
+        byID[id] = spell
+    end
+    return byID
+end
+
+local function readPossibleSpells(savedChoices, spells)
+    if isSecret(savedChoices) or not (type(savedChoices) == "table" and next(savedChoices)) then return end
+    local possible, count = {}, 0
+    for id, choice in pairs(savedChoices) do
+        if not auras.validInstanceID(id) or isSecret(choice) then return end
+        if type(choice) == "table" then
+            if not next(choice) then return end
+            local alternatives = {}
+            for spell, included in pairs(choice) do
+                count = count + 1
+                if count > maxDrinkIDs or isSecret(included)
+                    or not (included == true and auras.validInstanceID(spell) and spells[spell]) then return end
+                alternatives[spell] = true
+            end
+            possible[id] = alternatives
+        else
+            count = count + 1
+            if count > maxDrinkIDs or not auras.validInstanceID(choice) or not spells[choice] then return end
+            possible[id] = choice
+        end
+    end
+    return possible
+end
+
+local function readDrinkRecord(ids, slots, bindings, generation)
+    local size = not isSecret(slots) and type(slots) == "table" and readSlotCount(slots.spells)
+    local record = readDrinkIDs(ids, size)
+    if record and size and size >= record.count then
+        local witness = { spells = slots.spells, size = size,
+            ages = readAnonymousAges(slots.ages, slots.spells, generation) }
+        for _, key in ipairs({ "expired", "revealed" }) do
+            local savedIDs = slots[key]
+            if isSecret(savedIDs) or not (savedIDs == nil or type(savedIDs) == "table") then
+                witness = nil
+                break
+            end
+            if savedIDs then
+                local known = readDrinkIDs(savedIDs.ids, nil, nil, key == "revealed" and record.ids)
+                if not known or (key == "revealed" and known.count + record.count > size) then
+                    witness = nil
+                    break
+                end
+                witness[key] = known
+            end
+        end
+        if witness then
+            local byID = readDrinkSpells(slots.byID, record.ids, witness.revealed, size)
+            local used, unnamed = {}, slots.spells[0] or 0
+            for _, spell in pairs(byID or {}) do
+                used[spell] = (used[spell] or 0) + 1
+                if used[spell] > (slots.spells[spell] or 0) then unnamed = unnamed - 1 end
+            end
+            if unnamed < 0 then
+                witness = nil
+            else
+                record.byID, witness.byID = byID, byID
+            end
+        end
+        record.slots = witness
+        if record.slots then
+            local masked = readDrinkIDs(slots.masked)
+            witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
+            witness.possible = readPossibleSpells(slots.possible, witness.spells)
+            if not isSecret(slots.limits) and readSlotCount(slots.limits) then
+                local limits = {}
+                for spell, amount in pairs(slots.limits) do
+                    if not slots.spells[spell] or amount > slots.spells[spell] then
+                        limits = nil
+                        break
+                    end
+                    limits[spell] = amount
+                end
+                record.slots.limits = limits
+            end
+            local limit = slots.limit
+            if auras.validInstanceID(limit) and limit < size then record.slots.limit = limit end
+        elseif record.count == 0 then return end
+    elseif record then
+        record.byID = readDrinkSpells(bindings, record.ids, nil, record.count)
+    end
+    return record
+end
+
+local function restoreRetirement(resume)
+    local zone = resume.retiredDrinkZone
+    if isSecret(zone) or not (type(zone) == "string" and zones[zone]) then return end
+    local variants, generation = resume.retiredDrinkVariants, readRetiredGeneration(resume) or 1
+    if not isSecret(variants) and type(variants) == "table" then
+        local records, total = {}, 0
+        for index, variant in pairs(variants) do
+            if not auras.validInstanceID(index) or index > maxDrinkIDs or isSecret(variant) then
+                return { zone = zone }
+            end
+            local record
+            if type(variant) == "table" then
+                record = readDrinkRecord(variant.ids, variant.slots, variant.byID, generation)
+                if not record and not isSecret(variant.slots) and variant.slots == nil then
+                    record = readDrinkIDs(variant.ids, true)
+                end
+            end
+            if not record then return { zone = zone } end
+            total = total + auras.evidenceSize(record)
+            if total > maxDrinkIDs then return { zone = zone } end
+            records[#records + 1] = record
+        end
+        if #records > 0 then return auras.alternatives(records, zone) end
+    end
+    local ids = resume.retiredDrinkIDs
+    local record = readDrinkRecord(ids, resume.retiredDrinkSlots, nil, generation)
+    if record then
+        record.zone = zone
+        return record
+    end
+    if not isSecret(ids) and type(ids) == "table" and next(ids) then
+        return { zone = zone }
+    end
+    local id = resume.retiredDrinkID
+    if auras.validInstanceID(id) then return { zone = zone, ids = { [id] = true }, count = 1 } end
+    return { zone = zone }
+end
+
+local function restore(reloading)
+    local resume = saved
+    if not resume then return end
+    saved = nil
+    HoldThePullDB.resumeBreak = nil
+    if isSecret(reloading) or reloading ~= true then return end
+    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    local route, stopped = resume.route, resume.finished
+    local delivery = route and { route = route, marker = resume.marker, native = resume.native }
+    if delivery and not rosterRoute then rosterRoute = route end
+    if delivery and route ~= "LOCAL" and not isSecret(resume.away) and resume.away == true then
+        delivery.away = true
+    end
+    if delivery and route == "INSTANCE_CHAT" then
+        channels.restoreInstanceDelivery(delivery, resume.instance, resume.pendingInstanceJoin)
+    end
+    if delivery and (route == "PARTY" or route == "RAID") then
+        local afterHome = resume.afterHome
+        if channels.validHomeID(resume.home) then
+            delivery.home = resume.home
+        elseif not isSecret(resume.laterHomes) and type(resume.laterHomes) == "table" then
+            channels.restoreUnidentifiedDelivery(delivery, nil, resume.laterHomes)
+        elseif not isSecret(afterHome) and (afterHome == true or channels.validHomeID(afterHome)) then
+            channels.restoreUnidentifiedDelivery(delivery, afterHome)
+        else
+            channels.restoreUnidentifiedDelivery(delivery)
+        end
+    end
+    local homeFinishes = resume.homeFinishes
+    if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
+        for home, finishRecord in pairs(homeFinishes) do
+            local unnamed = not isSecret(home) and home == unnamedHome
+            if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
+                and not isSecret(finishRecord) and type(finishRecord) == "table" then
+                local homeRoute, marker, native = finishRecord.route, finishRecord.marker, finishRecord.native
+                local laterHomes = finishRecord.laterHomes
+                local rememberedHomes = not isSecret(laterHomes) and type(laterHomes) == "table"
+                if (not unnamed or rememberedHomes) and validDelivery(homeRoute, marker, native)
+                    and (homeRoute == "PARTY" or homeRoute == "RAID") then
+                    local zone = finishRecord.zone
+                    if isSecret(zone) or not zones[zone] then zone = nil end
+                    local pending = { route = homeRoute, marker = marker, native = native, away = true }
+                    if unnamed then
+                        channels.restoreUnidentifiedDelivery(pending, nil, laterHomes)
+                    else
+                        pending.home = home
+                    end
+                    suspendFinish({ phase = "finished", rearm = "clear", zone = zone, delivery = pending })
+                end
+            end
+        end
+    end
+    local namedFinish = next(suspendedFinishes)
+    if namedFinish == unnamedHome then namedFinish = next(suspendedFinishes, unnamedHome) end
+    if delivery and delivery.home and namedFinish then delivery.away, delivery.needsName = true, true end
+    local rearm = resume.rearm
+    if isSecret(rearm) or (rearm ~= "clear" and rearm ~= "awaiting-clear") then rearm = nil end
+    local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
+    -- Older saves could record the empty return scan before marking the Hold finished.
+    if gap and not stopped then stopped, rearm = true, "clear" end
+    local now, serverNow = GetTime(), GetServerTime()
+    local doneAt, doneServerAt = nil, resume.doneServerAt
+    if delivery and stopped and not isSecret(doneServerAt) and type(doneServerAt) == "number"
+        and doneServerAt > serverNow and doneServerAt <= serverNow + naturalFinishDelay then
+        doneAt = now + (doneServerAt - serverNow)
+    end
+    state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
+        delivery = delivery, doneAt = doneAt, auraCleared = gap or nil }
+    local zone = resume.zone
+    if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
+    retiredDrink = restoreRetirement(resume)
+    if retiredDrink then
+        retiredDrink.occupied = readDrinkIDs(resume.retiredDrinkOccupiedIDs, false, readRetiredGeneration(resume))
+    end
+    drinkSpellZone = retiredDrink and retiredDrink.zone
+    drinkSpellObservations = retiredDrink and readDrinkSpells(resume.retiredDrinkObservedSpells, nil, nil, maxDrinkIDs)
+    if retiredDrink and retiredDrink.ids and not retiredDrink.slots then
+        includeDrinks(retiredDrink, retiredDrink.ids, true, drinkSpellObservations)
+        retiredDrink.slots = retirementSlots(retiredDrink)
+        retiredDrink.slots.ages = {}
+    end
+    if stopped then return end
+    local kinds = resume.kinds
+    if not isSecret(kinds) and type(kinds) == "table" then
+        local resumeKinds = {}
+        for _, kind in ipairs(auraKinds) do
+            if not isSecret(kinds[kind]) and kinds[kind] == true then resumeKinds[kind] = true end
+        end
+        state.resumeKinds = resumeKinds
+    end
+    if state.zone then
+        local ids = resume.pendingDrinkIDs
+        local known = readDrinkIDs(ids)
+        local drink = known and known.ids or (not isSecret(ids) and ids == true and unidentifiedIDs)
+        local food = not isSecret(resume.pendingFood) and resume.pendingFood == true
+        if drink or food then
+            -- Resume the recorded Hold by matching its buffs. Gain times belong to the old session.
+            state.pendingSamples = { food = food and { [false] = { savedFood = true } } or nil }
+            if drink then
+                local candidates = {}
+                for id in pairs(drink) do candidates[id] = {} end
+                state.pendingSamples.drink = candidates
+            end
+            state.resumeKinds = state.resumeKinds or {}
+        end
+    end
+    if not state.resumeKinds then
+        -- Treat either buff kind as a candidate when an older Hold record lacks that field.
+        state.resumeKinds = { drink = true, food = true }
+    end
+    local pendingDrink = state.pendingSamples and state.pendingSamples.drink
+    if state.resumeKinds.drink or pendingDrink then
+        local ids = resume.qualifiedDrinkIDs
+        state.qualifiedDrink = (state.resumeKinds.drink and not isSecret(ids) and ids == nil and {})
+            or readDrinkRecord(ids, resume.qualifiedDrinkSlots, resume.qualifiedDrinkSpells)
+        if not state.qualifiedDrink then state.resumeKinds.drink = nil end
+    end
+end
+
+local function registerEvents(frame)
+    for _, event in ipairs({ "PLAYER_LEAVING_WORLD", "PLAYER_DEAD",
+        "PLAYER_STARTED_MOVING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+        "UNIT_AURA", "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
+        frame:RegisterEvent(event)
+    end
+    addon.registerOptionalEvent(frame, restriction)
+    if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
+        addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
+    end
+end
+
+local function observeHome(event, unit, detail, observed)
+    local delivery = state and state.delivery
+    local changed = channels.observeSenderHome(event, unit, detail, suspendedFinishes,
+        delivery and delivery.home, observed)
+    local unnamed = suspendedFinishes[unnamedHome]
+    if unnamed and unnamed.delivery.home then
+        suspendedFinishes[unnamedHome], savedHomeFinishes[unnamedHome] = nil, nil
+        suspendFinish(unnamed)
+    end
+    return changed
+end
+
+local function restoreEntry(entry)
+    restore(entry.reload)
+    for _, home in ipairs(entry.homes) do
+        observeHome(home.event, home.category, home.id, home)
+    end
+    for _, instance in ipairs(entry.instances) do
+        local delivery = state and state.delivery
+        if instance.event then
+            channels.observeSenderInstance(instance.event, instance.id, delivery, instance.member)
+        else
+            channels.observeInstanceRoster(delivery, instance.member)
+        end
+    end
+    if state and state.delivery then channels.inDeliveryHome(state.delivery) end
+end
+
+local function onEvent(event, unit, detail)
+    local kind = gainEvents[event] or resourceEvents[event]
+    if kind or event == "UNIT_AURA" then
+        if isSecret(unit) or unit ~= "player" then return end
+        if kind == "drink" and (isSecret(detail) or detail ~= "MANA") then return end
+        if event == "UNIT_AURA" and not leaving and not loading then thankBuffers.onAura(detail, inCombat) end
+    elseif groupEvents[event] then
+        local changed = observeHome(event, unit, detail)
+        if not isSecret(unit) and unit and unit == _G.LE_PARTY_CATEGORY_INSTANCE then
+            changed = channels.observeSenderInstance(event, detail, state and state.delivery,
+                channels.instanceMembership()) or changed
+        else
+            channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership())
+        end
+        if not changed and (event == "GROUP_JOINED" or event == "GROUP_FORMED") then return end
+    end
+    if event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
+        if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
+        if state then
+            state.resuming, state.proofRetryUntil = true, nil
+            if state.successor then state.successor.resuming, state.successor.proofRetryUntil = true, nil end
+        end
+        return
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        leaving = nil
+        if loading then save() end
+    elseif event == "LOADING_SCREEN_DISABLED" then
+        loading = nil
+    elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+        inCombat = event == "PLAYER_REGEN_DISABLED"
+        if not inCombat then thankBuffers.afterCombat() end
+    end
+    refresh(event)
+end
+
+addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent, save = save,
+    restoreEntry = restoreEntry,
+    savedRoute = function() return saved and saved.route end,
+    update = function(setting) refresh("SETTINGS", setting) end }

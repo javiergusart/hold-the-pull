@@ -1,0 +1,59 @@
+std = "lua51"
+
+exclude_files = { "HoldThePull/Libs/*.lua" }
+
+files["HoldThePull/HoldThePull.lua"].read_globals = {
+    "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
+}
+files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
+files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
+files["HoldThePull/Channels.lua"].read_globals = {
+    "HoldThePullDB", "GetNormalizedRealmName", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid",
+    "LE_PARTY_CATEGORY_INSTANCE", "UnitFullName", "UnitName",
+    "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
+}
+files["HoldThePull/Banner.lua"].read_globals = {
+    "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
+}
+files["HoldThePull/Auras.lua"].read_globals = {
+    "C_Secrets.ShouldUnitAuraIndexBeSecret", "C_UnitAuras.GetAuraDataByIndex",
+    "C_UnitAuras.GetAuraDuration",
+}
+files["HoldThePull/Power.lua"].read_globals = {
+    "HoldThePullDB", "UnitClass", "C_Spell.GetSpellName", "C_Spell.IsSpellUsable",
+    "Enum.PowerType.Mana", "UnitPower", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
+}
+files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.lastRaidWarningServerAt",
+    "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }
+files["HoldThePull/Comms.lua"].read_globals = {
+    "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
+    "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendChatMessage",
+    "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted",
+}
+files["HoldThePull/ThankBuffers.lua"].globals = { "HoldThePullDB.thankBufferCooldowns", "HoldThePullDB.thankBufferServerCooldowns" }
+files["HoldThePull/ThankBuffers.lua"].read_globals = {
+    "HoldThePullDB", "GetTime", "GetServerTime", "GetNormalizedRealmName", "UnitFullName", "UnitName", "UnitIsUnit",
+    "UnitIsPlayer", "C_ChatInfo.PerformEmote",
+}
+files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
+    "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",
+    "HoldThePullDB.midDrinkBannerChannels",
+    "HoldThePullDB.retiredAuraIDs", "HoldThePullDB.exactAuraRetirements" }
+files["HoldThePull/Runtime.lua"].read_globals = {
+    "HoldThePullDB", "GetTime", "GetServerTime", "UnitAffectingCombat", "UnitIsDead", "UnitIsGhost",
+    "C_Timer.After",
+}
+files["HoldThePull/Access.lua"].read_globals = {
+    "HoldThePullDB", "UnitName", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
+}
+files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
+files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
+files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
+files["HoldThePull/Settings.lua"].read_globals = {
+    "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
+    "MinimalSliderWithSteppersMixin",
+    "C_Spell.GetSpellInfo", "C_SpellBook", "Enum.SpellBookSpellBank", "Enum.SpellBookItemType",
+}
+files["HoldThePull/SettingsMessage.lua"].globals = { "HoldThePullMessageControlMixin" }
+files["HoldThePull/SettingsMessage.lua"].read_globals = { "CreateFromMixins", "SettingsControlMixin", "Settings" }
+files["HoldThePull/Slash.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }

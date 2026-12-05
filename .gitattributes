@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.tga binary
+*.png binary
+*.blp binary
+*.jpg binary
+*.ttf binary
+HoldThePull/Libs/CallbackHandler-1.0.lua whitespace=-blank-at-eof

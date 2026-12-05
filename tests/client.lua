@@ -1,0 +1,250 @@
+local loadAddon = dofile("tests/load-addon.lua")
+local settings = dofile("tests/settings-api.lua")
+local secret = {}
+local hold = "Hold the pull, eating/drinking (food/mana break)."
+local done = "Done eating/drinking."
+
+local function record(list)
+    return function(value) list[#list + 1] = value end
+end
+
+local function client(db, change, startup)
+    local w = {
+        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
+        chat = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
+        now = 0, serverNow = 1000000,
+        blockedCalls = 0, playerUnits = { player = true },
+        roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
+            raid1 = { "Mira" }, raid2 = { "Lin" }, raid3 = { "Paz", "Other" } },
+    }
+    local frame, timers = { events = {} }, {}
+    function frame:RegisterEvent(event) self.events[event] = true end
+    function frame:IsEventRegistered(event) return self.events[event] == true end
+    function frame:SetScript(script, fn) self[script] = fn end
+    function w.event(_, event, ...)
+        assert(frame.events[event], "event was not registered " .. event)
+        frame:OnEvent(event, ...)
+    end
+    function w:buffs(...)
+        self.auras = { ... }
+        self:event("UNIT_AURA", "player")
+    end
+    function w.drink(_, id, expires)
+        return { spellId = 430, name = "Drink", auraInstanceID = id or 1, expires = expires }
+    end
+    function w.food(_, id, expires)
+        return { spellId = 433, name = "Food", auraInstanceID = id or 2, expires = expires }
+    end
+    function w:power(mana, event)
+        self.mana = mana
+        self:event(event or "UNIT_POWER_UPDATE", "player", "MANA")
+    end
+    function w:heal(health)
+        self.health = health
+        self:event("UNIT_HEALTH", "player")
+    end
+    function w:advance(seconds)
+        local untilTime = self.now + seconds
+        while #timers > 0 do
+            table.sort(timers, function(a, b) return a.at < b.at end)
+            if timers[1].at > untilTime then break end
+            local timer = table.remove(timers, 1)
+            self.serverNow = self.serverNow + (timer.at - self.now)
+            self.now = timer.at
+            timer.fn()
+        end
+        self.serverNow = self.serverNow + (untilTime - self.now)
+        self.now = untilTime
+    end
+    function w:set(key, value)
+        self.option.settings[key]:SetValue(value)
+    end
+    function w:receive(payload, sender, channel, prefix)
+        self:event("CHAT_MSG_ADDON", prefix or "HoldPull", payload, channel or self.group, sender)
+    end
+
+    local function restrictedIndex(index)
+        local aura = w.auras[index]
+        return index == w.secretIndex or aura == secret or (aura ~= nil
+            and (aura.auraInstanceID == secret or aura.spellId == secret or aura.name == secret))
+    end
+
+    local api = {
+        HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
+        CreateFrame = function() return frame end,
+        GetTime = function() return w.now end,
+        GetServerTime = function() return w.serverNow end,
+        issecretvalue = function(value) return value == secret end,
+        UNKNOWNOBJECT = "Placeholder",
+        IsInInstance = function() return w.zone ~= "none", w.zone end,
+        IsInGroup = function(category)
+            if category == 2 then return w.group == "INSTANCE_CHAT" end
+            if category == 1 then return w.group == "PARTY" or w.group == "RAID" end
+            return w.group ~= nil
+        end,
+        IsInRaid = function(category)
+            if category == 2 then return w.instanceRaid == true end
+            return w.group == "RAID"
+        end,
+        LE_PARTY_CATEGORY_HOME = 1,
+        LE_PARTY_CATEGORY_INSTANCE = 2,
+        GetNumGroupMembers = function() return 3 end,
+        GetNormalizedRealmName = function() return "MoonGuard" end,
+        UnitFullName = function(unit)
+            local fields = w.roster[unit]
+            if fields then return unpack(fields) end
+        end,
+        UnitName = function() return "Mira" end,
+        UnitIsUnit = function(player, unit)
+            assert(player == "player" and type(unit) == "string" and unit ~= "")
+            return unit == "player"
+        end,
+        UnitIsPlayer = function(unit)
+            assert(type(unit) == "string" and unit ~= "")
+            return w.playerUnits[unit] == true
+        end,
+        UnitClass = function() return "Priest", "PRIEST" end,
+        UnitIsGroupLeader = function(unit) assert(unit == "player") return w.leader == true end,
+        UnitIsGroupAssistant = function(unit) assert(unit == "player") return w.assist == true end,
+        UnitAffectingCombat = function(unit)
+            assert(unit == "player")
+            if w.combat == nil then return false end
+            return w.combat
+        end,
+        InCombatLockdown = function() return w.combat == true end,
+        UnitIsDead = function(unit) assert(unit == "player") return w.dead == true end,
+        UnitIsGhost = function(unit) assert(unit == "player") return w.ghost == true end,
+        UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
+        UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
+        UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
+        UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
+        C_UnitAuras = {
+            GetAuraDataByIndex = function(unit, index, filter)
+                if unit ~= "player" then w.otherAuraRead = true end
+                assert(unit == "player" and filter == "HELPFUL")
+                if restrictedIndex(index) then w.secretAuraRead = true end
+                assert(not restrictedIndex(index), "attempted to read restricted aura index")
+                return w.auras[index]
+            end,
+            GetAuraDuration = function(unit, id)
+                if unit ~= "player" then w.otherAuraRead = true end
+                assert(unit == "player" and type(id) == "number")
+                for _, aura in ipairs(w.auras) do
+                    if aura.auraInstanceID == id then
+                        return {
+                            HasSecretValues = function() return false end,
+                            HasExpired = function() return aura.expires ~= nil and aura.expires <= w.now end,
+                            GetRemainingDuration = function()
+                                return aura.expires and math.max(0, aura.expires - w.now) or 0
+                            end,
+                        }
+                    end
+                end
+            end,
+        },
+        C_Secrets = { ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
+            assert(unit == "player" and filter == "HELPFUL")
+            return restrictedIndex(index)
+        end },
+        C_EventUtils = { IsEventValid = function() return true end },
+        C_Timer = { After = function(delay, fn)
+            timers[#timers + 1] = { at = w.now + delay, fn = fn }
+        end },
+        C_ChatInfo = {
+            PerformEmote = function(emote, target)
+                w.emotes[#w.emotes + 1] = emote .. " " .. target
+                return w.emoteResult ~= false
+            end,
+            InChatMessagingLockdown = function() return w.locked or false end,
+            AreOutgoingAddonChatMessagesRestricted = function() return w.addonRestricted or false end,
+            RegisterAddonMessagePrefix = function(prefix)
+                assert(prefix == "HoldPull")
+                return w.prefixResult or 0
+            end,
+            SendChatMessage = function(message, channel)
+                local allowed = w.group and not w.locked and w.zone ~= "pvp" and w.zone ~= "arena"
+                    and (channel == w.group
+                        or (channel == "INSTANCE_CHAT" and w.api.IsInGroup(w.api.LE_PARTY_CATEGORY_INSTANCE) == true)
+                        or (channel == "RAID_WARNING" and w.group == "RAID"))
+                if not allowed then w.blockedCalls = w.blockedCalls + 1 end
+                assert(allowed)
+                w.chat[#w.chat + 1] = channel .. " " .. message
+            end,
+            SendAddonMessage = function(prefix, payload, channel)
+                local allowed = prefix == "HoldPull" and (channel == "PARTY" or channel == "RAID")
+                    and channel == w.group and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
+                if not allowed then w.blockedCalls = w.blockedCalls + 1 end
+                assert(allowed)
+                if w.markerFailure then return w.markerFailure(payload, channel) end
+                w.markers[#w.markers + 1] = channel .. " " .. payload
+                return 0
+            end,
+        },
+        Enum = {
+            PowerType = { Mana = 0 },
+            RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
+            SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, InvalidChatType = 4,
+                NotInGroup = 5, ChannelThrottle = 8, GeneralError = 9, AddOnMessageLockdown = 11 },
+            SpellBookSpellBank = { Player = 0 },
+            SpellBookItemType = { Spell = 1 },
+        },
+        C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
+        C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
+        RaidWarningUtil = { AddMessage = record(w.warnings) },
+        SOUNDKIT = { RAID_WARNING = 8959 },
+        PlaySound = record(w.sounds),
+    }
+    settings.install(api, w)
+    api._G = api
+    w.api, w.frame = setmetatable(api, { __index = _G }), frame
+    if change then change(w) end
+    local addon, loaded = loadAddon(api)
+    w.addon = addon
+    if startup then
+        startup(w, loaded)
+    else
+        loaded()
+        w:event("PLAYER_LOGIN")
+        if w.reloading then w:event("GROUP_ROSTER_UPDATE") end
+        w:event("PLAYER_ENTERING_WORLD", not w.reloading, w.reloading == true)
+    end
+    return w
+end
+
+local assertions = 0
+local function scenarioAssert(condition, ...)
+    if condition then assertions = assertions + 1 end
+    return assert(condition, ...)
+end
+
+local function expect(actual, ...)
+    local expected = { ... }
+    scenarioAssert(#actual == #expected, ("expected [%s], got [%s]"):format(
+        table.concat(expected, ", "), table.concat(actual, ", ")))
+    for index, value in ipairs(expected) do
+        scenarioAssert(actual[index] == value, ("expected %s, got %s"):format(value, tostring(actual[index])))
+    end
+end
+
+local function suite(selection)
+    local registered, passed = 0, 0
+    return function(name, run)
+        registered = registered + 1
+        if selection and not name:find(selection, 1, true) then return end
+        local before = assertions
+        local ok, reason = xpcall(run, debug.traceback)
+        if not ok then error(name .. "\n" .. reason, 0) end
+        assert(assertions ~= before, name .. " ran no assertions")
+        passed = passed + 1
+    end, function(label, expectedCount)
+        assert(registered == expectedCount,
+            ("%s expected %d scenarios, registered %d"):format(label, expectedCount, registered))
+        if selection then assert(passed > 0, "no scenarios match " .. selection) end
+        print(("%s: %d passed"):format(label, passed))
+    end
+end
+
+return {
+    new = client, assert = scenarioAssert, expect = expect, suite = suite,
+    secret = secret, hold = hold, done = done,
+}
