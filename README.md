@@ -2,6 +2,12 @@
 
 # Let healers drink.
 
+<p align="center">
+<a href="https://github.com/javiergusart/hold-the-pull/releases"><img src="https://img.shields.io/github/v/release/javiergusart/hold-the-pull" alt="Latest release"></a>
+<a href="https://www.curseforge.com/wow/addons/hold-the-pull"><img src="https://img.shields.io/curseforge/dt/1854105?label=CurseForge%20downloads&color=F16436" alt="CurseForge downloads"></a>
+<a href="https://ko-fi.com/jeglr"><img src="https://img.shields.io/badge/Support%20me%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support me on Ko-fi"></a>
+</p>
+
 Hold the Pull can post a Hold in group chat when it recognizes your food or drink buff. Solo play stays quiet unless you turn off **Only When Grouped**. Drinks use a mana threshold that starts at 60%. When the break ends, it posts Done on an eligible route. Groupmates in your home party or raid who also run the addon can see a raid-warning-style banner, if the realm allows addon messages.
 
 https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d
