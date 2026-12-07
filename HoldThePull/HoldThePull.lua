@@ -22,6 +22,9 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, ...)
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        addon.whatsNew.show()
+    end
     if event == "PLAYER_LOGIN" then
         settings.finishMigration()
     elseif event == "PLAYER_LOGOUT" then
@@ -111,6 +114,7 @@ end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
     settings.load()
+    addon.whatsNew.load()
     runtime.initialize()
     slash.register()
     frame:RegisterEvent("PLAYER_LOGIN")

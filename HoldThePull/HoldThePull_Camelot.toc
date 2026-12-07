@@ -30,4 +30,5 @@ SettingsMessage.lua
 SettingsMessage.xml
 Settings.lua
 Slash.lua
+WhatsNew.lua
 HoldThePull.lua

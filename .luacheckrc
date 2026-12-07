@@ -6,6 +6,8 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
     "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
 }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
+files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion" }
+files["HoldThePull/WhatsNew.lua"].read_globals = { "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "CLOSE" }
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
     "HoldThePullDB", "GetNormalizedRealmName", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid",
