@@ -265,6 +265,37 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     expect(w.chat, "PARTY " .. prefix .. "7")
 end)
 
+test("combat UI previews the saved chat line and current or pending drafts on hover", function()
+    local w = new({ message = "Wait here." })
+    local initializer = settings.findRow(w.option, "Group Chat Line")
+    local function expectPreview(row, message)
+        local tooltip
+        w.api.Settings.InitTooltip = function(_, body) tooltip = body end
+        row.tooltipFunc()
+        expect({ tooltip }, initializer.data.tooltip .. "\n\n" .. message)
+    end
+
+    local recycled = settings.createMessageRow(w.api, initializer)
+    recycled:Release()
+    w:set("message", "Wait for mana.")
+    setCombat(w, true)
+    local fresh = settings.createMessageRow(w.api, initializer)
+    expectPreview(fresh, "Wait for mana.")
+    fresh:Release()
+
+    recycled:Init(initializer)
+    recycled.Editor:SetFocus()
+    expectPreview(recycled, "Wait for mana.")
+    recycled.Editor:TypeText("|cffffffffWait for the healer.|r")
+    expectPreview(recycled, "Wait for the healer.")
+    recycled:Release()
+
+    fresh:Init(initializer)
+    expectPreview(fresh, "Wait for the healer.")
+    setCombat(w, false)
+    expectPreview(fresh, "Wait for the healer.")
+end)
+
 test("combat UI ignores Reset and saves a blurred chat draft once after combat", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
@@ -1913,4 +1944,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 152)
+report("Settings and messaging scenarios", 153)
