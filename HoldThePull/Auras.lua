@@ -208,7 +208,7 @@ local function groupBySpell(witness, ids, aura, fresh, excluded)
                         group.visible, origins = group.visible + 1, origins + 1
                     end
                 end
-                if origins == 0 and fresh then
+                if origins == 0 then
                     local reading = aura.ids[id]
                     observeAura(fresh, "drink", id, type(reading) == "number" and reading, 0, 1)
                 end
@@ -351,6 +351,7 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
         return classifyScopedDrinks(seen, slots, retired, matches)
     end
     local spellCounts = witnesses and {}
+    local freshSlots = witnesses and {}
     local bound = {}
     for id, spell in pairs(witnesses and witnesses.byID or {}) do
         if retired.ids[id] then bound[spell] = (bound[spell] or 0) + 1 end
@@ -363,14 +364,14 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
         elseif witnesses and ((occupied and occupied[id]) or (witnesses.expired and witnesses.expired.ids[id])
             or (slot.spell > 0 and not witnesses.spells[0] and (not witnesses.spells[slot.spell]
                 or (id and witnesses.spells[slot.spell] == bound[slot.spell])))) then
-            slot.fresh = true
+            freshSlots[slot] = true
             observeAura(seen, "drink", id, slot.expires, slot.spell, 1)
         elseif not id then
             anonymous = anonymous + 1
         else
             distinct = distinct + 1
         end
-        if spellCounts and not slot.fresh then
+        if spellCounts and not freshSlots[slot] then
             spellCounts[slot.spell] = (spellCounts[slot.spell] or 0) + 1
         end
     end
@@ -396,7 +397,7 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
             accounted[false] = true
         else
             for _, slot in ipairs(slots) do
-                if not slot.fresh then accounted[slot.id or false] = true end
+                if not freshSlots[slot] then accounted[slot.id or false] = true end
             end
         end
     else
@@ -935,7 +936,7 @@ local function filterAssignments(seen, unclear, slots, expired, retired, occupie
         else
             local fresh = {}
             local active = (branch.slots or branch.count > 0) and branch
-            local accounted, survivors = classifyDrinks(fresh, copy(slots), active, expired, occupied)
+            local accounted, survivors = classifyDrinks(fresh, slots, active, expired, occupied)
             if active and active.slots and not unclear then
                 if survivors == 0 then active = nil else active.slots.limit = survivors end
             end
@@ -947,7 +948,7 @@ local function filterAssignments(seen, unclear, slots, expired, retired, occupie
         records, minimum = {}, nil
         for _, branch in ipairs(retired.variants or { retired }) do
             local fresh = {}
-            local accounted = classifyDrinks(fresh, copy(slots), branch, expired, occupied)
+            local accounted = classifyDrinks(fresh, slots, branch, expired, occupied)
             collect(branch, fresh.drink, accounted)
         end
     end
