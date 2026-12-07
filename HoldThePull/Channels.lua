@@ -310,10 +310,12 @@ end
 
 local function displayName(unit, full)
     full = full or unitFullName(unit)
-    if full and (readNameAPI(RegionalUniqueNamesEnabled) == false
-        or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true) then return full end
+    local showFull = readNameAPI(RegionalUniqueNamesEnabled) == false
+        or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true
+    if showFull and full then return full end
 
     local first = validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
+    if showFull then return first end
     if first and full and first ~= full then return first end
     local name = first or full
     if not name then return end
