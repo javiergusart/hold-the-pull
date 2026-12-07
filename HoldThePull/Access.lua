@@ -1,7 +1,6 @@
 local _, addon = ...
 local strings = addon.strings
 local L = strings.enUS
-local options = {}
 local pendingOpen, pendingPreview, pendingToggle
 
 local function inCombat()
@@ -12,8 +11,8 @@ end
 local function openOptions()
     if inCombat() then
         pendingOpen = true
-    elseif options.category then
-        Settings.OpenToCategory(options.category:GetID())
+    elseif addon.settings.category then
+        Settings.OpenToCategory(addon.settings.category:GetID())
     end
 end
 
@@ -46,11 +45,24 @@ local function afterCombat()
     if test then preview() end
 end
 
+local function slashCommand(input)
+    local command = input:match("^%s*(.-)%s*$"):lower()
+    if command == "" then
+        openOptions()
+    elseif command == "test" then
+        preview()
+    elseif command == "toggle" then
+        toggle()
+    else
+        strings.localMessage(L.slashHelp)
+    end
+end
+
 addon.access = {
-    options = options,
     inCombat = inCombat,
     openOptions = openOptions,
     preview = preview,
     toggle = toggle,
     afterCombat = afterCombat,
+    slashCommand = slashCommand,
 }

@@ -191,7 +191,7 @@ local function registerControl(category, layout, key, default)
 end
 
 local function register()
-    if not Settings or access.options.category then return end
+    if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local category, layout = Settings.RegisterVerticalLayoutCategory(L.title)
     for _, section in ipairs(sections) do
@@ -203,7 +203,7 @@ local function register()
         end
     end
     Settings.RegisterAddOnCategory(category)
-    access.options.category = category
+    addon.settings.category = category
 end
 
 addon.settings = { load = load, save = save, finishMigration = finishMigration, register = register, set = set }
