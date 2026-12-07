@@ -6,6 +6,7 @@ local function install(env, world)
             self.data.setting.controls[self] = true
         end,
         GetSetting = function(self) return self.data.setting end,
+        SetTooltipFunc = function(self, func) self.tooltipFunc = func end,
         EvaluateState = function() end,
         Release = function(self)
             self.data.setting.controls[self] = nil

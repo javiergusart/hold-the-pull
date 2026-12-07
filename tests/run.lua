@@ -210,6 +210,12 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
     row.Editor:SetFocus()
+    local fullLine = string.rep("Wait for mana. ", 17)
+    row.Editor:TypeText(fullLine)
+    local tooltip
+    w.api.Settings.InitTooltip = function(_, body) tooltip = body end
+    row.tooltipFunc()
+    assert(tooltip:sub(-#fullLine) == fullLine and #fullLine == 255)
     row.Editor:TypeText("|cffffffffWait for mana.|r")
     row.Editor:ClearFocus()
     assert(w.api.HoldThePullDB.message == "Wait for mana.", "blur did not save the cleaned draft")
