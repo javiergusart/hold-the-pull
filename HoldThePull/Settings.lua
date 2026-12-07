@@ -33,12 +33,13 @@ local sections = {
         { "raids", true },
         { "openWorld", true },
     },
-    { name = L.sections.extras,
-        { "thankBuffers", false },
-    },
     { name = L.sections.access,
         { "minimap", false },
         { "showCompartment", true },
+    },
+    { name = L.sections.extras,
+        { "thankBuffers", false },
+        { "fortitude", false },
     },
 }
 local registered = {}
@@ -90,12 +91,16 @@ local function load()
 end
 
 local function changed(key)
+    if key == "fortitude" or key == "enabled" then
+        addon.fortitude.refresh()
+        if key == "fortitude" or HoldThePullDB.enabled then return end
+    end
     if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
     elseif key == "message" then
         addon.discardPendingMessage()
-    elseif key ~= "enabled" or not HoldThePullDB.enabled then
+    else
         addon.runtime.update(key)
     end
 end

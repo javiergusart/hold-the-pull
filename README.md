@@ -52,9 +52,10 @@ Type `/htp` or `/holdthepull` to request the addon's registered Settings page. B
 | Where It's Active | **Dungeons** | On | Enables break alerts in dungeon instances. |
 | Where It's Active | **Raids** | On | Enables break alerts in raid instances. |
 | Where It's Active | **Open World** | On | Enables break alerts in the open world. |
-| Extras | **Thank Buffers** | Off | Tries `/thank` for helpful buffs the addon can match to another player, including while solo or with zone alerts off. Skipped in PvP instances. |
 | Access | **Show Minimap Button** | On | Controls the minimap button and saves its position. Left-click requests Settings. Right-click toggles the addon. |
 | Access | **Show in Addon Compartment** | On | Controls registration of one Addon Compartment shortcut independently of the minimap button. Turning it off stops clicks right away, but an existing entry stays visible until `/reload`. On reload, the addon skips registration when this is off. |
+| Extras | **Thank Buffers** | Off | Tries `/thank` for helpful buffs the addon can match to another player, including while solo or with zone alerts off. Skipped in PvP instances. |
+| Extras | **Show Fortitude Icon** | Off | Shows an icon on raid-style party frames for players with Power Word: Fortitude or Prayer of Fortitude. |
 
 It stays silent in PvP instances.
 

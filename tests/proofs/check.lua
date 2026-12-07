@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1039, S2 = 18176,
+    S1 = 1050, S2 = 18176,
     P1 = 48640, P2 = 242,
     E1 = 411,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2464, C5 = 444,
@@ -52,7 +52,7 @@ local booleanDefaults = {
     enabled = true, onlyGrouped = true, drinks = true, foods = true, ready = true, chatTime = true,
     needMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showBanners = true, bannerCountdown = true, sound = true, dungeons = true, raids = true,
-    openWorld = true, thankBuffers = false, showCompartment = true,
+    openWorld = true, thankBuffers = false, fortitude = false, showCompartment = true,
 }
 
 prove("S1 saved settings shape and defaults", function(check)

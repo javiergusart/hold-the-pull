@@ -52,6 +52,7 @@ local enUS = {
         raids = { "Raids", "Allow break announcements in raids." },
         openWorld = { "Open World", "Allow break announcements in the open world." },
         thankBuffers = { "Thank Buffers", "Tries /thank when another player buffs you." },
+        fortitude = { "Show Fortitude Icon", "Show an icon on raid-style party frames while Fortitude is active." },
         minimap = { "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
         showCompartment = { "Show in Addon Compartment",
             "Turn this off to disable the shortcut. An existing entry stays visible until you reload the UI." },

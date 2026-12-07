@@ -38,8 +38,8 @@ test("native settings are in their approved sections with their labels and defau
         { "sendBanner", "Send Banner to Group", true }, { "showBanners", "Show Banners From Others", true },
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
-        { "thankBuffers", "Thank Buffers", false },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
+        { "thankBuffers", "Thank Buffers", false }, { "fortitude", "Show Fortitude Icon", false },
     }
     local option = w.option
     assert(option.registered == "HoldThePull")
@@ -54,7 +54,8 @@ test("native settings are in their approved sections with their labels and defau
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
         "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
-        "[Extras]", "Thank Buffers", "[Access]", "Show Minimap Button", "Show in Addon Compartment")
+        "[Access]", "Show Minimap Button", "Show in Addon Compartment",
+        "[Extras]", "Thank Buffers", "Show Fortitude Icon")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
     assert(count == #approved)
