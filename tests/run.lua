@@ -4,10 +4,7 @@ local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 
-local function setCombat(w, active)
-    w.combat = active
-    w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
-end
+local setCombat = client.setCombat
 
 test("the Camelot TOC keeps its interface, title, metadata, and saved variable", function()
     local toc = assert(io.open("HoldThePull/HoldThePull_Camelot.toc"))

@@ -2,21 +2,13 @@ local client = dofile("tests/client.lua")
 local test, report = client.suite()
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
+local copySave = client.copySave
 local partyHold, partyDone = "PARTY " .. hold, "PARTY " .. done
 
 local function immediate(settings, configure)
     settings = settings or {}
     settings.chatTime, settings.bannerCountdown = false, false
     return new(settings, configure)
-end
-
-local function copySave(value)
-    if type(value) == "table" then
-        local copy = {}
-        for key, item in pairs(value) do copy[key] = copySave(item) end
-        return copy
-    end
-    return value
 end
 
 test("a default solo drink is quiet and a configured solo break prints both lines", function()

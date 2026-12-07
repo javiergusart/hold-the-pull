@@ -20,10 +20,7 @@ local function added(w, ...)
     w:event("UNIT_AURA", "player", { addedAuras = { ... } })
 end
 
-local function combat(w, active)
-    w.combat = active
-    w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
-end
+local combat = client.setCombat
 
 local function expectRejectedPlayerCheck(checkPlayer)
     local w = world({ thankBuffers = true, chatTime = false, bannerCountdown = false }, function(grouped)
