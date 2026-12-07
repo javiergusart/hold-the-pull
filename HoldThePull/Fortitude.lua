@@ -146,11 +146,14 @@ end
 function refresh()
     enabled = HoldThePullDB and HoldThePullDB.enabled and HoldThePullDB.fortitude
     local retained = {}
-    if enabled and InCombatLockdown and not InCombatLockdown() then
-        hook("CompactUnitFrame_SetUnit", assignmentChanged)
-        hook("CompactUnitFrame_UpdateUnitEvents", assignmentChanged)
-        hook("CompactPartyFrame_Generate", partyGenerated)
-        prepare()
+    if enabled then
+        local ok, locked = pcall(InCombatLockdown)
+        if ok and not isSecret(locked) and not locked then
+            hook("CompactUnitFrame_SetUnit", assignmentChanged)
+            hook("CompactUnitFrame_UpdateUnitEvents", assignmentChanged)
+            hook("CompactPartyFrame_Generate", partyGenerated)
+            prepare()
+        end
     end
     for member, icon in pairs(icons) do
         if enabled then
