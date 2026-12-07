@@ -368,7 +368,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 local id = action == "supersede" and "b" or "a"
                 local packetID = action == "duplicate" and "A" or id
                 if not combat and id ~= armed then armed, deferred, holds = id, false, holds + 1 end
-                local sender = action == "duplicate" and "LIN-MoonGuard" or "Lin"
+                local sender = action == "duplicate" and "LIN" or "Lin"
                 w:receive("D3:" .. packetID .. ":8", sender)
             elseif action == "combat" or action == "leaveCombat" then
                 combat = action == "combat"
@@ -376,7 +376,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 w.combat = combat
                 w:event(combat and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
             else
-                local sender = action == "wrongSender" and "Paz-Other" or "Lin"
+                local sender = action == "wrongSender" and "Paz Other" or "Lin"
                 local id = action == "wrongID" and "c" or "a"
                 local channel = action == "wrongRoute" and "RAID" or "PARTY"
                 if id == armed and sender == "Lin" and channel == "PARTY" then
@@ -905,13 +905,13 @@ end)
 
 prove("C5 Hold packet envelope and countdown", function(check)
     cases({ { "2", "3", "4" }, { "a", ("a"):rep(32), ("a"):rep(33), "zz", "" },
-        { "0", "1", "3600", "3601", "00001", "-1", "" }, { "Lin", "LIN-MoonGuard", "Mira", "Unknown" } },
+        { "0", "1", "3600", "3601", "00001", "-1", "" }, { "Lin", "LIN", "Mira", "Unknown" } },
         function(version, id, countdown, sender)
             local w = client.new()
             w:receive(("D%s:%s:%s"):format(version, id, countdown), sender)
             local accepted = version ~= "4" and (id == "a" or #id == 32)
                 and (countdown == "0" or countdown == "1" or countdown == "3600")
-                and (sender == "Lin" or sender == "LIN-MoonGuard")
+                and (sender == "Lin" or sender == "LIN")
             check(#w.warnings == (accepted and 1 or 0) and #w.sounds == #w.warnings)
             if accepted then
                 local timed = version == "3" and countdown ~= "0"

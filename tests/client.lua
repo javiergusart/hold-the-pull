@@ -69,6 +69,18 @@ local function client(db, change, startup)
             and (aura.auraInstanceID == secret or aura.spellId == secret or aura.name == secret))
     end
 
+    local function unitName(unit)
+        local fields = w.roster[unit]
+        if fields then return unpack(fields) end
+    end
+
+    local function getUnitName(unit)
+        local first, surname = unitName(unit)
+        if first == secret or surname == secret then return secret end
+        if first and surname and surname ~= "" then return first .. " " .. surname end
+        return first
+    end
+
     local api = {
         HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
         CreateFrame = function() return frame end,
@@ -90,11 +102,16 @@ local function client(db, change, startup)
         LE_PARTY_CATEGORY_INSTANCE = 2,
         GetNumGroupMembers = function() return 3 end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
-        UnitFullName = function(unit)
-            local fields = w.roster[unit]
-            if fields then return unpack(fields) end
-        end,
-        UnitName = function() return "Mira" end,
+        UnitFullName = unitName,
+        UnitName = unitName,
+        GetUnitName = getUnitName,
+        NameUtil = { GetUnitFirstName = function(unit) return (unitName(unit)) end },
+        Ambiguate = function(name, mode) assert(mode == "none") return name end,
+        RegionalUniqueNamesEnabled = function() return w.regionalNames == true end,
+        C_PlayerInfo = { ShouldDisplaySurname = function(...)
+            assert(select("#", ...) == 0)
+            return w.showSurname == true
+        end },
         UnitIsUnit = function(player, unit)
             assert(player == "player" and type(unit) == "string" and unit ~= "")
             return unit == "player"

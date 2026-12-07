@@ -1029,14 +1029,14 @@ end)
 test("overlap does not use numbered unit tokens to identify a home sender", function()
     for _, channel in ipairs({ "PARTY", "RAID" }) do
         local w = categoryClient(channel, channel)
-        local fullName = w.api.UnitFullName
-        w.api.UnitFullName = function(unit)
+        local fullName = w.api.GetUnitName
+        w.api.GetUnitName = function(unit)
             assert(unit == "player", "uncategorized unit used for HOME identity")
             return fullName(unit)
         end
         w.addon.channels.observeRoster(channel)
         w:receive("D3:a1:0", "Lin", channel)
-        w:receive("D3:a2:0", "Lin-MoonGuard", channel)
+        w:receive("D3:a2:0", "LIN", channel)
         expect(w.warnings)
         expect(w.sounds)
     end
@@ -1537,11 +1537,11 @@ end
 test("100 incoming Holds from one sender show one banner and play one sound", function()
     local w = new()
     for index = 1, 100 do
-        local version, sender = "D3", "Lin-MoonGuard"
+        local version, sender = "D3", "LIN"
         if index % 2 == 0 then version, sender = "D2", "Lin" end
         w:receive(("%s:%x:0"):format(version, index), sender)
     end
-    expect(w.warnings, "Hold the pull. Lin-MoonGuard is eating/drinking.")
+    expect(w.warnings, "Hold the pull. Lin is eating/drinking.")
     expect(w.sounds, 8959)
 end)
 
@@ -1550,9 +1550,9 @@ test("incoming banner intervals are independent for two senders", function()
     for index = 1, 50 do
         local payload = ("D3:%x:0"):format(index)
         w:receive(payload, "Lin")
-        w:receive(payload, "Paz-Other")
+        w:receive(payload, "Paz Other")
     end
-    expect(w.warnings, "Hold the pull. Lin is eating/drinking.", "Hold the pull. Paz-Other is eating/drinking.")
+    expect(w.warnings, "Hold the pull. Lin is eating/drinking.", "Hold the pull. Paz Other is eating/drinking.")
     expect(w.sounds, 8959, 8959)
 end)
 
@@ -1582,7 +1582,7 @@ test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", fu
         w:receive("D3:a1:0", "Lin")
         expect(w.warnings, warning)
         w:advance(elapsed)
-        w:receive("F1:a1", "Lin-MoonGuard")
+        w:receive("F1:a1", "LIN")
         expect(w.warnings, warning, done)
         w:receive("F1:a1", "Lin")
         expect(w.warnings, warning, done)
@@ -1629,15 +1629,15 @@ end)
 
 test("incoming Hold uses the sender estimate and recipient preferences", function()
     local w = new()
-    w:receive("D3:aB:11", "Lin-MoonGuard")
-    w:receive("D3:ab:9", "Paz-Other")
+    w:receive("D3:aB:11", "LIN")
+    w:receive("D3:ab:9", "Paz Other")
     w:advance(10)
     w:receive("F1:ab", "Lin")
     w:advance(10)
     w:receive("D2:b2:21", "Lin")
     expect(w.warnings,
-        "Hold the pull. Lin-MoonGuard is eating/drinking, ready in about 11s.",
-        "Hold the pull. Paz-Other is eating/drinking, ready in about 9s.",
+        "Hold the pull. Lin is eating/drinking, ready in about 11s.",
+        "Hold the pull. Paz Other is eating/drinking, ready in about 9s.",
         done, "Hold the pull. Lin is eating/drinking.")
     expect(w.sounds, 8959, 8959, 8959)
     assert(not w.otherAuraRead)
@@ -1706,12 +1706,12 @@ end
 
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
-    local warning = "Hold the pull. Lin-MoonGuard is eating/drinking."
+    local warning = "Hold the pull. Lin is eating/drinking."
     w:receive("F1:a1", "Lin")
     expect(w.warnings)
-    w:receive("D3:A1:0", "Lin-MoonGuard")
+    w:receive("D3:A1:0", "LIN")
     w:advance(61)
-    w:receive("F1:a1", "Paz-Other")
+    w:receive("F1:a1", "Paz Other")
     w:receive("F1:b1", "Lin")
     w.group = "RAID"
     w:receive("F1:a1", "Lin")
@@ -1798,17 +1798,17 @@ test("recipient deferral keeps one Done per sender and route", function()
     w:receive("F1:a1", "Lin")
     w.combat = false
     w:advance(3)
-    w:receive("D3:b1:0", "Lin-MoonGuard")
-    w:receive("D3:b1:0", "Paz-Other")
+    w:receive("D3:b1:0", "LIN")
+    w:receive("D3:b1:0", "Paz Other")
     w:advance(10)
     w.combat = true
-    w:receive("F1:b1", "Lin-MoonGuard")
-    w:receive("F1:b1", "Paz-Other")
+    w:receive("F1:b1", "LIN")
+    w:receive("F1:b1", "Paz Other")
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
     w:receive("F1:b1", "Lin")
-    expect(w.warnings, "Hold the pull. Lin is eating/drinking.", "Hold the pull. Lin-MoonGuard is eating/drinking.",
-        "Hold the pull. Paz-Other is eating/drinking.", done, done)
+    expect(w.warnings, "Hold the pull. Lin is eating/drinking.", "Hold the pull. Lin is eating/drinking.",
+        "Hold the pull. Paz Other is eating/drinking.", done, done)
     expect(w.sounds, 8959, 8959, 8959)
 end)
 
@@ -1908,7 +1908,7 @@ test("unknown sender identities and malformed markers stay quiet", function()
     expect(w.warnings)
     expect(w.sounds)
     w.roster.party1 = { "Unknown", "" }
-    w:receive("D3:ab:5", "Unknown-MoonGuard")
+    w:receive("D3:ab:5", "Unknown")
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 

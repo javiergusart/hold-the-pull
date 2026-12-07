@@ -4,91 +4,136 @@ local assert = client.assert
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
 local hold = "Hold the pull. Lin is eating/drinking."
 
-test("a short sender is ambiguous when a raid namesake cannot resolve its realm", function()
-    local w = new(nil, function(world) world.group = "RAID" end)
-    w.api.GetNormalizedRealmName = function() return nil end
-    w.roster.player = { "Mira", "MoonGuard" }
-    w.roster.raid1 = w.roster.player
-    w.roster.raid2, w.roster.raid3 = { "Lin", "" }, { "Lin", "Other" }
-    w:receive("D3:a1:0", "Lin")
-    expect(w.warnings)
-    expect(w.sounds)
-end)
+local function names(w)
+    w.roster.player = { "Fern-Ash", "Vale" }
+    w.roster.party1 = { "Fern-Ash", "West-Wind" }
+    w.roster.party2 = { "Fern-Ash", "East" }
+    w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, w.roster.party2
+end
 
-test("a short sender is ambiguous when a party namesake has a secret realm", function()
-    local w = new()
-    w.roster.party2 = { "Lin", secret }
-    w:receive("D3:a1:0", "Lin")
-    expect(w.warnings)
-    expect(w.sounds)
-end)
-
-test("two complete roster slots with the same name are ambiguous for a short sender", function()
-    local w = new()
-    w.roster.party2 = { "Lin", "Other" }
-    w:receive("D3:a1:0", "Lin")
-    expect(w.warnings)
-    expect(w.sounds)
-end)
-
-test("a roster name without a readable realm cannot supply a sender key", function()
-    local w = new()
-    w.roster.party1 = { "Lin", secret }
-    w:receive("D3:a1:0", "Lin")
-    w:receive("D3:a1:0", "Lin-MoonGuard")
-    expect(w.warnings)
-    expect(w.sounds)
-end)
-
-test("a unique short sender shares the canonical key of its qualified name", function()
-    local w = new()
-    w.roster.party2 = { "Paz", secret }
-    w:receive("D3:a1:0", "Lin")
-    w:advance(10)
-    w:receive("F1:a1", "lIN-mOONgUARD")
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
-end)
-
-test("a qualified sender resolves only to an exact readable realm", function()
-    local w = new()
-    w.roster.party2 = { "Lin", secret }
-    w:receive("D3:a1:0", "Lin-Other")
-    expect(w.warnings)
-    expect(w.sounds)
-    w:receive("D3:a1:0", "lIN-mOONgUARD")
-    expect(w.warnings, "Hold the pull. lIN-mOONgUARD is eating/drinking.")
-    expect(w.sounds, 8959)
-end)
-
-for _, slot in ipairs({ { "secret", { secret, "Other" } }, { "missing" },
-    { "placeholder", { "Placeholder", "Other" } } }) do
-    test(slot[1] .. " roster names block short senders and allow exact qualified matches", function()
-        local w = new()
-        w.roster.party2 = slot[2]
-        w:receive("D3:a1:0", "Lin")
+for _, channel in ipairs({ "PARTY", "RAID" }) do
+    test(channel .. " matches the full roster identity and rejects first-only, self and outsider senders", function()
+        local w = new(nil, names)
+        w.group = channel
+        for _, sender in ipairs({ "Fern-Ash", "Fern-Ash Vale", "Fern-Ash North", "Fern Ash West-Wind" }) do
+            w:receive("D3:a1:0", sender)
+        end
         expect(w.warnings)
-        expect(w.sounds)
-        w:receive("D3:a1:0", "Lin-MoonGuard")
-        expect(w.warnings, "Hold the pull. Lin-MoonGuard is eating/drinking.")
-        expect(w.sounds, 8959)
+        w:receive("D3:a1:0", "fERN-aSH wEST-wIND")
+        expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.")
+        w:receive("F1:a1", "Fern-Ash West-Wind")
+        expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.", done)
     end)
 end
 
-test("self suppression distinguishes a raid namesake on another realm", function()
-    local w = new(nil, function(world) world.group = "RAID" end)
-    w.roster.raid2 = { "Mira", "Other" }
-    w:receive("D3:a1:0", "Mira")
-    w:receive("D3:a1:0", "Mira-MoonGuard")
+test("namesakes keep separate Hold intervals and Done pairings when both banners show the first name", function()
+    local w = new(nil, names)
+    w.regionalNames = true
+    local warning = "Hold the pull. Fern-Ash is eating/drinking."
+    w:receive("D3:a1:0", "Fern-Ash West-Wind")
+    w:receive("D3:a2:0", "Fern-Ash West-Wind")
+    w:receive("F1:a1", "Fern-Ash East")
+    w:receive("D3:b1:0", "Fern-Ash East")
+    expect(w.warnings, warning, warning)
+    w:receive("F1:b1", "Fern-Ash West-Wind")
+    w.showSurname = true
+    w:receive("F1:b1", "Fern-Ash East")
+    w:receive("F1:a1", "Fern-Ash West-Wind")
+    expect(w.warnings, warning, warning, done, done)
+    expect(w.sounds, 8959, 8959)
+end)
+
+test("sender normalization happens before roster matching and cannot change a queued Done", function()
+    local w = new(nil, names)
+    w.api.Ambiguate = function(sender, mode)
+        assert(mode == "none")
+        if sender == "Wire Name" then return "Fern-Ash West-Wind" end
+    end
+    w:receive("D3:a1:0", "Wire Name")
+    w.combat = true
+    w:receive("F1:a1", "Wire Name")
+    w:event("GROUP_ROSTER_UPDATE")
+    w.combat = false
+    w:event("PLAYER_REGEN_ENABLED")
+    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.", done)
+end)
+
+test("the viewer chooses surnames for peer banners and slash previews", function()
+    for _, row in ipairs({
+        { false, false, "Fern-Ash East", "Fern-Ash Vale" },
+        { false, true, "Fern-Ash East", "Fern-Ash Vale" },
+        { true, false, "Fern-Ash", "Fern-Ash" },
+        { true, true, "Fern-Ash East", "Fern-Ash Vale" },
+    }) do
+        local w = new(nil, names)
+        w.regionalNames, w.showSurname = row[1], row[2]
+        w:receive("D3:b1:7", "Fern-Ash East")
+        w.api.SlashCmdList.HTP("test")
+        expect(w.warnings, "Hold the pull. " .. row[3] .. " is eating/drinking, ready in about 7s.",
+            "Hold the pull. " .. row[4] .. " is eating/drinking.")
+        expect(w.markers)
+        expect(w.chat)
+    end
+end)
+
+test("missing first-name helpers split a readable full name on the literal client separator", function()
+    local w = new(nil, names)
+    w.regionalNames = true
+    w.api.NameUtil = nil
+    w.api.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "." } }
+    w.roster.party1 = { "Fern-Ash.West-Wind" }
+    w:receive("D3:a1:0", "Fern-Ash.West-Wind")
+    w.api.Constants = nil
+    w.api.SlashCmdList.HTP("test")
+    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Fern-Ash is eating/drinking.")
+end)
+
+test("missing name and preference APIs keep preview local and require a readable full roster match", function()
+    local w = new(nil, names)
+    w.api.Ambiguate, w.api.RegionalUniqueNamesEnabled, w.api.C_PlayerInfo = nil, nil, nil
+    w.api.NameUtil, w.api.Constants = nil, nil
+    w:receive("D3:b1:0", "Fern-Ash East")
+    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.")
+    w.api.GetUnitName, w.api.UnitName = nil, nil
+    w:receive("D3:a1:0", "Fern-Ash West-Wind")
+    w.api.SlashCmdList.HTP("test")
+    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Player is eating/drinking.")
+end)
+
+test("a duplicate full roster identity cannot admit a Hold", function()
+    local w = new(nil, names)
+    w.roster.party2 = w.roster.party1
+    w:receive("D3:a1:0", "Fern-Ash West-Wind")
     expect(w.warnings)
     expect(w.sounds)
-    w:receive("D3:a1:0", "Mira-Other")
-    expect(w.warnings, "Hold the pull. Mira-Other is eating/drinking.")
-    expect(w.sounds, 8959)
-    w.roster.player = { "Mira", secret }
-    w:receive("D3:a2:0", "Mira-MoonGuard")
-    expect(w.warnings, "Hold the pull. Mira-Other is eating/drinking.")
-    expect(w.sounds, 8959)
+end)
+
+test("unreadable sender or local identity cannot admit a Hold", function()
+    local w = new(nil, names)
+    local normalize = w.api.Ambiguate
+    for _, bad in ipairs({ secret, "", " ", " Fern-Ash East", "Fern-Ash East ", "Fern-Ash\tEast",
+        "Placeholder", ("a"):rep(129) }) do
+        w.roster.party2 = { bad }
+        w.api.Ambiguate = function() return bad end
+        w:receive("D3:a1:0", "Fern-Ash East")
+    end
+    w.api.Ambiguate = normalize
+    names(w)
+    w.roster.player = { secret }
+    w:receive("D3:a1:0", "Fern-Ash East")
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("secret viewer preferences and first-name results keep the surname hidden", function()
+    local w = new(nil, names)
+    w.api.RegionalUniqueNamesEnabled = function() return secret end
+    w.api.C_PlayerInfo.ShouldDisplaySurname = function() return secret end
+    w.api.NameUtil.GetUnitFirstName = function() return secret end
+    w.api.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = secret } }
+    w:receive("D3:b1:0", "Fern-Ash East")
+    w.api.SlashCmdList.HTP("test")
+    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Fern-Ash is eating/drinking.")
 end)
 
 for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" } }) do
@@ -96,10 +141,10 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
     test(event .. " clears open Holds and queued Dones before rejoining", function()
         local w = new()
         w:receive("D3:a1:0", "Lin")
-        w:receive("D3:a2:0", "Paz-Other")
+        w:receive("D3:a2:0", "Paz Other")
         w:advance(10)
         w.combat = true
-        w:receive("F1:a2", "Paz-Other")
+        w:receive("F1:a2", "Paz Other")
 
         w.group = nil
         w:event(unpack(args))
@@ -107,22 +152,22 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.group, w.combat = "PARTY", false
         w:receive("F1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.")
+        expect(w.warnings, hold, "Hold the pull. Paz Other is eating/drinking.")
 
         w:receive("D3:a3:0", "Lin")
         w:advance(10)
         w:receive("F1:a3", "Lin")
-        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.", hold, done)
+        expect(w.warnings, hold, "Hold the pull. Paz Other is eating/drinking.", hold, done)
         expect(w.sounds, 8959, 8959, 8959)
     end)
 
     test(event .. " retires open and queued state when the current roster excludes the senders", function()
         local w = new()
         w:receive("D3:a1:0", "Lin")
-        w:receive("D3:a2:0", "Paz-Other")
+        w:receive("D3:a2:0", "Paz Other")
         w:advance(10)
         w.combat = true
-        w:receive("F1:a2", "Paz-Other")
+        w:receive("F1:a2", "Paz Other")
         w.roster.party1, w.roster.party2 = { "Nox" }, { "Zed" }
         w:event(unpack(args))
 
@@ -130,7 +175,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.combat = false
         w:receive("F1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.")
+        expect(w.warnings, hold, "Hold the pull. Paz Other is eating/drinking.")
         expect(w.sounds, 8959, 8959)
     end)
 end
@@ -155,14 +200,14 @@ end)
 test("a sender leaving the roster preserves another sender's Hold", function()
     local w = new()
     w:receive("D3:a1:0", "Lin")
-    w:receive("D3:a2:0", "Paz-Other")
+    w:receive("D3:a2:0", "Paz Other")
     w.roster.party1 = { "Nox" }
     w:event("GROUP_ROSTER_UPDATE")
     w.roster.party1 = { "Lin" }
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    w:receive("F1:a2", "Paz-Other")
-    expect(w.warnings, hold, "Hold the pull. Paz-Other is eating/drinking.", done)
+    w:receive("F1:a2", "Paz Other")
+    expect(w.warnings, hold, "Hold the pull. Paz Other is eating/drinking.", done)
     expect(w.sounds, 8959, 8959)
 end)
 
@@ -229,11 +274,11 @@ end)
 
 for _, queued in ipairs({ false, true }) do
     local pairing = queued and "queued Done" or "open Hold"
-    test("an unrelated unreadable realm cannot retain a departed sender's " .. pairing, function()
+    test("a replacement with the same first name cannot retain the departed sender's " .. pairing, function()
         local w = new()
         if queued then queueDone(w) else w:receive("D3:a1:0", "Lin") end
         if not queued then w:advance(10) end
-        w.roster.party1, w.roster.party2 = { "Nox" }, { "Zed", secret }
+        w.roster.party1, w.roster.party2 = { "Lin", "South" }, { "Zed" }
         w:event("GROUP_ROSTER_UPDATE")
 
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
@@ -305,7 +350,7 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
             if category == home then return homeRaid end
             return false
         end
-        w:receive("D3:a2:0", "Paz-Other")
+        w:receive("D3:a2:0", "Paz Other")
         w:receive("D3:a1:0", "Lin")
         w:advance(10)
         w.combat = true
@@ -314,9 +359,9 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
         if event == "GROUP_LEFT" then w:event(event, home, "Party-1") else w:event(event) end
 
         inHome, inInstance, homeRaid, w.combat = true, false, false, false
-        w:receive("F1:a2", "Paz-Other")
+        w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, "Hold the pull. Paz-Other is eating/drinking.", hold)
+        expect(w.warnings, "Hold the pull. Paz Other is eating/drinking.", hold)
         expect(w.sounds, 8959, 8959)
     end
 end)
