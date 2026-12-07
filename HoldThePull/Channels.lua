@@ -314,13 +314,15 @@ local function displayName(unit, full)
         or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true) then return full end
 
     local first = validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
-    if first or not full then return first end
+    if first and full and first ~= full then return first end
+    local name = first or full
+    if not name then return end
     local separators = Constants and Constants.CharacterNameSeparatorConsts
     local separator = separators and separators.CHARACTERNAME_SURNAME_SEPARATOR
     if isSecret(separator) or type(separator) ~= "string" or separator == "" then separator = " " end
-    local split = full:find(separator, 1, true)
-    if split then return validName(full:sub(1, split - 1)) end
-    return full
+    local split = name:find(separator, 1, true)
+    if split then return validName(name:sub(1, split - 1)) end
+    return name
 end
 
 local function groupSize(raid)

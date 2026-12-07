@@ -76,6 +76,15 @@ test("the viewer chooses surnames for peer banners and slash previews", function
     end
 end)
 
+test("a combined name from the first-name helper still respects hidden surnames", function()
+    local w = new(nil, names)
+    w.regionalNames = true
+    w.api.NameUtil.GetUnitFirstName = w.api.GetUnitName
+    w:receive("D3:b1:0", "Fern-Ash East")
+    w.api.SlashCmdList.HTP("test")
+    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Fern-Ash is eating/drinking.")
+end)
+
 test("missing first-name helpers split a readable full name on the literal client separator", function()
     local w = new(nil, names)
     w.regionalNames = true
@@ -533,4 +542,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 45)
+report("Roster security scenarios", 46)
