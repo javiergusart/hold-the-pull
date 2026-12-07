@@ -3,13 +3,13 @@ local test, report = client.suite()
 local function noop() end
 
 local function session(db, version)
-    local w = { db = db, created = 0, windows = {}, text = {} }
-    local api = {
-        HoldThePullDB = db, UIParent = {}, CLOSE = "Close",
-        C_AddOns = { GetAddOnMetadata = function(name, key)
-            if name == "HoldThePull" and key == "Version" then return version end
-        end },
-    }
+    local w = client.new(db, nil, function(world, loaded) world.load = loaded end)
+    w.db, w.created, w.windows, w.text = db, 0, {}, {}
+    local api = w.api
+    api.CLOSE = "Close"
+    api.C_AddOns = { GetAddOnMetadata = function(name, key)
+        if name == "HoldThePull" and key == "Version" then return version end
+    end }
     local function setText(_, text) table.insert(w.text, text) end
     local function fontString()
         return { SetText = setText, SetPoint = noop, SetWidth = noop, SetJustifyH = noop,
@@ -41,20 +41,30 @@ local function session(db, version)
             if window.shown and window.OnShow then window:OnShow() end
         end
     end
-    local addon = { access = { inCombat = function() return w.combat end } }
-    setfenv(assert(loadfile("HoldThePull/WhatsNew.lua")), setmetatable(api, { __index = _G }))("HoldThePull", addon)
-    w.api, w.notes = api, addon.whatsNew
     return w
+end
+
+local function loginCounts(db, ...)
+    local counts = {}
+    for _, version in ipairs({ ... }) do
+        local w = session(db, version)
+        w.load()
+        w:event("PLAYER_LOGIN")
+        w:event("PLAYER_ENTERING_WORLD", true, false)
+        for _, window in ipairs(w.windows) do client.assert(window.shown) end
+        counts[#counts + 1] = #w.windows
+    end
+    return counts
 end
 
 local assert = client.assert
 test("a fresh install waits for startup and shows the version and player changes", function()
     local w = session({}, "1.1.0")
-    w.notes.show()
+    w.addon.whatsNew.show()
     assert(w.created == 0)
-    w.notes.load()
+    w.load()
     assert(w.created == 0 and w.db.lastSeenVersion == nil)
-    w.notes.show()
+    w:event("PLAYER_LOGIN")
     assert(#w.windows == 1 and w.windows[1].shown and w.db.lastSeenVersion == "1.1.0")
     local text = table.concat(w.text, "\n")
     for _, change in ipairs({ "1.1.0", "surnames", "hyphenated", "/htp test", "Group Chat Line",
@@ -65,24 +75,24 @@ end)
 
 test("closing the popup keeps it closed through later events and a reload", function()
     local w = session({}, "1.1.0")
-    w.notes.load()
-    w.notes.show()
+    w.load()
+    w:event("PLAYER_LOGIN")
     w.close:OnClick()
-    w.notes.show()
+    w:event("PLAYER_ENTERING_WORLD", true, false)
     assert(#w.windows == 1 and not w.windows[1].shown)
 
     local reload = session(w.db, "1.1.0")
-    reload.notes.load()
-    reload.notes.show()
+    reload.load()
+    reload:event("PLAYER_LOGIN")
     assert(reload.created == 0)
 end)
 
 test("an update records the installed version only when its popup becomes visible", function()
     local w = session({ lastSeenVersion = "1.1.0" }, "1.1.1")
     w.uiHidden = true
-    w.notes.load()
-    w.notes.show()
-    w.notes.show()
+    w.load()
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
     assert(w.db.lastSeenVersion == "1.1.0" and #w.windows == 1)
     w:revealUI()
     assert(w.db.lastSeenVersion == "1.1.1")
@@ -91,27 +101,50 @@ end)
 test("combat defers creation and preserves the previous version until the retry", function()
     local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
     w.combat = true
-    w.notes.load()
-    w.notes.show()
+    w.load()
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
     assert(w.created == 0 and w.db.lastSeenVersion == "1.0.0")
     w.combat = false
-    w.notes.show()
+    w:event("PLAYER_REGEN_ENABLED")
     assert(#w.windows == 1 and w.windows[1].shown and w.db.lastSeenVersion == "1.1.0")
 end)
 
 test("missing version metadata leaves the previous version alone", function()
     local w = session({ lastSeenVersion = "1.0.0" }, nil)
-    w.notes.load()
-    w.notes.show()
+    w.load()
+    w:event("PLAYER_LOGIN")
     assert(w.created == 0 and w.db.lastSeenVersion == "1.0.0")
 end)
 
 test("a missing metadata API leaves the popup closed", function()
     local w = session({}, "1.1.0")
     w.api.C_AddOns = nil
-    w.notes.load()
-    w.notes.show()
+    w.load()
+    w:event("PLAYER_LOGIN")
     assert(w.created == 0 and w.db.lastSeenVersion == nil)
 end)
 
-report("What's New", 6)
+test("repeat logins and downgrades skip versions already displayed", function()
+    local db = {}
+    client.expect(loginCounts(db, "1.1.0", "1.1.0", "1.1.1", "1.1.0"), 1, 0, 1, 0)
+    assert(db.lastSeenVersion == "1.1.1")
+end)
+
+test("upgrading a legacy save remembers the previous version through downgrade and reupgrade", function()
+    local db = { lastSeenVersion = "1.1.0" }
+    client.expect(loginCounts(db, "1.1.1", "1.1.0", "1.1.1"), 1, 0, 0)
+    assert(db.lastSeenVersion == "1.1.1")
+end)
+
+test("leaving the UI hidden keeps the version eligible for the next login", function()
+    local db = { lastSeenVersion = "1.1.0" }
+    local w = session(db, "1.1.1")
+    w.uiHidden = true
+    w.load()
+    w:event("PLAYER_LOGIN")
+    assert(#w.windows == 1 and db.lastSeenVersion == "1.1.0")
+    client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.1"), 0, 1, 0)
+end)
+
+report("What's New", 9)
