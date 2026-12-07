@@ -2,7 +2,7 @@
 ## Title: HoldThePull
 ## Notes: When the addon recognizes your food or drink buff, it can send a Hold.
 ## Author: javiergusart
-## Version: @project-version@
+## Version: 1.1.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon
 ## Category: Chat
 ## X-License: All Rights Reserved
