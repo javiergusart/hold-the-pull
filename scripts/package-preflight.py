@@ -101,6 +101,14 @@ def verify_zip(archive, source, commit, version):
         version_bytes = version.encode("utf-8")
         if toc != source_toc.replace(b"@project-version@", version_bytes):
             raise ValueError("Packaged TOC differs from the source TOC after version substitution")
+        if b"## Version: @project-version@" not in source_toc:
+            fixed_version = re.search(rb"^## Version: (\d+\.\d+\.\d+)$", source_toc, re.M)
+            if not fixed_version:
+                raise ValueError("Expected a numeric version in the source TOC")
+            version_bytes = fixed_version[1]
+            commit_build = re.fullmatch(r"[0-9a-f]{7,40}", version) and commit.startswith(version)
+            if not commit_build and version.removeprefix("v").encode() != version_bytes:
+                raise ValueError(f"TOC version does not match {version}")
         for field, value in ((b"Author", b"javiergusart"), (b"Version", version_bytes)):
             fields = re.findall(rb"^[ \t]*##[ \t]*" + field + rb"[ \t]*:.*$", toc, re.I | re.M)
             if fields != [b"## " + field + b": " + value]:
@@ -117,7 +125,7 @@ def verify_zip(archive, source, commit, version):
                 raise ValueError(f"Packaged file differs from the source blob for {name!r}")
 
     print(f"Verified {len(shipped_files)} files under HoldThePull/ with {len(load_entries)} TOC load entries")
-    print(f"TOC version {version}, author javiergusart")
+    print(f"TOC version {version_bytes.decode()}, author javiergusart")
     print(f"Source commit {commit}")
     return len(shipped_files), len(load_entries)
 
