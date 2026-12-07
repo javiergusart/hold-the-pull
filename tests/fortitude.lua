@@ -22,6 +22,7 @@ local function world()
     local db = { enabled = true, fortitude = true }
     local env = setmetatable({
         HoldThePullDB = db,
+        issecretvalue = function(value) return value == secret end,
         CompactPartyFrame = party,
         InCombatLockdown = function() return w.combat end,
         UnitGUID = function(unit) return w.units[unit].guid end,
@@ -74,7 +75,8 @@ local function world()
         w.created = w.created + 1
         return overlay
     end
-    local addon = { isSecret = function(value) return value == secret end }
+    local addon = {}
+    setfenv(assert(loadfile("HoldThePull/SecretValues.lua")), env)("HoldThePull", addon)
     setfenv(assert(loadfile("HoldThePull/Fortitude.lua")), env)("HoldThePull", addon)
     w.env, w.db, w.refresh, w.event = env, db, addon.fortitude.refresh, addon.fortitude.onEvent
     function w:visible(index)

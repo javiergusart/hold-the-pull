@@ -20,7 +20,7 @@ local function match(aura)
     if isSecret(spell) or type(spell) ~= "number" then return end
     if not spells[spell] then return false end
     local id = aura.auraInstanceID
-    if not isSecret(id) and type(id) == "number" and id > 0 and id % 1 == 0 then return id end
+    if addon.isPositiveInteger(id) then return id end
     return true
 end
 

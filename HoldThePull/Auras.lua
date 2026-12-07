@@ -1,5 +1,6 @@
 local _, addon = ...
 local isSecret = addon.isSecret
+local positiveInteger = addon.isPositiveInteger
 
 local drinks = {
     [430] = true, [431] = true, [432] = true, [1133] = true, [1135] = true, [1137] = true,
@@ -15,14 +16,6 @@ local foods = {
 }
 
 local names = { Drink = "drink", Food = "food" }
-
-local function positiveInteger(value)
-    return type(value) == "number" and value > 0 and value < math.huge and value % 1 == 0
-end
-
-local function validInstanceID(id)
-    return not isSecret(id) and positiveInteger(id)
-end
 
 local function readDuration(id, now)
     local duration = C_UnitAuras.GetAuraDuration("player", id)
@@ -993,6 +986,6 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { validInstanceID = validInstanceID, allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
+addon.auras = { allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

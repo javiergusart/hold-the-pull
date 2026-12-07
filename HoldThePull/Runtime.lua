@@ -1,6 +1,7 @@
 local _, addon = ...
 local auras, power, comms, timing = addon.auras, addon.power, addon.comms, addon.timing
 local isSecret, channels = addon.isSecret, addon.channels
+local positiveInteger = addon.isPositiveInteger
 local thankBuffers = addon.thankBuffers
 
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
@@ -1457,9 +1458,9 @@ local function readDrinkIDs(ids, allowEmpty, generation, excluded)
     local count = 0
     for id, value in pairs(ids) do
         count = count + 1
-        if count > maxDrinkIDs or isSecret(value) or not auras.validInstanceID(id)
+        if count > maxDrinkIDs or isSecret(value) or not positiveInteger(id)
             or (excluded and excluded[id]) then return end
-        if value ~= true and not (generation and auras.validInstanceID(value) and value <= generation) then return end
+        if value ~= true and not (generation and positiveInteger(value) and value <= generation) then return end
     end
     return { ids = ids, count = count, generation = generation }
 end
@@ -1468,8 +1469,8 @@ local function readSlotCount(slots)
     if isSecret(slots) or not (type(slots) == "table" and next(slots)) then return end
     local count = 0
     for spell, amount in pairs(slots) do
-        if isSecret(spell) or not (spell == 0 or auras.validInstanceID(spell))
-            or not auras.validInstanceID(amount) then return end
+        if isSecret(spell) or not (spell == 0 or positiveInteger(spell))
+            or not positiveInteger(amount) then return end
         count = count + amount
         if count > maxDrinkIDs then return end
     end
@@ -1478,7 +1479,7 @@ end
 
 local function readRetiredGeneration(resume)
     local generation = resume.retiredDrinkOccupancyGeneration
-    if auras.validInstanceID(generation) and generation > 1 and generation < 2 ^ 52 then return generation end
+    if positiveInteger(generation) and generation > 1 and generation < 2 ^ 52 then return generation end
 end
 
 local function readAnonymousAges(lists, spells, generation)
@@ -1491,8 +1492,8 @@ local function readAnonymousAges(lists, spells, generation)
         local count, latest = 0, 0
         for index, age in pairs(list) do
             count = count + 1
-            if not auras.validInstanceID(index) or index > spells[spell]
-                or not auras.validInstanceID(age) or age > generation then return end
+            if not positiveInteger(index) or index > spells[spell]
+                or not positiveInteger(age) or age > generation then return end
         end
         for index = 1, count do
             local age = list[index]
@@ -1509,7 +1510,7 @@ local function readDrinkSpells(bindings, ids, revealed, size)
     local byID, count = {}, 0
     for id, spell in pairs(bindings) do
         count = count + 1
-        if count > size or not auras.validInstanceID(id) or not auras.validInstanceID(spell)
+        if count > size or not positiveInteger(id) or not positiveInteger(spell)
             or (ids and not (ids[id] or (revealed and revealed.ids[id]))) then return end
         byID[id] = spell
     end
@@ -1520,20 +1521,20 @@ local function readPossibleSpells(savedChoices, spells)
     if isSecret(savedChoices) or not (type(savedChoices) == "table" and next(savedChoices)) then return end
     local possible, count = {}, 0
     for id, choice in pairs(savedChoices) do
-        if not auras.validInstanceID(id) or isSecret(choice) then return end
+        if not positiveInteger(id) or isSecret(choice) then return end
         if type(choice) == "table" then
             if not next(choice) then return end
             local alternatives = {}
             for spell, included in pairs(choice) do
                 count = count + 1
                 if count > maxDrinkIDs or isSecret(included)
-                    or not (included == true and auras.validInstanceID(spell) and spells[spell]) then return end
+                    or not (included == true and positiveInteger(spell) and spells[spell]) then return end
                 alternatives[spell] = true
             end
             possible[id] = alternatives
         else
             count = count + 1
-            if count > maxDrinkIDs or not auras.validInstanceID(choice) or not spells[choice] then return end
+            if count > maxDrinkIDs or not positiveInteger(choice) or not spells[choice] then return end
             possible[id] = choice
         end
     end
@@ -1591,7 +1592,7 @@ local function readDrinkRecord(ids, slots, bindings, generation)
                 record.slots.limits = limits
             end
             local limit = slots.limit
-            if auras.validInstanceID(limit) and limit < size then record.slots.limit = limit end
+            if positiveInteger(limit) and limit < size then record.slots.limit = limit end
         elseif record.count == 0 then return end
     elseif record then
         record.byID = readDrinkSpells(bindings, record.ids, nil, record.count)
@@ -1606,7 +1607,7 @@ local function restoreRetirement(resume)
     if not isSecret(variants) and type(variants) == "table" then
         local records, total = {}, 0
         for index, variant in pairs(variants) do
-            if not auras.validInstanceID(index) or index > maxDrinkIDs or isSecret(variant) then
+            if not positiveInteger(index) or index > maxDrinkIDs or isSecret(variant) then
                 return { zone = zone }
             end
             local record
@@ -1633,7 +1634,7 @@ local function restoreRetirement(resume)
         return { zone = zone }
     end
     local id = resume.retiredDrinkID
-    if auras.validInstanceID(id) then return { zone = zone, ids = { [id] = true }, count = 1 } end
+    if positiveInteger(id) then return { zone = zone, ids = { [id] = true }, count = 1 } end
     return { zone = zone }
 end
 

@@ -45,14 +45,10 @@ local sections = {
 local registered = {}
 local legacyHeal
 
-local function validSpellID(id)
-    return not isSecret(id) and type(id) == "number" and id > 0 and id < math.huge and id % 1 == 0
-end
-
 local function resolveLegacyHeal(spell)
     if not spell or spell == "" then return end
     local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(tonumber(spell) or spell)
-    if info and validSpellID(info.spellID) then return info.spellID end
+    if info and addon.isPositiveInteger(info.spellID) then return info.spellID end
 end
 
 local function load()
@@ -72,7 +68,7 @@ local function load()
     if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end
     db.manaPercent = math.floor(mana / 5 + 0.5) * 5
 
-    if not validSpellID(db.heal) then
+    if not addon.isPositiveInteger(db.heal) then
         legacyHeal = type(db.heal) == "string" and db.heal:match("^%s*(.-)%s*$") or nil
         if legacyHeal == "" and not db.needMana then legacyHeal = nil end
         local migrated = resolveLegacyHeal(legacyHeal)
@@ -142,7 +138,7 @@ local function spellChoices()
             for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
                 local item = book.GetSpellBookItemInfo(slot, bank)
                 if item and item.itemType == spell and not item.isPassive and not item.isOffSpec
-                    and validSpellID(item.spellID) and not added[item.spellID] and not isSecret(item.name)
+                    and addon.isPositiveInteger(item.spellID) and not added[item.spellID] and not isSecret(item.name)
                     and type(item.name) == "string" and item.name ~= "" then
                     local name = item.name
                     if not isSecret(item.subName) and type(item.subName) == "string" and item.subName ~= "" then
