@@ -130,8 +130,6 @@ end
 
 addon.strings = {
     enUS = enUS,
-    defaultHold = enUS.defaultHold,
-    finishMessage = enUS.finishMessage,
     chatVisibleBytes = chatVisibleBytes,
     cleanMessage = cleanMessage,
     warningMessage = warningMessage,
