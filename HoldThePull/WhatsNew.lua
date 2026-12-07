@@ -10,7 +10,13 @@ local changes = table.concat({
 
 local function load()
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
-    if type(version) == "string" and version:find("%S") and version ~= HoldThePullDB.lastSeenVersion then
+    if type(version) ~= "string" or not version:find("%S") then return end
+    local db = HoldThePullDB
+    if type(db.seenVersions) ~= "table" then db.seenVersions = {} end
+    if type(db.lastSeenVersion) == "string" then
+        db.seenVersions[db.lastSeenVersion] = true
+    end
+    if not db.seenVersions[version] then
         pendingVersion = version
     end
 end
@@ -47,6 +53,7 @@ local function show()
     close:SetScript("OnClick", function() frame:Hide() end)
 
     frame:SetScript("OnShow", function(self)
+        HoldThePullDB.seenVersions[version] = true
         HoldThePullDB.lastSeenVersion = version
         self:SetScript("OnShow", nil)
     end)
