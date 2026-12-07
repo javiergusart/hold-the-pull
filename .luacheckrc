@@ -6,6 +6,12 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
     "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
 }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
+files["HoldThePull/Fortitude.lua"].read_globals = {
+    "HoldThePullDB", "CompactPartyFrame", "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID",
+    "UnitIsVisible", "UnitIsConnected", "UnitInRange", "C_Secrets.ShouldAurasBeSecret",
+    "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByIndex",
+}
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion" }
 files["HoldThePull/WhatsNew.lua"].read_globals = { "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "CLOSE" }
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }

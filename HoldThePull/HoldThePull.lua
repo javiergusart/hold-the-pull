@@ -75,6 +75,7 @@ frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    addon.fortitude.onEvent(event, arg1, ...)
     if startup then
         if event == "GROUP_ROSTER_UPDATE" then
             startup.sawRoster, startup.roster = true, addon.channels.route()
@@ -114,6 +115,7 @@ end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
     settings.load()
+    addon.fortitude.refresh()
     addon.whatsNew.load()
     runtime.initialize()
     slash.register()
