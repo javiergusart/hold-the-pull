@@ -143,6 +143,22 @@ test("deltas show added Fortitude and reconcile updated and removed instances", 
     check(not w:visible(3))
 end)
 
+test("a confirmed removal clears the known instance even when range is unreadable", function()
+    local w = world()
+    w.units.party1.auras = { aura(1243, 42) }
+    w.refresh()
+    check(w:visible(2))
+    w.env.UnitInRange = function() return secret, secret end
+    w.units.party1.auras = { aura(21564, 43) }
+    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 42 } })
+    check(w:visible(2))
+    w.units.party1.auras = {}
+    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 43 }, updatedAuraInstanceIDs = { 7 } })
+    check(not w:visible(2))
+    w.event("PLAYER_REGEN_ENABLED")
+    check(not w:visible(2))
+end)
+
 test("icons follow the displayed party member through layout and identity changes", function()
     local w = world()
     w.units.party1.auras = { aura(1243, 1) }
@@ -286,4 +302,4 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 10)
+report(("Fortitude scenarios (%d checks)"):format(checks), 11)

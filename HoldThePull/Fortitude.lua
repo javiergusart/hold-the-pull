@@ -24,7 +24,7 @@ local function match(aura)
     return true
 end
 
-local function scan(unit)
+local function scan(unit, knownInstanceRemoved)
     local bySpell = C_UnitAuras.GetUnitAuraBySpellID
     local uncertain = false
     if bySpell then
@@ -56,7 +56,7 @@ local function scan(unit)
     end
     if uncertain then return end
     -- A missing result is also possible for an invisible or distant party member.
-    if unit ~= "player" then
+    if unit ~= "player" and not knownInstanceRemoved then
         local visible, connected = UnitIsVisible(unit), UnitIsConnected(unit)
         if isSecret(visible) or visible ~= true or isSecret(connected) or connected ~= true then return end
         local inRange, checked = UnitInRange(unit)
@@ -79,15 +79,15 @@ local function readUpdate(unit, update, previous)
         end
     end
     local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
-    if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit) end
     if previous and not isSecret(removed) and removed then
         for _, id in ipairs(removed) do
             if not isSecret(id) and (previous == true or previous == id) then
                 -- A different Fortitude rank or caster can still cover this member.
-                return scan(unit)
+                return scan(unit, previous == id)
             end
         end
     end
+    if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit) end
 end
 
 local function updateMember(member, icon, update, assignmentOnly)
