@@ -39,7 +39,7 @@ test("native settings are in their approved sections with their labels and defau
         { "thankBuffers", "Thank Buffers", false }, { "fortitude", "Show Fortitude Icon", false },
     }
     local option = w.option
-    assert(option.registered == "HoldThePull")
+    expect(w.registeredCategories, "HoldThePull")
     local names = {}
     for _, row in ipairs(option.rows) do
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)

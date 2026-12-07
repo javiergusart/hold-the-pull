@@ -16,37 +16,31 @@ local function install(env, world)
     env.MinimalSliderWithSteppersMixin = { Label = { Right = "Right" } }
 
     local function makeSetting(key, label, default, get, set)
-        local setting = { key = key, label = label, default = default, get = get, set = set, controls = {} }
-        function setting:GetValue() return self.get() end
-        function setting:GetName() return self.label end
-        function setting:ApplyValue(value)
+        local setting = { label = label, default = default, GetValue = get, controls = {} }
+        function setting:SetValue(value)
             assert(type(value) == type(self.default))
-            if value ~= self:GetValue() then self.set(value) end
+            if value ~= self:GetValue() then set(value) end
             self.notifications = (self.notifications or 0) + 1
             if self.changed then self.changed(self, value) end
             for control in pairs(self.controls) do control:SetValue(value) end
         end
-        function setting:SetValue(value)
-            self:ApplyValue(value)
-        end
         function setting:SetValueToDefault()
-            self:ApplyValue(self.default)
+            self:SetValue(self.default)
         end
         function setting:SetValueChangedCallback(fn) self.changed = fn end
         world.option.settings[key] = setting
         return setting
     end
 
-    local function addControl(_, setting, kind, tooltip, choices)
+    local function addControl(setting, kind, tooltip, choices)
         local option = world.option
         option.rows[#option.rows + 1] = {
-            setting = setting, key = setting.key, label = setting.label, default = setting.default,
-            kind = kind, tooltip = tooltip, choices = choices,
+            label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
         }
     end
 
     env.Settings = {
-        VarType = { Boolean = "boolean", String = "string", Number = "number" },
+        VarType = { Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, id = 41 }
             local category = { name = name, GetID = function() return world.option.id end }
@@ -65,19 +59,19 @@ local function install(env, world)
             assert(variable == "HoldThePullMinimap" and varType == "boolean")
             return makeSetting("minimap", label, default, get, set)
         end,
-        CreateCheckbox = function(category, setting, tooltip)
-            addControl(category, setting, "checkbox", tooltip)
+        CreateCheckbox = function(_, setting, tooltip)
+            addControl(setting, "checkbox", tooltip)
         end,
         CreateSliderOptions = function(min, max, step)
             return { min = min, max = max, step = step, SetLabelFormatter = function(self, position, format)
                 self[position] = format
             end }
         end,
-        CreateSlider = function(category, setting, options, tooltip)
-            addControl(category, setting, "slider", tooltip, options)
+        CreateSlider = function(_, setting, options, tooltip)
+            addControl(setting, "slider", tooltip, options)
         end,
-        CreateDropdown = function(category, setting, options, tooltip)
-            addControl(category, setting, "dropdown", tooltip, options)
+        CreateDropdown = function(_, setting, options, tooltip)
+            addControl(setting, "dropdown", tooltip, options)
         end,
         CreateControlTextContainer = function()
             local entries = {}
@@ -86,25 +80,21 @@ local function install(env, world)
                 GetData = function() return entries end,
             }
         end,
-        CreateSettingInitializerData = function(setting, options, tooltip)
-            return { name = setting:GetName(), setting = setting, options = options, tooltip = tooltip }
+        CreateSettingInitializerData = function(setting, _, tooltip)
+            return { name = setting.label, setting = setting, tooltip = tooltip }
         end,
         CreateSettingInitializer = function(template, data)
             return { template = template, data = data, AddSearchTags = function() end }
         end,
         RegisterAddOnCategory = function(category)
-            world.option.registered = category.name
             world.registeredCategories[#world.registeredCategories + 1] = category.name
         end,
         OpenToCategory = function(categoryID)
             world.openedCategories[#world.openedCategories + 1] = categoryID
         end,
     }
-    env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip, addSearchTags)
-        return {
-            name = name, buttonText = buttonText, buttonClick = buttonClick,
-            tooltip = tooltip, addSearchTags = addSearchTags,
-        }
+    env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
+        return { name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip }
     end
     env.CreateSettingsListSectionHeaderInitializer = function(name)
         return { kind = "header", name = name }

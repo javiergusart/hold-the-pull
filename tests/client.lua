@@ -212,8 +212,7 @@ local function client(db, change, startup)
         Enum = {
             PowerType = { Mana = 0 },
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
-            SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, InvalidChatType = 4,
-                NotInGroup = 5, ChannelThrottle = 8, GeneralError = 9, AddOnMessageLockdown = 11 },
+            SendAddonMessageResult = { Success = 0, GeneralError = 9 },
             SpellBookSpellBank = { Player = 0 },
             SpellBookItemType = { Spell = 1 },
         },
