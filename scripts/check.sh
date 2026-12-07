@@ -36,7 +36,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=29
+    expected_files=30
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -72,7 +72,7 @@ case "$#:${1-}" in
         require_python_module yaml PyYAML
         for lua in lua5.1 luajit; do
             printf 'Running tests with %s\n' "$lua"
-            for suite in run drink-alert roster-security thank-buffers-security; do
+            for suite in run drink-alert roster-security thank-buffers-security whats-new; do
                 require_nonempty_file "tests/$suite.lua"
                 "$lua" "tests/$suite.lua"
             done
