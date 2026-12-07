@@ -24,8 +24,7 @@ local function preview()
     end
     local renderer = RaidWarningUtil and RaidWarningUtil.AddMessage
     if not renderer then return end
-    local name = UnitName("player")
-    if not addon.channels.validName(name) then name = L.fallbackPlayer end
+    local name = addon.channels.displayName("player") or L.fallbackPlayer
     addon.banner.show(strings.warningMessage(name))
 end
 

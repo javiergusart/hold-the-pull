@@ -288,27 +288,39 @@ local function raidOfficer()
 end
 
 local function validName(name)
-    if isSecret(name) or type(name) ~= "string" or not name:match("^[^%s%-%c]+$") then return end
-    local lower = name:lower()
+    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c")
+        or name:find("^[ %-]") or name:find("[ %-]$") then return end
     local placeholder = UNKNOWNOBJECT
-    if not isSecret(placeholder) and type(placeholder) == "string" and lower == placeholder:lower() then return end
-    return lower
+    if not isSecret(placeholder) and type(placeholder) == "string"
+        and name:lower() == placeholder:lower() then return end
+    return name
 end
 
-local function unitIdentity(unit)
-    local fullName = UnitFullName or UnitName
-    if not fullName then return end
-    local name, realm = fullName(unit)
-    name = validName(name)
-    if not name then return end
-    if not isSecret(realm) and (realm == nil or realm == "") then
-        realm = GetNormalizedRealmName and GetNormalizedRealmName()
+local function readNameAPI(fn, ...)
+    if type(fn) == "function" then
+        local ok, value = pcall(fn, ...)
+        if ok and not isSecret(value) then return value end
     end
-    if not isSecret(realm) and type(realm) == "string" then
-        realm = realm:gsub("%s", "")
-        if realm ~= "" and not realm:find("%c") then return name, realm:lower() end
-    end
-    return name
+end
+
+local function unitFullName(unit)
+    local get = GetUnitName or (NameUtil and NameUtil.FormatUnitNameForDisplay)
+    return validName(readNameAPI(get, unit))
+end
+
+local function displayName(unit, full)
+    full = full or unitFullName(unit)
+    if full and (readNameAPI(RegionalUniqueNamesEnabled) == false
+        or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true) then return full end
+
+    local first = validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
+    if first or not full then return first end
+    local separators = Constants and Constants.CharacterNameSeparatorConsts
+    local separator = separators and separators.CHARACTERNAME_SURNAME_SEPARATOR
+    if isSecret(separator) or type(separator) ~= "string" or separator == "" then separator = " " end
+    local split = full:find(separator, 1, true)
+    if split then return validName(full:sub(1, split - 1)) end
+    return full
 end
 
 local function groupSize(raid)
@@ -334,9 +346,9 @@ local function observeRoster(channel, previous)
     local slots = raid and count or count - 1
     local members, visible = { count = count }, {}
     for index = 1, slots do
-        local name, realm = unitIdentity((raid and "raid" or "party") .. index)
-        if realm then
-            local key = name .. "-" .. realm
+        local name = unitFullName((raid and "raid" or "party") .. index)
+        if name then
+            local key = name:lower()
             if not visible[key] then
                 members[#members + 1] = key
                 visible[key] = true
@@ -356,30 +368,31 @@ local function observeRoster(channel, previous)
     return members, true
 end
 
--- A false result means the readable roster had no match. A nil result leaves an existing Hold paired.
-local function senderKey(sender, channel)
-    if isSecret(sender) or not (type(sender) == "string" and #sender <= 128) then return end
-    local name, realm = sender:match("^([^%s%-%c]+)%-([^%s%c]+)$")
-    name = validName(name or sender)
-    if not name then return end
-    if realm then realm = realm:lower() end
-    local player, playerRealm = unitIdentity("player")
-    if not playerRealm then return end
-    if name == player and (not realm or realm == playerRealm) then return end
+local function senderKey(sender)
+    if not validName(sender) then return end
+    if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
+    return sender and sender:lower()
+end
 
+-- A false result confirms absence. An unreadable roster leaves an existing Hold paired.
+local function rosterMember(key, channel)
+    local player = unitFullName("player")
+    if not player or key == player:lower() then return end
     local raid = channel == "RAID"
     local count, instance = groupSize(raid)
     if not count or instance then return end
-    local matchedRealm, unresolved
+    local matchedUnit, matchedName, unresolved
     for index = 1, raid and count or count - 1 do
-        local member, memberRealm = unitIdentity((raid and "raid" or "party") .. index)
-        if not member or (name == member and not memberRealm) then unresolved = true end
-        if name == member and memberRealm and (not realm or realm == memberRealm) then
-            if matchedRealm then return end
-            matchedRealm = memberRealm
+        local unit = (raid and "raid" or "party") .. index
+        local member = unitFullName(unit)
+        if not member then
+            unresolved = true
+        elseif key == member:lower() then
+            if matchedUnit then return end
+            matchedUnit, matchedName = unit, member
         end
     end
-    if matchedRealm and (realm or not unresolved) then return name .. "-" .. matchedRealm end
+    if matchedUnit then return matchedUnit, matchedName end
     if not unresolved then return false end
 end
 
@@ -389,6 +402,7 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEn
     restoreInstanceDelivery = restoreInstanceDelivery,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
     raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
+    rosterMember = rosterMember, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
     homeBreakAvailable = homeBreakAvailable, admitDelivery = admitDelivery,
     homeHistory = function() return senderHomeID or restoredHomeID, lastDepartedHomeID end,

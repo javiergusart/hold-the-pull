@@ -16,8 +16,10 @@ files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion" }
 files["HoldThePull/WhatsNew.lua"].read_globals = { "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "CLOSE" }
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
-    "HoldThePullDB", "GetNormalizedRealmName", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid",
-    "LE_PARTY_CATEGORY_INSTANCE", "UnitFullName", "UnitName",
+    "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
+    "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
+    "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
@@ -52,7 +54,7 @@ files["HoldThePull/Runtime.lua"].read_globals = {
     "C_Timer.After",
 }
 files["HoldThePull/Access.lua"].read_globals = {
-    "HoldThePullDB", "UnitName", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
+    "HoldThePullDB", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }

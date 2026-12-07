@@ -14,6 +14,11 @@ local function enabled()
     return db.enabled and db.thankBuffers and channels.zone() ~= nil
 end
 
+-- Version 1.0 uses hyphen-delimited keys for saved emote cooldowns.
+local function casterNameKey(name)
+    if channels.validName(name) and not name:find("[%s%-]") then return name:lower() end
+end
+
 local function caster(aura)
     if isSecret(aura) or type(aura) ~= "table" then return end
     local helpful, source, own = aura.isHelpful, aura.sourceUnit, aura.isFromPlayerOrPlayerPet
@@ -24,8 +29,10 @@ local function caster(aura)
     local ok, isPlayer = pcall(UnitIsPlayer, source)
     if not ok or isSecret(isPlayer) or isPlayer ~= true then return end
 
-    local name, realm = (UnitFullName or UnitName)(source)
-    local key = channels.validName(name)
+    local getName = UnitFullName or UnitName
+    if type(getName) ~= "function" then return end
+    local name, realm = getName(source)
+    local key = casterNameKey(name)
     if not key or isSecret(realm) then return end
     if realm == nil or realm == "" then
         local localRealm = GetNormalizedRealmName and GetNormalizedRealmName()
@@ -49,8 +56,8 @@ end
 local function validKey(key)
     if isSecret(key) or type(key) ~= "string" or #key > 128 then return false end
     local name, realm = key:match("^([^%s%-%c]+)%-([^%s%c]+)$")
-    if realm then return channels.validName(name) == name and realm:lower() == realm end
-    return channels.validName(key) == key
+    if realm then return casterNameKey(name) == name and realm:lower() == realm end
+    return casterNameKey(key) == key
 end
 
 local function loadCooldowns()

@@ -170,8 +170,10 @@ local function receive(tag, payload, channel, sender)
     if isSecret(tag) or isSecret(payload) or isSecret(channel) or isSecret(sender) then return end
     if tag ~= prefix or not addonChannels[channel] or type(payload) ~= "string" or #payload > 40 then return end
     if group.homeRosterRoute() ~= channel then return end
-    local canonical = group.senderKey(sender, channel)
+    local canonical = group.senderKey(sender)
     if not canonical then return end
+    local unit, fullName = group.rosterMember(canonical, channel)
+    if not unit then return end
 
     local version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
     local entries = holds[channel]
@@ -183,7 +185,8 @@ local function receive(tag, payload, channel, sender)
         local origin = version == "3" and markerOrigin(id)
         if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
-        if showPeerHold(canonical, strings.warningMessage(sender, seconds)) then
+        local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
+        if showPeerHold(canonical, strings.warningMessage(name, seconds)) then
             entries[canonical] = { id = id }
         end
         return
@@ -213,11 +216,11 @@ local function refreshRecipients()
     local enabled = recipientBannersEnabled()
     for channel, entries in pairs(holds) do
         for sender, entry in pairs(entries) do
-            local canonical
-            if route == channel then canonical = group.senderKey(sender, channel) end
-            if enabled == false or (route and route ~= channel) or canonical == false then
+            local member
+            if route == channel then member = group.rosterMember(sender, channel) end
+            if enabled == false or (route and route ~= channel) or member == false then
                 entries[sender] = nil
-            elseif entry.showAfterCombat and enabled and canonical and not addon.access.inCombat() then
+            elseif entry.showAfterCombat and enabled and member and not addon.access.inCombat() then
                 addon.banner.show(strings.finishMessage, true)
                 entries[sender] = nil
             end

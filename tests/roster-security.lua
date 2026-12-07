@@ -100,6 +100,25 @@ test("missing name and preference APIs keep preview local and require a readable
     expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Player is eating/drinking.")
 end)
 
+test("the full-name formatter can supply roster and preview names when GetUnitName is unavailable", function()
+    local w = new(nil, names)
+    w.api.NameUtil.FormatUnitNameForDisplay = w.api.GetUnitName
+    w.api.GetUnitName = nil
+    w:receive("D3:a1:0", "Fern-Ash West-Wind")
+    w.api.SlashCmdList.HTP("test")
+    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.",
+        "Hold the pull. Fern-Ash Vale is eating/drinking.")
+end)
+
+test("a readable full roster match can receive while a different slot is unreadable", function()
+    local w = new(nil, names)
+    w.roster.party2 = { secret }
+    w:receive("D3:a1:0", "Fern-Ash East")
+    expect(w.warnings)
+    w:receive("D3:a1:0", "Fern-Ash West-Wind")
+    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.")
+end)
+
 test("a duplicate full roster identity cannot admit a Hold", function()
     local w = new(nil, names)
     w.roster.party2 = w.roster.party1
@@ -514,4 +533,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 43)
+report("Roster security scenarios", 45)

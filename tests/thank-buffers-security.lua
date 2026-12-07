@@ -52,6 +52,17 @@ test("a failed player check still lets the drink break run", function()
     expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
+test("unavailable caster names skip the thank and still announce the drink", function()
+    local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
+        grouped.group = "PARTY"
+        grouped.api.UnitFullName, grouped.api.UnitName = nil, nil
+    end)
+    w.auras = { w:drink() }
+    added(w, buff("target"))
+    expect(w.emotes)
+    expect(w.chat, "PARTY " .. client.hold)
+end)
+
 test("a solo player thanks the same caster once for two different buffs", function()
     local w = world({ thankBuffers = true, openWorld = false })
     added(w, buff("target", 17))
@@ -289,4 +300,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 14)
+report("Thank Buffers security scenarios", 15)
