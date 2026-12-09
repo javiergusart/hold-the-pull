@@ -1281,16 +1281,16 @@ property("MEAL-DUE leaving group retains Done across reload until the departed h
     end)
     expect(reloaded.chat)
     expect(reloaded.printed)
+    local original, other = "Original-" .. draw(10000), "Replacement-" .. draw(10000)
     reloaded.group = draw(2) == 1 and "RAID" or "PARTY"
-    reloaded:advance(draw(30))
     reloaded:event("GROUP_ROSTER_UPDATE")
-    reloaded:event("GROUP_JOINED", 1, "replacement")
-    reloaded:event("GROUP_LEFT", 1, "original")
+    reloaded:event("GROUP_JOINED", 1, other)
+    reloaded:event("GROUP_LEFT", 1, original)
     expect(reloaded.chat)
     reloaded.group = nil
-    reloaded:event("GROUP_LEFT", 1, "replacement")
+    reloaded:event("GROUP_LEFT", 1, other)
     reloaded.group = "RAID"
-    reloaded:event("GROUP_JOINED", 1, "original")
+    reloaded:event("GROUP_JOINED", 1, original)
     expect(reloaded.chat, "RAID " .. done)
 end)
 

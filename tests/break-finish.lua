@@ -1404,9 +1404,10 @@ test("a different meal spell with a hidden instance ID cancels earlier movement"
 end)
 
 for _, hidden in ipairs({ "food", "drink" }) do
-    test("MEAL-MOVE-COMPANION " .. hidden, function()
-        for _, visibility in ipairs({ "hidden slot", "secret spell", "no earlier update" }) do
-            for _, later in ipairs({ false, "visible", "hidden", "unreported" }) do
+    for _, visibility in ipairs({ "hidden slot", "secret spell", "no earlier update" }) do
+        for _, later in ipairs({ false, "visible", "hidden", "unreported" }) do
+            local name = ("MEAL-MOVE-COMPANION %s, %s, later %s"):format(hidden, visibility, tostring(later))
+            test(name, function()
                 local w, id = immediate(), draw(100000)
                 local food, drink = w:food(id, 30), w:drink(id + 1, 30)
                 food.spellId, drink.spellId = 25695, 25696
@@ -1444,9 +1445,9 @@ for _, hidden in ipairs({ "food", "drink" }) do
                 expect(w.chat, hold, done)
                 w:buffs()
                 expect(w.chat, hold, done)
-            end
+            end)
         end
-    end)
+    end
 end
 
 test("movement with a hidden meal finishes for the original group after a route change", function()
@@ -1579,18 +1580,22 @@ local function checkSavedExpiry(kind, deferred, reloadAt, duration, shield, chan
 end
 
 for _, kind in ipairs({ "drink", "food" }) do
-    test("MEAL-SAVED-CLOCK " .. kind, function()
-        for _, deferred in ipairs({ false, true }) do
-            for _, reloadAt in ipairs({ false, 0, 4 }) do
-                for _, duration in ipairs({ "timed", "unreadable", "extended", "readable again" }) do
+    for _, deferred in ipairs({ false, true }) do
+        for _, reloadAt in ipairs({ false, 0, 4 }) do
+            for _, duration in ipairs({ "timed", "unreadable", "extended", "readable again" }) do
+                local name = ("MEAL-SAVED-CLOCK %s %s %s reload %s"):format(kind,
+                    deferred and "deferred" or "active", duration, tostring(reloadAt))
+                test(name .. " behind a shield", function()
                     checkSavedExpiry(kind, deferred, reloadAt, duration, true, "PARTY")
-                    if duration == "timed" or duration == "unreadable" then
+                end)
+                if duration == "timed" or duration == "unreadable" then
+                    test(name .. " without a shield", function()
                         checkSavedExpiry(kind, deferred, reloadAt, duration, false, deferred and "RAID" or "PARTY")
-                    end
+                    end)
                 end
             end
         end
-    end)
+    end
 end
 
 test("an early removal after a restricted reload finishes a mixed break immediately", function()
@@ -1800,4 +1805,4 @@ test("MEAL-ID-REUSE a Drink cannot inherit an expiry from before another buff us
     end
 end)
 
-report("Break finish scenarios", 83)
+report("Break finish scenarios", 175)
