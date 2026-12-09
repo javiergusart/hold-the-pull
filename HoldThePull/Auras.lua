@@ -693,7 +693,7 @@ local function observeEnd(tracked, observation)
             ids[id], matched = nil, true
         else
             remaining = remaining + 1
-            if complete and spell > 0 and C_Secrets.ShouldSpellAuraBeSecret then
+            if complete and spell > 0 then
                 local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
                 if not ok or isSecret(restricted) or restricted ~= false then complete = false end
             end
@@ -717,7 +717,8 @@ local function observeEnd(tracked, observation)
         end
         return false
     end
-    return complete or (matched and remaining == 0 and not tracked.anonymous)
+    local removedAll = matched and remaining == 0 and not tracked.anonymous
+    return complete or removedAll, removedAll
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)
