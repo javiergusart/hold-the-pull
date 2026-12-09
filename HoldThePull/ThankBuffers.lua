@@ -19,15 +19,20 @@ local function casterNameKey(name)
     if channels.validName(name) and not name:find("[%s%-]") then return name:lower() end
 end
 
+local function unitCheck(fn, expected, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, result = pcall(fn, ...)
+    return ok and not isSecret(result) and result == expected
+end
+
 local function caster(aura)
     if isSecret(aura) or type(aura) ~= "table" then return end
-    local helpful, source, own = aura.isHelpful, aura.sourceUnit, aura.isFromPlayerOrPlayerPet
-    if isSecret(helpful) or helpful ~= true or isSecret(own) or own or isSecret(source)
+    local helpful, source = aura.isHelpful, aura.sourceUnit
+    if isSecret(helpful) or helpful ~= true or isSecret(source)
         or type(source) ~= "string" or source == "" then return end
-    local selfCast = UnitIsUnit("player", source)
-    if isSecret(selfCast) or selfCast or type(UnitIsPlayer) ~= "function" then return end
-    local ok, isPlayer = pcall(UnitIsPlayer, source)
-    if not ok or isSecret(isPlayer) or isPlayer ~= true then return end
+    if not unitCheck(UnitIsUnit, false, "player", source)
+        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
+        or not unitCheck(UnitIsPlayer, true, source) then return end
 
     local getName = UnitFullName or UnitName
     if type(getName) ~= "function" then return end
