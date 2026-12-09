@@ -28,8 +28,9 @@ local function scan(unit, knownInstanceRemoved)
     local bySpell = C_UnitAuras.GetUnitAuraBySpellID
     local uncertain = false
     if bySpell then
+        local secretSpell = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
         for spell in pairs(spells) do
-            if restricted(C_Secrets and C_Secrets.ShouldSpellAuraBeSecret, spell) then
+            if secretSpell and restricted(secretSpell, spell) then
                 uncertain = true
             else
                 local aura = bySpell(unit, spell)
@@ -41,8 +42,9 @@ local function scan(unit, knownInstanceRemoved)
             end
         end
     else
+        local secretIndex = C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret
         for index = 1, 255 do
-            if restricted(C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, "HELPFUL") then
+            if secretIndex and restricted(secretIndex, unit, index, "HELPFUL") then
                 uncertain = true
             else
                 local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL")
@@ -90,6 +92,13 @@ local function readUpdate(unit, update, previous)
     if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit) end
 end
 
+local function setShown(icon, shown)
+    if icon.shown ~= shown then
+        icon.texture:SetShown(shown)
+        icon.shown = shown
+    end
+end
+
 local function updateMember(member, icon, update, assignmentOnly)
     local unit = member.displayedUnit
     if isSecret(unit) then unit = nil end
@@ -106,7 +115,7 @@ local function updateMember(member, icon, update, assignmentOnly)
         icon.guid = guid
     end
     icon.unit = unit
-    icon.texture:SetShown(guid ~= nil and not not known[guid])
+    setShown(icon, guid ~= nil and not not known[guid])
 end
 
 local function assignmentChanged(member)
@@ -148,7 +157,7 @@ local function prepare()
             texture:SetAllPoints(overlay)
             texture:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
             texture:Hide()
-            icon = { overlay = overlay, texture = texture }
+            icon = { overlay = overlay, texture = texture, shown = false }
             icons[member] = icon
         end
         if icon.point ~= point then
@@ -177,7 +186,9 @@ local function hook(name, callback, owner)
 end
 
 function refresh()
-    enabled = HoldThePullDB and HoldThePullDB.enabled and HoldThePullDB.fortitude
+    local active = HoldThePullDB and HoldThePullDB.enabled and HoldThePullDB.fortitude
+    if not active and not enabled then return end
+    enabled = active
     local retained = {}
     if enabled then
         local ok, locked = pcall(InCombatLockdown)
@@ -195,7 +206,7 @@ function refresh()
             updateMember(member, icon)
             if icon.guid then retained[icon.guid] = known[icon.guid] end
         else
-            icon.texture:Hide()
+            setShown(icon, false)
             icon.guid, icon.unit = nil, nil
         end
     end
