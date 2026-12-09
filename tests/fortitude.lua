@@ -23,8 +23,9 @@ local function world()
     function party.GetRight() return w.right end
     function party.GetEffectiveScale() return w.scale end
     local db = { enabled = true, fortitude = true }
-    local env = setmetatable({
-        HoldThePullDB = db,
+    local game = client.new(db)
+    local env = game.api
+    local partyAPI = {
         CompactPartyFrame = party,
         PartyFrame = { OnAnyEditModeSystemAnchorChanged = function() end },
         EditModeManagerFrame = { ShouldRaidFrameUseHorizontalRaidGroups = function() return w.horizontal end },
@@ -48,8 +49,8 @@ local function world()
                 return w.units[unit].auras[index]
             end,
         },
-    }, { __index = _G })
-    env._G = env
+    }
+    for key, value in pairs(partyAPI) do env[key] = value end
     function env.CompactPartyFrame_Generate() env.CompactPartyFrame = party end
     function env.CompactRaidGroup_UpdateLayout() end
     function env.CompactUnitFrame_SetUnit(member, unit) member.displayedUnit = unit end
@@ -86,9 +87,8 @@ local function world()
         w.created = w.created + 1
         return overlay
     end
-    local addon = { isSecret = function(value) return value == secret end }
-    setfenv(assert(loadfile("HoldThePull/Fortitude.lua")), env)("HoldThePull", addon)
-    w.env, w.db, w.refresh, w.event = env, db, addon.fortitude.refresh, addon.fortitude.onEvent
+    w.env, w.db, w.refresh = env, db, game.addon.fortitude.refresh
+    function w.event(...) game:event(...) end
     function w:visible(index)
         local member = self.members[index]
         return self.partyShown and member.shown and self.icons[member].shown
@@ -282,6 +282,27 @@ test("a restricted reading preserves each character's last observation", functio
     check(not w:visible(2) and w:visible(3))
 end)
 
+test("a restriction change restores readable party icons on the first event", function()
+    local w = world()
+    w.units.party1.auras, w.units.party3.auras = { aura(1243, 1) }, { aura(1244, 3) }
+    w.refresh()
+    check(w:visible(2) and not w:visible(3) and w:visible(4))
+
+    w.env.C_Secrets.ShouldAurasBeSecret = function() return true end
+    w.units.party1.auras, w.units.party2.auras, w.units.party3.auras = {}, { aura(21564, 2) }, {}
+    w.units.raid1 = { guid = "raid-member", auras = { aura(1243, 4) } }
+    w.env.CompactUnitFrame_SetUnit(w.members[5], "raid1")
+    local reads = w.reads
+    w.event("ADDON_RESTRICTION_STATE_CHANGED")
+    check(w:visible(2) and not w:visible(3) and w:visible(4) and w.reads == reads)
+
+    w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
+    w.env.UnitInRange = function(unit) return unit ~= "party3", true end
+    w.event("ADDON_RESTRICTION_STATE_CHANGED")
+    check(not w:visible(2) and w:visible(3))
+    check(w:visible(4) and not w:visible(5))
+end)
+
 test("an incomplete scan cannot remove a known buff", function()
     local w = world()
     w.units.party4.auras = { aura(10937, 6) }
@@ -365,4 +386,4 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 13)
+report(("Fortitude scenarios (%d checks)"):format(checks), 14)
