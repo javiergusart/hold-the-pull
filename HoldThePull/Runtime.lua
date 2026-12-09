@@ -1215,7 +1215,7 @@ local function observe(event, setting, update)
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        if routeChanged or homeChanged or interrupted then state.doneAt = nil end
+        if event == "PLAYER_STARTED_MOVING" and state.endConfirmed then state.doneAt = nil end
         finishDelivery(state, channel, zone, now)
         if state.delivery or state.rearm ~= "clear" then return end
         state, rearmed = nil, true

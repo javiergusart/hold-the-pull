@@ -916,4 +916,20 @@ test("a known replacement spell stays protected when its aura instance ID is hid
     end
 end)
 
-report("Break finish scenarios", 44)
+test("converting a party to a raid preserves the natural expiry deadline", function()
+    local w = immediate()
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(81, 5))
+    w:advance(5)
+    w:buffs()
+    w:advance(0.1)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, hold)
+    w:advance(0.89)
+    expect(w.chat, hold)
+    w:advance(0.02)
+    expect(w.chat, hold, "RAID " .. client.done)
+end)
+
+report("Break finish scenarios", 45)
