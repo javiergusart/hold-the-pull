@@ -68,8 +68,11 @@ local function enterWorld(recheck)
 end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
-    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" }) do
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
     frame:RegisterEvent(event)
+end
+if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
+    addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
 end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 addon.registerOptionalEvent(frame, "UNIT_IN_RANGE_UPDATE")

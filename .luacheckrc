@@ -13,7 +13,7 @@ files["HoldThePull/Fortitude.lua"].read_globals = {
     "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
     "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByIndex",
 }
-files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions" }
+files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
     "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
