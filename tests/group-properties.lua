@@ -165,29 +165,28 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
     local w = client.new()
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
-    local enabled, shown = true, true
+    local enabled, showAfterReload = true, true
     local printed, opened = {}, {}
     for step = 1, 24 do
         local action = step == 1 and (index - 1) % 6 + 1 or random(6)
         if action == 1 then
-            shown = not shown
-            w:set("showCompartment", shown)
+            showAfterReload = not showAfterReload
+            w:set("showCompartment", showAfterReload)
         elseif action == 2 then
             icon:GetScript("OnClick")(icon, "LeftButton")
             opened[#opened + 1] = w.option.id
         elseif action == 3 then
             entry.func(nil, { buttonName = "LeftButton" })
-            if shown then opened[#opened + 1] = w.option.id end
+            opened[#opened + 1] = w.option.id
         else
             if action == 4 then icon:GetScript("OnClick")(icon, "RightButton")
             elseif action == 5 then entry.func(nil, { buttonName = "RightButton" })
             else w.api.SlashCmdList.HTP("  ToGgLe  ") end
-            if action ~= 5 or shown then
-                enabled = not enabled
-                printed[#printed + 1] = "[HoldThePull] HoldThePull " .. (enabled and "enabled." or "disabled.")
-            end
+            enabled = not enabled
+            printed[#printed + 1] = "[HoldThePull] HoldThePull " .. (enabled and "enabled." or "disabled.")
         end
         check(w.option.settings.enabled:GetValue() == enabled)
+        check(w.option.settings.showCompartment:GetValue() == showAfterReload)
         check(#w.api.AddonCompartmentFrame.registeredAddons == 1 and icon:IsShown())
         expect(w.openedCategories, unpack(opened))
         expect(w.printed, unpack(printed))

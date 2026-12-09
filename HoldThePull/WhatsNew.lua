@@ -7,12 +7,13 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        "Automatic notes wait until you're outside instances and out of combat.",
+        "Break alerts stay quiet when you're solo.",
         "Turn off Show What's New in General, or read the notes anytime with /htp whatsnew." },
     { "Fixed",
-        "Sitting down to eat at full health or drinking with hidden mana no longer sends Done early.",
+        "Fixed an early Done when eating at full health or drinking with hidden mana.",
         "Each distinct Hold banner can play a sound.",
-        "After a UI reload, you can still see a silent Done if the addon recognizes the original group and sender." },
+        "After a reload, a silent Done can still match a Hold from the original group and sender.",
+        "The Addon Compartment shortcut below the day/night icon works until you reload after turning it off." },
     { "Extras",
         "Thank Buffers could mistake a groupmate's buff for your own. It now uses the caster's full name for /thank.",
         "Show Fortitude Icon marks party members with Fortitude on raid-style party frames." },
