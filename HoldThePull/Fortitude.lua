@@ -4,8 +4,10 @@ local isSecret = addon.isSecret
 local spells = { [1243] = true, [1244] = true, [1245] = true, [2791] = true,
     [10937] = true, [10938] = true, [21562] = true, [21564] = true }
 local partyUnits = { player = true, party1 = true, party2 = true, party3 = true, party4 = true }
-local icons, known, hooks = {}, {}, {}
-local enabled
+local icons, available, known, hooks = {}, {}, {}, {}
+local noMembers = {}
+local enabled, layoutLocked
+local helpful = "HELPFUL"
 
 local function restricted(predicate, ...)
     if not predicate then return false end
@@ -13,48 +15,60 @@ local function restricted(predicate, ...)
     return isSecret(result) or result ~= false
 end
 
--- A matching instance ID, true for an anonymous match, false for a different spell, or nil if unreadable.
-local function match(aura)
+-- A matching spell and optional instance ID, false for a different spell, or nil if unreadable.
+local function match(aura, expectedSpell)
     if isSecret(aura) or type(aura) ~= "table" then return end
     local spell = aura.spellId
     if isSecret(spell) or type(spell) ~= "number" then return end
-    if not spells[spell] then return false end
+    if not spells[spell] or (expectedSpell and spell ~= expectedSpell) then return false end
     local id = aura.auraInstanceID
-    if addon.isPositiveInteger(id) then return id end
-    return true
+    if not isSecret(id) and type(id) == "number" and id > 0 and id < math.huge then return spell, id end
+    return spell
 end
 
-local function scan(unit, knownInstanceRemoved)
+local function findSpellAura(unit, spell, bySpell, secretSpell)
+    if restricted(secretSpell, spell) then return end
+    local aura = bySpell(unit, spell)
+    if not isSecret(aura) and aura == nil then return false end
+    local found, id = match(aura, spell)
+    if found then return found, id end
+end
+
+local function findAura(unit, expectedSpell)
+    if not C_UnitAuras then return end
     local bySpell = C_UnitAuras.GetUnitAuraBySpellID
+    local secretSpell = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
     local uncertain = false
     if bySpell then
+        if expectedSpell then return findSpellAura(unit, expectedSpell, bySpell, secretSpell) end
         for spell in pairs(spells) do
-            if restricted(C_Secrets and C_Secrets.ShouldSpellAuraBeSecret, spell) then
-                uncertain = true
-            else
-                local aura = bySpell(unit, spell)
-                if isSecret(aura) or aura ~= nil then
-                    local found = match(aura)
-                    if found then return found end
-                    uncertain = true
-                end
-            end
+            local found, id = findSpellAura(unit, spell, bySpell, secretSpell)
+            if found then return found, id end
+            if found == nil then uncertain = true end
         end
-    else
+    elseif C_UnitAuras.GetBuffDataByIndex then
+        local secretIndex = C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret
         for index = 1, 255 do
-            if restricted(C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret, unit, index, "HELPFUL") then
+            if restricted(secretIndex, unit, index, helpful) then
                 uncertain = true
             else
-                local aura = C_UnitAuras.GetAuraDataByIndex(unit, index, "HELPFUL")
+                local aura = C_UnitAuras.GetBuffDataByIndex(unit, index, helpful)
                 if not isSecret(aura) and aura == nil then break end
-                local found = match(aura)
-                if found then return found end
-                if found == nil then uncertain = true end
+                local found, id = match(aura, expectedSpell)
+                if found and not restricted(secretSpell, found) then return found, id end
+                if found ~= false then uncertain = true end
             end
             if index == 255 then uncertain = true end
         end
+    else
+        return
     end
-    if uncertain then return end
+    if not uncertain then return false end
+end
+
+local function scan(unit, knownInstanceRemoved)
+    local spell, id = findAura(unit)
+    if spell ~= false then return spell, id end
     -- A missing result is also possible for an invisible or distant party member.
     if unit ~= "player" and not knownInstanceRemoved then
         local visible, connected = UnitIsVisible(unit), UnitIsConnected(unit)
@@ -74,87 +88,172 @@ local function readUpdate(unit, update, previous)
     local added = update.addedAuras
     if not isSecret(added) and added then
         for _, aura in ipairs(added) do
-            local found = match(aura)
-            if found then return found end
+            local spell, id = match(aura)
+            if spell then return spell, id end
         end
     end
     local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
     if previous and not isSecret(removed) and removed then
         for _, id in ipairs(removed) do
-            if not isSecret(id) and (previous == true or previous == id) then
+            if not isSecret(id) and (not previous.id or previous.id == id) then
                 -- A different Fortitude rank or caster can still cover this member.
-                return scan(unit, previous == id)
+                return scan(unit, previous.id ~= nil and previous.id == id)
             end
         end
     end
     if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit) end
 end
 
-local function updateMember(member, icon, update, assignmentOnly)
+local function memberUnit(member)
     local unit = member.displayedUnit
-    if isSecret(unit) then unit = nil end
-    local guid
-    if partyUnits[unit] then
-        local ok, result = pcall(UnitGUID, unit)
-        if ok and not isSecret(result) and type(result) == "string" and result ~= "" then guid = result end
-    end
-    if guid then
-        if not assignmentOnly or guid ~= icon.guid or unit ~= icon.unit then
-            local ok, observed = pcall(readUpdate, unit, update, known[guid])
-            if ok and observed ~= nil then known[guid] = observed end
+    if isSecret(unit) then return end
+    if unit == nil then unit = member.unit end
+    if not isSecret(unit) and partyUnits[unit] then return unit end
+end
+
+local function memberGUID(unit)
+    if not unit then return end
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and not isSecret(guid) and type(guid) == "string" and guid ~= "" then return guid end
+end
+
+local function partyMembers()
+    local party = CompactPartyFrame
+    if party then
+        local grouped, raid = IsInGroup(), IsInRaid()
+        if not isSecret(grouped) and grouped == true and not isSecret(raid) and raid == false then
+            return party.memberUnitFrames or noMembers
         end
-        icon.guid = guid
     end
-    icon.unit = unit
-    icon.texture:SetShown(guid ~= nil and not not known[guid])
+    return noMembers
+end
+
+local function contains(members, member)
+    for _, current in ipairs(members) do
+        if current == member then return true end
+    end
+    return false
+end
+
+local function memberVisible(member)
+    local party = CompactPartyFrame
+    if not party then return false end
+    local partyVisible, visible = party:IsVisible(), member:IsVisible()
+    return not isSecret(partyVisible) and partyVisible == true and not isSecret(visible) and visible == true
+end
+
+local function ownsTooltip(tooltip, frame)
+    if not tooltip then return false end
+    local owned = tooltip:IsOwned(frame)
+    return not isSecret(owned) and owned == true
+end
+
+local function closeTooltip(frame)
+    local tooltip = GameTooltip
+    if ownsTooltip(tooltip, frame) then tooltip:Hide() end
+end
+
+local function setShown(icon, shown)
+    if icon.shown ~= shown then
+        icon.shown = shown
+        if not shown then closeTooltip(icon.frame) end
+        icon.frame:SetShown(shown)
+    end
+end
+
+local function tooltipInstance(icon)
+    local observation = known[icon.guid]
+    if not icon.shown or not observation or not contains(partyMembers(), icon.member) or not memberVisible(icon.member)
+        or memberUnit(icon.member) ~= icon.unit or memberGUID(icon.unit) ~= icon.guid
+        or restricted(C_Secrets and C_Secrets.ShouldAurasBeSecret) then return end
+    local _, id = findAura(icon.unit, observation.spell)
+    if id and not restricted(C_Secrets and C_Secrets.ShouldUnitAuraInstanceBeSecret, icon.unit, id) then return id end
+end
+
+local function updateTooltip(icon, entering)
+    local frame, tooltip = icon.frame, GameTooltip
+    if not tooltip or (not entering and not ownsTooltip(tooltip, frame)) then return end
+    local ok, id = pcall(tooltipInstance, icon)
+    if ok and id and tooltip.SetUnitBuffByAuraInstanceID then
+        if entering then
+            local owned = pcall(tooltip.SetOwner, tooltip, frame, "ANCHOR_RIGHT")
+            if not owned or not ownsTooltip(tooltip, frame) then
+                closeTooltip(frame)
+                return
+            end
+        end
+        local called, shown = pcall(tooltip.SetUnitBuffByAuraInstanceID, tooltip, icon.unit, id, helpful)
+        if called and not isSecret(shown) and shown == true then return end
+    end
+    closeTooltip(frame)
+end
+
+local function updateMember(member, icon, unit, update, assignmentOnly)
+    local guid = memberGUID(unit)
+    local changed = unit ~= icon.unit or guid ~= icon.guid
+    if guid and (changed or not assignmentOnly) then
+        local ok, spell, id = pcall(readUpdate, unit, update, known[guid])
+        if ok and spell ~= nil then
+            local previous = known[guid]
+            if not spell or not previous or previous.spell ~= spell or previous.id ~= id then
+                known[guid] = spell and { spell = spell, id = id }
+            end
+        end
+    end
+    if changed then closeTooltip(icon.frame) end
+    icon.guid, icon.unit = guid, unit
+    setShown(icon, guid ~= nil and not not known[guid] and memberVisible(member))
+    if icon.shown then updateTooltip(icon, false) end
 end
 
 local function assignmentChanged(member)
     local icon = icons[member]
-    if enabled and icon then updateMember(member, icon, nil, true) end
+    if not enabled or not icon then return end
+    if contains(partyMembers(), member) then
+        updateMember(member, icon, memberUnit(member), nil, true)
+    else
+        setShown(icon, false)
+    end
 end
 
-local iconSize = 12
-
-local function iconAnchor(party)
-    local editor = EditModeManagerFrame
-    local horizontal = editor and editor.ShouldRaidFrameUseHorizontalRaidGroups
-        and editor:ShouldRaidFrameUseHorizontalRaidGroups(party.groupType)
-    if not isSecret(horizontal) and horizontal == true then
-        -- The horizontal row reserves 14 units above its members for the party title.
-        return "BOTTOMRIGHT", "TOPRIGHT", -1, 1
+local function createIcon()
+    local frame = CreateFrame("Frame", nil, UIParent)
+    local icon = { frame = frame, shown = false }
+    frame:SetSize(12, 12)
+    frame:SetFrameStrata("MEDIUM")
+    if frame.SetMouseClickEnabled and frame.SetMouseMotionEnabled then
+        frame:SetMouseClickEnabled(false)
+        frame:SetMouseMotionEnabled(true)
+    elseif frame.EnableMouseMotion then
+        frame:EnableMouseMotion(true)
     end
-    local right, screen = party:GetRight(), UIParent and UIParent:GetRight()
-    if not isSecret(right) and type(right) == "number" and not isSecret(screen) and type(screen) == "number"
-        and (right + iconSize + 1) * party:GetEffectiveScale() > screen * UIParent:GetEffectiveScale() then
-        return "RIGHT", "LEFT", -1, 0
-    end
-    return "LEFT", "RIGHT", 1, 0
-end
-
-local function prepare()
-    local party = CompactPartyFrame
-    local members = party and party.memberUnitFrames
-    if not members then return end
-    local ok, point, relativePoint, x, y = pcall(iconAnchor, party)
-    if not ok then return end
-    for _, member in ipairs(members) do
-        local icon = icons[member]
-        if not icon then
-            local overlay = CreateFrame("Frame", nil, member)
-            overlay:SetSize(iconSize, iconSize)
-            overlay:SetClampedToScreen(true)
-            local texture = overlay:CreateTexture(nil, "OVERLAY")
-            texture:SetAllPoints(overlay)
-            texture:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
-            texture:Hide()
-            icon = { overlay = overlay, texture = texture }
-            icons[member] = icon
+    local texture = frame:CreateTexture(nil, "OVERLAY")
+    texture:SetAllPoints(frame)
+    texture:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
+    frame:SetScript("OnEnter", function() updateTooltip(icon, true) end)
+    frame:SetScript("OnLeave", closeTooltip)
+    frame:SetScript("OnUpdate", function()
+        local member = icon.member
+        if not contains(partyMembers(), member) or not memberVisible(member) then
+            setShown(icon, false)
+            return
         end
-        if icon.point ~= point then
-            icon.overlay:ClearAllPoints()
-            icon.overlay:SetPoint(point, member, relativePoint, x, y)
-            icon.point = point
+        local unit = memberUnit(member)
+        if unit ~= icon.unit then updateMember(member, icon, unit, nil, true) end
+        if icon.shown then updateTooltip(icon, false) end
+    end)
+    frame:Hide()
+    return icon
+end
+
+local function prepare(members)
+    for _, member in ipairs(members) do
+        if not icons[member] then
+            local icon = table.remove(available) or createIcon()
+            icon.frame:ClearAllPoints()
+            icon.frame:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
+            icon.member = member
+            icons[member] = icon
         end
     end
 end
@@ -177,9 +276,31 @@ local function hook(name, callback, owner)
 end
 
 function refresh()
-    enabled = HoldThePullDB and HoldThePullDB.enabled and HoldThePullDB.fortitude
-    local retained = {}
-    if enabled then
+    local active = HoldThePullDB and HoldThePullDB.enabled and HoldThePullDB.fortitude
+    if not active then
+        if enabled then
+            enabled = false
+            for _, icon in pairs(icons) do
+                setShown(icon, false)
+                icon.guid, icon.unit = nil, nil
+            end
+            known = {}
+        end
+        return
+    end
+    enabled = true
+    local members = partyMembers()
+    for member, icon in pairs(icons) do
+        if not contains(members, member) then
+            setShown(icon, false)
+            if members[1] then
+                icon.member, icon.guid, icon.unit = nil, nil, nil
+                icons[member] = nil
+                available[#available + 1] = icon
+            end
+        end
+    end
+    if not layoutLocked then
         local ok, locked = pcall(InCombatLockdown)
         if ok and not isSecret(locked) and not locked then
             hook("CompactUnitFrame_SetUnit", assignmentChanged)
@@ -187,22 +308,26 @@ function refresh()
             hook("CompactPartyFrame_Generate", partyGenerated)
             hook("CompactRaidGroup_UpdateLayout", layoutChanged)
             if PartyFrame then hook("OnAnyEditModeSystemAnchorChanged", partyGenerated, PartyFrame) end
-            prepare()
+            prepare(members)
         end
     end
-    for member, icon in pairs(icons) do
-        if enabled then
-            updateMember(member, icon)
-            if icon.guid then retained[icon.guid] = known[icon.guid] end
-        else
-            icon.texture:Hide()
-            icon.guid, icon.unit = nil, nil
-        end
+    if not members[1] then return end
+    local retained = {}
+    for _, member in ipairs(members) do
+        local icon, unit = icons[member], memberUnit(member)
+        if icon then updateMember(member, icon, unit) end
+        local guid = icon and icon.guid or memberGUID(unit)
+        if guid then retained[guid] = known[guid] end
     end
     known = retained
 end
 
 local function onEvent(event, unit, update)
+    if event == "PLAYER_REGEN_DISABLED" then
+        layoutLocked = true
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        layoutLocked = false
+    end
     if not enabled then return end
     if event == "UNIT_AURA" or event == "UNIT_IN_RANGE_UPDATE" then
         if isSecret(unit) or not partyUnits[unit] then return end
@@ -210,12 +335,28 @@ local function onEvent(event, unit, update)
             if isSecret(update) or update ~= true then return end
             update = nil
         end
+        local members = partyMembers()
+        for _, member in ipairs(members) do
+            if not icons[member] then
+                refresh()
+                break
+            end
+        end
         for member, icon in pairs(icons) do
-            local displayed = member.displayedUnit
-            if not isSecret(displayed) and displayed == unit then updateMember(member, icon, update) end
+            if contains(members, member) then
+                local displayed = memberUnit(member)
+                if displayed == unit then
+                    updateMember(member, icon, displayed, update)
+                elseif displayed ~= icon.unit then
+                    updateMember(member, icon, displayed, nil, true)
+                end
+            else
+                setShown(icon, false)
+            end
         end
     elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
-        or event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        or event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED"
+        or event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         refresh()
     end
 end
