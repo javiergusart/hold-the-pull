@@ -34,6 +34,8 @@ test("native settings are in their approved sections with their labels and defau
         { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
+        { "doneMessage", "Done Chat Line", done },
+        { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
         { "sendBanner", "Send Banner to Group", true }, { "showBanners", "Show Banners From Others", true },
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
@@ -51,6 +53,7 @@ test("native settings are in their approved sections with their labels and defau
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
         "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
+        "Done Chat Line", "Interrupted Chat Line",
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
         "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
@@ -73,7 +76,7 @@ test("native settings are in their approved sections with their labels and defau
         elseif key == "heal" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1 and entries[1].label == "None Selected")
-        elseif key == "message" then
+        elseif type(default) == "string" then
             assert(control.template == "HoldThePullMessageControlTemplate")
         else
             assert(control.kind == "checkbox")
@@ -250,6 +253,62 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     w.option.settings.drinks:SetValueToDefault()
     assert(w.option.settings.manaPercent:GetValue() == 60)
     assert(w.option.settings.drinks:GetValue())
+end)
+
+test("all three chat editors clean, preview and reset only their own line", function()
+    local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
+    local lines = {
+        { "Group Chat Line", "Old Hold", hold },
+        { "Done Chat Line", done, done },
+        { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
+    }
+    local rows = {}
+    for i, line in ipairs(lines) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
+        rows[i] = row
+        assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255 and row.Editor:GetText() == line[2])
+        row.Editor:SetFocus()
+        row.Editor:TypeText("|cffffffffLine " .. i .. "|r")
+        local preview
+        w.api.Settings.InitTooltip = function(_, body) preview = body end
+        row.tooltipFunc()
+        assert(preview:match("\n\nLine " .. i .. "$"))
+        row.Editor:ClearFocus()
+        assert(row:GetSetting():GetValue() == "Line " .. i)
+    end
+    for i, row in ipairs(rows) do
+        for j = i, #rows do assert(rows[j]:GetSetting():GetValue() == "Line " .. j) end
+        row.Reset:Click()
+        assert(row.Editor:GetText() == lines[i][3])
+        row.Editor:SetFocus()
+        row.Editor:TypeText(" |Ticon|t ")
+        row.Editor:ClearFocus()
+        assert(row:GetSetting():GetValue() == lines[i][3])
+    end
+end)
+
+test("combat drafts for different chat lines survive logout and save independently", function()
+    local w = new()
+    local rows = {}
+    for i, label in ipairs({ "Group Chat Line", "Done Chat Line", "Interrupted Chat Line" }) do
+        rows[i] = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+    end
+    setCombat(w, true)
+    for i, row in ipairs(rows) do
+        row.Editor:SetFocus()
+        row.Editor:TypeText("Draft " .. i)
+        if i < #rows then row.Editor:ClearFocus() end
+    end
+    w:event("PLAYER_LOGOUT")
+    local db = w.api.HoldThePullDB
+    assert(db.message == "Draft 1" and db.doneMessage == "Draft 2" and db.interruptedMessage == "Draft 3")
+    rows[3].Editor:ClearFocus()
+    setCombat(w, false)
+    for i, row in ipairs(rows) do assert(row.Editor:GetText() == "Draft " .. i) end
+    local loaded = new(db)
+    for i, key in ipairs({ "message", "doneMessage", "interruptedMessage" }) do
+        assert(loaded.option.settings[key]:GetValue() == "Draft " .. i)
+    end
 end)
 
 test("stray bars preserve adjacent text in the saved and outgoing chat line", function()
@@ -2031,4 +2090,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 158)
+report("Settings and messaging scenarios", 160)

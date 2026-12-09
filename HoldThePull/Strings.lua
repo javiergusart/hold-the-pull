@@ -4,6 +4,7 @@ local enUS = {
     title = "HoldThePull",
     defaultHold = "Hold the pull, eating/drinking (food/mana break).",
     finishMessage = "Done eating/drinking.",
+    interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
     warning = "Hold the pull. %s is eating/drinking.",
     timedWarning = "Hold the pull. %s is eating/drinking, ready in about %ds.",
@@ -19,7 +20,7 @@ local enUS = {
     rankedSpell = "%s (%s)",
     manaPercent = "%d%%",
     resetMessage = "Reset",
-    resetMessageTooltip = "Restore the default group chat line.",
+    resetMessageTooltip = "Restore the default text for this chat line.",
     preview = "Preview Banner",
     previewButton = "Test",
     previewTooltip = "Show the banner on your screen with the configured sound.",
@@ -27,6 +28,9 @@ local enUS = {
     minimapToggle = "Right-click to toggle alerts.",
     options = {
         message = { "Group Chat Line", "Edit the line sent when a break starts." },
+        doneMessage = { "Done Chat Line", "Edit the line sent when a break ends outside combat." },
+        interruptedMessage = { "Interrupted Chat Line",
+            "Edit the line sent if your last food or drink buff ends in combat." },
     },
 }
 
@@ -42,7 +46,7 @@ enUS.sections = {
         { "drinks", true, "Announce When Drinking", "Announce drink breaks when your drink buff is recognized." },
         { "foods", true, "Announce When Eating", "Announce food breaks when your food buff is recognized." },
         { "ready", true, "Announce When Done",
-            "Send Done when movement, a refill, or the loss of the last food or drink buff confirms the break ended." },
+            "Announce when your break ends. If your last meal buff ends during combat, use the Interrupted line." },
         { "chatTime", true, "Include Time to Full",
             "Include the estimated wait in the Hold chat line when it fits, up to the time left on the buff." },
         { "manaPercent", 60, "Only Announce Below Mana %",
@@ -57,6 +61,8 @@ enUS.sections = {
         { "raidWarning", false, "Raid Warning When Lead or Assist",
             "Use a raid warning for Hold when you lead or assist your regular raid and a warning is available." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
+        { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
+        { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
     },
     { name = "Banners", preview = true,
         { "sendBanner", true, "Send Banner to Group",
@@ -113,8 +119,9 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function cleanMessage(text)
-    if type(text) ~= "string" then return enUS.defaultHold end
+local function cleanMessage(text, default)
+    default = default or enUS.defaultHold
+    if type(text) ~= "string" then return default end
     text = text:gsub("[%z\r\n]", "")
     local previous
     repeat
@@ -129,7 +136,7 @@ local function cleanMessage(text)
     until text == previous
     text = text:gsub("|", "")
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
-    return text:find("%S") and text or enUS.defaultHold
+    return text:find("%S") and text or default
 end
 
 local function warningMessage(name, seconds)
@@ -152,6 +159,8 @@ end
 
 addon.strings = {
     enUS = enUS,
+    messageDefaults = { message = enUS.defaultHold, doneMessage = enUS.finishMessage,
+        interruptedMessage = enUS.interruptedMessage },
     chatVisibleBytes = chatVisibleBytes,
     cleanMessage = cleanMessage,
     warningMessage = warningMessage,
