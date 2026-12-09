@@ -355,7 +355,9 @@ test("same-frame removal waits and renewal cancels the pending Done", function()
     w:advance(3)
     expect(w.chat, hold)
     w:buffs()
-    expect(w.chat, hold)
+    expect(w.chat, hold, done)
+    fullUpdate(w)
+    expect(w.chat, hold, done)
 end)
 
 test("full-health Food and Drink keep one Hold until both disappear", function()
@@ -423,8 +425,38 @@ test("plain water waits for readable mana after the aura is gone", function()
     w.mana = 75
     w:buffs(w:drink(83, 30))
     w:nextFrame()
-    w:buffs()
     expect(w.chat, hold)
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
+test("an ineligible replacement keeps Done for the party that heard Hold", function()
+    local w = immediate()
+    w:set("sendBanner", false)
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(81, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w.locked = true
+    w:buffs()
+    w:event("GROUP_LEFT", 1, "original")
+    w:event("GROUP_JOINED", 1, "visiting")
+    w:power(75)
+    w:buffs(w:drink(83, 30))
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(3)
+    expect(w.chat, hold)
+    w:buffs()
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+    w:nextFrame()
+    fullUpdate(w)
+    expect(w.chat, hold, done)
 end)
 
 test("a replacement with a missing name keeps the previous Done out of chat", function()
@@ -512,9 +544,9 @@ test("a readable added Drink after an unreadable addition cancels the old Done",
             local nextDrink = w:drink(82, 30)
             w.auras = { nextDrink }
             w:event("UNIT_AURA", "player", { addedAuras = { first, nextDrink } })
-            w.api.C_UnitAuras.GetAuraDataByIndex, w.secretIndex, w.auras = getAura, nil, {}
             w:power(25)
             expect(w.chat, hold)
+            w.api.C_UnitAuras.GetAuraDataByIndex, w.secretIndex = getAura, nil
             w:buffs(nextDrink)
             expect(w.chat, hold, hold)
             w:nextFrame()
@@ -524,7 +556,7 @@ test("a readable added Drink after an unreadable addition cancels the old Done",
     end
 end)
 
-test("a confirmed removal survives a full update while Done waits for mana", function()
+test("an unchanged hidden slot on a full update can conceal a replacement", function()
     for _, hasRemoval in ipairs({ true, false }) do
         local w = immediate()
         w:buffs(w:drink(81, 30))
@@ -533,12 +565,15 @@ test("a confirmed removal survives a full update while Done waits for mana", fun
         w:power(client.secret)
         w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }, 1
         if hasRemoval then removed(w, 81) end
+        w.auras[1] = w:drink(83, 30)
         fullUpdate(w)
         expect(w.chat, hold)
-        w:power(25)
-        if hasRemoval then expect(w.chat, hold, done) else expect(w.chat, hold) end
+        w:power(75)
+        expect(w.chat, hold)
         w.secretIndex = nil
         fullUpdate(w)
+        expect(w.chat, hold)
+        w:buffs()
         expect(w.chat, hold, done)
     end
 end)
@@ -692,4 +727,4 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 31)
+report("Break finish scenarios", 32)
