@@ -7,14 +7,14 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        "Read update notes anytime with /htp whatsnew.",
-        "Turn off Show What's New in General to skip automatic notes." },
+        "Automatic notes wait until you're outside instances and out of combat.",
+        "Turn off Show What's New in General, or read the notes anytime with /htp whatsnew." },
     { "Fixed",
         "Sitting down to eat at full health or drinking with hidden mana no longer sends Done early.",
         "Each distinct Hold banner can play a sound.",
-        "After a UI reload, silent Done can still match the original group and sender." },
+        "After a UI reload, you can still see a silent Done if the addon recognizes the original group and sender." },
     { "Extras",
-        "Thank Buffers now catches missed groupmate buffs and uses full names for /thank.",
+        "Thank Buffers could mistake a groupmate's buff for your own. It now uses the caster's full name for /thank.",
         "Show Fortitude Icon marks party members with Fortitude on raid-style party frames." },
 }
 

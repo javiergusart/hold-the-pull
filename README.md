@@ -16,7 +16,11 @@ Hold the Pull tells your WoW Forever group when you sit down to eat or drink and
 2. At character select, open **AddOns** and enable **HoldThePull**.
 3. In game, type `/htp test` to preview the Hold banner on your own screen. Type `/htp` to open Settings.
 
-A fresh install skips the **What's New** window. On an existing install, the notes open once per unseen version across your characters. **Show What's New** is on by default under **General**. Turn it off to skip automatic notes. You can still read them with `/htp whatsnew`. In combat, both automatic and requested notes wait until combat ends. [Full changelog](CHANGELOG.md)
+### What's New
+
+A fresh install skips the notes. After an update, automatic notes wait at least five seconds after you enter the world. They open only outside instances, after loading has finished and while you're out of combat. If you log in inside a dungeon, you can finish the run first. Use `/htp whatsnew` to read the notes yourself, even in an instance, during combat or with **Show What's New** turned off under **General**. A request during loading waits for the UI to return.
+
+Combat closes the window. The addon remembers a version across your characters once you've had five uninterrupted seconds to read it outside combat, or you close it yourself outside combat. If a fight interrupts you sooner, the automatic notes can return when it's safe. Drag the title bar to move the window or the lower-right grip to resize it. Your size and position are saved. Press Escape to close it. [Full changelog](CHANGELOG.md)
 
 ## When your group gets Hold
 
@@ -68,7 +72,7 @@ Both `/htp` and `/holdthepull` open Settings and accept the same commands. Openi
 | --- | --- | --- | --- |
 | General | **Enable HoldThePull** | On | Sends new break alerts and shows banners from other players. |
 | General | **Only When Grouped** | On | Limits break announcements to group play. |
-| General | **Show What's New** | On | Opens update notes automatically. |
+| General | **Show What's New** | On | Shows unread update notes outside instances and combat after you've entered the world. |
 | Announcements | **Announce When Drinking** | On | Sends Hold for a qualifying drink. |
 | Announcements | **Announce When Eating** | On | Sends Hold for recognized food. |
 | Announcements | **Announce When Done** | On | Sends Done after an announced break ends. |

@@ -3,11 +3,13 @@
 ## v1.1.0
 
 ### New
-- A What's New window opens once per version across your characters and waits until after combat to appear.
+- After an update, What's New waits at least five seconds after entering the world and opens only outside instances, loading screens and combat.
 - Turn off Show What's New in General to stop automatic update notes. You can still read them with /htp whatsnew.
 
 ### Improved
 - A fresh install records the current version and skips the What's New window.
+- Combat closes the window. Notes count as read after five uninterrupted seconds outside combat or when you close them yourself outside combat.
+- The larger What's New window groups highlights under New, Fixed and Extras. You can move it, resize it and close it with Escape. It remembers your size and position.
 - The Group Chat Line editor fills the space beside Reset, and hovering over the row shows your full draft.
 - Settings tooltips now explain when Done is sent, how hidden mana and a 0% cutoff affect drink alerts, and which banners play a sound.
 - Group banners, Preview Banner and /htp test now follow your WoW surname display setting.
