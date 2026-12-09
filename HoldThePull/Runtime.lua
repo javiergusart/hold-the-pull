@@ -1029,12 +1029,20 @@ local function observeMealChanges(tracked)
         end
     end
     local replacement = observation.anonymous and not tracked.anonymous
+    if observation.anonymousSpells then
+        local knownSpells = {}
+        for _, spell in pairs(tracked.ids) do knownSpells[spell] = true end
+        for spell in pairs(tracked.anonymousSpells or {}) do knownSpells[spell] = true end
+        if not knownSpells[0] and not auras.allVisible(observation.anonymousSpells, knownSpells) then
+            replacement = true
+        end
+    end
     local uncertain = not observation.complete or observation.missingIdentity
     for id, spell in pairs(observation.ids) do
         local original = tracked.ids[id]
         local before = tracked.signalExpires and tracked.signalExpires[id]
         local expires = observation.expires and observation.expires[id]
-        if not expires then uncertain = true end
+        if not expires or (original and original > 0 and spell == 0) then uncertain = true end
         local changed = (observation.changed and observation.changed[id])
             or (tracked.pendingUpdates and tracked.pendingUpdates[id])
         local kind = observation.refillIDs.drink and observation.refillIDs.drink[id] and "drink"
@@ -1063,12 +1071,13 @@ local function checkEnd(owner, readings, event, now)
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
+    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and not unsafe()
     local replacement, finishUncertain = observeMealChanges(tracked)
-    if owner.signalEnd and observation.live and replacement then
+    if owner.signalEnd and (observation.drink or observation.food) and replacement then
         owner.phase, owner.samples = "holding", {}
         owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
     end
-    if (owner.signalEnd or observation.live)
+    if (owner.signalEnd or moved or observation.live)
         and (observation.missingIdentity or (not observation.complete and not observation.removed)) then
         -- A partial scan can hide a second drink, including on the first scan after reload.
         tracked.anonymous = true
@@ -1101,8 +1110,7 @@ local function checkEnd(owner, readings, event, now)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
-    local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
-    if not delivery.holdFrame and (full or moved) then
+    if not delivery.holdFrame and (full or (moved and (visible or ended))) then
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
@@ -1114,6 +1122,9 @@ local function checkEnd(owner, readings, event, now)
         end
         owner.signalEnd, owner.doneAt, owner.refill = true, nil, nil
         finishUncertain = nil
+    elseif moved and not clearScan and not replacement and next(tracked.ids) then
+        -- Recheck the move against this meal's spell, instance and expiry when it becomes readable.
+        owner.signalEnd, owner.doneAt = true, nil
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
@@ -2004,7 +2015,7 @@ local function restore(reloading)
     local doneAt = delivery and localDeadline(resume.doneServerAt, resume.doneAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, doneAt = doneAt, expiry = expiry, auraCleared = gap or nil,
-        signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
+        signalEnd = not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     retiredDrink = restoreRetirement(resume)

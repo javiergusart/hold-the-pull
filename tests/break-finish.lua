@@ -1617,6 +1617,24 @@ test("movement with a hidden meal waits through an unreadable addition and remov
     end
 end)
 
+test("a different meal spell with a hidden instance ID cancels earlier movement", function()
+    local w = immediate()
+    local drink = w:drink(137, 30)
+    w:buffs(drink)
+    w:nextFrame()
+    w.secretIndex = 1
+    w:event("PLAYER_STARTED_MOVING")
+    local food = w:food(client.secret, 45)
+    w.auras = { drink, food }
+    w:event("UNIT_AURA", "player", { addedAuras = { food } })
+    expect(w.chat, hold)
+    w.secretIndex = nil
+    w:buffs(drink)
+    expect(w.chat, hold)
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, done)
+end)
+
 test("movement with a hidden meal finishes for the original group after a route change", function()
     local w = immediate()
     w:event("GROUP_JOINED", 1, "original")
@@ -2121,4 +2139,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 97)
+report("Break finish scenarios", 98)
