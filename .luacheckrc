@@ -27,7 +27,8 @@ files["HoldThePull/Banner.lua"].read_globals = {
     "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
 }
 files["HoldThePull/Auras.lua"].read_globals = {
-    "C_Secrets.ShouldUnitAuraIndexBeSecret", "C_UnitAuras.GetAuraDataByIndex",
+    "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetAuraDataByIndex",
     "C_UnitAuras.GetAuraDuration",
 }
 files["HoldThePull/Power.lua"].read_globals = {
