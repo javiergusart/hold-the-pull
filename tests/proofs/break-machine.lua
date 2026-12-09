@@ -58,6 +58,7 @@ local function apply(w, before, action)
         w:advance(1)
         w:event("UNIT_AURA", "player", { isFullUpdate = true })
     elseif action == "other unit" then
+        w:advance(1)
         w:event("UNIT_AURA", "party1", { isFullUpdate = true })
     elseif action == "leave" then
         w.group = nil
@@ -173,14 +174,15 @@ for _, s in ipairs(states) do
 end
 assert(opportunities > 0 and byKey["expired/A/open"] and byKey["done/B/open"])
 
-for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open" }) do
-    local s = assert(byKey[id])
-    assert(s.edges.scan == s)
-    replay(extend(extend(s.path, "scan"), "scan"))
-    print(("B4 unconditional progress counterexample: Hold in A > %s > (scan every second)*"):format(
-        table.concat(s.path, " > ")))
+for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open", "gone/A/open" }) do
+    local s, loop = assert(byKey[id]), id == "gone/A/open" and "other unit" or "scan"
+    assert(s.edges[loop] == s)
+    replay(extend(extend(s.path, loop), loop))
+    print(("B4 unconditional progress counterexample: Hold in A > %s > (%s every second)*"):format(
+        table.concat(s.path, " > "), loop))
 end
 assert(#states == 72 and transitions == 621 and histories == 731, "B1-B4 search coverage changed")
+assert(pathCount == 1272 and replayed == 4752 and depth == 9, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
@@ -260,3 +262,56 @@ end
 assert(migrated == 162, "B5 migration coverage changed")
 print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
     #formats, migrated))
+
+-- A loss on the Hold frame has one frame left. A natural loss has two half-seconds
+-- left. A replacement inside the Hold frame continues that Hold. After a confirmed
+-- natural loss it starts a fresh Hold and supersedes the still-pending Done.
+local function deadline(natural, history)
+    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local expected, ticks, replacement = { hold }, natural and 2 or 1, false
+    w:buffs(w:drink(1, 2))
+    if natural then w:advance(2) end
+    w:buffs()
+    local function matches(prefix)
+        assert(table.concat(w.chat, "\n") == table.concat(expected, "\n"),
+            ("B6 %s > %s: expected [%s], got [%s]"):format(natural and "natural loss" or "same-frame loss",
+                prefix, table.concat(expected, ", "), table.concat(w.chat, ", ")))
+    end
+    matches("loss observed")
+    for index, action in ipairs(history) do
+        if action == "tick" then
+            if natural then w:advance(0.5) else w:nextFrame() end
+            if not replacement and ticks > 0 then
+                ticks = ticks - 1
+                if ticks == 0 then expected[#expected + 1] = done end
+            end
+        elseif action == "replace" then
+            w:buffs(w:drink(2, 20))
+            if not replacement and (natural or ticks == 0) then expected[#expected + 1] = hold end
+            replacement = true
+        else
+            w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        end
+        matches(table.concat(history, " > ", 1, index))
+    end
+    w:nextFrame()
+    w:buffs()
+    w:advance(2)
+    if replacement or ticks > 0 then expected[#expected + 1] = done end
+    matches(table.concat(history, " > ") .. " > clear and advance")
+end
+
+local timerActions = { "tick", "replace", "scan" }
+local deadlines = 0
+for _, natural in ipairs({ false, true }) do
+    for _, first in ipairs(timerActions) do
+        for _, second in ipairs(timerActions) do
+            for _, third in ipairs(timerActions) do
+                deadline(natural, { first, second, third })
+                deadlines = deadlines + 1
+            end
+        end
+    end
+end
+assert(deadlines == 54, "B6 timer coverage changed")
+print(("B6: %d timer paths, all depth-3 histories for frame loss and natural expiry"):format(deadlines))
