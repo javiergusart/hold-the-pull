@@ -25,18 +25,61 @@ local function playWarningSound()
     if kit and PlaySound then PlaySound(kit) end
 end
 
-local function showWarning(message, silent)
+local function messageCounter(frame)
+    if isSecret(frame) or type(frame) ~= "table" then return end
+    local counter = frame.messageCounter
+    if not isSecret(counter) and type(counter) == "number" then return counter end
+end
+
+local function findWarning(frame, before)
+    local current = _G.RaidWarningFrame
+    if isSecret(current) or frame ~= current then return end
+    local order, list = messageCounter(frame), frame.GetSortedMessages
+    if order ~= before + 1 or isSecret(list) or type(list) ~= "function" then return end
+    local ok, messages = pcall(list, frame)
+    if not ok or isSecret(messages) or type(messages) ~= "table" then return end
+    local match
+    for _, slot in ipairs(messages) do
+        if not isSecret(slot) and type(slot) == "table" then
+            local slotOrder = slot.messageOrder
+            if not isSecret(slotOrder) and slotOrder == order then
+                if match then return end
+                match = slot
+            end
+        end
+    end
+    if match then return { frame = frame, slot = match, order = order } end
+end
+
+local function hideWarning(handle)
+    if not handle then return end
+    local frame = _G.RaidWarningFrame
+    if isSecret(frame) or frame ~= handle.frame then return end
+    -- Blizzard reuses the FontString after it expires or gets evicted.
+    local slot = handle.slot
+    if isSecret(slot) then return end
+    local order, hide = slot.messageOrder, slot.Hide
+    if not isSecret(order) and order == handle.order and not isSecret(hide) and type(hide) == "function" then
+        pcall(hide, slot)
+    end
+end
+
+local function showWarning(message, silent, dismissible)
     if addon.access.inCombat() then return end
     local color = warningColor()
+    local handle
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
+        local frame = dismissible and _G.RaidWarningFrame
+        local before = messageCounter(frame)
         RaidWarningUtil.AddMessage(message, color, warningSeconds)
+        if before then handle = findWarning(frame, before) end
     elseif type(print) == "function" then
         localMessage(message)
     else
         return
     end
     if not silent then playWarningSound() end
-    return true
+    return true, handle
 end
 
-addon.banner = { show = showWarning }
+addon.banner = { show = showWarning, hide = hideWarning }

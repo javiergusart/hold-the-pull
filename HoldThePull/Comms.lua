@@ -277,7 +277,8 @@ local function showPeerHold(route, sender, id, isBreakID, message)
         if count >= maxRecentPeerHolds then return end
     end
     local previous = holds[route][sender]
-    if not addon.banner.show(message) then return end
+    local shown, banner = addon.banner.show(message, false, true)
+    if not shown then return end
     for key, history in pairs(recentPeerHolds) do
         if now >= history.expires then recentPeerHolds[key] = nil end
     end
@@ -287,7 +288,7 @@ local function showPeerHold(route, sender, id, isBreakID, message)
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= knownHome }
     end
-    holds[route][sender] = { id = id, home = knownHome }
+    holds[route][sender] = { id = id, home = knownHome, banner = banner }
 end
 
 local function matchPacket(version, id, route, sender)
@@ -336,8 +337,12 @@ local function receive(tag, payload, channel, sender)
     end
 
     local entry = entries[canonical]
-    if kind ~= "F" then
-        if kind == "I" or holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
+    if kind == "I" then
+        addon.banner.hide(entry.banner)
+        finishPeerHold(channel, canonical)
+        return
+    elseif kind == "C" then
+        if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
         return
     end
     local enabled = recipientBannersEnabled()
