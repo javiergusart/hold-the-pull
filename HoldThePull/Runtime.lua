@@ -6,6 +6,7 @@ local thankBuffers = addon.thankBuffers
 
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
+local expiryTolerance = 0.001
 local sampleWindow, sampleRetryInterval = 2.5, 0.5
 local maxDrinkIDs = 255
 local unnamedHome = "departed"
@@ -947,7 +948,7 @@ local function checkEnd(owner, readings, event, now)
             local expires = observation.expires and observation.expires[id]
             if not expires then finishUncertain = true end
             if not original or (original > 0 and spell > 0 and spell ~= original)
-                or (expires and (not before or expires > before + 0.001)) then replacement = true end
+                or (expires and (not before or expires > before + expiryTolerance)) then replacement = true end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
@@ -1736,6 +1737,7 @@ local function restoreTracked(record)
         end
         restored.ids[id] = spell
     end
+    local expiry
     local offset, deadlines = tracked.clockOffset, tracked.signalExpires
     if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
         and not isSecret(deadlines) and type(deadlines) == "table" then
@@ -1743,12 +1745,21 @@ local function restoreTracked(record)
         -- Server time is rounded to seconds. Keep the original clock if only its rounding changed.
         if math.abs(clockOffset - offset) < 1 then clockOffset = offset end
         restored.signalExpires, restored.clockOffset = {}, clockOffset
+        local allTimed = not restored.anonymous
         for id in pairs(restored.ids) do
             local deadline = deadlines[id]
-            if not isSecret(deadline) and type(deadline) == "number" and deadline >= 0 and deadline < math.huge then
-                restored.signalExpires[id] = deadline == 0 and 0 or deadline + (offset - clockOffset)
+            if isSecret(deadline) or type(deadline) ~= "number" or not (deadline >= 0 and deadline < math.huge) then
+                allTimed = false
+            elseif deadline == 0 then
+                restored.signalExpires[id], allTimed = 0, false
+            else
+                local rebased = deadline + (offset - clockOffset)
+                -- Even a deadline before this clock started must stay distinct from the saved untimed zero.
+                restored.signalExpires[id] = rebased > 0 and rebased or expiryTolerance
+                expiry = math.max(expiry or rebased, rebased)
             end
         end
+        if not allTimed then expiry = nil end
     end
     if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
         and not isSecret(tracked.removed) and tracked.removed == true then
@@ -1756,13 +1767,13 @@ local function restoreTracked(record)
         local hidden = readDrinkIDs(tracked.hidden)
         restored.hidden = hidden and hidden.ids
     end
-    return restored
+    return restored, expiry
 end
 
 local function restoreDelivery(resume)
     local route = resume.route
-    local delivery = { route = route, marker = resume.marker, native = resume.native,
-        tracked = restoreTracked(resume) }
+    local tracked, expiry = restoreTracked(resume)
+    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
     if route ~= "LOCAL" and not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
@@ -1788,7 +1799,7 @@ local function restoreDelivery(resume)
             delivery.needsJoin = true
         end
     end
-    return delivery
+    return delivery, expiry
 end
 
 local function restore(reloading)
@@ -1804,17 +1815,18 @@ local function restore(reloading)
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
-                local pending = restoreDelivery(record)
+                local pending, expiry = restoreDelivery(record)
                 local doneAt = localDeadline(record.doneServerAt, record.doneAt)
                 pending.doneAt, pending.doneServerAt = doneAt, doneAt and record.doneServerAt
-                suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt,
+                suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt, expiry = expiry,
                     signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
                     auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
             end
         end
     end
     local route, stopped = resume.route, resume.finished
-    local delivery = route and restoreDelivery(resume)
+    local delivery, expiry
+    if route then delivery, expiry = restoreDelivery(resume) end
     if delivery and not rosterRoute then rosterRoute = route end
     local homeFinishes = resume.homeFinishes
     if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
@@ -1829,14 +1841,16 @@ local function restore(reloading)
                     and (homeRoute == "PARTY" or homeRoute == "RAID") then
                     local zone = finishRecord.zone
                     if isSecret(zone) or not zones[zone] then zone = nil end
+                    local tracked, homeExpiry = restoreTracked(finishRecord)
                     local pending = { route = homeRoute, marker = marker, native = native, away = true,
-                        tracked = restoreTracked(finishRecord) }
+                        tracked = tracked }
                     if unnamed then
                         channels.restoreUnidentifiedDelivery(pending, nil, laterHomes)
                     else
                         pending.home = home
                     end
-                    suspendFinish({ phase = "finished", rearm = "clear", zone = zone, delivery = pending })
+                    suspendFinish({ phase = "finished", rearm = "clear", zone = zone, delivery = pending,
+                        expiry = homeExpiry })
                 end
             end
         end
@@ -1849,7 +1863,7 @@ local function restore(reloading)
     if gap and not stopped then stopped, rearm = true, "clear" end
     local doneAt = delivery and localDeadline(resume.doneServerAt, resume.doneAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
-        delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
+        delivery = delivery, doneAt = doneAt, expiry = expiry, auraCleared = gap or nil,
         signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end

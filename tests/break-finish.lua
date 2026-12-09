@@ -1046,6 +1046,114 @@ test("a whole-second server clock preserves the fraction of expiry grace left on
     end
 end)
 
+local function wholeSecondClock(w)
+    w.api.GetServerTime = function() return math.floor(w.serverNow + 0.5) end
+end
+
+local function copySave(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, item in pairs(value) do copy[key] = copySave(item) end
+    return copy
+end
+
+local function restrictAtFour(w)
+    w:advance(4 - w.now)
+    w.aurasSecret = true
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, hold)
+end
+
+local function reloadRestricted(w, now)
+    w:event("PLAYER_LOGOUT")
+    return client.new(copySave(w.api.HoldThePullDB), function(world)
+        world.now, world.serverNow, world.reloading, world.aurasSecret = now, w.serverNow, true, true
+        world.group, world.mana, world.auras = w.group, w.mana, w.auras
+        wholeSecondClock(world)
+    end)
+end
+
+local function expectGraceAfterLoss(w, channel)
+    w:buffs()
+    w:advance(1.25)
+    expect(w.chat)
+    w.aurasSecret = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat)
+    w:advance(63 / 64)
+    fullUpdate(w)
+    expect(w.chat)
+    w:advance(1 / 64)
+    expect(w.chat, channel .. " " .. client.done)
+    fullUpdate(w)
+    expect(w.chat, channel .. " " .. client.done)
+end
+
+test("a restricted reload preserves the grace from the first readable loss of Drink or Food", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, reloadAt in ipairs({ false, 4, 0 }) do
+            local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+            w:buffs(w[kind](w, 81, 5))
+            restrictAtFour(w)
+            if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
+            expectGraceAfterLoss(w, "PARTY")
+        end
+    end
+end)
+
+test("a restricted reload preserves the original party's grace after a replacement", function()
+    local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+    w:buffs(w:drink(81, 30))
+    w:advance(2)
+    w.locked = true
+    w:buffs()
+    w:power(75)
+    w:buffs(w:drink(82, 5))
+    w.locked = false
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    restrictAtFour(w)
+    expectGraceAfterLoss(reloadRestricted(w, 0), "RAID")
+end)
+
+test("an early removal after a restricted reload finishes a mixed break immediately", function()
+    for _, foodExpiry in ipairs({ 9, false }) do
+        local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+        w:buffs(w:drink(81, 5), w:food(82, foodExpiry or nil))
+        restrictAtFour(w)
+        w = reloadRestricted(w, 30)
+        w:buffs()
+        w:advance(1.25)
+        expect(w.chat)
+        w.aurasSecret = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, done)
+    end
+end)
+
+test("a second restricted reload remembers an expiry at or before the new clock's origin", function()
+    for _, elapsed in ipairs({ 1, 2 }) do
+        local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+        w:buffs(w:drink(81, 5))
+        restrictAtFour(w)
+        w:advance(elapsed)
+        w = reloadRestricted(w, 0)
+        w:buffs()
+        w:advance(0.25)
+        w = reloadRestricted(w, w.now)
+        w.aurasSecret, w.secretSpells[430] = false, true
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        expect(w.chat)
+        w.secretSpells[430] = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(0.75)
+        expect(w.chat)
+        w:advance(0.25)
+        expect(w.chat, done)
+    end
+end)
+
 test("a queued finish waits for a readable duration before accepting the same aura again", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, renew in ipairs({ false, true }) do
@@ -1299,4 +1407,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 59)
+report("Break finish scenarios", 63)
