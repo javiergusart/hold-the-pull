@@ -134,6 +134,21 @@ test("a mixed aura update processes both casters and shares their cooldowns", fu
     assert(#w.emotes == 2)
 end)
 
+test("a deferred aura that becomes readable during combat is still checked on regen", function()
+    for _, stillHelpful in ipairs({ true, false }) do
+        local w = world()
+        combat(w, true)
+        added(w, buff(client.secret, 1243, 74))
+        local aura = buff("focus", 1243, 74)
+        w.auras = { aura }
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+        w:advance(60)
+        aura.isHelpful = stillHelpful
+        combat(w, false)
+        if stillHelpful then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
+    end
+end)
+
 test("regen skips nil sources, missing instances and sources that resolve to the player", function()
     local w = world()
     combat(w, true)
@@ -417,4 +432,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 22)
+report("Thank Buffers security scenarios", 23)
