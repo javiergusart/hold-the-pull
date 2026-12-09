@@ -1663,6 +1663,8 @@ local function restoreTracked(record)
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
+    local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
+    restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
     local count = 0
     for id, spell in pairs(tracked.ids) do
