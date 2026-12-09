@@ -4,7 +4,6 @@ local access, L = addon.access, addon.strings.enUS
 local broker = LibStub("LibDataBroker-1.1")
 local icon = LibStub("LibDBIcon-1.0")
 local media = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
-local launcherTooltip
 local compartmentRegistered
 local pendingRelease, pendingTooltipLeave
 
@@ -17,10 +16,14 @@ local function click(_, button)
 end
 
 local function tooltip(tip)
-    launcherTooltip = tip
     tip:AddLine(L.title)
     tip:AddLine(L.minimapOpen, 1, 1, 1)
     tip:AddLine(L.minimapToggle, 1, 1, 1)
+end
+
+local function hideTooltip(owner)
+    local tip = icon.tooltip
+    if tip:IsOwned(owner) and tip:IsShown() then tip:Hide() end
 end
 
 local function guardHover(button)
@@ -31,12 +34,10 @@ local function guardHover(button)
         enter(frame)
     end)
     button:SetScript("OnLeave", function(frame)
-        local tip = launcherTooltip
-        if not tip or not tip:IsOwned(frame) or not tip:IsShown() then return end
+        local tip = icon.tooltip
+        if not tip:IsOwned(frame) or not tip:IsShown() then return end
         if access.inCombat() then
-            pendingTooltipLeave = function()
-                if tip:IsOwned(frame) and tip:IsShown() then tip:Hide() end
-            end
+            pendingTooltipLeave = frame
         else
             leave(frame)
         end
@@ -132,10 +133,7 @@ local function refresh()
             tooltip(tip)
             tip:Show()
         end,
-        funcOnLeave = function(frame)
-            local tip = icon.tooltip
-            if tip:IsOwned(frame) then tip:Hide() end
-        end,
+        funcOnLeave = hideTooltip,
     })
     compartmentRegistered = true
 end
@@ -145,7 +143,7 @@ local function afterCombat()
     local settleRelease, settleTooltip = pendingRelease, pendingTooltipLeave
     pendingRelease, pendingTooltipLeave = nil, nil
     if settleRelease then settleRelease() end
-    if settleTooltip then settleTooltip() end
+    if settleTooltip then hideTooltip(settleTooltip) end
     refresh()
 end
 
