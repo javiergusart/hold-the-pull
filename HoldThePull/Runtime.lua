@@ -955,6 +955,10 @@ local function checkEnd(owner, readings, event, now)
         end
     end
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
+    if owner.signalEnd and observation.live
+        and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
+        durationUnclear = true
+    end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     local visible = spellsReadable and observation.live
     local allKinds = (observation.drink or not resourceEnabled("drink"))

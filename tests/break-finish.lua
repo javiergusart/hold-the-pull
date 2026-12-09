@@ -1104,4 +1104,25 @@ test("an independent move or confirmed removal can end a drink while its duratio
     end
 end)
 
-report("Break finish scenarios", 52)
+test("a hidden companion in a mixed break must be accounted for before sending a queued finish", function()
+    for _, renewal in ipairs({ false, true }) do
+        local w = immediate()
+        local drink = w:drink(81, 30)
+        w:buffs(drink, w:food(82, 30))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        w.secretIndex = 2
+        w:buffs(drink, w:food(82, renewal and 60 or 30))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        if renewal then expect(w.chat, hold) else expect(w.chat, hold, done) end
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 53)
