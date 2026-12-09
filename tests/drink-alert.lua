@@ -1807,7 +1807,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w:set(chat, true)
             w:advance(8)
             expect(w.markers)
-            expect(w.chat, route .. " " .. hold)
+            expect(w.chat, route .. " " .. hold, route .. " " .. done)
         end)
     end
 end
@@ -1852,7 +1852,7 @@ test("unlock announces the drink already underway and cancels the old Done", fun
     expect(w.chat, partyHold, partyHold, partyDone)
 end)
 
-test("a successor that fills before its Hold defers the old Done until the buff leaves", function()
+test("a successor that refills before its Hold delivers the old Done on unlock", function()
     local w = immediate()
     w:buffs(w:drink())
     local marker = w.markers[1]
@@ -1867,7 +1867,7 @@ test("a successor that fills before its Hold defers the old Done until the buff 
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(4)
-    expect(w.chat, partyHold)
+    expect(w.chat, partyHold, partyDone)
     w:buffs()
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, partyHold, partyDone)
@@ -3774,7 +3774,7 @@ local function checkDrinkDelivery(w, chat, owed, admitted)
     w:advance(6)
     if owed and not admitted then
         if #w.auras > 0 then
-            expect(w.chat, route .. " " .. hold)
+            expect(w.chat, route .. " " .. hold, route .. " " .. done)
             w:buffs()
         end
         expect(w.chat, route .. " " .. hold, route .. " " .. done)

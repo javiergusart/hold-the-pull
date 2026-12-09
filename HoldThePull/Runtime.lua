@@ -84,11 +84,12 @@ local function homeFinish(home)
     return home and suspendedFinishes["home:" .. home]
 end
 
-local function suspendFinish(finished)
-    local delivery = finished.delivery
+local function suspendFinish(pending)
+    local delivery = pending.delivery
     local key = audienceKey(delivery)
-    delivery.zone = finished.zone
-    suspendedFinishes[key] = { phase = "finished", delivery = delivery, zone = finished.zone }
+    delivery.zone = pending.zone
+    pending.phase = "holding"
+    suspendedFinishes[key] = pending
     savedHomeFinishes[key] = delivery
 end
 
@@ -1112,6 +1113,26 @@ local function waitingForRecovery(owner, readings)
     end
 end
 
+local function observeDeferred(pending, readings, event, now)
+    local delivery = pending.delivery
+    if pending.auraCleared and (observation.drink or observation.food) then
+        delivery.tracked = { ids = {} }
+        pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
+        pending.expiry = nil
+    end
+    if observation.live and observation.complete then
+        local expiry
+        for id in pairs(observation.ids) do
+            local expires = observation.expires and observation.expires[id]
+            if not expires then expiry = nil break end
+            expiry = math.max(expiry or expires, expires)
+        end
+        pending.expiry = expiry
+    end
+    checkEnd(pending, readings, event, now)
+    delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
+end
+
 local function observe(event, setting, update)
     local rosterCheck = rosterEvents[event]
     local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
@@ -1157,9 +1178,9 @@ local function observe(event, setting, update)
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
                 for key, pending in pairs(suspendedFinishes) do
-                    checkEnd(pending, readings, event, now)
+                    observeDeferred(pending, readings, event, now)
                     local home = pending.delivery.home
-                    if not active and (not home or channels.senderHome(channel) == home)
+                    if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
                         and not (state and state.delivery and state.delivery.holdFrame) then
                         finishDelivery(pending, channel, zone, now)
                         if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
@@ -1172,8 +1193,9 @@ local function observe(event, setting, update)
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if db.ready then
-                    suspendFinish(state)
-                    checkEnd(suspendedFinishes[audienceKey(state.delivery)], readings, event, now)
+                    local pending = { delivery = state.delivery, zone = state.zone, auraCleared = true }
+                    suspendFinish(pending)
+                    observeDeferred(pending, readings, event, now)
                 end
                 state = nil
             else
@@ -1750,7 +1772,9 @@ local function restore(reloading)
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
-                suspendFinish({ zone = zone, delivery = restoreDelivery(record) })
+                suspendFinish({ zone = zone, delivery = restoreDelivery(record),
+                    signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
+                    auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
             end
         end
     end
