@@ -40,7 +40,7 @@
 - A drink that qualified before a loading screen can still send its timed Hold if it refreshes before WoW identifies the zone.
 - Two breaks close together from the same player can now each show a Hold banner and play its sound.
 - After you reload, you can now see the silent Done for an earlier Hold banner if the addon recognizes the group and sender before Done arrives.
-- Repeats of a finished Hold stay quiet for ten seconds after Done, even if the break was long or you reload in the same group.
+- Once your addon matches Done to a Hold banner, repeats of that Hold stay quiet for ten seconds, even after a long break or a reload in the same recognized group.
 - The minimap tooltip now closes after combat even if another display has also shown the shortcut's tooltip.
 
 ### Extras

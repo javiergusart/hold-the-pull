@@ -12,7 +12,8 @@ local enUS = {
     enabled = "HoldThePull enabled.",
     disabled = "HoldThePull disabled.",
     slashHelp = "/htp opens Settings. /htp test previews the Hold banner on your screen."
-        .. " /htp toggle turns the addon on or off. /htp whatsnew opens the update notes."
+        .. " /htp toggle switches new alerts on or off without canceling a pending Done."
+        .. " /htp whatsnew opens the update notes."
         .. " /htp help shows these commands. /holdthepull works the same way.",
     noHeal = "None Selected",
     rankedSpell = "%s (%s)",
@@ -32,7 +33,8 @@ local enUS = {
 enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull",
-            "Enable group break alerts, incoming banners and any Extras you turn on." },
+            "Enable new Holds, incoming banners and your selected Extras."
+                .. " A break you already announced can still send Done when this is off." },
         { "showWhatsNew", true, "Show What's New",
             "Show unread notes when it is safe after an upgrade. Use /htp whatsnew to read them on demand." },
     },
