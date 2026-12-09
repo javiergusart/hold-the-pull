@@ -858,4 +858,36 @@ for _, signal in ipairs({ "movement", "refill" }) do
     end)
 end
 
-report("Break finish scenarios", 41)
+test("a movement or refill cannot reveal a newly restricted replacement spell", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 45))
+        w:nextFrame()
+        local replacement = w:drink(82, 45)
+        replacement.spellId = 431
+        w.auras, w.secretSpells[431] = { replacement }, true
+        if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+        expect(w.chat, hold)
+        w.secretSpells[431] = false
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a shrinking maximum cannot complete the health part of a mixed refill", function()
+    local w = immediate()
+    w.health = 100
+    w:buffs(w:drink(81, 45), w:food(82, 45))
+    w:nextFrame()
+    w.healthMax = 200
+    w:heal(150)
+    w.healthMax = 100
+    w:heal(100)
+    w:power(100)
+    expect(w.chat, hold)
+    w:heal(90)
+    w:heal(100)
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 43)

@@ -920,7 +920,8 @@ local function refillObserved(owner, tracked, readings)
                 sample = { initiallyFull = current and current == maximum and maximum }
                 baseline[kind] = sample
             end
-            if current and current < maximum then sample.below = maximum
+            if current and current < maximum then
+                sample.initiallyFull, sample.below = nil, maximum
             elseif not current or sample.below ~= maximum then sample.below = nil end
             if not noPool then
                 allFull = allFull and current and current == maximum

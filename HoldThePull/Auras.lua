@@ -710,6 +710,12 @@ local function scanAuras(now, observedDrinkSpells, update)
     return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
 end
 
+local function spellReadable(spell)
+    if spell == 0 then return true end
+    local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
+    return ok and not isSecret(restricted) and restricted == false
+end
+
 local function observeEnd(tracked, observation, auraUpdate)
     if not observation.unrestricted then
         if auraUpdate and tracked.removed then
@@ -721,10 +727,10 @@ local function observeEnd(tracked, observation, auraUpdate)
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
     for _, spell in pairs(ids) do
-        if spell > 0 then
-            local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
-            if not ok or isSecret(restricted) or restricted ~= false then readable = false end
-        end
+        if not spellReadable(spell) then readable = false end
+    end
+    for id, spell in pairs(observation.ids) do
+        if spell ~= ids[id] and not spellReadable(spell) then readable = false end
     end
     -- Unidentified auras require a scan. Keep the known spells for its secrecy checks.
     local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
