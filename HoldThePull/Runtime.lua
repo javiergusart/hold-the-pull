@@ -1030,13 +1030,14 @@ local function observeMealChanges(tracked)
                 or (observation.otherBuffs and observation.otherBuffs[id])) then disabled[id] = nil end
         end
     end
-    local replacement = observation.anonymous and not tracked.anonymous
+    local newIdentity = observation.anonymous and not tracked.anonymous
+    local refreshed = false
     if observation.anonymousSpells then
         local knownSpells = {}
         for _, spell in pairs(tracked.ids) do knownSpells[spell] = true end
         for spell in pairs(tracked.anonymousSpells or {}) do knownSpells[spell] = true end
         if not knownSpells[0] and not auras.allVisible(observation.anonymousSpells, knownSpells) then
-            replacement = true
+            newIdentity = true
         end
     end
     local uncertain = not observation.complete or observation.missingIdentity
@@ -1049,9 +1050,11 @@ local function observeMealChanges(tracked)
             or (tracked.pendingUpdates and tracked.pendingUpdates[id])
         local kind = observation.refillIDs.drink and observation.refillIDs.drink[id] and "drink"
             or observation.refillIDs.food and observation.refillIDs.food[id] and "food"
-        if not original or (original > 0 and spell > 0 and spell ~= original)
-            or (kind and renewedDuration(before, expires, changed)) then
-            replacement = true
+        local different = not original or (original > 0 and spell > 0 and spell ~= original)
+        local renewal = kind and renewedDuration(before, expires, changed)
+        newIdentity = newIdentity or different
+        if renewal or (kind and expires and before == nil) then refreshed = true end
+        if different or renewal then
             if kind and resourceEnabled(kind) then
                 tracked[refillRequirements[kind]] = true
                 if disabled then disabled[id] = nil end
@@ -1059,12 +1062,10 @@ local function observeMealChanges(tracked)
                 disabled = disabled or {}
                 disabled[id] = true
             end
-        elseif kind and expires and before == nil then
-            replacement = true
         end
     end
     tracked.disabledRefills = disabled and next(disabled) and disabled or nil
-    return replacement, uncertain
+    return newIdentity, refreshed, uncertain
 end
 
 local function checkEnd(owner, readings, event, now)
@@ -1074,8 +1075,8 @@ local function checkEnd(owner, readings, event, now)
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
     local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and not unsafe()
-    local replacement, finishUncertain = observeMealChanges(tracked)
-    if owner.signalEnd and (observation.drink or observation.food) and replacement then
+    local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
+    if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
         owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
     end
@@ -1114,7 +1115,8 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local observedMove = moved and (ended or (visible and auras.allVisible(tracked.ids, observation.ids)))
     local confirmedSignal = not delivery.holdFrame and (full or observedMove)
-    local hiddenMove = moved and not clearScan and not replacement and next(tracked.ids)
+    -- A known meal can refresh before this move even when its companion still needs a recheck.
+    local hiddenMove = moved and not clearScan and next(tracked.ids) and (visible or not newIdentity)
     if confirmedSignal or hiddenMove then
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}

@@ -4,7 +4,7 @@
 
 - Fixed an immediate Done when you sat down at full health or drank with unreadable mana. Moving, finishing your refill, or losing the last food or drink buff still ends the alert.
 - A new drink keeps a waiting Done quiet until the break ends. The original group can still receive its finish message. A refreshed drink cannot use the previous drink's refill.
-- If WoW hides your meal when you move, the addon rechecks it before sending Done. Entering combat or changing a setting preserves the one-second wait after a natural expiry.
+- If WoW hides a food or drink buff when you move, the addon remembers the move and checks again before sending Done. Entering combat or changing a setting preserves the one-second wait after a natural expiry.
 - A biscuit can finish when mana refills and health first reads full. Changing a food or drink setting during a mixed meal keeps both tracked bars in the refill check.
 - Restored time estimates when group chat becomes available or you start a fresh drink. Two separate breaks close together can each play their Hold banner sound.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
