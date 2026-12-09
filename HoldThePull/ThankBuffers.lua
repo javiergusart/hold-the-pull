@@ -3,6 +3,72 @@ local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
 
+-- Proximity auras from Forever 1.60.1.71346.
+local proximityAuras = {
+    [13159] = true, -- Aspect of the Pack
+    [20043] = true, [20190] = true, -- Aspect of the Wild
+    [1319260] = true, -- Aura of Zeal
+    [23033] = true, [23036] = true, [23574] = true, [23576] = true, -- Battle Standard
+    [427086] = true, [427087] = true, [427088] = true, [427116] = true, [427117] = true, -- Battlefield Genius
+    [427118] = true, [427119] = true, [427120] = true, [427121] = true,
+    [426811] = true, -- Battlefield Inspiration
+    [427089] = true, [427090] = true, [427091] = true, -- Battlemaster Supreme
+    [1292142] = true, -- Benevolence
+    [1302375] = true, -- Blessed
+    [6307] = true, [7804] = true, [7805] = true, [11766] = true, [11767] = true, -- Blood Pact
+    [19746] = true, -- Concentration Aura
+    [414760] = true, -- Corrupted Lightning Shield Totem
+    [414730] = true, -- Corrupted Windfury Totem
+    [465] = true, [643] = true, [1032] = true, [8258] = true, [10290] = true, -- Devotion Aura
+    [10291] = true, [10292] = true, [10293] = true, [17232] = true, [1233344] = true,
+    [8263] = true, -- Elemental Protection Totem Aura
+    [8185] = true, [10534] = true, [10535] = true, -- Fire Resistance
+    [19891] = true, [19899] = true, [19900] = true, -- Fire Resistance Aura
+    [8230] = true, [8250] = true, [10521] = true, [15036] = true, -- Flametongue Totem
+    [25801] = true, -- Frenzy Aura
+    [8182] = true, [10476] = true, [10477] = true, -- Frost Resistance
+    [19888] = true, [19897] = true, [19898] = true, -- Frost Resistance Aura
+    [8836] = true, [10626] = true, [25360] = true, -- Grace of Air
+    [8178] = true, -- Grounding Totem
+    [13589] = true, -- Haste Aura
+    [443464] = true, -- Healing Blossom
+    [5672] = true, [6371] = true, [6372] = true, [10460] = true, [10461] = true, -- Healing Stream
+    [1231903] = true, -- Last Standard
+    [24932] = true, -- Leader of the Pack
+    [5677] = true, [10491] = true, [10493] = true, [10494] = true, [24853] = true, -- Mana Spring
+    [16191] = true, [17355] = true, [17360] = true, [1325257] = true, -- Mana Tide
+    [23759] = true, [23760] = true, [23761] = true, [23762] = true, -- Master Demonologist
+    [24907] = true, -- Moonkin Aura
+    [10596] = true, [10598] = true, [10599] = true, -- Nature Resistance
+    [19726] = true, -- Resistance Aura
+    [7294] = true, [8990] = true, [10298] = true, [10299] = true, [10300] = true, -- Retribution Aura
+    [10301] = true, [13008] = true, [420998] = true, [449669] = true,
+    [20218] = true, -- Sanctity Aura
+    [19876] = true, [19895] = true, [19896] = true, -- Shadow Resistance Aura
+    [25228] = true, -- Soul Link
+    [24529] = true, [1310725] = true, -- Spirit Bond
+    [8072] = true, [8156] = true, [8157] = true, [10403] = true, [10404] = true, -- Stoneskin
+    [10405] = true,
+    [8076] = true, [8162] = true, [8163] = true, [10441] = true, [25362] = true, -- Strength of Earth
+    [7966] = true, [8148] = true, [1288548] = true, -- Thorns Aura
+    [77747] = true, -- Totemic Wrath
+    [25909] = true, -- Tranquil Air
+    [740] = true, [8918] = true, [9862] = true, [9863] = true, [21791] = true, -- Tranquility
+    [25817] = true, [1324542] = true,
+    [439745] = true, -- Tree of Life
+    [19506] = true, [20905] = true, [20906] = true, [1299346] = true, [1299348] = true, -- Trueshot Aura
+    [1310897] = true, -- Voice of Truth
+    [407975] = true, -- Wild Strikes
+    [8515] = true, [10609] = true, [10612] = true, -- Windfury Totem
+    [15108] = true, [15109] = true, [15110] = true, -- Windwall
+}
+
+local deliberateAreaCasts = {
+    [1325968] = true, -- Bloodlust
+    [1259907] = true, -- Drums of War
+    [416863] = true, -- Aura Mastery
+}
+
 local cooldown, attemptInterval = 300, 2
 local maxPending, maxPendingAge = 12, 30
 local maxSavedCooldowns = cooldown / attemptInterval
@@ -52,7 +118,6 @@ local function unitCheck(fn, expected, ...)
 end
 
 local function caster(source)
-    if type(source) ~= "string" or source == "" then return end
     if not unitCheck(UnitIsUnit, false, "player", source)
         or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
         or not unitCheck(UnitIsPlayer, true, source) then return end
@@ -165,21 +230,46 @@ local function defer(id)
     end
 end
 
-local function queueAura(aura, now, id)
+local function auraField(aura, field)
+    return aura[field]
+end
+
+local function readAuraField(aura, field)
+    local ok, value = pcall(auraField, aura, field)
+    if not ok or isSecret(value) then return nil, true end
+    return value, false
+end
+
+local function queueAura(aura, now, inCombat, id)
     if isSecret(aura) then
-        defer(id)
+        if inCombat then defer(id) end
         return
     end
     if type(aura) ~= "table" then return end
-    if id == nil then id = aura.auraInstanceID end
+    if id == nil then id = readAuraField(aura, "auraInstanceID") end
     -- Once deferred, only a removal or the post-combat lookup settles this instance.
     if deferredIndex(id) then return end
-    local source, helpful = aura.sourceUnit, aura.isHelpful
-    if isSecret(source) then
-        if isSecret(helpful) or helpful == true then defer(id) end
+
+    local spell, hiddenSpell = readAuraField(aura, "spellId")
+    if proximityAuras[spell] then return end
+    local hiddenTiming
+    if not hiddenSpell and not deliberateAreaCasts[spell] then
+        local duration, hiddenDuration = readAuraField(aura, "duration")
+        if duration == 0 then return end
+        local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
+        if expiration == 0 then return end
+        hiddenTiming = hiddenDuration or hiddenExpiration
+    end
+
+    local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
+    if not hiddenHelpful and helpful ~= true then return end
+    local source, hiddenSource = readAuraField(aura, "sourceUnit")
+    if not hiddenSource and (helpful ~= true or type(source) ~= "string" or source == "") then return end
+    if hiddenSource or hiddenSpell or hiddenTiming then
+        if inCombat then defer(id) end
         return
     end
-    if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
+    if #pending >= maxPending then return end
     local name = caster(source)
     local key = name and name:lower()
     if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
@@ -193,7 +283,7 @@ local function queueAuraByID(id, now, inCombat)
     if type(lookup) ~= "function" then return end
     local ok, aura = pcall(lookup, "player", id)
     if ok then
-        queueAura(aura, now, id)
+        queueAura(aura, now, inCombat, id)
     elseif inCombat then
         defer(id)
     end
@@ -215,7 +305,7 @@ local function onAura(updateInfo, inCombat)
     end
     local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
     if not isSecret(added) and type(added) == "table" then
-        for _, aura in ipairs(added) do queueAura(aura, now) end
+        for _, aura in ipairs(added) do queueAura(aura, now, inCombat) end
     end
     if not isSecret(updated) and type(updated) == "table" then
         for _, id in ipairs(updated) do queueAuraByID(id, now, inCombat) end
