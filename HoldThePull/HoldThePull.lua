@@ -116,9 +116,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
 end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-    settings.load()
+    local freshInstall = settings.load()
     addon.fortitude.refresh()
-    addon.whatsNew.load()
+    addon.whatsNew.load(freshInstall)
     runtime.initialize()
     SLASH_HTP1 = "/htp"
     SLASH_HTP2 = "/holdthepull"

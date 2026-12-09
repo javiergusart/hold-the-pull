@@ -24,11 +24,11 @@ Hold the Pull is made for WoW Forever. Install it with the [CurseForge](https://
 
 After installing, enable **HoldThePull** in the character-select **AddOns** list if it is not already on, then type `/htp test` in game to preview the banner.
 
-The first time you log in with a new version, **What's New** shows the changes. If you're in combat, it waits. You can also read the [changelog](CHANGELOG.md).
+**What's New** opens once after an update and waits until after combat. A fresh install skips the window. To turn automatic notes off, uncheck **Show What's New** under **General** in Settings. You can still read the notes with `/htp whatsnew` or open the [full changelog](CHANGELOG.md).
 
 ## Settings
 
-Type `/htp` or `/holdthepull` to request the addon's registered Settings page. Both commands accept `help`, `test` for **Preview Banner**, and `toggle` for **Enable HoldThePull**. The preview uses your banner sound setting and stays on your client. The addon supplies tooltips and saves your settings across `/reload` and logout.
+Type `/htp` or `/holdthepull` to request the addon's registered Settings page. Both commands accept `help`, `test` for **Preview Banner**, `toggle` for **Enable HoldThePull**, and `whatsnew` for the current release notes. The preview uses your banner sound setting and stays on your client. The addon supplies tooltips and saves your settings across `/reload` and logout.
 
 | Section | Option | Default | What it does |
 | --- | --- | --- | --- |

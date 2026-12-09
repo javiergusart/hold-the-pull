@@ -14,6 +14,7 @@ end
 local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
     local db = HoldThePullDB
+    local freshInstall = next(db) == nil
     db.food, db.foodCounts = nil, nil
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
@@ -44,9 +45,14 @@ local function load()
     if type(position) ~= "number" or position ~= position or math.abs(position) == math.huge then
         minimap.minimapPos = nil
     end
+    return freshInstall
 end
 
 local function changed(key)
+    if key == "showWhatsNew" then
+        if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
+        return
+    end
     if key == "fortitude" or key == "enabled" then
         addon.fortitude.refresh()
         if key == "fortitude" or HoldThePullDB.enabled then return end

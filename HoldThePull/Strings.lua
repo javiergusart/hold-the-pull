@@ -11,7 +11,8 @@ local enUS = {
     fallbackPlayer = "Player",
     enabled = "HoldThePull enabled.",
     disabled = "HoldThePull disabled.",
-    slashHelp = "/htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts.",
+    slashHelp = "/htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts."
+        .. " /htp whatsnew opens update notes.",
     noHeal = "None Selected",
     rankedSpell = "%s (%s)",
     manaPercent = "%d%%",
@@ -31,6 +32,8 @@ enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull", "Send break alerts and show banners from other players." },
         { "onlyGrouped", true, "Only When Grouped", "Announce breaks only while in a party or raid." },
+        { "showWhatsNew", true, "Show What's New",
+            "Show update notes after an upgrade. Use /htp whatsnew to read them anytime." },
     },
     { name = "Announcements",
         { "drinks", true, "Announce When Drinking", "Announce drink breaks when your drink buff is recognized." },
