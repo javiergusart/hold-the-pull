@@ -35,7 +35,6 @@ local enUS = {
     },
     options = {
         enabled = { "Enable HoldThePull", "Enable group break alerts, incoming banners and any Extras you turn on." },
-        onlyGrouped = { "Only When Grouped", "Announce breaks only while in a party or raid." },
         showWhatsNew = { "Show What's New",
             "Show unread notes when it is safe after an upgrade. Use /htp whatsnew to read them on demand." },
         drinks = { "Announce When Drinking", "Announce drink breaks when your drink buff is recognized." },

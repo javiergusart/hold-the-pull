@@ -49,7 +49,7 @@ local function prove(name, enumerate)
 end
 
 local booleanDefaults = {
-    enabled = true, onlyGrouped = true, drinks = true, foods = true, ready = true, chatTime = true,
+    enabled = true, drinks = true, foods = true, ready = true, chatTime = true,
     showWhatsNew = true,
     needMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showBanners = true, bannerCountdown = true, sound = true, dungeons = true, raids = true,
@@ -64,6 +64,7 @@ prove("S1 saved settings shape and defaults", function(check)
         settings.load()
         local db = api.HoldThePullDB
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
+        check(db.onlyGrouped == nil)
         check(db.heal == 0 and db.manaPercent == 60 and db.message == client.hold)
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
@@ -76,6 +77,11 @@ prove("S1 saved settings shape and defaults", function(check)
             local db = api.HoldThePullDB
             check(db[key] == expected and db.food == nil and db.foodCounts == nil, key)
         end
+    end
+    for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
+        api.HoldThePullDB = { onlyGrouped = value(input) }
+        settings.load()
+        check(api.HoldThePullDB.onlyGrouped == nil)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
@@ -1067,11 +1073,12 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
                 end
             end
         end
-        check((db.resumeBreak ~= nil) == expected)
+        check((db.resumeBreak ~= nil) == expected
+            and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
     for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do
         local world = client.new({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
-            midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab", onlyGrouped = false }, function(loaded)
+            midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab" }, function(loaded)
             loaded.reloading = true
             if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end
         end)

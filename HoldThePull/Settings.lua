@@ -5,7 +5,6 @@ local L, isSecret = strings.enUS, addon.isSecret
 local sections = {
     { name = L.sections.general,
         { "enabled", true },
-        { "onlyGrouped", true },
         { "showWhatsNew", true },
     },
     { name = L.sections.announcements,
@@ -60,6 +59,7 @@ local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
     local db = HoldThePullDB
     local freshInstall = next(db) == nil
+    db.onlyGrouped = nil
     db.food, db.foodCounts = nil, nil
     for _, section in ipairs(sections) do
         for _, option in ipairs(section) do

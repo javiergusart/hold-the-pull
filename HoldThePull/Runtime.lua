@@ -10,7 +10,7 @@ local sampleWindow, sampleRetryInterval = 2.5, 0.5
 local maxDrinkIDs = 255
 local unnamedHome = "departed"
 local auraKinds = { "drink", "food" }
-local routes = { LOCAL = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
+local routes = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local zones = { openWorld = true, dungeons = true, raids = true }
 local gainEvents = { UNIT_POWER_UPDATE = "drink", UNIT_POWER_FREQUENT = "drink", UNIT_HEALTH = "food" }
 local resourceEvents = { UNIT_MAXPOWER = "drink", UNIT_MAXHEALTH = "food" }
@@ -76,7 +76,6 @@ end
 
 local function audienceKey(delivery)
     if delivery.route == "INSTANCE_CHAT" then return "instance:" .. (delivery.instance or "") end
-    if delivery.route == "LOCAL" then return "local" end
     if delivery.home then return "home:" .. delivery.home end
     return delivery.laterHomes and unnamedHome or "home"
 end
@@ -110,19 +109,17 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         local returning = channels.pendingReturnHome()
         if returning and (homeFinish(returning) or delivery.previousHome == returning) then return end
         if not channels.inDeliveryHome(delivery) then return end
-        if not zoneEnabled or not channel or not owner.endConfirmed then return end
+        if not zoneEnabled or not channel or channel == "LOCAL" or not owner.endConfirmed then return end
         if owner.doneAt and now < owner.doneAt then
             waitUntil(owner.doneAt)
             return
         end
-        if delivery.route == "LOCAL" or channel ~= "LOCAL" then
-            local sent, result, readyAt = comms.done(delivery, channel)
-            if readyAt then
-                waitUntil(readyAt)
-                return
-            end
-            if sent or result ~= nil then owner.delivery = nil end
+        local sent, result, readyAt = comms.done(delivery, channel)
+        if readyAt then
+            waitUntil(readyAt)
+            return
         end
+        if sent or result ~= nil then owner.delivery = nil end
     end
 end
 
@@ -1385,7 +1382,7 @@ local function observe(event, setting, update)
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
     local interrupted = boundary or not db.enabled or unsafe()
-        or zoneBlocked or (channel == "LOCAL" and db.onlyGrouped)
+        or zoneBlocked or channel == "LOCAL"
     if (resuming or checkingSamples) and state.phase == "watching" and not boundary then
         if interrupted or zoneChanged then
             state = nil
@@ -1639,6 +1636,12 @@ local function loadResume(db)
     if route == nil then
         if finished and marker == nil and native == nil then return resume end
         return
+    end
+    if route == "LOCAL" and marker == nil and not native then
+        -- Drop the solo delivery while keeping independent deferred group finishes and aura retirement.
+        resume.route, resume.native, resume.signalEnd = nil, nil, nil
+        resume.finished, resume.rearm = true, "clear"
+        return resume
     end
     if validDelivery(route, marker, native) then return resume end
 end
@@ -1928,7 +1931,7 @@ local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
     local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
-    if route ~= "LOCAL" and not isSecret(resume.away) and resume.away == true then
+    if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
     if route == "INSTANCE_CHAT" then

@@ -92,7 +92,6 @@ local function warningReadyAt(now)
 end
 
 local function holdOutputs(channel, markerAttempted, now)
-    if channel == "LOCAL" then return channel end
     local readyAt
     if warningAllowed(channel) then
         readyAt = warningReadyAt(now)
@@ -112,10 +111,6 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
         return nil, nil, math.min(sampleUntil, readyAt or sampleUntil)
     end
     local message = strings.chatHold(seconds)
-    if text == "LOCAL" then
-        strings.localMessage(message)
-        return { route = channel }
-    end
     if not chatAllowed() then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
@@ -135,10 +130,6 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
 end
 
 local function done(delivery, channel)
-    if delivery.route == "LOCAL" then
-        strings.localMessage(finishMessage)
-        return true
-    end
     if not chatAllowed() then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel

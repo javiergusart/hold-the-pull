@@ -26,7 +26,7 @@ end)
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
-        { "enabled", "Enable HoldThePull", true }, { "onlyGrouped", "Only When Grouped", true },
+        { "enabled", "Enable HoldThePull", true },
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "chatTime", "Include Time to Full", true },
@@ -46,7 +46,7 @@ test("native settings are in their approved sections with their labels and defau
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
     end
     expect(names,
-        "[General]", "Enable HoldThePull", "Only When Grouped", "Show What's New",
+        "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
         "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
@@ -235,20 +235,20 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
     w:set("manaPercent", 45)
-    w:set("onlyGrouped", false)
+    w:set("drinks", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
     row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
-    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.onlyGrouped:GetValue())
+    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == hold)
     w.option.settings.manaPercent:SetValueToDefault()
-    w.option.settings.onlyGrouped:SetValueToDefault()
+    w.option.settings.drinks:SetValueToDefault()
     assert(w.option.settings.manaPercent:GetValue() == 60)
-    assert(w.option.settings.onlyGrouped:GetValue())
+    assert(w.option.settings.drinks:GetValue())
 end)
 
 test("stray bars preserve adjacent text in the saved and outgoing chat line", function()
@@ -355,9 +355,10 @@ test("combat UI preserves an active chat draft when the setting changes", functi
     assert(editor:GetText() == "Wait for the healer." and editor.textWrites == writes + 1)
 end)
 
-test("slash and Settings previews show local banners in the player's raid-warning color", function()
+test("solo slash and Settings previews use the raid-warning color with Open World off", function()
     local red, green, blue = 0.13, 0.42, 0.88
-    local w = new(nil, function(world)
+    local w = new({ openWorld = false }, function(world)
+        world.group = nil
         world.api.ChatTypeInfo = { RAID_WARNING = { r = red, g = green, b = blue } }
         world.api.RaidWarningUtil.AddMessage = function(message, color)
             expect({ color.r, color.g, color.b }, red, green, blue)
@@ -1239,7 +1240,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
 end
 
 local function categoryClient(home, instance)
-    return new({ onlyGrouped = false }, function(w)
+    return new(nil, function(w)
         w.group = home or (instance and "INSTANCE_CHAT")
         local groups = { [1] = home, [2] = instance }
         w.api.IsInGroup = function(category) return groups[category or 1] ~= nil end
