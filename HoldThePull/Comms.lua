@@ -103,13 +103,13 @@ local function doneText()
     return HoldThePullDB.doneMessage or finishMessage
 end
 
-local function hold(channel, seconds, markerAttempted, sampleUntil)
+local function hold(channel, seconds, markerAttempted, estimateDeadline)
     local db, now = HoldThePullDB, GetTime()
     local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
     if not text and not banner then return nil, nil, readyAt end
-    if sampleUntil and ((banner and db.bannerCountdown)
+    if estimateDeadline and ((banner and db.bannerCountdown)
         or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
-        return nil, nil, math.min(sampleUntil, readyAt or sampleUntil)
+        return nil, nil, math.min(estimateDeadline, readyAt or estimateDeadline)
     end
     local message = strings.chatHold(seconds)
     if not restrictionAllows("InChatMessagingLockdown") then return end

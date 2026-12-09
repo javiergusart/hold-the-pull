@@ -7,7 +7,8 @@ local thankBuffers = addon.thankBuffers
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
 local expiryTolerance = 0.001
-local sampleWindow, sampleRetryInterval = 2.5, 0.5
+local holdTimeLimit = 1
+local sampleProofWindow, sampleProofHorizon, sampleRetryInterval = 2.5, 5, 0.5
 local maxDrinkIDs = 255
 local unnamedHome = "departed"
 local auraKinds = { "drink", "food" }
@@ -56,12 +57,13 @@ local function waitUntil(at)
 end
 
 
-local function waitForSampleProof(owner, now, sampleUntil)
-    if now < sampleUntil then
-        waitUntil(sampleUntil)
+local function waitForSampleProof(owner, now, holdUntil)
+    if now < holdUntil then
+        waitUntil(holdUntil)
         return
     end
-    owner.proofRetryUntil = owner.proofRetryUntil or now + sampleWindow
+    owner.proofRetryUntil = owner.proofRetryUntil
+        or math.max(now + sampleProofWindow, holdUntil + (sampleProofHorizon - holdTimeLimit))
     if now < owner.proofRetryUntil then
         waitUntil(math.min(now + sampleRetryInterval, owner.proofRetryUntil))
     end
@@ -803,7 +805,8 @@ local function sampleResources(owner, kind, aura, now, event, current, maximum)
         if aura.ids[id] and (not best or (history.rate and not best.rate)) then best = history end
     end
     if best then current, maximum = best.current, best.maximum end
-    sample.current, sample.maximum, sample.rate = current, maximum, best and best.rate
+    sample.current, sample.maximum = current, maximum
+    sample.rate, sample.gainAt = best and best.rate, best and best.gainAt
     return sample, continuing
 end
 
@@ -893,7 +896,7 @@ local function recovery(breakState, now, event, setting, readings)
     end
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
-    if next(samples) and not ambiguous and not continuing then breakState.sampleUntil = nil end
+    if next(samples) and not ambiguous and not continuing then breakState.holdUntil = nil end
     return allFull, unknown, fresh
 end
 
@@ -1118,11 +1121,13 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
     if owner.phase == "holding" and not owner.signalEnd then
         if (expired and not combat) or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
-            owner.doneAt = owner.doneAt or (natural and now + naturalFinishDelay or 0)
-            if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
+            local endedAt = math.min(now, owner.expiry or now)
+            owner.doneAt = owner.doneAt or (natural and endedAt + naturalFinishDelay or 0)
         elseif observation.live then
             owner.doneAt = nil
         end
+        local checkAt = owner.doneAt or (owner.expiry and owner.expiry + naturalFinishDelay)
+        if checkAt and now < checkAt then waitUntil(checkAt) end
     end
     local full
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
@@ -1177,7 +1182,7 @@ local function queueSamples(owner, kind, ids, histories)
         local key = count < maxDrinkIDs and id or false
         if not candidates[id] and not candidates[key] then
             local history = histories and histories[id] or {}
-            history.sampleUntil = owner.sampleUntil
+            history.holdUntil = owner.holdUntil
             history.expiry = entries and entries[id]
             -- A successor can replace the owed Done only if its Drink still qualified on return.
             history.refreshOnMatch = owner.resuming and not owner.predecessor
@@ -1200,11 +1205,11 @@ local function resumeSamples(owner, now, event, setting, confirmedZone, readings
     end
     if owner.phase == "watching" then
         local entry = owner.entryDrink
-        if owner.resuming and owner.sampleUntil and entry and entry.ids and next(entry.ids) then
+        if owner.resuming and owner.holdUntil and entry and entry.ids and next(entry.ids) then
             -- Keep qualified Drink candidates from entry even after the mana sample becomes unusable.
             queueSamples(owner, "drink", entry.ids, entry.histories)
         end
-        owner.sampleUntil = nil
+        owner.holdUntil = nil
     end
     for kind, candidates in pairs(owner.pendingSamples) do
         local enabled = db[kind .. "s"] and (kind == "food" or (db.manaPercent > 0
@@ -1220,7 +1225,7 @@ local function resumeSamples(owner, now, event, setting, confirmedZone, readings
                 end
                 if continues == nil or (continues and not confirmedZone) then
                     if owner.phase == "watching" then
-                        pendingUntil = math.min(pendingUntil or math.huge, sample.sampleUntil)
+                        pendingUntil = math.min(pendingUntil or math.huge, sample.holdUntil)
                     end
                     if gainEvents[event] == kind or resourceEvents[event] == kind then
                         observeResource(sample, kind, now, event, resource(readings, kind))
@@ -1244,7 +1249,7 @@ local function resumeSamples(owner, now, event, setting, confirmedZone, readings
                             end
                         end
                         if owner.phase == "watching" then
-                            owner.sampleUntil = math.min(owner.sampleUntil or math.huge, sample.sampleUntil)
+                            owner.holdUntil = math.min(owner.holdUntil or math.huge, sample.holdUntil)
                         end
                     elseif kind == "drink" then
                         owner.entryDrink = forgetDrink(owner.entryDrink, id)
@@ -1470,7 +1475,7 @@ local function observe(event, setting, update)
     local pendingRecovery = waitingForRecovery(state, readings)
     if not next(state.samples) then
         if state.pendingSamples then
-            state.sampleUntil = nil
+            state.holdUntil = nil
             return
         end
         if pendingRecovery then return end
@@ -1478,7 +1483,7 @@ local function observe(event, setting, update)
         return
     end
 
-    state.sampleUntil = state.sampleUntil or now + sampleWindow
+    state.holdUntil = state.holdUntil or now + holdTimeLimit
     if event == "SETTINGS" and not rearmed then return end
     announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
 end
@@ -1489,13 +1494,13 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     local db = HoldThePullDB
     local seconds, waiting
     if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
-        seconds, waiting = timing.estimate(candidate.samples, now)
+        seconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
         -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
         local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
         if not fresh or unmeasured then seconds = nil end
     end
-    local sampleUntil = waiting and now < candidate.sampleUntil and candidate.sampleUntil
-    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted, sampleUntil)
+    local waitForEstimate = waiting and now < candidate.holdUntil and candidate.holdUntil
+    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted, waitForEstimate)
     if not delivery then
         if result ~= nil then candidate.markerAttempted = true end
         if readyAt then waitUntil(readyAt) end
@@ -1513,6 +1518,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     delivery.tracked = { ids = {} }
     local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
     if spellsReadable then observeMealExpiry(state, delivery.tracked) end
+    if state.expiry then waitUntil(state.expiry + naturalFinishDelay) end
     refillObserved(state, delivery.tracked, {}, observation.refillIDs)
     delivery.holdFrame = true
     C_Timer.After(0, function()

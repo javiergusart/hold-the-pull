@@ -24,7 +24,7 @@ end
 local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
-        chat = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
+        chat = {}, chatTimes = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
@@ -225,6 +225,7 @@ local function client(db, change, startup)
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 w.chat[#w.chat + 1] = channel .. " " .. message
+                w.chatTimes[#w.chat] = w.now
             end,
             SendAddonMessage = function(prefix, payload, channel)
                 local allowed = prefix == "HoldPull" and (channel == "PARTY" or channel == "RAID")

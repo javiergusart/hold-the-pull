@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your WoW Forever inst
 
 Food and drink alerts start on. Food can send Hold even at full health. Drinks normally qualify below 60% mana. Under **Announcements**, set **Only Announce Below Mana %** to 0% to turn off drink alerts. At a higher cutoff, a drink can still qualify when WoW keeps your mana reading private. Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to also require WoW to confirm you're short on mana for that spell.
 
-Hold can include an estimate of how long you need, up to the time left on the buff. Use **Include Time to Full** for chat and **Banner Countdown** for banners. Hold can go out without an estimate. If the alert has nowhere to show an estimate, it skips the wait.
+Hold can include an estimate of how long you need, up to the time left on the buff. Use **Include Time to Full** for chat and **Banner Countdown** for banners. An eligible Hold goes out as soon as the estimate is ready, or without a time after one second. If the alert has nowhere to show an estimate, it skips the wait. WoW's chat restrictions still apply.
 
 Another bite or drink during the same break still counts as one break. A new break can get its own Hold after your food and drink buffs have cleared. The addon can pick up an existing break after `/reload` without repeating Hold.
 
@@ -142,6 +142,8 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 
 ### Improved
 
+- Hold waits up to one second for an estimate. If none is ready, your group gets Hold without a time.
+- A late update from WoW no longer adds a full second to Done if the addon knows when your buff ran out.
 - Solo breaks are always quiet. Only When Grouped was removed from General. It used to start on, and turning it off printed alerts to your own chat.
 - Your other settings carry over from 1.0.0, including your custom Group Chat Line.
 - Two breaks close together from the same player can each show a Hold banner and play a sound.
@@ -209,7 +211,8 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - The icon can clear when Fortitude ends even if WoW can't check the party member's range.
 - Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.
 - Thank Buffers no longer thanks players for buffs you get by standing nearby, like a paladin's Retribution Aura or a shaman's totems.
-- Outside combat, Thank Buffers now thanks each player as their buff lands. It used to wait two seconds between players.
+- Outside combat, Thank Buffers tries /thank as each player's buff lands. It used to wait two seconds between players.
+- Reloading your UI could let Thank Buffers try again a little early. It now keeps the full five-minute wait.
 - Thank Buffers uses the caster's full name for /thank, so players who share a first name stay separate.
 - Thank Buffers checks refreshed buffs as well as newly applied buffs.
 - Thank Buffers can try again after combat if WoW hid the caster and the buff is still active.
@@ -219,7 +222,7 @@ Both Extras start off. Thank Buffers can thank players while you're solo or in a
 
 Thank Buffers also skips group effects such as Trueshot Aura and Tranquility. It can still thank the caster of Fortitude, Battle Shout or Bloodlust.
 
-Thank Buffers waits until combat ends to send thanks. After thanking someone, it waits five minutes before thanking that player again.
+During combat, Thank Buffers remembers each caster it can identify for up to 30 seconds and tries /thank when combat ends. After each attempt, it waits at least five minutes before trying again for that player.
 
 ## Feedback, credits and license
 

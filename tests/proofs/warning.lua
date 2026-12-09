@@ -319,9 +319,10 @@ local function finishDeadline()
         for _, elapsed in ipairs({ 0, 0.25, 0.75, 1, 2 }) do
             local w = new()
             w:buffs(w:drink(1, 2))
-            w:advance(2)
+            local observationLag = 0.125
+            w:advance(2 + observationLag)
             w:buffs()
-            check("W05", mode .. " natural expiry starts the delay", #w.chat == 1)
+            check("W05", mode .. " loss observed during the grace period", #w.chat == 1)
             if mode == "reload" then
                 if elapsed > 0 then
                     w.now, w.serverNow = w.now + elapsed, w.serverNow + elapsed
@@ -341,8 +342,9 @@ local function finishDeadline()
                 w:advance(elapsed)
             end
             local expected = mode == "reload" and 0 or 1
-            if elapsed < 1 then
-                w:advance(1 - elapsed - 0.125)
+            local remaining = 1 - observationLag - elapsed
+            if remaining > 0 then
+                w:advance(remaining - 0.125)
                 check("W05", mode .. " before deadline", #w.chat == expected)
                 w:advance(0.125)
             end
@@ -519,26 +521,42 @@ local function sampling()
             local w = client.new({ sendBanner = false })
             w:buffs(w:drink(1, 20))
             if replaced then
-                w:advance(0.5)
+                w:advance(0.125)
+                w:power(30)
+                w:advance(0.375)
                 w:buffs()
                 w:buffs(w:drink(2, 20))
             end
             local start = w.now
             check("W11", "sample does not send Hold on admission", #w.chat == 0)
-            for gain = 1, gains do
-                w:advance(0.5)
-                check("W11", "sample waits for a rate or the deadline", #w.chat == 0)
-                w:power(25 + 5 * gain)
+            local current = w.mana
+            local firstAt
+            if gains > 0 then
+                w:advance(0.25)
+                firstAt = w.now
+                w:power(current + 5)
+                check("W11", "the first gain alone cannot time Hold", #w.chat == 0)
             end
-            local expected = hold
+            local expected, expectedAt = hold, start + 1
             if gains == 2 then
-                expected = hold .. " (ready in about 7s)"
+                w:advance(0.5)
+                expectedAt = w.now
+                local missing = 100 - current - 10
+                local seconds = math.floor(missing * (expectedAt - firstAt) / 5 + 0.5)
+                w:power(current + 10)
+                expected = hold .. (" (ready in about %ds)"):format(seconds)
             else
-                w:advance(start + 2.375 - w.now)
-                check("W11", "obsolete deadline cannot send the replacement early", #w.chat == 0)
+                w:advance(expectedAt - 0.125 - w.now)
+                check("W11", "no guessed ETA or early Hold at an obsolete deadline", #w.chat == 0)
                 w:advance(0.125)
             end
-            check("W11", "measured or timed-out Hold", #w.chat == 1 and w.chat[1] == expected)
+            check("W11", "measured or timed-out Hold",
+                #w.chat == 1 and w.chat[1] == expected and w.chatTimes[1] == expectedAt)
+            if gains == 1 then
+                w:advance(0.125)
+                w:power(current + 10)
+                check("W11", "a late second gain cannot revise Hold", #w.chat == 1)
+            end
             w:power(100)
             endBreak(w)
             w:advance(5)
