@@ -65,7 +65,7 @@ local function enterWorld(recheck)
     end
     local entry = startup
     startup = nil
-    for _, home in ipairs(entry.homes) do comms.onEvent(home.event, home.category, home.id) end
+    comms.restoreEntry(entry)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
 end
