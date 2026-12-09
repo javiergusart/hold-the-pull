@@ -283,7 +283,7 @@ test("the upgrade notes explain the changes and the groupmate thank fix", functi
     for _, change in ipairs({ "hold the pull 1.1.0", "full health", "hidden mana", "hold banner", "play a sound",
         "reload", "silent done", "original group and sender", "show what's new", "/htp whatsnew",
         "thank buffers", "groupmate", "full name", "/thank",
-        "fortitude icon", "raid-style party frames" }) do
+        "fortitude icon", "raid-style party frames", "solo", "addon compartment", "day/night" }) do
         assert(text:find(change, 1, true), change)
     end
 end)
