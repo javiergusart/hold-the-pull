@@ -54,20 +54,17 @@ local function newMarkerID(now, channel, flags, home)
     return ("%s%.0f%06x%08x"):format(flags, now * 1000, random, sequence)
 end
 
-local function restrictionAllows(check)
+local function restrictionAllows(method)
+    local check = C_ChatInfo and C_ChatInfo[method]
     if not check then return true end
     local restricted = check()
     if not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
 end
 
-local function chatAllowed()
-    return restrictionAllows(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown)
-end
-
 local function markerAllowed(channel)
     if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
-    return restrictionAllows(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
+    return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
 
 local function sendMarker(channel, payload)
@@ -116,7 +113,7 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
         strings.localMessage(message)
         return { route = channel }
     end
-    if not chatAllowed() then return end
+    if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
         sendWarning(message, now)
@@ -139,7 +136,7 @@ local function done(delivery, channel)
         strings.localMessage(finishMessage)
         return true
     end
-    if not chatAllowed() then return end
+    if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
     local marker = paired and HoldThePullDB.sendBanner and delivery.marker
@@ -167,7 +164,12 @@ end
 
 -- SavedVariables are account-wide. Bind receipts to the viewer without storing names.
 local function peerKey(home, viewer, sender)
-    return fingerprint(home .. "\0" .. viewer:lower() .. "\0" .. sender)
+    return fingerprint(home .. "\0" .. viewer .. "\0" .. sender)
+end
+
+local function peerRoster(route)
+    local viewer = group.unitFullName("player")
+    if viewer then return group.observeRoster(route, nil, viewer) end
 end
 
 -- Move live replay deadlines to server time for the save, then back to the new UI clock.
@@ -209,21 +211,17 @@ local function peerServerTime(saved, now)
     return serverNow
 end
 
-local function matchSavedPeers(route, enabled)
+local function matchSavedPeers(route, enabled, members)
     local saved = savedPeers
     if enabled == false or (route and route ~= saved.route) then
         savedPeers = nil
         return
     end
-    if route ~= saved.route then return end
-    local viewer = group.unitFullName("player")
-    if not viewer then return end
-    local members = group.observeRoster(route)
-    if not members then return end
+    if route ~= saved.route or not members then return end
     local now = GetTime()
     local serverNow = peerServerTime(saved, now)
     for _, sender in ipairs(members) do
-        local key = peerKey(saved.home, viewer, sender)
+        local key = peerKey(saved.home, members.viewer, sender)
         local entry = saved.peers[key]
         if not isSecret(entry) and type(entry) == "table" and not isSecret(entry.id)
             and (entry.id == nil or validId(entry.id)) then
@@ -256,7 +254,7 @@ local function stillRecent(record, now, route)
     return record and now < record.expires and (not record.restored or (savedPeers and savedPeers.route == route))
 end
 
-local function showPeerHold(route, sender, id, isBreakID, previous, message)
+local function showPeerHold(route, sender, id, isBreakID, message)
     local now = GetTime()
     local recent = recentPeerHolds[sender]
     if recent then
@@ -269,6 +267,7 @@ local function showPeerHold(route, sender, id, isBreakID, previous, message)
         end
         if count >= maxRecentPeerHolds then return end
     end
+    local previous = holds[route][sender]
     if not addon.banner.show(message) then return end
     for key, history in pairs(recentPeerHolds) do
         if now >= history.expires then recentPeerHolds[key] = nil end
@@ -279,7 +278,13 @@ local function showPeerHold(route, sender, id, isBreakID, previous, message)
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= knownHome }
     end
-    return true
+    holds[route][sender] = { id = id, home = knownHome }
+end
+
+local function matchPacket(version, id, entry)
+    if not id then return end
+    if version then return not entry or entry.id ~= id end
+    return entry and entry.id == id and (not entry.home or entry.home == knownHome)
 end
 
 local function receive(tag, payload, channel, sender)
@@ -288,17 +293,24 @@ local function receive(tag, payload, channel, sender)
     if group.homeRosterRoute() ~= channel then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
-    local unit, fullName = group.rosterMember(canonical, channel)
-    if not unit then return end
-    if savedPeers and savedPeers.peers then matchSavedPeers(channel, recipientBannersEnabled()) end
-
     local version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
+    local kind
+    if not version then kind, id = payload:match("^([FC])1:(%x+)$") end
+    id = id and #id <= 32 and id:lower()
     local entries = holds[channel]
+    local pending = savedPeers and savedPeers.peers
+    if not pending and not matchPacket(version, id, entries[canonical]) then return end
+    local members = peerRoster(channel)
+    local unit, fullName = group.rosterMember(canonical, members)
+    if not unit then return end
+    if pending then
+        matchSavedPeers(channel, recipientBannersEnabled(), members)
+        if not matchPacket(version, id, entries[canonical]) then return end
+    end
+
     if version then
         local seconds = tonumber(digits)
-        if #id > 32 or seconds > 3600 or not recipientBannersEnabled() then return end
-        id = id:lower()
-        if entries[canonical] and entries[canonical].id == id then return end
+        if seconds > 3600 or not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
@@ -306,18 +318,11 @@ local function receive(tag, payload, channel, sender)
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
-        local message = strings.warningMessage(name, seconds)
-        if showPeerHold(channel, canonical, id, isBreakID, entries[canonical], message) then
-            entries[canonical] = { id = id, home = knownHome }
-        end
+        showPeerHold(channel, canonical, id, isBreakID, strings.warningMessage(name, seconds))
         return
     end
 
-    local kind, finishID = payload:match("^([FC])1:(%x+)$")
     local entry = entries[canonical]
-    if not entry or not finishID or finishID:lower() ~= entry.id or (entry.home and entry.home ~= knownHome) then
-        return
-    end
     if kind == "C" then
         if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
         return
@@ -339,11 +344,12 @@ local function refreshRecipients()
     local pending = savedPeers and savedPeers.peers
     if not pending and not next(holds.PARTY) and not next(holds.RAID) then return end
     local enabled = recipientBannersEnabled()
-    if pending then matchSavedPeers(route, enabled) end
+    local members = enabled ~= false and addonChannels[route] and peerRoster(route)
+    if pending then matchSavedPeers(route, enabled, members) end
     for channel, entries in pairs(holds) do
         for sender, entry in pairs(entries) do
             local member
-            if route == channel then member = group.rosterMember(sender, channel) end
+            if route == channel then member = group.rosterMember(sender, members) end
             if enabled == false or (route and route ~= channel) or member == false
                 or (entry.home and knownHome and entry.home ~= knownHome) then
                 entries[sender] = nil
@@ -437,17 +443,16 @@ local function save(enteringWorld)
     if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then
         return
     end
-    local viewer = group.unitFullName("player")
-    local members = viewer and group.observeRoster(route)
+    local members = peerRoster(route)
     if not members then return end
     local peers, now, serverNow = {}, GetTime(), GetServerTime()
     for _, sender in ipairs(members) do
         local entry = entries[sender]
         local id = entry and entry.home == knownHome and entry.id or nil
         local recent = savePeerHistory(recentPeerHolds[sender], route, now, serverNow)
-        if (id or recent) and group.rosterMember(sender, route) then
-            peers[peerKey(knownHome, viewer, sender)] = { id = id, showAfterCombat = id and entry.showAfterCombat,
-                recent = recent }
+        if (id or recent) and group.rosterMember(sender, members) then
+            peers[peerKey(knownHome, members.viewer, sender)] = {
+                id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
         end
     end
     if next(peers) then

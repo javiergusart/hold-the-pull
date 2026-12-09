@@ -351,7 +351,7 @@ local function groupSize(raid)
         and count % 1 == 0 then return count, instance end
 end
 
-local function observeRoster(channel, previous)
+local function observeRoster(channel, previous, viewer)
     if not (channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT") then return end
     local raid = channel == "RAID"
     local count, instance = groupSize(raid)
@@ -359,21 +359,29 @@ local function observeRoster(channel, previous)
     -- The count is category-specific. Skip numbered unit tokens here because they take no category argument.
     if instance then return { count = count }, not previous or previous.count ~= count end
     local slots = raid and count or count - 1
-    local members, visible = { count = count }, {}
+    local prefix = raid and "raid" or "party"
+    local visible = {}
+    local members = { count = count, complete = true }
+    if viewer then members.visible, members.prefix, members.viewer = visible, prefix, viewer:lower() end
     for index = 1, slots do
-        local name = unitFullName((raid and "raid" or "party") .. index)
+        local name = unitFullName(prefix .. index)
         if name then
             local key = name:lower()
-            if not visible[key] then
+            if visible[key] == nil then
                 members[#members + 1] = key
-                visible[key] = true
+                visible[key] = index
+                if viewer then visible[index] = name end
+            else
+                visible[key] = false
             end
+        else
+            members.complete = false
         end
     end
     if previous and previous.count == count then
         -- A missing name confirms a departure only when no unreadable slot can account for it.
         for _, key in ipairs(previous) do
-            if not visible[key] then
+            if visible[key] == nil then
                 if #members == slots then return members, true end
                 members[#members + 1] = key
             end
@@ -390,25 +398,11 @@ local function senderKey(sender)
 end
 
 -- A false result confirms absence. An unreadable roster leaves an existing Hold paired.
-local function rosterMember(key, channel)
-    local player = unitFullName("player")
-    if not player or key == player:lower() then return end
-    local raid = channel == "RAID"
-    local count, instance = groupSize(raid)
-    if not count or instance then return end
-    local matchedUnit, matchedName, unresolved
-    for index = 1, raid and count or count - 1 do
-        local unit = (raid and "raid" or "party") .. index
-        local member = unitFullName(unit)
-        if not member then
-            unresolved = true
-        elseif key == member:lower() then
-            if matchedUnit then return end
-            matchedUnit, matchedName = unit, member
-        end
-    end
-    if matchedUnit then return matchedUnit, matchedName end
-    if not unresolved then return false end
+local function rosterMember(key, members)
+    if not members or not members.visible or key == members.viewer then return end
+    local index = members.visible[key]
+    if index then return members.prefix .. index, members.visible[index] end
+    if index == nil and members.complete then return false end
 end
 
 addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEnabled = textEnabled,
