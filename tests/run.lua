@@ -222,7 +222,8 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     assert(w.api.HoldThePullDB.message == "Wait for mana.", "blur did not save the cleaned draft")
     assert(row.Editor:GetText() == "Wait for mana.")
     w:buffs(w:drink())
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     expect(w.chat, "PARTY Wait for mana.", "PARTY " .. done)
 
     row.Editor:SetFocus()
@@ -479,7 +480,8 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.openedCategories, w.option.id, w.option.id)
     w:power(25)
     w:buffs(w:drink(2))
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
@@ -692,7 +694,8 @@ test("instance group text follows party or raid configuration and sends no addon
             clientWorld.group, clientWorld.instanceRaid = "INSTANCE_CHAT", raid
         end)
         w:buffs(w:drink())
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done)
         expect(w.markers)
         w = new({ partyChat = raid, raidChat = not raid }, function(clientWorld)
@@ -1036,7 +1039,8 @@ test("HOME and INSTANCE membership select chat for Hold and Done", function()
     }) do
         local w = categoryClient(row[1], row[2])
         w:buffs(w:drink())
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         expect(w.chat, row[3] .. " " .. hold, row[3] .. " " .. done)
         assert(w.blockedCalls == 0)
     end
@@ -1080,7 +1084,8 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
             clientWorld.group, clientWorld[rank] = "RAID", true
         end)
         w:buffs(w:drink())
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         local route = rank == "member" and "RAID" or "RAID_WARNING"
         expect(w.chat, route .. " " .. hold, "RAID " .. done)
         assert(#w.markers == (rank == "member" and 1 or 0))
@@ -1098,6 +1103,7 @@ test("native Hold gets one Done after the warning cooldown when raid chat is off
     w:buffs(w:drink(1, 30))
     w:power(100)
     w:advance(4.9)
+    w:buffs()
     expect(w.chat, "RAID_WARNING " .. hold)
     w:advance(0.1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
@@ -1152,7 +1158,7 @@ test("reload retains an outstanding native Done and the latest warning cooldown"
     w:buffs(w:drink())
     w:advance(2)
     w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-    w:power(100)
+    w:buffs()
     w:event("PLAYER_LOGOUT")
     expect(w.chat, "RAID_WARNING " .. hold)
 
@@ -1183,7 +1189,8 @@ test("the incoming raid warning cooldown survives reload without an active break
     end)
     w:buffs(w:drink())
     expect(w.chat, "RAID " .. hold)
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     expect(w.chat, "RAID " .. hold, "RAID " .. done)
 end)
 
@@ -1224,7 +1231,8 @@ test("native Done waits for the matching raid and the lead-or-assist setting", f
     w:event("GROUP_JOINED", 1, "original-raid")
     w:buffs(w:drink())
     w.leader = false
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     w:advance(8)
     expect(w.chat, "RAID_WARNING " .. hold)
     w.group, w.assist = "PARTY", true
@@ -1250,7 +1258,7 @@ test("native Done retries a lock after waiting out another raid warning", functi
     w:advance(3)
     w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
     w.locked = true
-    w:power(100)
+    w:buffs()
     w:advance(5)
     expect(w.chat, "RAID_WARNING " .. hold)
     assert(w.blockedCalls == 0)
@@ -1268,7 +1276,8 @@ test("a recent native raid warning leaves RAID and a D3 marker available", funct
     w:buffs(w:drink())
     expect(w.chat, "RAID " .. hold)
     assert(w.markers[1]:match("^RAID D3:%x+:0$"))
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     expect(w.chat, "RAID " .. hold, "RAID " .. done)
     assert(#w.markers == 1)
 end)
@@ -1283,9 +1292,10 @@ test("an unchanged PARTY roster cannot start or finish a Drink alert", function(
     expect(w.chat)
     w:event("UNIT_AURA", "player")
     expect(w.chat, "PARTY " .. hold)
+    w:nextFrame()
     w:event("GROUP_ROSTER_UPDATE")
     expect(w.chat, "PARTY " .. hold)
-    w:power(100)
+    w:buffs()
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
 end)
 
@@ -1318,7 +1328,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             if converted then
                 expect(sender.markers, origin .. " " .. first)
                 sender:set(destination == "RAID" and "raidChat" or "partyChat", true)
-                sender:power(100)
+                sender:buffs()
                 sender:advance(6)
                 expect(sender.chat, destination .. " " .. done)
                 expect(sender.markers, origin .. " " .. first)
@@ -1328,7 +1338,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
                 sender:advance(9)
                 peer:advance(9)
                 expect(sender.markers, origin .. " " .. first)
-                sender:power(100)
+                sender:buffs()
                 expect(sender.markers, origin .. " " .. first, origin .. " " .. finish)
                 peer:receive(finish, "Mira", origin)
                 expect(peer.warnings, warning, done)
@@ -1356,14 +1366,15 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         addedBuffs(w, buff)
         expect(w.emotes)
         w:buffs(w:drink())
-        w:power(100)
+        w:nextFrame()
         w:buffs()
         w:advance(6)
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         w:set(channel == "PARTY" and "partyChat" or "raidChat", false)
         w:power(25)
         w:buffs(w:drink(2))
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         w:set("thankBuffers", true)
         addedBuffs(w, buff)
         expect(w.emotes, "THANK Lin")
@@ -1389,7 +1400,8 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
 
-    sender:power(100)
+    sender:nextFrame()
+    sender:buffs()
     expect(sender.chat, "PARTY " .. message, "PARTY " .. message)
     local finish = "C1:" .. id
     expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
@@ -1412,7 +1424,8 @@ test("banner-only Hold waits for banner sending to return and gets one silent Do
     expect(peer.sounds, 8959)
 
     sender:set("sendBanner", false)
-    sender:power(100)
+    sender:nextFrame()
+    sender:buffs()
     sender:advance(10)
     peer:advance(10)
     expect(sender.chat)
@@ -1438,7 +1451,8 @@ test("Done waits while group text and banners are off after a mixed Hold", funct
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
     w:set("partyChat", false)
     w:set("sendBanner", false)
-    w:power(100)
+    w:nextFrame()
+    w:buffs()
     w:advance(8)
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "PARTY D3:" .. id .. ":0")
@@ -1456,7 +1470,8 @@ for _, locked in ipairs({ true, secret }) do
         w:buffs(w:drink())
         local first = w.markers[1]
         w.locked = locked
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         expect(w.chat, "PARTY " .. hold)
         expect(w.markers, first)
         assert(w.blockedCalls == 0)
@@ -1489,7 +1504,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             return w.api.Enum.SendAddonMessageResult.GeneralError
         end
 
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         assert(attempts == 0)
         expect(w.markers, first)
         expect(w.chat)
@@ -1513,7 +1529,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             end)
 
             w:buffs(w:drink())
-            w:power(100)
+            w:nextFrame()
+            w:buffs()
             expect(w.chat, channel .. " " .. done, channel .. " " .. done)
             if rejected == "D3" then
                 expect(attempts, "D3")
@@ -1556,7 +1573,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                 w:buffs(w:drink())
                 w:power(50)
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
-                w:power(100)
+                w:nextFrame()
+                w:buffs()
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:advance(10)
                 if kind == "D3" then expect(attempts, "D3") else expect(attempts, "D3", "F1") end
@@ -1801,7 +1819,8 @@ test("recipient later Hold supersedes a break finished in ordinary chat", functi
     local first, firstId = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
     assert(first)
     peer:receive(first, "Mira")
-    sender:power(100)
+    sender:nextFrame()
+    sender:buffs()
     expect(sender.chat, "PARTY " .. hold, "PARTY " .. done)
     expect(sender.markers, "PARTY " .. first)
 
@@ -1867,6 +1886,7 @@ local function receiveCombatDone(channel)
     peer:event("PLAYER_REGEN_DISABLED")
     sender.combat = true
     sender:event("PLAYER_REGEN_DISABLED")
+    sender:buffs()
     local finish = "F1:" .. id
     expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
     expect(sender.chat)

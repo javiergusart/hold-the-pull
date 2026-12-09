@@ -268,7 +268,8 @@ local function taggedBreak(channel, home)
     sender:buffs(sender:drink())
     local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+):0)$")
     assert(payload and #id == 32 and #payload <= 40)
-    sender:power(100)
+    sender:nextFrame()
+    sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
     return payload, id
 end
@@ -526,6 +527,7 @@ for _, scenario in ipairs({
         local function send(sender, peer, caster, round)
             sender:power(25)
             sender:buffs(sender:drink(round))
+            sender:nextFrame()
             sender:event("PLAYER_STARTED_MOVING")
             sender:buffs()
             assert(#sender.markers == 2 * round, caster .. " sent " .. #sender.markers .. " markers")
