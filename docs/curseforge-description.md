@@ -1,4 +1,4 @@
-![Hold the Pull — Let healers drink.](https://media.forgecdn.net/attachments/description/null/description_536ceac3-39cc-436b-82c9-7c6e740116da.png)
+![Hold the Pull. Let healers drink.](https://media.forgecdn.net/attachments/description/null/description_536ceac3-39cc-436b-82c9-7c6e740116da.png)
 
 # Let healers drink.
 
@@ -13,13 +13,13 @@ Hold the Pull 1.1.0 helps your WoW Forever group know when to wait and when to p
 - **When to say Hold.** Food and drink alerts are both on by default. Drinks normally qualify below 60% mana. You can change the cutoff in 5% steps or set it to 0% to disable drink alerts. At a nonzero cutoff, a recognized drink can still qualify when WoW hides your mana. Turn on **Only When Low on a Key Heal** to require the game to confirm you lack the mana for the heal you picked.
 - **How long to wait.** Hold can include an estimate based on your measured health or mana gains, capped by the time left on the buff. Chat and banner estimates have separate switches. If the addon can’t calculate a time, it leaves the estimate out. Turning an output off won’t hold up a short break just to estimate a time for that output.
 - **When to say Done.** With **Announce When Done** on, movement, a genuine refill, or losing the last recognized food or drink buff can end an announced break. Sitting down with full health doesn’t count as a refill. If a biscuit break tracks both bars, a refill counts only when both are full and at least one rose from below full. Natural expiry normally adds a one-second wait. If plain water runs out while mana is hidden, Done can wait for a readable mana value.
-- **If the group changes.** A pending Done can go out when the original group and an eligible way to reach it are available again. Starting another drink can postpone a waiting Done until that break ends.
+- **If the group changes.** A pending Done can go out in an enabled zone when the original group and an eligible way to reach it are available again. Starting another drink can postpone a waiting Done until that break ends.
 
 ## Who sees the alert?
 
-By default, Hold uses party or raid chat for your home group and instance chat when you’re grouped only through the instance. Dungeon, raid and open-world alerts start on. Break alerts stay quiet in PvP instances. To see your own break messages while solo, turn off **Only When Grouped**. Solo break messages appear only on your screen.
+By default, Hold uses party or raid chat for your regular group and instance chat when you're grouped only through the instance. In **Where It's Active**, **Open World**, **Dungeons**, and **Raids** start on. Each setting controls break alerts while you're grouped in that zone. Hold uses the chat, raid warning, or banner your group type and settings allow. Break alerts stay quiet when you're solo or in a PvP instance. You can still use addon commands and turn on optional Extras while solo.
 
-If the realm allows addon messages, home party or raid members who also use Hold the Pull can see a banner. The name follows the viewer’s surname setting. Each distinct Hold banner can play a sound. Done normally goes to chat. With the chat line off, a matching Done banner can appear silently. After a UI reload, this still works if the addon recognizes the original group and sender before Done arrives. A repeat of a finished Hold stays quiet for ten seconds, including after a reload in that same group. Home raid leaders and assistants can opt into a native raid warning for Hold.
+If the realm allows addon messages, regular party or raid members who also use Hold the Pull can see a banner. The name follows the viewer's surname setting. Each distinct Hold banner can play a sound. Done normally goes to chat. With the chat line off and **Send Banner to Group** on, a matching Done banner can appear silently. After a UI reload, this still works if the addon recognizes the original group and sender before Done arrives. A repeat of a finished Hold stays quiet for ten seconds after Done, including after a reload in that same group. Regular raid leaders and assistants can opt into a native raid warning for Hold.
 
 ![An illustrated Hold banner above the party chat message.](https://media.forgecdn.net/attachments/description/null/description_4d901122-316d-40b7-925a-323cd0939f02.png)
 
@@ -31,16 +31,22 @@ If the realm allows addon messages, home party or raid members who also use Hold
 
 ## Settings and shortcuts
 
-Use **Banners** to choose whether to send or receive banners, show the time estimate, or play the Hold sound. The minimap button and Addon Compartment shortcut start on. Left-click either for Settings or right-click to toggle the addon. You can switch each shortcut off separately. Turning off the compartment shortcut disables clicks immediately and removes its entry on your next UI reload. Settings carry over when you reload or log out.
+Use **Banners** to choose whether to send or receive banners, show the time estimate, or play the Hold sound. The minimap button and Addon Compartment shortcut start on. Left-click either for Settings or right-click to toggle the addon. You can switch each shortcut off separately. **Show in Addon Compartment** adds one shortcut during play to the numbered addon list button under the minimap's day/night icon. Turning it off takes effect after `/reload`. Settings carry over when you reload or log out.
 
-In **General**, **Show What's New** starts on. A fresh install records the version quietly. With the checkbox on, upgrading from 1.0.0 shows the notes once across your characters, outside combat. Turn the checkbox off to skip automatic notes. You can still read them with `/htp whatsnew`. Both `/htp` and `/holdthepull` accept `help`, `test`, `toggle` and `whatsnew`.
+Both `/htp` and `/holdthepull` open Settings and accept `help`, `test`, `toggle`, and `whatsnew`.
+
+### What's New
+
+**Show What's New** starts on under **General**. A fresh install skips the window. After an update, automatic notes wait at least five seconds after you enter the world. They open after loading finishes, outside instances and combat, with Settings and the game menu closed. Turn the setting off to skip automatic notes. Use `/htp whatsnew` to open them yourself, even in an instance or during combat. A request during loading waits for the UI to return.
+
+The addon marks the version as read across your characters after the notes stay visible for five uninterrupted seconds outside combat, or when you click either Close button on the notes outside combat. Escape can dismiss the window while the notes are still unread. Entering combat or closing Blizzard Settings can also interrupt reading. Drag the title bar to move the window or the lower-right grip to resize it. The addon saves your size and position and fits the window to your screen when the display size or UI scale changes.
 
 ## Optional Extras
 
 Both options start off. Find them under **Extras** in Settings.
 
 - **Thank Buffers** tries to `/thank` another player who buffs you, using their full character name. Version 1.1.0 fixes a case where a groupmate’s buff was mistaken for your own and the thank was skipped. If combat hid who cast a buff, the addon can retry after combat when it can still identify the buff and caster. It can also thank players while you’re solo or have break alerts turned off for that zone. It skips PvP instances.
-- **Show Fortitude Icon** marks players with Power Word: Fortitude or Prayer of Fortitude on Blizzard’s raid-style party frames. If the game can’t confirm a change, the icon can keep that player’s last known status until the buff can be checked again.
+- **Show Fortitude Icon** adds a small icon beside each party member who has **Power Word: Fortitude** or **Prayer of Fortitude**, so you can see who still needs the buff. It requires Blizzard's raid-style party frames. If the game can't confirm a change, the icon can keep that player's last known status until the buff can be checked again.
 
 ## Feedback and credits
 

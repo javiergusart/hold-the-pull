@@ -3,19 +3,24 @@
 ## v1.1.0
 
 ### New
-- After an update, What's New waits at least five seconds after entering the world and opens only outside instances, loading screens and combat.
-- Turn off Show What's New in General to stop automatic update notes. You can still read them with /htp whatsnew.
+
+- After an update, What's New waits at least five seconds after you enter the world. Automatic notes open after loading finishes, outside instances and combat, with Settings and the game menu closed.
+- Turn off **Show What's New** in **General** to skip automatic notes. Use `/htp whatsnew` to open the notes yourself, including in instances or during combat. A fresh install skips the window.
 
 ### Improved
-- A fresh install records the current version and skips the What's New window.
-- Combat closes the window. Notes count as read after five uninterrupted seconds outside combat or when you click Close on the notes outside combat.
-- The larger What's New window groups highlights under New, Fixed and Extras. You can move it, resize it and close it with Escape. It remembers your size and position.
-- The Group Chat Line editor fills the space beside Reset, and hovering over the row shows your full draft.
+
+- Drag the What's New title bar to move the window or use its lower-right grip to resize it. The addon saves the size and position and fits the window to the screen when the display size or UI scale changes.
+- Notes count as read across your characters after five uninterrupted visible seconds outside combat, or when you click either Close button on the notes outside combat. Escape can close the notes before they count as read. Entering combat or closing Blizzard Settings can also interrupt reading.
+- The **Group Chat Line** editor fills the space beside **Reset**. Hover over the row to preview the chat text from your current draft.
 - Settings tooltips now explain when Done is sent, how hidden mana and a 0% cutoff affect drink alerts, and which banners play a sound.
-- Group banners, Preview Banner and /htp test now follow your WoW surname display setting.
+- Group banners, **Preview Banner**, and `/htp test` now follow your WoW surname display setting.
+- Break announcements stay quiet when you're solo. You can still use addon commands and turn on optional Extras.
 - Installs from source now show 1.1.0 in WoW's AddOns list.
 
 ### Fixed
+
+- Turning on **Show in Addon Compartment** adds one shortcut during play to the numbered addon list button under the minimap's day/night icon. Turning it off takes effect after `/reload`.
+- **Open World**, **Dungeons**, and **Raids** each control Hold and Done while you're grouped in that zone.
 - Hold banners now recognize groupmates with surnames, including two players who share a first name.
 - An unreadable name in the group no longer hides a banner from another member the addon can identify.
 - Sitting down to eat at full health no longer posts Done alongside Hold.
@@ -37,22 +42,22 @@
 - Repeats of a finished Hold stay quiet for ten seconds after Done, even if the break was long or you reload in the same group.
 
 ### Extras
-These are optional settings outside the main Hold and Done job.
-- New: Turn on Show Fortitude Icon in Extras to mark players with Power Word: Fortitude or Prayer of Fortitude on Blizzard's raid-style party frames.
-- New: The Fortitude icon starts off, follows your party layout and updates when a member comes back into range or their buffs become readable again.
-- Improved: Extras is now at the bottom of Settings and keeps your Thank Buffers preference.
-- Fixed: Thank Buffers now tries to thank groupmates whose buffs it used to mistake for your own.
-- Fixed: Thank Buffers now uses the caster's full character name for /thank, keeping players who share a first name separate.
-- Fixed: Thank Buffers now checks refreshed buffs it used to miss.
-- Fixed: If combat hides who buffed you, Thank Buffers can now check again after combat while the buff is still active.
+
+- **Show Fortitude Icon** marks party members who have **Power Word: Fortitude** or **Prayer of Fortitude** so you can see who still needs the buff. It requires Blizzard's raid-style party frames and starts off.
+- The Fortitude icon follows your party layout and updates when a member comes back into range or their buffs become readable again.
+- **Extras** is now at the bottom of Settings. The addon keeps your **Thank Buffers** preference when you update.
+- **Thank Buffers** now tries to thank groupmates whose buffs it used to mistake for your own.
+- **Thank Buffers** now uses the caster's full character name for `/thank`, keeping players who share a first name separate.
+- **Thank Buffers** now checks refreshed buffs it used to miss.
+- If combat hides who buffed you, **Thank Buffers** can now check again after combat while the buff is still active.
 
 ## v1.0.0 — 5 December 2026
 
 First public release for WoW Forever.
 
 - Registers one native Settings category and requests it with `/htp` or `/holdthepull`. Both commands accept `help`, `test`, and `toggle`. The LibDBIcon minimap button callback requests Settings on left-click and toggles the addon on right-click.
-- Registers a separate shortcut through `AddonCompartmentFrame:RegisterAddon`. Both shortcut settings are on by default. Turning off **Show in Addon Compartment** makes the addon ignore clicks and skip registration on UI reload.
-- When the addon recognizes your food or drink buff, it can send a Hold. **Only When Grouped** starts on in WoW Forever. The default drink threshold is 60% mana, and you can also choose to check whether you have enough mana for a selected heal.
+- The original minimap and Addon Compartment shortcuts were both on by default. With the compartment shortcut turned off, the addon skipped registration on the next UI reload.
+- The addon could send Hold when it recognized your food or drink buff. The default settings announced breaks in groups and used a 60% mana cutoff for drinks, with an optional check for a selected heal.
 - Chooses home party or raid chat when group checks identify a home group. When you opt in, the addon selects native raid warning only in a home raid, for a raid leader or assistant subject to its own warning interval. If its checks select no native warning, it can use enabled ordinary raid chat. Dungeons, raids, and the open world are enabled by default. PvP instances stay silent.
 - When the realm allows addon messages, other addon users in your home party or raid can see a raid-warning-style banner. Choosing native raid warning skips the addon banner for that Hold. Separate settings control sending and whether the recipient's addon requests a banner, includes an estimate, or requests sound. **Preview Banner** and `/htp test` request a preview on your client.
 - Estimates time to full from measured health or mana gains and the time between them, capped by the remaining buff duration. Hold omits the time when the addon cannot calculate it. With both time options off, Hold skips the sampling wait.
