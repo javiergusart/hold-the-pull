@@ -129,6 +129,23 @@ local function installWindowAPI(w, version)
     end
     api.UIParent = widget("Frame", "UIParent")
     api.UIParent:SetSize(1440, 900)
+    api.SettingsPanel = widget("Frame", "SettingsPanel", api.UIParent)
+    api.GameMenuFrame = widget("Frame", "GameMenuFrame", api.UIParent)
+    api.SettingsPanel:Hide()
+    api.GameMenuFrame:Hide()
+    local settingsClosed
+    api.EventRegistry = { RegisterCallback = function(_, event, fn)
+        assert(event == "SettingsPanel.OnHide")
+        settingsClosed = fn
+    end }
+    api.SettingsPanel:SetScript("OnHide", function()
+        if settingsClosed then settingsClosed() end
+    end)
+    local openSettings = api.Settings.OpenToCategory
+    api.Settings.OpenToCategory = function(...)
+        openSettings(...)
+        api.SettingsPanel:Show()
+    end
     local createAddonFrame = api.CreateFrame
     function api.CreateFrame(kind, name, parent, template)
         if not parent then return createAddonFrame(kind, name, parent, template) end
@@ -161,6 +178,11 @@ local function installWindowAPI(w, version)
             if handler() then return true end
         end
         return w:closeSpecialWindows()
+    end
+    function w:closeSettings()
+        assert(api.SettingsPanel:IsVisible())
+        api.SettingsPanel:Hide()
+        if not self:escape() then api.GameMenuFrame:Show() end
     end
 end
 
@@ -286,15 +308,19 @@ test("Close counts as read before five seconds and keeps the notes closed throug
     assert(#reload.windows == 0)
 end)
 
-test("native Escape hides the named window, records the read, and does not register it twice", function()
+test("Escape closes the notes and preserves their actual reading time", function()
     local w = upgrade()
     w:login()
     w:advance(5)
     local frame = assert(w.api.HoldThePullWhatsNewFrame)
     assert(frame:IsVisible() and w:escape() and not frame:IsShown())
-    assertSeen(w, "1.1.0")
+    assertUnseen(w, "1.1.0", "1.0.0")
+    w:advance(6)
+    assert(not w:visible())
     w:manual()
+    w:advance(5)
     assert(frame:IsVisible() and w:escape() and not frame:IsShown())
+    assertSeen(w, "1.1.0")
     local count = 0
     for _, name in pairs(w.api.UISpecialFrames) do
         if name == frame:GetName() then count = count + 1 end
@@ -302,6 +328,35 @@ test("native Escape hides the named window, records the read, and does not regis
     assert(count == 1)
     expectLogins(w.db, { "1.1.0" }, { 0 })
 end)
+
+for _, order in ipairs({ "settings first", "automatic notes first", "manual notes over settings" }) do
+    test("closing Settings returns to the game menu without acknowledging unread notes: " .. order, function()
+        local w = upgrade()
+        w:login()
+        if order == "automatic notes first" then
+            w:advance(5)
+            assert(w:visible())
+        end
+        w.api.SlashCmdList.HTP("")
+        w:advance(order == "settings first" and 5 or 0.25)
+        if order == "manual notes over settings" then
+            w:manual()
+            assert(w:visible())
+        elseif order == "settings first" then
+            assert(not w:visible())
+        end
+        w:closeSettings()
+        assert(w.api.GameMenuFrame:IsVisible() and not w:visible())
+        w:advance(7)
+        assertUnseen(w, "1.1.0", "1.0.0")
+        assert(not w:visible())
+        w.api.GameMenuFrame:Hide()
+        w:advance(1)
+        assert(w:visible())
+        w:advance(5)
+        assertSeen(w, "1.1.0")
+    end)
+end
 
 test("the title bar Close button acknowledges notes the player chose to dismiss", function()
     local w = upgrade()
@@ -894,4 +949,4 @@ for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
     end)
 end
 
-report("What's New", 45)
+report("What's New", 48)
