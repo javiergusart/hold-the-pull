@@ -917,12 +917,16 @@ local function watcher(zone, channel)
     return { phase = "watching", samples = {}, zone = zone, route = channel }
 end
 
+local function resourceEnabled(kind)
+    return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
+end
+
 local function refillObserved(owner, tracked, readings)
     local baseline = owner.refill or {}
     owner.refill = baseline
     local allFull, gained = true, false
     for _, kind in ipairs(auraKinds) do
-        if tracked[kind] and (kind == "drink" or HoldThePullDB.foods) then
+        if tracked[kind] and resourceEnabled(kind) then
             local current, maximum, noPool = resource(readings, kind)
             local sample = baseline[kind]
             if not sample then
@@ -946,31 +950,34 @@ local function checkEnd(owner, readings, event, now)
     local tracked = delivery.tracked
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
+    local visible = spellsReadable and observation.live
+    local allKinds = (observation.drink or not resourceEnabled("drink"))
+        and (observation.food or not resourceEnabled("food"))
     local expired = clearScan and observation.expired and not observation.live
     if owner.phase == "holding" then
         if expired or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
-            if natural and event ~= "SETTINGS" then owner.doneAt = owner.doneAt or now + naturalFinishDelay end
+            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or now)
             if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
         elseif observation.live then
             owner.doneAt = nil
         end
     end
     local full
-    if owner.phase == "holding" and clearScan and observation.live and not unsafe() then
+    if owner.phase == "holding" and visible and (clearScan or allKinds) and not unsafe() then
         full = refillObserved(owner, tracked, readings)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     if not delivery.holdFrame and owner.phase == "holding"
-        and (full or (event == "PLAYER_STARTED_MOVING" and (clearScan or ended) and not unsafe())) then
+        and (full or (event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe())) then
         owner.signalEnd, owner.doneAt = true, nil
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
-    owner.endConfirmed = owner.signalEnd and (clearScan or ended) or (ended and owner.auraCleared
-        and (not tracked.food or not HoldThePullDB.foods or resource(readings, "food") ~= nil)
-        and (not tracked.drink or mana ~= nil or noManaPool))
+    owner.endConfirmed = owner.signalEnd and (visible or ended) or (ended and owner.auraCleared
+        and (not tracked.food or not resourceEnabled("food") or resource(readings, "food") ~= nil)
+        and (not tracked.drink or not resourceEnabled("drink") or mana ~= nil or noManaPool))
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1724,9 +1731,9 @@ local function restore(reloading)
     if gap and not stopped then stopped, rearm = true, "clear" end
     local now, serverNow = GetTime(), GetServerTime()
     local doneAt, doneServerAt = nil, resume.doneServerAt
-    if delivery and stopped and not isSecret(doneServerAt) and type(doneServerAt) == "number"
-        and doneServerAt > serverNow and doneServerAt <= serverNow + naturalFinishDelay then
-        doneAt = now + (doneServerAt - serverNow)
+    if delivery and not isSecret(doneServerAt) and type(doneServerAt) == "number"
+        and doneServerAt <= serverNow + naturalFinishDelay then
+        doneAt = now + math.max(0, doneServerAt - serverNow)
     end
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
