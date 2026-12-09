@@ -69,9 +69,10 @@ end
 
 local client = loadClient()
 local warmup = 64
-local function bench(name, setup)
+local function bench(name, setup, events)
     if only and only ~= name then return end
     matched = true
+    events = events or count
     local step, verify = setup()
     local function run(n)
         for i = 1, n do step(i) end
@@ -79,19 +80,19 @@ local function bench(name, setup)
     run(warmup)
     collect()
     local start = os.clock()
-    run(count)
+    run(events)
     local seconds = os.clock() - start
-    verify(warmup + count)
+    verify(warmup + events, false)
     collect()
     collectgarbage("stop")
     local before = heap()
-    run(count)
+    run(events)
     local allocated = heap() - before
     collectgarbage("restart")
     collect()
     local retained = heap() - before
-    local work = verify(warmup + 2 * count)
-    row(name, count, seconds, allocated, retained, work)
+    local work = verify(warmup + 2 * events, true)
+    row(name, events, seconds, allocated, retained, work)
 end
 
 local full = { isFullUpdate = true }
@@ -203,33 +204,59 @@ end
 bench("packet-hold-done", function() return packets(true) end)
 bench("packet-foreign-prefix", function() return packets(false) end)
 
-local function roster(changing)
+local function groupClient(raid)
+    local slots = raid and 40 or 5
     local w = client.new(nil, function(world)
-        world.group = "RAID"
-        world.api.GetNumGroupMembers = function() return 40 end
-        for i = 4, 40 do world.roster["raid" .. i] = { "Member" .. i } end
+        world.group = raid and "RAID" or "PARTY"
+        world.api.GetNumGroupMembers = function() return slots end
+        for i = 2, slots do world.roster[raid and "raid" .. i or "party" .. (i - 1)] = { "Member" .. i } end
     end)
-    local original, substitute = w.roster.raid40, { "Substitute" }
+    return w, slots, raid and "raid40" or "party4"
+end
+
+bench("packet-duplicate-raid", function()
+    local w = groupClient(true)
+    w:receive("D3:a1:0", "Member40")
+    return function()
+        w:receive("D3:a1:0", "Member40")
+    end, function(n, finished)
+        assert(#w.warnings == 1 and #w.sounds == 1)
+        if finished then
+            w:receive("F1:a1", "Member40")
+            assert(w.warnings[2] == client.done and #w.sounds == 1)
+        end
+        return n .. " repeats, 1 paired Hold"
+    end
+end)
+
+local function roster(raid, changing, busy)
+    local w, slots, lastUnit = groupClient(raid)
+    local original, substitute = w.roster[lastUnit], { "Substitute" }
     local read, lastSlotReads = w.api.GetUnitName, 0
     function w.api.GetUnitName(unit, ...)
-        if unit == "raid40" then lastSlotReads = lastSlotReads + 1 end
+        if unit == lastUnit then lastSlotReads = lastSlotReads + 1 end
         return read(unit, ...)
     end
-    w:receive("D3:a1:0", "Member40")
-    assert(#w.warnings == 1)
+    local first = busy and 2 or slots
+    local peers = slots - first + 1
+    for i = first, slots do w:receive("D3:a1:0", "Member" .. i) end
+    assert(#w.warnings == peers and #w.sounds == peers)
     return function(i)
-        w.roster.raid40 = changing and i % 2 == 1 and substitute or original
+        w.roster[lastUnit] = changing and i % 2 == 1 and substitute or original
         w:event("GROUP_ROSTER_UPDATE")
-    end, function(n)
-        assert(lastSlotReads >= n and w.roster.raid40 == original)
-        -- Verify once after both measured passes so the stable roster keeps an open peer Hold.
-        if n == warmup + 2 * count then
-            w:receive("F1:a1", "Member40")
-            assert(#w.warnings == (changing and 1 or 2))
+    end, function(_, finished)
+        assert(w.roster[lastUnit] == original and #w.warnings == peers)
+        -- Finish outside both measured passes so stable rosters keep every receipt open.
+        if finished then
+            for i = first, slots do w:receive("F1:a1", "Member" .. i) end
+            assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
+            for i = peers + 1, #w.warnings do assert(w.warnings[i] == client.done) end
         end
-        return lastSlotReads .. " last-slot reads total"
+        return peers .. " Holds, " .. lastSlotReads .. " last-slot reads total"
     end
 end
-bench("roster-stable-40", function() return roster(false) end)
-bench("roster-churn-40", function() return roster(true) end)
+bench("roster-stable-party", function() return roster(false, false, false) end)
+bench("roster-stable-40", function() return roster(true, false, false) end)
+bench("roster-churn-40", function() return roster(true, true, false) end)
+bench("roster-39-holds", function() return roster(true, false, true) end, math.min(count, 256))
 assert(matched, "unknown case: " .. tostring(only))
