@@ -109,26 +109,33 @@ test("nil aura reads during a restriction keep the original drink", function()
 end)
 
 test("same-frame removal waits and renewal cancels the pending Done", function()
-    for _, renew in ipairs({ false, true }) do
+    local function sameFrameRemoval(renew, secretIndex)
         local w = immediate()
-        w:buffs(w:drink(81, 30))
+        local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 998 }
+        w:buffs(w:drink(81, 30), shield)
         expect(w.chat, hold)
-        w.auras = {}
+        w.auras, w.secretIndex = { shield }, secretIndex
         removed(w, 81)
         expect(w.chat, hold)
-        if renew then w:buffs(w:drink(83, 30)) end
+        w:power(25)
+        if renew then w:buffs(shield, w:drink(83, 30)) end
 
         w:nextFrame()
         fullUpdate(w)
         if renew then
             w:advance(2)
             expect(w.chat, hold)
+            w.secretIndex = nil
             w:buffs()
         end
         expect(w.chat, hold, done)
         w:nextFrame()
         fullUpdate(w)
         expect(w.chat, hold, done)
+    end
+    for _, renew in ipairs({ false, true }) do
+        sameFrameRemoval(renew)
+        sameFrameRemoval(renew, 1)
     end
 
     local w = immediate()
