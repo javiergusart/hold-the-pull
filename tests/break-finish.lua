@@ -618,7 +618,7 @@ test("removing a listed buff after its verified expiry does not restart the grac
 end)
 
 for _, change in ipairs({ "combat", "settings" }) do
-    test(change .. " preserves the grace from the first observed natural expiry", function()
+    test(change .. " preserves the natural grace deadline after a late expiry observation", function()
         for _, deferred in ipairs({ false, true }) do
             for _, restricted in ipairs({ false, true }) do
                 local w = immediate()
@@ -646,7 +646,7 @@ for _, change in ipairs({ "combat", "settings" }) do
                 w:advance(0.25)
                 w.combat, w.aurasSecret, w.locked = false, false, false
                 w:event(change == "combat" and "PLAYER_REGEN_ENABLED" or "ADDON_RESTRICTION_STATE_CHANGED")
-                w:advance(31 / 64)
+                w:advance(23 / 64)
                 expect(w.chat, hold)
                 w:advance(1 / 64)
                 expect(w.chat, hold, done)
@@ -1879,14 +1879,14 @@ local function reloadRestricted(w, now)
     end)
 end
 
-local function expectGraceAfterLoss(w, channel, ...)
+local function expectRemainingGrace(w, channel, ...)
     w:buffs(...)
     w:advance(1.25)
     expect(w.chat)
     w.secretIndex, w.aurasSecret = nil, false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat)
-    w:advance(63 / 64)
+    w:advance(47 / 64)
     fullUpdate(w)
     expect(w.chat)
     w:advance(1 / 64)
@@ -1895,14 +1895,14 @@ local function expectGraceAfterLoss(w, channel, ...)
     expect(w.chat, channel .. " " .. client.done)
 end
 
-test("a restricted reload preserves the grace from the first readable loss of Drink or Food", function()
+test("a restricted reload preserves the remaining grace for Drink or Food", function()
     for _, kind in ipairs({ "drink", "food" }) do
         for _, reloadAt in ipairs({ false, 4, 0 }) do
             local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
             w:buffs(w[kind](w, 81, 5))
             restrictAtFour(w)
             if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectGraceAfterLoss(w, "PARTY")
+            expectRemainingGrace(w, "PARTY")
         end
     end
 end)
@@ -1918,7 +1918,7 @@ test("a hidden Shield before reload preserves the timing of a readable meal", fu
             fullUpdate(w)
             restrictAtFour(w)
             if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectGraceAfterLoss(w, "PARTY", shield)
+            expectRemainingGrace(w, "PARTY", shield)
         end
     end
 end)
@@ -1957,7 +1957,7 @@ test("a restricted reload preserves the original party's grace after a replaceme
     w.group = "RAID"
     w:event("GROUP_ROSTER_UPDATE")
     restrictAtFour(w)
-    expectGraceAfterLoss(reloadRestricted(w, 0), "RAID")
+    expectRemainingGrace(reloadRestricted(w, 0), "RAID")
 end)
 
 test("an original party and a deferred party use the same duration from a partial scan", function()
@@ -1991,7 +1991,7 @@ test("an original party and a deferred party use the same duration from a partia
                     restrictAtFour(w)
                     if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
                     if duration == "readable again" then
-                        expectGraceAfterLoss(w, "PARTY", shield)
+                        expectRemainingGrace(w, "PARTY", shield)
                     else
                         w:buffs(shield)
                         w:advance(1.25)
@@ -2040,9 +2040,8 @@ test("a second restricted reload remembers an expiry at or before the new clock'
         expect(w.chat)
         w.secretSpells[430] = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        w:advance(0.75)
-        expect(w.chat)
-        w:advance(0.25)
+        expect(w.chat, done)
+        w:advance(1)
         expect(w.chat, done)
     end
 end)
@@ -2476,19 +2475,25 @@ for _, chatLocked in ipairs({ false, true }) do
         w:buffs(w:drink(81, 30))
         local start, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
-        w:nextFrame()
+        w:advance(2)
         w.locked, w.addonRestricted = chatLocked, true
         client.setCombat(w, true)
         w:buffs()
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if chatLocked then expect(w.chat, hold) else expect(w.chat, hold, "PARTY " .. interrupted) end
+        if chatLocked then
+            expect(w.chat, hold)
+        else
+            expect(w.chat, hold, "PARTY " .. interrupted)
+            expect(w.chatTimes, 0, 2)
+        end
         expect(w.markers, "PARTY " .. start)
         assert(w.blockedCalls == 0)
         w:event("PLAYER_LOGOUT")
 
         local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
             world.reloading, world.addonRestricted, world.combat = true, true, true
-            world.locked, world.zone, world.serverNow = chatLocked, "party", w.serverNow
+            world.locked, world.zone = chatLocked, "party"
+            world.now, world.serverNow = w.now + 0.5, w.serverNow + 0.5
         end, function(world, loaded)
             loaded()
             world:event("PLAYER_LOGIN")
@@ -2498,10 +2503,17 @@ for _, chatLocked in ipairs({ false, true }) do
         end)
         expect(reloaded.chat)
         expect(reloaded.markers)
+        reloaded:advance(1.25)
+        expect(reloaded.chat)
         reloaded.locked, reloaded.addonRestricted = false, false
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(reloaded.markers, "PARTY I1:" .. id)
-        if chatLocked then expect(reloaded.chat, "PARTY " .. interrupted) else expect(reloaded.chat) end
+        if chatLocked then
+            expect(reloaded.chat, "PARTY " .. interrupted)
+            expect(reloaded.chatTimes, 3.75)
+        else
+            expect(reloaded.chat)
+        end
         client.setCombat(reloaded, false)
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(reloaded.markers, "PARTY I1:" .. id)
@@ -2582,4 +2594,181 @@ for _, reading in ipairs({ "gone", "present", "unreadable" }) do
     end)
 end
 
-report("Break finish scenarios", 126)
+for _, case in ipairs({
+    { name = "early loss", ends = 2, eventAt = 2, chatAt = 2 },
+    { name = "natural loss", ends = 5, eventAt = 5, chatAt = 6 },
+    { name = "late aura event", ends = 5, eventAt = 5.25, chatAt = 6 },
+    { name = "timer before aura event at grace deadline", ends = 5, eventAt = 6, chatAt = 6 },
+    { name = "aura event before timer at grace deadline", ends = 5, eventAt = 6, chatAt = 6, deferTimer = true },
+    { name = "aura event after grace deadline", ends = 5, eventAt = 6.5, chatAt = 6 },
+    { name = "listed but expired aura", ends = 6.5, eventAt = 6.5, chatAt = 6.5 },
+}) do
+    test("Done chat latency for " .. case.name, function()
+        local wake
+        local w = immediate()
+        if case.deferTimer then
+            local after = w.api.C_Timer.After
+            w.api.C_Timer.After = function(delay, callback)
+                if delay == 6 then wake = callback else after(delay, callback) end
+            end
+        end
+        w:buffs(w:drink(81, 5))
+        if case.ends > 6 then
+            w:advance(6)
+            expect(w.chat, hold)
+        end
+        w:advance(case.ends - w.now)
+        w.auras = {}
+        if case.eventAt < case.chatAt then
+            w:advance(case.eventAt - w.now)
+            fullUpdate(w)
+        end
+        if case.chatAt > case.ends then
+            w:advance(case.chatAt - 1 / 64 - w.now)
+            expect(w.chat, hold)
+            w:advance(1 / 64)
+        end
+        if case.eventAt == case.chatAt then
+            if case.deferTimer then expect(w.chat, hold) end
+            fullUpdate(w)
+        end
+        if case.deferTimer then assert(wake) wake() end
+        expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, case.chatAt)
+        if case.eventAt > case.chatAt then
+            w:advance(case.eventAt - w.now)
+            fullUpdate(w)
+        end
+        w:advance(2)
+        expect(w.chat, hold, done)
+        assert(w.blockedCalls == 0)
+    end)
+end
+
+test("the natural grace timer reads a renewed aura and checks its new expiry", function()
+    local w = immediate()
+    local drink = w:drink(81, 5)
+    w:buffs(drink)
+    w:advance(4)
+    drink.expires = 9
+    w:advance(2)
+    expect(w.chat, hold)
+    w:advance(3)
+    w.auras = {}
+    w:advance(63 / 64)
+    expect(w.chat, hold)
+    w:advance(1 / 64)
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, 10)
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+end)
+
+test("the natural grace timer cannot prove a hidden loss and does not poll", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 5))
+    w:advance(5)
+    w.auras, w.aurasSecret = {}, true
+    local after, reschedules = w.api.C_Timer.After, 0
+    w.api.C_Timer.After = function(...)
+        reschedules = reschedules + 1
+        after(...)
+    end
+    w:advance(1.5)
+    expect(w.chat, hold)
+    assert(reschedules == 0)
+    w.aurasSecret = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, 6.5)
+    assert(w.blockedCalls == 0)
+end)
+
+test("Done chat keeps the original grace when reload first sees the natural loss", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 5))
+    w:advance(5)
+    w.auras = {}
+    w:advance(0.25)
+    w:event("PLAYER_LOGOUT")
+    local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+        world.now, world.serverNow, world.reloading, world.zone = w.now, w.serverNow, true, w.zone
+    end)
+    reloaded:advance(47 / 64)
+    expect(reloaded.chat)
+    reloaded:advance(1 / 64)
+    expect(reloaded.chat, done)
+    expect(reloaded.chatTimes, 6)
+    reloaded:advance(2)
+    fullUpdate(reloaded)
+    expect(reloaded.chat, done)
+end)
+
+test("Done chat latency when lockdown outlasts the natural grace", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 5))
+    w:advance(5)
+    w.locked = true
+    w:buffs()
+    w:advance(1.5)
+    expect(w.chat, hold)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, 6.5)
+    w:advance(2)
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+    assert(w.blockedCalls == 0)
+end)
+
+for _, case in ipairs({ "same event", "next frame", "after chat unlock" }) do
+    test("Interrupted chat latency " .. case, function()
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        if case ~= "next frame" then w:advance(2) end
+        client.setCombat(w, true)
+        w.locked = case == "after chat unlock"
+        local endedAt = w.now
+        w:buffs()
+        local chatAt = endedAt
+        if case == "next frame" then
+            expect(w.chat, hold)
+            w:nextFrame()
+            chatAt = endedAt + 1 / 60
+        elseif case == "after chat unlock" then
+            w:advance(1.5)
+            expect(w.chat, hold)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            chatAt = endedAt + 1.5
+        end
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.chatTimes, 0, chatAt)
+        client.setCombat(w, false)
+        w:advance(3)
+        fullUpdate(w)
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        assert(#w.markers == 2 and w.blockedCalls == 0)
+    end)
+end
+
+test("native Done chat only waits for the existing raid warning cooldown", function()
+    local w = client.new({ raidChat = false, raidWarning = true, chatTime = false }, function(world)
+        world.group, world.leader = "RAID", true
+    end)
+    w:buffs(w:drink(81, 30))
+    local nativeHold = "RAID_WARNING " .. client.hold
+    expect(w.chat, nativeHold)
+    w:advance(0.25)
+    w:buffs()
+    w:advance(4.75 - 1 / 64)
+    expect(w.chat, nativeHold)
+    w:advance(1 / 64)
+    expect(w.chat, nativeHold, "RAID_WARNING " .. client.done)
+    expect(w.chatTimes, 0, 5)
+    expect(w.markers)
+    assert(w.blockedCalls == 0)
+end)
+
+report("Break finish scenarios", 141)

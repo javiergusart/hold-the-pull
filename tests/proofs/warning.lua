@@ -526,15 +526,15 @@ local function sampling()
             local start = w.now
             check("W11", "sample does not send Hold on admission", #w.chat == 0)
             for gain = 1, gains do
-                w:advance(0.5)
+                w:advance(0.25)
                 check("W11", "sample waits for a rate or the deadline", #w.chat == 0)
                 w:power(25 + 5 * gain)
             end
             local expected = hold
             if gains == 2 then
-                expected = hold .. " (ready in about 7s)"
+                expected = hold .. " (ready in about 3s)"
             else
-                w:advance(start + 2.375 - w.now)
+                w:advance(start + 0.875 - w.now)
                 check("W11", "obsolete deadline cannot send the replacement early", #w.chat == 0)
                 w:advance(0.125)
             end
