@@ -72,10 +72,12 @@ end
 
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+addon.registerOptionalEvent(frame, "UNIT_IN_RANGE_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
     addon.fortitude.onEvent(event, arg1, ...)
+    if event == "UNIT_IN_RANGE_UPDATE" then return end
     if startup then
         if event == "GROUP_ROSTER_UPDATE" then
             startup.sawRoster, startup.roster = true, addon.channels.route()
