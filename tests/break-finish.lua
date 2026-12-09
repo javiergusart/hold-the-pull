@@ -1184,11 +1184,11 @@ local function reloadRestricted(w, now)
     end)
 end
 
-local function expectGraceAfterLoss(w, channel)
-    w:buffs()
+local function expectGraceAfterLoss(w, channel, ...)
+    w:buffs(...)
     w:advance(1.25)
     expect(w.chat)
-    w.aurasSecret = false
+    w.secretIndex, w.aurasSecret = nil, false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat)
     w:advance(63 / 64)
@@ -1208,6 +1208,44 @@ test("a restricted reload preserves the grace from the first readable loss of Dr
             restrictAtFour(w)
             if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
             expectGraceAfterLoss(w, "PARTY")
+        end
+    end
+end)
+
+test("a hidden Shield before reload preserves the timing of a readable meal", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, reloadAt in ipairs({ false, 4, 0 }) do
+            local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+            local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+            w:buffs(w[kind](w, 81, 5), shield)
+            w:advance(3.75)
+            w.secretIndex = 2
+            fullUpdate(w)
+            restrictAtFour(w)
+            if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
+            expectGraceAfterLoss(w, "PARTY", shield)
+        end
+    end
+end)
+
+test("reload preserves an unknown meal expiry after its duration becomes unreadable", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, reload in ipairs({ false, true }) do
+            local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+            w:buffs(w[kind](w, 81, 5))
+            w:advance(3.75)
+            w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+            fullUpdate(w)
+            restrictAtFour(w)
+            if reload then w = reloadRestricted(w, 4) else w.chat = {} end
+            w:buffs()
+            w:advance(1.25)
+            expect(w.chat)
+            w.aurasSecret = false
+            fullUpdate(w)
+            expect(w.chat, done)
+            w:advance(1)
+            expect(w.chat, done)
         end
     end
 end)
@@ -1518,4 +1556,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 71)
+report("Break finish scenarios", 73)
