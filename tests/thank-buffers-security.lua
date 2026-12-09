@@ -2,6 +2,7 @@ local client = dofile("tests/client.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local expect = client.expect
+local unavailableAPIs = { false, function() error("restricted") end, function() return client.secret end }
 
 local function world(db, change)
     return client.new(db or { thankBuffers = true }, function(w)
@@ -53,6 +54,21 @@ test("a failed player check still lets the drink break run", function()
     expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
+test("an unavailable identity check cannot authorize a thank", function()
+    for _, api in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+        local w = world()
+        local original = w.api[api]
+        for _, unavailable in ipairs(unavailableAPIs) do
+            w.api[api] = unavailable or nil
+            added(w, buff("target"))
+            expect(w.emotes)
+        end
+        w.api[api] = original
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Lin")
+    end
+end)
+
 test("unavailable caster names skip the thank and still announce the drink", function()
     local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
         grouped.group = "PARTY"
@@ -71,6 +87,16 @@ test("a solo player thanks the same caster once for two different buffs", functi
     w:advance(3)
     added(w, buff("target", 1243))
     expect(w.emotes, "THANK Lin")
+end)
+
+test("UnitName targets preserve surnames and strip synthetic realm suffixes", function()
+    for _, fields in ipairs({ { "Lin", "Vale" }, { "Lin Vale" }, { "Lin Vale", "" }, { "Lin Vale-TestRealm" } }) do
+        local w = world()
+        w.roster.target = fields
+        w.api.UnitFullName = function() return "Different", "Name" end
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Lin Vale")
+    end
 end)
 
 test("combat-queued thanks begin both cooldowns at the attempt even when the API returns false", function()
@@ -274,6 +300,23 @@ test("untagged caster stamps cannot restore a cooldown even if they match server
     expect(w.emotes, "THANK Lin")
 end)
 
+test("a legacy surname cooldown applies only to the matching full name until expiry", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
+    w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
+    added(w, buff("target"), buff("focus"))
+    expect(w.emotes, "THANK Lin West")
+    w:advance(2)
+    w.roster.focus = { "Lin" }
+    added(w, buff("focus"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(295)
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(1)
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin", "THANK Lin Vale")
+end)
+
 test("the saved cooldown map stays bounded through a sustained stream and an oversized reload", function()
     local w = world()
     for index = 1, 175 do
@@ -301,4 +344,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 15)
+report("Thank Buffers security scenarios", 18)
