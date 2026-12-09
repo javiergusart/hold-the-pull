@@ -4,82 +4,114 @@
 
 ### New
 
-- If your last food or drink buff ends in combat, the addon can announce Interrupted in group chat instead of Done.
-- Interrupted uses the same group chat as Done. The addon adds no prefix and never sends it as a raid warning.
-- Groupmates using the updated addon see the matching Hold banner clear silently when your break is interrupted.
-- You can edit the Done chat line. Its default is "Done eating/drinking."
-- You can edit the Interrupted chat line. Its default is "Break interrupted, back in the fight."
-- Hold, Done and Interrupted each have their own Reset button. Leaving a line blank also restores its default.
-- After an update, What's New waits at least five seconds after you enter the world.
-- Automatic notes wait until loading ends and you are outside combat and instances, with Settings and the game menu closed.
-- Fresh installs skip the notes.
-- Turn off Show What's New under General to skip automatic notes, or use /htp whatsnew to read them yourself.
-- Drag the title bar to move the notes or the lower-right corner to resize them. Your size and position are saved.
-- The notes stay on screen if your resolution or UI scale changes.
-- Notes count as read across your characters after five uninterrupted seconds on screen outside combat, or when you click either Close button outside combat.
-- Combat or closing Settings can interrupt your reading. Pressing Escape early leaves the notes unread for the next time you enter the world.
+- If your last food or drink buff ends in combat, Announce When Done uses Interrupted. The setting is on by default.
+- Interrupted goes to the original group's enabled party, raid, or instance chat, even if Hold used a raid warning.
+- Interrupted appears in chat without an addon prefix.
+- Groupmates using the updated addon can see the matching Hold banner disappear silently when your break is interrupted.
+- An interrupted break can clear its matching Hold after you turn off Send Banner to Group.
+- An interrupted break can clear its matching Hold after your party becomes a raid or your raid becomes a party.
+- Interrupted can still go out if you reload in combat and the addon confirms your meal buff is gone.
+- Edit Done Chat Line under Chat. The default is "Done eating/drinking."
+- Edit Interrupted Chat Line under Chat. The default is "Break interrupted, back in the fight."
+- Press Enter or leave a chat field to save that line.
+- Click Reset beside any chat line to restore that line's default.
+- Leave any chat line blank to restore that line's default.
+- What's New opens for an unread update at least five seconds after you enter the world.
+- Automatic notes wait for loading to finish and the game interface to be visible.
+- Automatic notes wait until you are outside combat and instances.
+- Automatic notes wait for Settings and the game menu to close.
+- Fresh installs skip the automatic notes.
+- Show What's New under General starts on. Turn it off to skip automatic notes.
+- Use /htp whatsnew to open the notes on demand, including in combat or in an instance.
+- Scroll to read the full list of changes.
+- Drag the title bar to move the notes. The window remembers its position.
+- Drag the lower-right corner to resize the notes. The window remembers its size.
+- The notes fit your screen when the resolution or UI scale changes.
+- Five uninterrupted seconds on screen outside combat mark the notes as read across your characters.
+- Click either Close button outside combat to mark the notes as read right away.
+- Press Escape to dismiss the notes. If they're unread, they can reopen the next time you enter the world.
+- Entering combat closes the notes. Unread notes can reopen once it is safe to read.
+- Closing Settings dismisses the notes and keeps unread notes eligible to reopen.
 
 ### Improved
 
-- Each distinct Hold from the same player can show a banner and play a sound, even for two breaks close together.
-- Banners, Preview Banner and /htp test follow your WoW surname setting.
-- The chat message boxes fill the space beside Reset. Hover over a row to read its full draft.
-- Settings tooltips explain when breaks and time estimates are announced, how the mana and Key Heal checks work, and which banners play sound.
-- /htp help now explains the update notes command and what happens to an announced break when you turn off alerts.
-- Break alerts stay quiet while solo, even if you used solo chat messages in 1.0.0. Commands and optional Extras still work.
-- Installs from source show 1.1.0 in WoW's AddOns list.
-- The addon does less work on unrelated buff updates, repeat Hold banners, and raid rosters with many active Holds.
+- Solo break alerts always stay quiet. Only When Grouped is gone from General. It used to start on, and turning it off sent alerts to your own chat.
+- Your other alert and shortcut choices carry over from 1.0.0, including your custom Group Chat Line.
+- Banners, Preview Banner, and /htp test use your WoW surname setting.
+- The chat boxes fill the space beside Reset.
+- Hover over a chat line in Settings to read the full draft and see when the line is sent.
+- The Party Chat Line and Raid Chat in Raids tooltips now explain that these settings also cover instance parties and raids.
+- The Only Announce Below Mana % tooltip explains how hidden mana and the 0% cutoff affect drink alerts.
+- The Key Heal tooltips explain how Only When Low on a Key Heal checks your selected spell.
+- The Include Time to Full tooltip explains when the estimate fits and how the remaining buff time limits it.
+- The Banner Countdown tooltip explains that the estimate on the banner stays the same.
+- The Play Sound With Banner and Preview Banner tooltips say when you hear a sound.
+- The Raid Warning When Lead or Assist tooltip explains when a Hold can use a raid warning.
+- The Send Banner to Group and Show Banners From Others tooltips identify who can see or send those banners.
+- /htp help lists each command on its own dash line.
+- /htp toggle prints "New alerts are on." or "New alerts are off." A break you already announced can still send its finish.
+- The AddOns list shows version 1.1.0 when you download the addon files directly from GitHub.
+- Buff updates, repeat Hold banners, and raid roster changes with many active Holds take less time to process.
 
 ### Fixed
 
-- Entering combat keeps Hold active while your food or drink buff lasts. A break that ends outside combat still uses Done.
-- Changes to health or mana during combat no longer count as a refill. Standing up early outside combat still sends normal Done.
-- Death, loading, or changing groups or settings no longer ends a break on its own.
-- Turning off new alerts still lets a break you already announced send its finish.
-- Eating at full health no longer sends Done as soon as you sit down.
-- Drinking while WoW hides your mana no longer sends Done early. If plain water runs out, Done can wait until your mana is visible.
-- Losing one meal buff keeps Hold active if another is still part of that meal, even when WoW temporarily hides it.
-- A biscuit that tracks both bars counts a refill only when both are full and at least one actually rose.
-- The same biscuit keeps tracking both bars if you turn off new food or drink alerts mid-meal.
-- A drop in maximum health or mana no longer counts as a refill.
-- If you move while WoW hides a meal buff, Done can follow once the addon confirms it was the same meal.
-- A refreshed or replacement drink no longer gets credit for a refill from the previous drink.
-- Refreshing a drink or starting another while Done is waiting can hold the message until the break actually ends.
-- The one-second wait after natural expiry survives combat, a settings change, a party-to-raid change or a UI reload.
-- Open World, Dungeons and Raids each control Hold and Done in that zone.
-- A waiting Done can reach the original group when you return. If your regular and instance groups each got a Hold, each can get its own Done.
-- Short breaks can send Hold right away when none of the selected alerts can show a time estimate.
-- An available raid warning no longer waits for a time estimate meant for a fallback banner.
-- A replacement drink gets its own time to measure a refill for the estimate.
-- A drink that qualified before loading can still send its timed Hold if it refreshes before WoW reports your zone.
-- A new drink after loading uses its own mana readings to decide whether to announce and what wait to show.
-- Hold banners recognize groupmates with surnames, including two players who share a first name.
-- An unreadable name in the group no longer blocks a banner from someone the addon can identify.
-- After a UI reload, you can still get a silent Done if the addon recognizes the original group and sender in time.
-- Once your addon matches Done to a Hold, repeats of that Hold stay quiet for ten seconds, even across a reload in the same group.
-- Turning on Show in Addon Compartment adds one shortcut under the minimap's day/night icon, even if the list was empty.
-- Turning the shortcut off leaves it usable until you reload your UI.
-- The minimap tooltip closes after combat if you moved away, even if the shortcut showed a tooltip elsewhere.
+- Entering combat could send Done early. Hold now stays active while your food or drink buff lasts.
+- Health or mana changes during a fight could count as a refill. Only gains outside combat now count toward a refill.
+- Dying could send Done on its own. The addon now waits for the break to end.
+- A loading screen could trigger Done early. The addon now checks whether the break has ended.
+- A group change could trigger Done mid-break. Your original group now waits for the break to end.
+- Turning off Enable HoldThePull could send Done early. A break you already announced now keeps tracking until it ends.
+- Eating at full health could send Done as soon as you sat down. Done now waits for a real end to the break.
+- An unreadable mana bar could trigger early Done. When the drink ends, Done can wait for WoW to show your mana again.
+- When WoW cannot show a meal buff, losing another buff could send Done early. Hold now waits for the last meal buff.
+- A biscuit that refills both bars could finish without a real gain. Both bars now need to be full and at least one must have risen.
+- Turning off Announce When Eating or Announce When Drinking could change the refill rules mid-biscuit. An announced biscuit keeps both requirements.
+- A drop in maximum health or mana could count as a refill. Done now requires an actual gain.
+- Moving while WoW hid a meal buff could send Done too soon. The addon now waits to confirm you moved during the same meal.
+- Moving as Hold appeared could send Done too soon. A later move can end the break even if you are still refilling.
+- A refreshed or replacement drink could get credit for an earlier refill. It now needs its own refill.
+- A waiting Done could go out after you refreshed or replaced the drink. It now waits for the renewed break to end.
+- Combat, a settings change, a party-to-raid change, or reloading could cut short the one-second wait after your buff expired. The wait now carries through.
+- Done could send in a zone with alerts off. It now follows Open World, Dungeons, and Raids under Where It's Active.
+- You could miss a waiting Done after returning to the group that saw Hold. It can now arrive when that group is available again.
+- If your regular group and instance group each saw a Hold, one could miss Done. Both groups can now get their own Done.
+- Short Holds could wait for an estimate that had nowhere to appear. They now go out right away when no available alert can show it.
+- A ready raid warning could wait for a banner's estimate. It now sends without that wait.
+- A replacement drink could lose its chance to show an estimate. It now gets its own time to measure a refill.
+- A drink that qualified before loading could lose its timed Hold if it refreshed before WoW showed your zone. The Hold can now go out.
+- A new drink after loading could use readings from the previous drink. Its own mana now decides whether to send Hold and what wait to show.
+- A second break from the same player could lose its banner and sound. Each new Hold can now show a banner and play a sound.
+- Hold banners could miss groupmates with surnames. Full names now keep players with the same first name separate.
+- One unreadable name in the group could block someone else's Hold banner. You can now see banners from groupmates the addon can identify.
+- Reloading your UI could lose a matching Done banner. A silent Done can now appear if the addon recognizes the original group and sender in time.
+- A repeat of a finished Hold could display and play its sound again. It now stays quiet for ten seconds, even across a reload in the same group.
+- Show in Addon Compartment could fail to add the shortcut while WoW hid the list. It now registers one entry under the minimap's day/night icon.
+- Turning off Show in Addon Compartment could leave an entry that ignored clicks. The shortcut now stays usable until you reload.
+- The minimap tooltip could stay open after combat if another addon also showed the shortcut. It now closes when you move away.
 
 ### Extras
 
-- Extras is now at the bottom of Settings and keeps your existing Thank Buffers choice.
-- Show Fortitude Icon starts off. Turn it on to see who has Power Word: Fortitude or Prayer of Fortitude on Blizzard's raid-style party frames.
-- The Fortitude icon follows your party layout and stays clear of role icons.
-- The icon updates when a member returns to range or WoW lets the addon read their buffs again.
-- The icon can clear when Fortitude ends even if WoW cannot check the party member's range.
-- Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.
+- Find Extras at the bottom of Settings.
+- Your Thank Buffers choice carries over from 1.0.0.
+- Turn on Show Fortitude Icon to see who has Power Word: Fortitude or Prayer of Fortitude on Blizzard's raid-style party frames. It starts off.
+- The Fortitude icon follows your party layout.
+- The Fortitude icon stays clear of party role icons.
+- The Fortitude icon updates when a party member returns to range.
+- The Fortitude icon updates when WoW lets the addon read a party member's buffs again.
+- The Fortitude icon can clear when the buff ends even if WoW cannot check the party member's range.
+- Thank Buffers recognizes groupmate buffs that it used to mistake for your own.
 - Thank Buffers uses the caster's full name for /thank, so players who share a first name stay separate.
-- Thank Buffers now checks refreshed buffs as well as newly applied buffs.
-- If combat hides the caster or prevents a buff lookup, Thank Buffers can try again after combat while the buff is still active.
+- Thank Buffers checks refreshed buffs as well as newly applied buffs.
+- Thank Buffers can retry after combat if WoW hid the caster and the buff is still active.
+- Thank Buffers can retry after combat if WoW blocked the buff check and the buff is still active.
 
 ## v1.0.0 — 5 December 2026
 
 First public release for WoW Forever.
 
 - Registers one native Settings category and requests it with `/htp` or `/holdthepull`. Both commands accept `help`, `test`, and `toggle`. The LibDBIcon minimap button callback requests Settings on left-click and toggles the addon on right-click.
-- The original minimap and Addon Compartment shortcuts were both on by default. With the compartment shortcut turned off, the addon skipped registration on the next UI reload.
-- The addon could send Hold when it recognized your food or drink buff. The default settings announced breaks in groups and used a 60% mana cutoff for drinks, with an optional check for a selected heal.
+- Registers a separate shortcut through `AddonCompartmentFrame:RegisterAddon`. Both shortcut settings are on by default. Turning off **Show in Addon Compartment** makes the addon ignore clicks and skip registration on UI reload.
+- When the addon recognizes your food or drink buff, it can send a Hold. **Only When Grouped** starts on in WoW Forever. The default drink threshold is 60% mana, and you can also choose to check whether you have enough mana for a selected heal.
 - Chooses home party or raid chat when group checks identify a home group. When you opt in, the addon selects native raid warning only in a home raid, for a raid leader or assistant subject to its own warning interval. If its checks select no native warning, it can use enabled ordinary raid chat. Dungeons, raids, and the open world are enabled by default. PvP instances stay silent.
 - When the realm allows addon messages, other addon users in your home party or raid can see a raid-warning-style banner. Choosing native raid warning skips the addon banner for that Hold. Separate settings control sending and whether the recipient's addon requests a banner, includes an estimate, or requests sound. **Preview Banner** and `/htp test` request a preview on your client.
 - Estimates time to full from measured health or mana gains and the time between them, capped by the remaining buff duration. Hold omits the time when the addon cannot calculate it. With both time options off, Hold skips the sampling wait.
