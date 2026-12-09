@@ -932,4 +932,35 @@ test("converting a party to a raid preserves the natural expiry deadline", funct
     expect(w.chat, hold, "RAID " .. client.done)
 end)
 
-report("Break finish scenarios", 45)
+test("a same-instance refresh cancels a blocked finish live and after reload", function()
+    for _, reload in ipairs({ false, true }) do
+        for _, refreshed in ipairs({ false, true }) do
+            local w = immediate()
+            w.now = 100
+            w:buffs(w:drink(81, 130))
+            w:advance(2)
+            w.locked = true
+            w:event("PLAYER_STARTED_MOVING")
+            expect(w.chat, hold)
+            if reload then
+                w:event("PLAYER_LOGOUT")
+                local serverNow = w.serverNow
+                w = client.new(w.api.HoldThePullDB, function(world)
+                    world.locked, world.reloading, world.serverNow = true, true, serverNow
+                    world.auras = { world:drink(81, 28) }
+                end)
+            end
+            if refreshed then w:buffs(w:drink(81, w.now + 60)) end
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            if refreshed then
+                if reload then expect(w.chat) else expect(w.chat, hold) end
+            elseif reload then expect(w.chat, done)
+            else expect(w.chat, hold, done) end
+            w:buffs()
+            if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+        end
+    end
+end)
+
+report("Break finish scenarios", 46)
