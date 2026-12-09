@@ -2,8 +2,9 @@ local addonName, addon = ...
 local pendingVersion
 
 local changes = table.concat({
-    "Fixed an immediate Done at full health or with hidden mana. Moving, finishing your refill, or losing the last food or drink buff still ends the alert.",
-    "A fresh drink gets its own time estimate when one is available. Separate breaks can each play their Hold banner sound.",
+    "Fixed an immediate Done at full health or with hidden mana. "
+        .. "Moving, finishing your refill, or losing the last food or drink buff still ends the alert.",
+    "A fresh drink can get its own time estimate. Separate breaks can each play their Hold banner sound.",
     "Banners now recognize characters with surnames. Banners and /htp test follow your surname display setting.",
     "The Group Chat Line box is wider so you can see more of your custom message.",
     "Extras is now at the bottom of Settings. Your Thank Buffers setting carries over.",
