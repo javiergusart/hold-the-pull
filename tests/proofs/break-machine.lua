@@ -315,3 +315,53 @@ for _, natural in ipairs({ false, true }) do
 end
 assert(deadlines == 54, "B6 timer coverage changed")
 print(("B6: %d timer paths, all depth-3 histories for frame loss and natural expiry"):format(deadlines))
+
+-- A Done consumes the open receipt. After ten seconds a replayed Hold can open
+-- it again. Use the sender's actual marker ID and keep both players in home A.
+local sender = client.new({ partyChat = false, bannerCountdown = false, chatTime = false })
+sender:event("GROUP_JOINED", 1, "A")
+sender:buffs(sender:drink(1))
+sender:nextFrame()
+sender:buffs()
+local packet = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
+local finish = "F1:" .. assert(packet:match("^D3:(%x+):0$"))
+assert(#sender.chat == 0 and #sender.markers == 2 and sender.markers[2] == "PARTY " .. finish)
+
+local function receiver(elapsed, first, second)
+    local w = client.new(nil, function(world)
+        world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    w:event("GROUP_JOINED", 1, "A")
+    w:receive(packet, "Mira")
+    w:receive(finish, "Mira")
+    local banner = "Hold the pull. Mira is eating/drinking."
+    local expected, sounds = { banner, client.done }, 1
+    client.expect(w.warnings, unpack(expected))
+    client.expect(w.sounds, 8959)
+    w:advance(elapsed)
+    local eligible, armed = elapsed >= 10, false
+    for _, action in ipairs({ first, second }) do
+        w:receive(action == "D3" and packet or finish, "Mira")
+        if action == "D3" and eligible then
+            expected[#expected + 1], sounds = banner, sounds + 1
+            eligible, armed = false, true
+        elseif action == "F1" and armed then
+            expected[#expected + 1], armed = client.done, false
+        end
+        assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == sounds,
+            ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
+    end
+end
+
+local replays, packets = 0, { "D3", "F1" }
+for _, elapsed in ipairs({ 9.99, 10, 10.01 }) do
+    for _, first in ipairs(packets) do
+        for _, second in ipairs(packets) do
+            receiver(elapsed, first, second)
+            replays = replays + 1
+        end
+    end
+end
+assert(replays == 12, "B7 replay coverage changed")
+print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone stays silent")
+print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 2 sounds")
