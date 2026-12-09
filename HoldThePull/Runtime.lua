@@ -955,7 +955,7 @@ local function checkEnd(owner, readings, event, now)
     if owner.phase == "holding" then
         if expired or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
-            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or now)
+            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or 0)
             if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
         elseif observation.live then
             owner.doneAt = nil
@@ -1373,7 +1373,7 @@ local function save()
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
     if doneAt and not doneServerAt then
         local now = GetTime()
-        doneServerAt = GetServerTime() + (doneAt - now)
+        doneServerAt = doneAt > now and GetServerTime() + (doneAt - now) or 0
     end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
