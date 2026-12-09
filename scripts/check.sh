@@ -37,7 +37,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=34
+    expected_files=35
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -53,7 +53,7 @@ run_lint() {
 
 run_suites() {
     printf 'Running tests with %s\n' "$1"
-    for suite in run drink-alert break-finish meal-properties roster-security thank-buffers-security fortitude whats-new; do
+    for suite in run drink-alert break-finish meal-properties roster-security thank-buffers-security fortitude whats-new group-properties; do
         require_nonempty_file "tests/$suite.lua"
         "$1" "tests/$suite.lua"
     done
