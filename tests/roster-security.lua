@@ -488,6 +488,26 @@ test("receiver reload restores a late sender's finished Hold alongside another s
     expect(peer.sounds)
 end)
 
+test("learning the home keeps live replay protection and saves only Holds seen in the named group", function()
+    local first, second = "D3:dd0123456789abcdef:0", "D3:dd0123456789abcdee:0"
+    local peer = new()
+    peer:receive(first, "Lin")
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(second, "Lin")
+    peer:receive(first, "Lin")
+    expect(peer.sounds, 8959, 8959)
+    peer:receive("F1:dd0123456789abcdee", "Lin")
+    expect(peer.warnings, hold, hold, done)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(second, "Lin")
+    expect(peer.warnings)
+    peer:receive(first, "Lin")
+    expect(peer.warnings, hold)
+    expect(peer.sounds, 8959)
+end)
+
 test("receiver reload retains the sender's remaining capacity for distinct Holds", function()
     local sender = startTaggedBreak("PARTY", "Party-A")
     local peer = new()
@@ -866,4 +886,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 67)
+report("Roster security scenarios", 68)
