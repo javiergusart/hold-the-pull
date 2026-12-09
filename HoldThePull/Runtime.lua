@@ -1207,6 +1207,7 @@ local function observeDeferred(pending, readings, event, now)
         pending.expiry = expiry
     end
     checkEnd(pending, readings, event, now)
+    delivery.tracked.breakExpiry = pending.expiry or false
     delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
     if previousDeadline ~= pending.doneAt then
         delivery.doneAt, delivery.doneServerAt = pending.doneAt, serverDeadline(pending.doneAt, now)
@@ -1429,6 +1430,7 @@ local function save()
     end
 
     local delivery = not watching and state.delivery or nil
+    if delivery then delivery.tracked.breakExpiry = state.expiry or false end
     local route = delivery and delivery.route
     local marker = delivery and delivery.marker
     local native = delivery and delivery.native
@@ -1789,7 +1791,7 @@ local function restoreTracked(record)
         -- Server time is rounded to seconds. Keep the original clock if only its rounding changed.
         if math.abs(clockOffset - offset) < 1 then clockOffset = offset end
         restored.signalExpires, restored.clockOffset = {}, clockOffset
-        local allTimed = not restored.anonymous
+        local allTimed = true
         for id in pairs(restored.ids) do
             local deadline = deadlines[id]
             if isSecret(deadline) or type(deadline) ~= "number" or not (deadline >= 0 and deadline < math.huge) then
@@ -1803,7 +1805,15 @@ local function restoreTracked(record)
                 expiry = math.max(expiry or rebased, rebased)
             end
         end
-        if not allTimed then expiry = nil end
+        -- New saves keep the break's own timing. Per-aura deadlines also serve as refresh history.
+        local savedExpiry = tracked.breakExpiry
+        if isSecret(savedExpiry) then
+            expiry = nil
+        elseif type(savedExpiry) == "number" and math.abs(savedExpiry) < math.huge then
+            expiry = savedExpiry + (offset - clockOffset)
+        elseif savedExpiry ~= nil or not allTimed then
+            expiry = nil
+        end
     end
     if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
         and not isSecret(tracked.removed) and tracked.removed == true then
