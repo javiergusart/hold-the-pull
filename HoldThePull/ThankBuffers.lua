@@ -155,13 +155,6 @@ local function readableID(id)
     return not isSecret(id) and type(id) == "number" and id > 0 and id % 1 == 0
 end
 
-local function lookupAura(id)
-    local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
-    if type(lookup) ~= "function" then return end
-    local ok, aura = pcall(lookup, "player", id)
-    if ok then return aura end
-end
-
 local function deferredIndex(id)
     if not readableID(id) then return end
     for i, stored in ipairs(deferredIDs) do
@@ -197,6 +190,18 @@ local function queueAura(aura, now, id)
     end
 end
 
+local function queueAuraByID(id, now, inCombat)
+    if not readableID(id) then return end
+    local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+    if type(lookup) ~= "function" then return end
+    local ok, aura = pcall(lookup, "player", id)
+    if ok then
+        queueAura(aura, now, id)
+    elseif inCombat then
+        defer(id)
+    end
+end
+
 local function onAura(updateInfo, inCombat)
     if isSecret(updateInfo) or type(updateInfo) ~= "table" or not enabled() then return end
     local full = updateInfo.isFullUpdate
@@ -216,9 +221,7 @@ local function onAura(updateInfo, inCombat)
         for _, aura in ipairs(added) do queueAura(aura, now) end
     end
     if not isSecret(updated) and type(updated) == "table" then
-        for _, id in ipairs(updated) do
-            if readableID(id) then queueAura(lookupAura(id), now, id) end
-        end
+        for _, id in ipairs(updated) do queueAuraByID(id, now, inCombat) end
     end
     if not inCombat then drain(now) end
 end
@@ -230,7 +233,7 @@ local function afterCombat()
     local ids = deferredIDs
     deferredIDs = {}
     if enabled() then
-        for _, id in ipairs(ids) do queueAura(lookupAura(id), now, id) end
+        for _, id in ipairs(ids) do queueAuraByID(id, now, false) end
     end
     drain(now)
 end
