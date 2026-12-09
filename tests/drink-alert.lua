@@ -10,6 +10,11 @@ local function immediate(settings, configure)
     return new(settings, configure)
 end
 
+local function clearAurasNextFrame(w)
+    w:nextFrame()
+    w:buffs()
+end
+
 local function copySave(value)
     if type(value) == "table" then
         local copy = {}
@@ -32,13 +37,14 @@ test("a default solo drink is quiet and a configured solo break prints both line
     w:buffs(w:drink())
     expect(w.printed, "[HoldThePull] " .. hold)
     w:power(100)
-    w:buffs()
+    expect(w.printed, "[HoldThePull] " .. hold)
+    clearAurasNextFrame(w)
     expect(w.printed, "[HoldThePull] " .. hold, "[HoldThePull] " .. done)
     expect(w.chat)
     expect(w.markers)
 end)
 
-test("a drink below the mana threshold announces and full is immediate", function()
+test("a drink below the mana threshold stays announced at full mana until it ends", function()
     local w = immediate()
     w:buffs(w:drink())
     expect(w.chat, partyHold)
@@ -46,25 +52,35 @@ test("a drink below the mana threshold announces and full is immediate", functio
     w:power(60)
     expect(w.chat, partyHold)
     w:power(100)
-    expect(w.chat, partyHold, partyDone)
+    expect(w.chat, partyHold)
     w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, partyHold)
+    w:nextFrame()
     w:buffs()
+    expect(w.chat, partyHold, partyDone)
     w:advance(6)
     expect(w.chat, partyHold, partyDone)
     assert(#w.markers == 1)
 end)
 
 local function expectSpellKind(spellId, name, kind)
-    local w = immediate(nil, function(world) world.health = 25 end)
+    local enabledKind = kind == "drink" and "drinks" or "foods"
+    local w = immediate({ [enabledKind] = false }, function(world) world.health = 25 end)
     local fillExpected, fillOther = w.heal, w.power
     if kind == "drink" then fillExpected, fillOther = w.power, w.heal end
 
     local label = ("%s spell ID %d"):format(kind, spellId)
-    w:buffs({ spellId = spellId, name = name, auraInstanceID = 1 })
+    local aura = { spellId = spellId, name = name, auraInstanceID = 1 }
+    w:buffs(aura)
+    expect(w.chat)
+    w:set(enabledKind, true)
+    w:buffs(aura)
     assert(#w.chat == 1 and w.chat[1] == partyHold, label .. " did not announce Hold")
     fillOther(w, 100)
     assert(#w.chat == 1, label .. " ended when the other resource filled")
     fillExpected(w, 100)
+    expect(w.chat, partyHold)
+    clearAurasNextFrame(w)
     assert(#w.chat == 2 and w.chat[2] == partyDone, label .. " did not announce Done")
 end
 
@@ -898,7 +914,7 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
     end
 end)
 
-test("combat, unreadable resources, and an obscured Food sample finish", function()
+test("combat, unreadable resources, and an obscured Food sample preserve the Hold", function()
     for _, breakRead in ipairs({
         function(w) w.combat = true w:event("PLAYER_REGEN_DISABLED") end,
         function(w) w.combat = secret w:event("UNIT_AURA", "player") end,
@@ -908,19 +924,27 @@ test("combat, unreadable resources, and an obscured Food sample finish", functio
     }) do
         local w = immediate()
         w:buffs(w:drink(), w:food())
+        w:nextFrame()
         breakRead(w)
         assert(not w.secretAuraRead)
-        expect(w.chat, partyHold, partyDone)
+        expect(w.chat, partyHold)
         w:advance(5)
+        expect(w.chat, partyHold)
+        w.combat, w.mana, w.health, w.secretIndex = false, 25, 80, nil
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.chat, partyHold)
+        w:buffs()
         expect(w.chat, partyHold, partyDone)
     end
 end)
 
-test("unknown mana can start a drink without an estimate, and loss still finishes", function()
+test("unknown mana can start a drink and delays Done until mana becomes readable", function()
     local w = new(nil, function(clientWorld) clientWorld.mana = secret end)
     w:buffs(w:drink(1, 20))
     expect(w.chat, partyHold)
-    w:buffs()
+    clearAurasNextFrame(w)
+    expect(w.chat, partyHold)
+    w:power(40)
     expect(w.chat, partyHold, partyDone)
 end)
 
@@ -1541,14 +1565,17 @@ test("Announce When Done off suppresses Done even when a Hold was delivered", fu
     expect(w.chat, partyHold)
 end)
 
-test("invalidated announcement gates finish an outstanding Hold", function()
+test("changing announcement settings while drinking cannot finish an outstanding Hold", function()
     for _, setting in ipairs({
         { "enabled", false }, { "drinks", false }, { "openWorld", false },
         { "manaPercent", 15 }, { "needMana", true },
     }) do
         local w = immediate()
         w:buffs(w:drink())
+        w:nextFrame()
         w:set(unpack(setting))
+        expect(w.chat, partyHold)
+        w:buffs()
         expect(w.chat, partyHold, partyDone)
     end
 end)
@@ -1586,6 +1613,8 @@ test("unlock skips a full drink and still announces a drink with unreadable mana
             expect(w.chat, partyHold)
             assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
             w:buffs()
+            expect(w.chat, partyHold)
+            w:power(40)
             expect(w.chat, partyHold, partyDone)
         end
     end
@@ -1604,10 +1633,10 @@ test("a delayed food Hold still announces with or without a full drink", functio
             w.locked = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
-            if not fullHealth then
-                expect(w.chat, partyHold)
-                w:heal(100)
-            end
+            expect(w.chat, partyHold)
+            if not fullHealth then w:heal(100) end
+            expect(w.chat, partyHold)
+            clearAurasNextFrame(w)
             expect(w.chat, partyHold, partyDone)
         end
     end
