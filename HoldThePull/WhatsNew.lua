@@ -2,11 +2,13 @@ local addonName, addon = ...
 local pendingVersion
 
 local changes = table.concat({
-    "Fixed Hold the Pull sometimes saying 'Done eating/drinking' right after you sat down.",
+    "Fixed an immediate Done at full health or with hidden mana. "
+        .. "Moving, finishing your refill, or losing the last food or drink buff still ends the alert.",
+    "A fresh drink can get its own time estimate. Separate breaks can each play their Hold banner sound.",
     "Banners now recognize characters with surnames. Banners and /htp test follow your surname display setting.",
     "The Group Chat Line box is wider so you can see more of your custom message.",
     "Extras is now at the bottom of Settings. Your Thank Buffers setting carries over.",
-    "With Thank Buffers on, you now thank groupmates who buff you, using their full character names.",
+    "Thank Buffers now tries to thank groupmates who buff you, using their full character names.",
     "Turn on the Fortitude icon in Extras to see who has the buff on raid-style party frames. It's off by default.",
 }, "\n\n")
 

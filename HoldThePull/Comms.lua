@@ -6,10 +6,11 @@ local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true }
 local warningGap = 5
 local peerBannerGap = 10
+local maxRecentPeerHolds = 16
 local prefixRegistered, lastWarning
 local sequence = 0
 local holds = { PARTY = {}, RAID = {} }
-local peerBannerReadyAt = {}
+local recentPeerHolds = {}
 local knownHome
 local originHome, originFingerprint
 
@@ -156,14 +157,39 @@ local function recipientBannersEnabled()
     if readable then return group.zoneEnabled(zone) == true end
 end
 
-local function showPeerHold(sender, message)
+local function rememberPeerHold(sender, id, now)
+    local recent = recentPeerHolds[sender] or { ids = {} }
+    recent.expires = now + peerBannerGap
+    recent.ids[id] = recent.expires
+    recentPeerHolds[sender] = recent
+    return recent
+end
+
+local function finishPeerHold(entries, sender)
+    rememberPeerHold(sender, entries[sender].id, GetTime())
+    entries[sender] = nil
+end
+
+local function showPeerHold(sender, id, isBreakID, previous, message)
     local now = GetTime()
-    local senderReadyAt = peerBannerReadyAt[sender]
-    if (senderReadyAt and now < senderReadyAt) or not addon.banner.show(message) then return end
-    for key, readyAt in pairs(peerBannerReadyAt) do
-        if now >= readyAt then peerBannerReadyAt[key] = nil end
+    local recent = recentPeerHolds[sender]
+    if recent then
+        if not isBreakID and recent.holdReadyAt and now < recent.holdReadyAt then return end
+        local count = 0
+        for seen, expires in pairs(recent.ids) do
+            if now >= expires then recent.ids[seen] = nil
+            elseif seen == id then return
+            else count = count + 1 end
+        end
+        if count >= maxRecentPeerHolds then return end
     end
-    peerBannerReadyAt[sender] = now + peerBannerGap
+    if not addon.banner.show(message) then return end
+    for key, history in pairs(recentPeerHolds) do
+        if now >= history.expires then recentPeerHolds[key] = nil end
+    end
+    recent = rememberPeerHold(sender, id, now)
+    recent.holdReadyAt = recent.expires
+    if previous then recent.ids[previous.id] = recent.expires end
     return true
 end
 
@@ -187,7 +213,10 @@ local function receive(tag, payload, channel, sender)
         if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
         local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
-        if showPeerHold(canonical, strings.warningMessage(name, seconds)) then
+        -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
+        -- Keep opaque legacy IDs on their original per-sender interval.
+        local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
+        if showPeerHold(canonical, id, isBreakID, entries[canonical], strings.warningMessage(name, seconds)) then
             entries[canonical] = { id = id }
         end
         return
@@ -197,7 +226,7 @@ local function receive(tag, payload, channel, sender)
     local entry = entries[canonical]
     if not entry or not finishID or finishID:lower() ~= entry.id then return end
     if kind == "C" then
-        if holdHasFinishText(entry.id) then entries[canonical] = nil end
+        if holdHasFinishText(entry.id) then finishPeerHold(entries, canonical) end
         return
     end
     local enabled = recipientBannersEnabled()
@@ -207,7 +236,7 @@ local function receive(tag, payload, channel, sender)
     elseif enabled then
         addon.banner.show(finishMessage, true)
     end
-    entries[canonical] = nil
+    finishPeerHold(entries, canonical)
 end
 
 local function refreshRecipients()
@@ -223,7 +252,7 @@ local function refreshRecipients()
                 entries[sender] = nil
             elseif entry.showAfterCombat and enabled and member and not addon.access.inCombat() then
                 addon.banner.show(finishMessage, true)
-                entries[sender] = nil
+                finishPeerHold(entries, sender)
             end
         end
     end

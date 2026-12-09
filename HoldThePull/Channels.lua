@@ -62,16 +62,30 @@ local function validHomeID(id)
     return not isSecret(id) and type(id) == "string" and #id > 0 and #id <= 128
 end
 
-local function observeInstanceRoster(delivery, member)
+local function updateInstanceDeliveries(delivery, deferred, joined)
+    local function update(owner)
+        if owner and owner.route == "INSTANCE_CHAT" then
+            owner.away = not joined or joined ~= owner.instance or nil
+            return true
+        end
+    end
+    local changed = update(delivery)
+    for _, pending in pairs(deferred) do
+        if update(pending.delivery) then changed = true end
+    end
+    return changed
+end
+
+local function observeInstanceRoster(delivery, member, deferred)
     if member == true then
         instanceJoinPendingRoster = nil
     elseif member == false and not instanceJoinPendingRoster then
         senderInstanceID = nil
-        if delivery and delivery.route == "INSTANCE_CHAT" then delivery.away = true end
+        updateInstanceDeliveries(delivery, deferred)
     end
 end
 
-local function observeSenderInstance(event, id, delivery, member)
+local function observeSenderInstance(event, id, delivery, member, deferred)
     if event == "GROUP_LEFT" then
         if validHomeID(id) and senderInstanceID and id ~= senderInstanceID then return end
         if member ~= false and not validHomeID(id) then return end
@@ -83,17 +97,7 @@ local function observeSenderInstance(event, id, delivery, member)
     else
         return
     end
-    if not delivery or delivery.route ~= "INSTANCE_CHAT" then return end
-    if event == "GROUP_LEFT" then
-        delivery.away = true
-    elseif delivery.instance == id then
-        -- A matching join clears the departure. Trying Done still requires an INSTANCE_CHAT route.
-        delivery.away = nil
-    else
-        -- A replacement cannot claim Done, even if an old party event arrives later.
-        delivery.instance, delivery.away = nil, true
-    end
-    return true
+    return updateInstanceDeliveries(delivery, deferred, senderInstanceID)
 end
 
 local function restoreInstanceDelivery(delivery, instance, pendingRoster)
@@ -124,7 +128,7 @@ local function rememberHomeDeparture(delivery)
     delivery.afterHome = nil
 end
 
-local function observeSenderHome(event, category, id, suspendedFinishes, activeHome, observed)
+local function observeSenderHome(event, category, id, homeFinish, activeHome, observed)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -152,7 +156,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
                 returnHomeID = id
                 return
             end
-            if suspendedFinishes[id] or (current and id == olderHomeID) then return end
+            if homeFinish(id) or (current and id == olderHomeID) then return end
         end
         if laterHomes then laterHomes[id] = true else identifyDelivery(id) end
         if current and current ~= id then
@@ -411,6 +415,7 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEn
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,
+    senderInstance = function() return senderInstanceID end,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
     raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
     rosterMember = rosterMember, displayName = displayName,

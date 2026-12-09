@@ -61,7 +61,8 @@ local function rearm()
                         check("W02", label .. " fresh Hold after delivered Done",
                             #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold)
                     else
-                        check("W02", label .. " continuous drink needs only the first Hold", #w.chat == 1)
+                        check("W02", label .. " refill closes the break until a readable gap",
+                            #w.chat == 2 and w.chat[2] == done)
                     end
                     local expected = #w.chat
                     w:buffs(w:drink(3))
@@ -70,7 +71,8 @@ local function rearm()
                     w:power(100)
                     endBreak(w)
                     w:advance(10)
-                    check("W03", label .. " terminal Done", #w.chat == expected + 1 and w.chat[expected + 1] == done)
+                    local finishCount = gap == "visible" and expected + 1 or expected
+                    check("W03", label .. " terminal Done", #w.chat == finishCount and w.chat[finishCount] == done)
                     cases = cases + 1
                 end
             end
@@ -256,7 +258,8 @@ local function homes()
             w:event("GROUP_JOINED", 1, "Group-A")
             w:event("GROUP_ROSTER_UPDATE")
             w:advance(5)
-            check("W10", "the newer drink canceled the previous home Done", #w.chat == 1)
+            check("W10", "returning home delivers its own Done",
+                #w.chat == 2 and w.chat[2] == origin .. " " .. client.done)
             cases = cases + 1
         end
     end
