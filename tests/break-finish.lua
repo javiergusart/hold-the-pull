@@ -1262,4 +1262,36 @@ test("removing a visible drink leaves a newly hidden companion unresolved", func
     end
 end)
 
-report("Break finish scenarios", 58)
+test("a Drink cannot inherit an expiry from before another buff used its ID", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        local w = immediate()
+        w.health = 100
+        w:buffs(w:drink(81, 45))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        local food = w:food(82, 50)
+        local stamina = { spellId = 1243, name = "Fortitude", auraInstanceID = 81 }
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
+        w.secretIndex = 3
+        w:buffs(stamina, food, shield)
+        w.secretIndex = nil
+        local readDuration = w.api.C_UnitAuras.GetAuraDuration
+        w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+            if id == 81 then return client.secret end
+            return readDuration(unit, id)
+        end
+        w:buffs(w:drink(81, 25), food, shield)
+        if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.api.C_UnitAuras.GetAuraDuration = readDuration
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 59)

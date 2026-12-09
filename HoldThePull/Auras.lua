@@ -80,6 +80,9 @@ local function classify(aura, observation)
         end
     elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
         observation.missingIdentity = true
+    elseif validInstanceID(id) then
+        observation.otherBuffs = observation.otherBuffs or {}
+        observation.otherBuffs[id] = true
     end
     if hiddenName or hiddenSpell or isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
         or (kind and not validInstanceID(id)) then return end
@@ -743,6 +746,9 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     local ids = tracked.ids
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
+    if observation.otherBuffs and tracked.signalExpires then
+        for id in pairs(observation.otherBuffs) do tracked.signalExpires[id] = nil end
+    end
     for _, spell in pairs(ids) do
         if not spellReadable(spell) then readable = false end
     end
