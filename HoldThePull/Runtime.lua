@@ -912,16 +912,20 @@ end
 local function retainRefillSources(samples, tracked, kind)
     local visible = observation.refillIDs[kind]
     local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
-    for id in pairs(samples) do
+    for id, sample in pairs(samples) do
         local original, spell = tracked.ids[id], observation.ids[id]
         local before = tracked.signalExpires and tracked.signalExpires[id]
         local expires = observation.expires and observation.expires[id]
+        local changed = sample.awaitingExpiry or (observation.changed and observation.changed[id])
         if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
+            or (changed and (not before or before == 0 or expires == 0))
             or (before and expires and expires > before + expiryTolerance) then
             samples[id] = nil
+        else
+            sample.awaitingExpiry = changed and not expires or nil
         end
     end
 end
@@ -960,7 +964,11 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
             for id, aura in pairs(sample.auras) do
                 local visible = ids and ids[id]
                 local filled, refilled = refillReading(aura, current, maximum, visible)
-                if visible then ready, gained = ready or filled, gained or refilled end
+                if visible then
+                    if current and current < maximum then aura.awaitingExpiry = nil end
+                    ready = ready or filled
+                    gained = gained or (refilled and not aura.awaitingExpiry)
+                end
             end
             allFull = allFull and (noPool or ready)
         end

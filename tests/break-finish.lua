@@ -115,6 +115,72 @@ for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed 
     end)
 end
 
+for _, kind in ipairs({ "drink", "food" }) do
+    test("an updated " .. kind .. " with no comparable expiry needs its own refill", function()
+        for _, update in ipairs({ "meal", "shield", "full scan" }) do
+            for _, initial in ipairs({ "hidden", "untimed" }) do
+                local w = immediate()
+                local changeResource = kind == "drink" and w.power or w.heal
+                local meal = w[kind](w, 81)
+                local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                if initial == "hidden" then
+                    w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                end
+                w:buffs(meal, shield)
+                w:advance(0.25)
+                w.secretIndex = 2
+                changeResource(w, 100)
+                expect(w.chat, hold)
+                w:advance(0.25)
+                w.secretIndex = nil
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                if initial == "hidden" or update == "meal" then meal.expires = 45 end
+                if update == "full scan" then fullUpdate(w)
+                else w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { update == "meal" and 81 or 82 } }) end
+                if update == "meal" then
+                    expect(w.chat, hold)
+                    fullUpdate(w)
+                    expect(w.chat, hold)
+                    changeResource(w, 75)
+                    changeResource(w, 100)
+                end
+                expect(w.chat, hold, done)
+                w:buffs()
+                expect(w.chat, hold, done)
+            end
+        end
+    end)
+end
+
+test("an updated meal waits for its hidden duration before using an earlier refill", function()
+    for _, refreshed in ipairs({ false, true }) do
+        local w = immediate()
+        local drink = w:drink(81, 30)
+        local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+        w:buffs(drink, shield)
+        w:advance(0.25)
+        w.secretIndex = 2
+        w:power(100)
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        local readDuration = w.api.C_UnitAuras.GetAuraDuration
+        w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+        if refreshed then drink.expires = 45 end
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w.api.C_UnitAuras.GetAuraDuration = readDuration
+        fullUpdate(w)
+        if refreshed then
+            expect(w.chat, hold)
+            w:power(75)
+            w:power(100)
+        end
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("a mixed meal needs both resources to refill while seated", function()
     for _, manaFirst in ipairs({ true, false }) do
         local w = immediate()
@@ -1676,4 +1742,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 77)
+report("Break finish scenarios", 80)
