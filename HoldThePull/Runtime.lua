@@ -1113,8 +1113,20 @@ local function waitingForRecovery(owner, readings)
     end
 end
 
+local function serverDeadline(at, now)
+    if at then return at > now and GetServerTime() + (at - now) or 0 end
+end
+
+local function localDeadline(at)
+    if not isSecret(at) and type(at) == "number" then
+        local serverNow = GetServerTime()
+        if at <= serverNow + naturalFinishDelay then return GetTime() + math.max(0, at - serverNow) end
+    end
+end
+
 local function observeDeferred(pending, readings, event, now)
     local delivery = pending.delivery
+    local previousDeadline = pending.doneAt
     if pending.auraCleared and (observation.drink or observation.food) then
         delivery.tracked = { ids = {} }
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
@@ -1131,6 +1143,7 @@ local function observeDeferred(pending, readings, event, now)
     end
     checkEnd(pending, readings, event, now)
     delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
+    if previousDeadline ~= pending.doneAt then delivery.doneServerAt = serverDeadline(pending.doneAt, now) end
 end
 
 local function observe(event, setting, update)
@@ -1400,10 +1413,7 @@ local function save()
     end
 
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
-    if doneAt and not doneServerAt then
-        local now = GetTime()
-        doneServerAt = doneAt > now and GetServerTime() + (doneAt - now) or 0
-    end
+    if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -1772,7 +1782,10 @@ local function restore(reloading)
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
-                suspendFinish({ zone = zone, delivery = restoreDelivery(record),
+                local pending = restoreDelivery(record)
+                local doneAt = localDeadline(record.doneServerAt)
+                pending.doneServerAt = doneAt and record.doneServerAt
+                suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt,
                     signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
                     auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
             end
@@ -1812,12 +1825,7 @@ local function restore(reloading)
     local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
-    local now, serverNow = GetTime(), GetServerTime()
-    local doneAt, doneServerAt = nil, resume.doneServerAt
-    if delivery and not isSecret(doneServerAt) and type(doneServerAt) == "number"
-        and doneServerAt <= serverNow + naturalFinishDelay then
-        doneAt = now + math.max(0, doneServerAt - serverNow)
-    end
+    local doneAt = delivery and localDeadline(resume.doneServerAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
         signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }

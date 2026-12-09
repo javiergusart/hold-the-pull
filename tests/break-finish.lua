@@ -984,4 +984,29 @@ for _, signal in ipairs({ "movement", "refill" }) do
     end)
 end
 
-report("Break finish scenarios", 48)
+test("the original group's expiry grace survives reload after a replacement", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:advance(2)
+    w.locked = true
+    w:buffs()
+    w:power(75)
+    w:buffs(w:drink(82, 5))
+    w.locked = false
+    w:advance(3)
+    w:buffs()
+    w:advance(0.1)
+    expect(w.chat, hold)
+    w:event("PLAYER_LOGOUT")
+    local serverNow = w.serverNow
+    w = client.new(w.api.HoldThePullDB, function(world)
+        world.reloading, world.zone, world.serverNow = true, "party", serverNow
+    end)
+    expect(w.chat)
+    w:advance(0.89)
+    expect(w.chat)
+    w:advance(0.02)
+    expect(w.chat, done)
+end)
+
+report("Break finish scenarios", 49)
