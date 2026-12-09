@@ -209,7 +209,8 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - The icon can clear when Fortitude ends even if WoW can't check the party member's range.
 - Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.
 - Thank Buffers no longer thanks players for buffs you get by standing nearby, like a paladin's Retribution Aura or a shaman's totems.
-- Outside combat, Thank Buffers now thanks each player as their buff lands. It used to wait two seconds between players.
+- Outside combat, Thank Buffers tries /thank as each player's buff lands. It used to wait two seconds between players.
+- Reloading your UI could let Thank Buffers try again a little early. It now keeps the full five-minute wait.
 - Thank Buffers uses the caster's full name for /thank, so players who share a first name stay separate.
 - Thank Buffers checks refreshed buffs as well as newly applied buffs.
 - Thank Buffers can try again after combat if WoW hid the caster and the buff is still active.
@@ -219,7 +220,7 @@ Both Extras start off. Thank Buffers can thank players while you're solo or in a
 
 Thank Buffers also skips group effects such as Trueshot Aura and Tranquility. It can still thank the caster of Fortitude, Battle Shout or Bloodlust.
 
-Thank Buffers waits until combat ends to send thanks. After thanking someone, it waits five minutes before thanking that player again.
+During combat, Thank Buffers remembers each caster it can identify for up to 30 seconds and tries /thank when combat ends. After each attempt, it waits at least five minutes before trying again for that player.
 
 ## Feedback, credits and license
 

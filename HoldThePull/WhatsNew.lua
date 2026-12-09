@@ -149,8 +149,10 @@ local changes = {
         "Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.",
         "Thank Buffers no longer thanks players for buffs you get by standing nearby, like a paladin's"
             .. " Retribution Aura or a shaman's totems.",
-        "Outside combat, Thank Buffers now thanks each player as their buff lands. It used to wait"
+        "Outside combat, Thank Buffers tries /thank as each player's buff lands. It used to wait"
             .. " two seconds between players.",
+        "Reloading your UI could let Thank Buffers try again a little early. It now keeps the full"
+            .. " five-minute wait.",
         "Thank Buffers uses the caster's full name for /thank, so players who share a first name stay"
             .. " separate.",
         "Thank Buffers checks refreshed buffs as well as newly applied buffs.",
