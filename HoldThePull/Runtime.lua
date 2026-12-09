@@ -998,7 +998,7 @@ local function refillReading(sample, current, maximum, visible)
     return full and (sample.below == maximum or sample.initiallyFull == maximum), full and sample.below == maximum
 end
 
-local function refillObserved(owner, tracked, readings, visibleIDs, event)
+local function refillObserved(owner, tracked, readings, visibleIDs, now, event)
     local baseline = owner.refill or {}
     owner.refill = baseline
     local allFull, allAtCap, gained, possibleGain, missingSource = true, true, false, false, false
@@ -1009,42 +1009,47 @@ local function refillObserved(owner, tracked, readings, visibleIDs, event)
             baseline[kind] = sample
             if resourceEvents[event] == kind and maximum == sample.maximum then
                 -- The max event can arrive while the API still returns the old maximum.
-                current = nil
+                sample.maxEventAt = now
             end
-            sample.current, sample.maximum, sample.noPool = current, maximum, noPool
-            allAtCap = allAtCap and (noPool or (current and current == maximum))
-            -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
-            local ready = refillReading(sample, current, maximum, visibleIDs ~= nil)
-            local ids = visibleIDs and visibleIDs[kind]
-            if ids then
-                ready = false
-                for id in pairs(ids) do
-                    if tracked.ids[id] and not sample.auras[id] then
-                        local expires = observation.expires and observation.expires[id]
-                        sample.auras[id] = { expires = expires }
+            if sample.maxEventAt == now then
+                allFull, allAtCap = false, false
+            else
+                sample.maxEventAt = nil
+                sample.current, sample.maximum, sample.noPool = current, maximum, noPool
+                allAtCap = allAtCap and (noPool or (current and current == maximum))
+                -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
+                local ready = refillReading(sample, current, maximum, visibleIDs ~= nil)
+                local ids = visibleIDs and visibleIDs[kind]
+                if ids then
+                    ready = false
+                    for id in pairs(ids) do
+                        if tracked.ids[id] and not sample.auras[id] then
+                            local expires = observation.expires and observation.expires[id]
+                            sample.auras[id] = { expires = expires }
+                        end
                     end
                 end
-            end
-            local sawSource
-            for id, aura in pairs(sample.auras) do
-                local visible = ids and ids[id]
-                local filled, refilled = refillReading(aura, current, maximum, visible)
-                possibleGain = possibleGain or refilled
-                if visible then
-                    sawSource = true
-                    local pending = tracked.pendingUpdates and tracked.pendingUpdates[id]
-                    if current and current < maximum and pending then
-                        -- This reading belongs to the updated meal, even if its new duration is still hidden.
-                        aura.expires = nil
+                local sawSource
+                for id, aura in pairs(sample.auras) do
+                    local visible = ids and ids[id]
+                    local filled, refilled = refillReading(aura, current, maximum, visible)
+                    possibleGain = possibleGain or refilled
+                    if visible then
+                        sawSource = true
+                        local pending = tracked.pendingUpdates and tracked.pendingUpdates[id]
+                        if current and current < maximum and pending then
+                            -- This reading belongs to the updated meal, even if its new duration is still hidden.
+                            aura.expires = nil
+                        end
+                        ready = ready or filled
+                        local eligible = resourceEnabled(kind)
+                            or not (pending or (tracked.disabledRefills and tracked.disabledRefills[id]))
+                        gained = gained or (refilled and eligible and not (pending and aura.expires))
                     end
-                    ready = ready or filled
-                    local eligible = resourceEnabled(kind)
-                        or not (pending or (tracked.disabledRefills and tracked.disabledRefills[id]))
-                    gained = gained or (refilled and eligible and not (pending and aura.expires))
                 end
+                missingSource = missingSource or (current and current < maximum and not sawSource)
+                allFull = allFull and (noPool or ready)
             end
-            missingSource = missingSource or (current and current < maximum and not sawSource)
-            allFull = allFull and (noPool or ready)
         end
     end
     return allFull and gained, missingSource or (allAtCap and possibleGain)
@@ -1074,8 +1079,8 @@ local function watchRefill(owner, now)
             if tracked[kind] and needsResource(tracked, kind) then
                 local current, maximum, noPool = resource(readings, kind)
                 local last = owner.refill and owner.refill[kind]
-                changed = changed or not last or current ~= last.current or maximum ~= last.maximum
-                    or noPool ~= last.noPool
+                changed = changed or not last or last.maxEventAt ~= nil
+                    or current ~= last.current or maximum ~= last.maximum or noPool ~= last.noPool
             end
         end
         -- Unchanged bars only need another aura scan when evidence was hidden or the meal may have renewed.
@@ -1171,7 +1176,7 @@ local function watchFirstRefill(owner, readings, event, now)
     end
     if readable then
         owner.refillTracked = tracked
-        refillObserved(owner, tracked, readings, observation.refillIDs, event)
+        refillObserved(owner, tracked, readings, observation.refillIDs, now, event)
     else
         owner.refill, owner.refillTracked = nil, nil
     end
@@ -1242,7 +1247,7 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
     local full, needsSource
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
         local sources = visible and safe and observation.refillIDs or nil
-        full, needsSource = refillObserved(owner, tracked, readings, sources, event)
+        full, needsSource = refillObserved(owner, tracked, readings, sources, now, event)
         full = full and (clearScan or allKinds)
     end
     owner.refillUnconfirmed = needsSource and (finishUncertain or not spellsReadable) and not full or nil
@@ -1658,7 +1663,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     if state.expiry then waitUntil(state.expiry + naturalFinishDelay) end
     state.refillTracked = nil
     local sources = spellsReadable and observation.refillIDs or nil
-    delivery.recheck = refillObserved(state, delivery.tracked, readings, sources) or nil
+    delivery.recheck = refillObserved(state, delivery.tracked, readings, sources, now) or nil
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
