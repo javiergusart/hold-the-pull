@@ -146,12 +146,12 @@ bench("aura-biscuit", function()
     end
 end)
 
--- Model five compact party members. Count only real visibility transitions.
-bench("aura-fortitude", function()
+local function fortitude(mixed)
     local w = client.new({ fortitude = true })
-    local members, changes, active = {}, 0, false
+    local members, changes, writes, events, active = {}, 0, 0, 0, false
     local fort = { spellId = 1243, auraInstanceID = 41 }
     local added, removed = { addedAuras = { fort } }, { removedAuraInstanceIDs = { 41 } }
+    local other = { removedAuraInstanceIDs = { 93 } }
     local function noop() end
     for _, token in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
         members[#members + 1] = { displayedUnit = token }
@@ -160,9 +160,10 @@ bench("aura-fortitude", function()
     api.CompactPartyFrame = { memberUnitFrames = members, GetRight = noop }
     api.UIParent = { GetRight = noop }
     function api.CreateFrame(_, _, member)
-        local texture = { SetAllPoints = noop, SetTexture = noop, Hide = noop }
+        local texture = { SetAllPoints = noop, SetTexture = noop, Hide = function() member.shown = false end }
         function texture.SetShown(_, value)
-            if member.shown ~= nil and member.shown ~= value then changes = changes + 1 end
+            writes = writes + 1
+            if member.shown ~= value then changes = changes + 1 end
             member.shown = value
         end
         return { SetSize = noop, SetClampedToScreen = noop, CreateTexture = function() return texture end,
@@ -176,14 +177,18 @@ bench("aura-fortitude", function()
         if unit == "party2" and active and spell == fort.spellId then return fort end
     end
     w.addon.fortitude.refresh()
-    return function(i)
-        active = i % 2 == 1
-        w:event("UNIT_AURA", "party2", active and added or removed)
+    return function()
+        events = events + 1
+        local changed = not mixed or events % 2 == 1
+        if changed then active = not active end
+        w:event("UNIT_AURA", "party2", changed and (active and added or removed) or other)
     end, function(n)
-        assert(changes == n and members[3].shown == false)
-        return changes .. " icon transitions total"
+        assert(changes == (mixed and n / 2 or n) and members[3].shown == active)
+        return changes .. " icon transitions, " .. writes .. " writes total"
     end
-end)
+end
+bench("aura-fortitude", function() return fortitude(false) end)
+bench("aura-fortitude-mixed", function() return fortitude(true) end)
 
 local function packets(accepted)
     local w = client.new({ sound = false })
