@@ -1085,4 +1085,23 @@ test("a queued finish waits for a readable duration before accepting the same au
     end
 end)
 
-report("Break finish scenarios", 51)
+test("an independent move or confirmed removal can end a drink while its duration is unreadable", function()
+    for _, ending in ipairs({ "movement", "removal" }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+        w:buffs(w:drink(81, 60))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        if ending == "movement" then w:event("PLAYER_STARTED_MOVING") else w:buffs() end
+        expect(w.chat, hold, done)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 52)

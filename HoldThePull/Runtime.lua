@@ -936,14 +936,17 @@ end
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
+    local durationUnclear
     if owner.signalEnd and observation.live then
         local replacement = observation.anonymous and not tracked.anonymous
+        durationUnclear = observation.anonymous or observation.missingIdentity
         for id, spell in pairs(observation.ids) do
             local original = tracked.ids[id]
             local before = tracked.signalExpires and tracked.signalExpires[id]
             local expires = observation.expires and observation.expires[id]
+            if not expires then durationUnclear = true end
             if not original or (original > 0 and spell > 0 and spell ~= original)
-                or (before and expires and expires > before + 0.001) then replacement = true end
+                or (expires and (not before or expires > before + 0.001)) then replacement = true end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
@@ -972,16 +975,18 @@ local function checkEnd(owner, readings, event, now)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
-    if not delivery.holdFrame and owner.phase == "holding"
-        and (full or (event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe())) then
-        if not owner.signalEnd and observation.expires then
+    local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
+    if not delivery.holdFrame and (owner.phase == "holding" or owner.signalEnd) and (full or moved) then
+        if (not owner.signalEnd or moved) and observation.expires then
             tracked.signalExpires, tracked.clockOffset = observation.expires, GetServerTime() - now
         end
         owner.signalEnd, owner.doneAt = true, nil
+        if moved then durationUnclear = nil end
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
-    owner.endConfirmed = owner.signalEnd and (visible or ended) or (ended and owner.auraCleared
+    owner.endConfirmed = owner.signalEnd and ((visible and not durationUnclear) or ended)
+        or (ended and owner.auraCleared
         and (not tracked.food or not resourceEnabled("food") or resource(readings, "food") ~= nil)
         and (not tracked.drink or not resourceEnabled("drink") or mana ~= nil or noManaPool))
 end
@@ -1144,7 +1149,7 @@ local function observeDeferred(pending, readings, event, now)
         local expiry
         for id in pairs(observation.ids) do
             local expires = observation.expires and observation.expires[id]
-            if not expires then expiry = nil break end
+            if not expires or expires == 0 then expiry = nil break end
             expiry = math.max(expiry or expires, expires)
         end
         pending.expiry = expiry
@@ -1733,8 +1738,8 @@ local function restoreTracked(record)
         restored.signalExpires, restored.clockOffset = {}, clockOffset
         for id in pairs(restored.ids) do
             local deadline = deadlines[id]
-            if not isSecret(deadline) and type(deadline) == "number" and deadline > 0 and deadline < math.huge then
-                restored.signalExpires[id] = deadline + (offset - clockOffset)
+            if not isSecret(deadline) and type(deadline) == "number" and deadline >= 0 and deadline < math.huge then
+                restored.signalExpires[id] = deadline == 0 and 0 or deadline + (offset - clockOffset)
             end
         end
     end

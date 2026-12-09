@@ -33,8 +33,10 @@ local function readDuration(id, now)
     if expired then return true end
 
     local remaining = duration:GetRemainingDuration()
-    if not isSecret(remaining) and type(remaining) == "number"
-        and remaining > 0 and remaining < math.huge then return false, now + remaining end
+    if not isSecret(remaining) and type(remaining) == "number" then
+        if remaining == 0 then return false end
+        if remaining > 0 and remaining < math.huge then return false, now + remaining end
+    end
 end
 
 local function observeAura(seen, kind, id, expires, spell, count)
@@ -105,9 +107,10 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         if not kind then return end
         local ok, expired, expires = pcall(readDuration, id, now)
         expired = ok and expired
-        if expires then
+        if ok and expired ~= nil then
             observation.expires = observation.expires or {}
-            observation.expires[id] = expires
+            -- Zero records a readable duration with no time remaining. A missing entry is unreadable.
+            observation.expires[id] = expires or 0
         end
         if expired then observation.expired = true else observation.live = true end
         if kind == "drink" then
