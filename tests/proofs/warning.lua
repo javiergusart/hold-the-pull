@@ -54,13 +54,14 @@ local function rearm()
                         check("W03", label .. " renewed before Done deadline", w.chat[#w.chat] == hold)
                         w:advance(1 - delay)
                     end
-                    local previousDone = gap == "visible" and not renewed
-                    if previousDone then
+                    if renewed then
+                        check("W02", label .. " a new Hold replaces the pending Done",
+                            #w.chat == 2 and w.chat[2] == hold)
+                    elseif gap == "visible" then
                         check("W02", label .. " fresh Hold after delivered Done",
                             #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold)
                     else
-                        check("W02", label .. " no stale Done after renewal",
-                            w.chat[1] == hold and (#w.chat == 1 or (renewed and #w.chat == 2 and w.chat[2] == hold)))
+                        check("W02", label .. " continuous drink needs only the first Hold", #w.chat == 1)
                     end
                     local expected = #w.chat
                     w:buffs(w:drink(3))
@@ -86,7 +87,7 @@ local function rearm()
         w.api[query] = read
         w:buffs(w:drink(2))
         check("W02", hidden .. " a new drink cancels the unsent Done",
-            w.chat[1] == hold and (#w.chat == 1 or (#w.chat == 2 and w.chat[2] == hold)))
+            #w.chat == 2 and w.chat[1] == hold and w.chat[2] == hold)
         cases = cases + 1
     end
     for _, auraFirst in ipairs({ true, false }) do
@@ -233,7 +234,7 @@ local function homes()
             check("W10", "the origin heard Hold", #w.chat == 1 and w.chat[1] == origin .. " " .. client.hold)
             w.group = nil
             w:event("GROUP_ROSTER_UPDATE")
-            w:buffs()
+            endBreak(w)
             w.group, w.mana = "INSTANCE_CHAT", client.secret
             local readGroup = w.api.IsInGroup
             w.api.IsInGroup = function(category)
@@ -248,12 +249,12 @@ local function homes()
             else
                 w:event(recovery)
             end
-            check("W10", recovery .. " admits a fresh instance Hold while home Done waits",
+            check("W10", recovery .. " admits a fresh instance Hold",
                 #w.chat == 2 and w.chat[2] == "INSTANCE_CHAT " .. client.hold)
 
             w.mana = 25
             w = reload(w)
-            check("W10", "reload preserves both audiences without sending", #w.chat == 0)
+            check("W10", "reload keeps the active instance Hold quiet", #w.chat == 0)
             w:power(100)
             endBreak(w)
             check("W10", "only the instance finishes while in the instance",
