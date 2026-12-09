@@ -39,6 +39,9 @@ local function expectRejectedPlayerCheck(checkPlayer)
     expect(w.emotes)
     expect(w.chat, "PARTY " .. client.hold)
     w:power(100)
+    expect(w.chat, "PARTY " .. client.hold)
+    w:nextFrame()
+    w:buffs()
     expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
 
     w.api.UnitIsPlayer = unitIsPlayer
