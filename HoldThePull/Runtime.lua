@@ -436,6 +436,12 @@ local function scanAuras(now, update)
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
         auras.scan(now, drinkSpellObservations, update)
+    observation.refillIDs = { food = seen.food and seen.food.ids }
+    if observedSlots and observedSlots[1] then
+        local ids = {}
+        for _, slot in ipairs(observedSlots) do ids[slot.id] = true end
+        observation.refillIDs.drink = ids
+    end
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     lastOccupiedIDs = occupiedIDs
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
@@ -908,6 +914,33 @@ local function resourceEnabled(kind)
     return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
 end
 
+local function retainRefillSources(samples, tracked, kind)
+    local visible = observation.refillIDs[kind]
+    local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
+    for id in pairs(samples) do
+        local original, spell = tracked.ids[id], observation.ids[id]
+        local before = tracked.signalExpires and tracked.signalExpires[id]
+        local expires = observation.expires and observation.expires[id]
+        if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
+            or (observation.removed and observation.removed[id])
+            or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
+            or (original > 0 and spell and spell > 0 and spell ~= original)
+            or (before and expires and expires > before + 0.001) then
+            samples[id] = nil
+        end
+    end
+end
+
+local function refillReading(sample, current, maximum, visible)
+    if not current or sample.below ~= maximum then sample.below = nil end
+    if current and current < maximum then
+        sample.initiallyFull = nil
+        if visible then sample.below = maximum end
+    end
+    local full = current and current == maximum
+    return full and (sample.below == maximum or sample.initiallyFull == maximum), full and sample.below == maximum
+end
+
 local function refillObserved(owner, tracked, readings)
     local baseline = owner.refill or {}
     owner.refill = baseline
@@ -915,19 +948,26 @@ local function refillObserved(owner, tracked, readings)
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and resourceEnabled(kind) then
             local current, maximum, noPool = resource(readings, kind)
-            local sample = baseline[kind]
-            if not sample then
-                sample = { initiallyFull = current and current == maximum and maximum }
-                baseline[kind] = sample
+            local initiallyFull = current and current == maximum and maximum
+            local sample = baseline[kind] or { auras = {}, initiallyFull = initiallyFull }
+            baseline[kind] = sample
+            -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
+            local ready = refillReading(sample, current, maximum, true)
+            local ids = observation.refillIDs[kind]
+            if ids then
+                ready = false
+                for id in pairs(ids) do
+                    if tracked.ids[id] and not sample.auras[id] then
+                        sample.auras[id] = { initiallyFull = initiallyFull }
+                    end
+                end
             end
-            if current and current < maximum then
-                sample.initiallyFull, sample.below = nil, maximum
-            elseif not current or sample.below ~= maximum then sample.below = nil end
-            if not noPool then
-                allFull = allFull and current and current == maximum
-                    and (sample.below == maximum or sample.initiallyFull == maximum)
-                gained = gained or (current and current == maximum and sample.below == maximum)
+            for id, aura in pairs(sample.auras) do
+                local visible = ids and ids[id]
+                local filled, refilled = refillReading(aura, current, maximum, visible)
+                if visible then ready, gained = ready or filled, gained or refilled end
             end
+            allFull = allFull and (noPool or ready)
         end
     end
     return allFull and gained
@@ -936,6 +976,9 @@ end
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
+    if owner.refill then
+        for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
+    end
     local finishUncertain
     if owner.signalEnd and observation.live then
         local replacement = observation.anonymous and not tracked.anonymous
