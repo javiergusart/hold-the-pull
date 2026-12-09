@@ -1109,7 +1109,7 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
     if spellsReadable then observeMealExpiry(owner, tracked) end
     if combat and ended and canInterrupt and owner.phase == "holding" and not owner.auraCleared
         and not owner.doneAt then
-        if event ~= "PLAYER_ENTERING_WORLD" then confirmInterruption(owner) end
+        confirmInterruption(owner)
         return
     end
     if owner.signalEnd and observation.live
