@@ -963,4 +963,25 @@ test("a same-instance refresh cancels a blocked finish live and after reload", f
     end
 end)
 
-report("Break finish scenarios", 46)
+for _, signal in ipairs({ "movement", "refill" }) do
+    test("an unannounced replacement finishes the original Hold on " .. signal, function()
+        local w = immediate()
+        w:event("GROUP_JOINED", 1, "original")
+        w:buffs(w:drink(81, 60))
+        w:advance(2)
+        w.locked = true
+        w:buffs()
+        w:power(75)
+        w:buffs(w:drink(82, 90))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
+report("Break finish scenarios", 48)
