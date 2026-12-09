@@ -1,6 +1,7 @@
 -- luacheck: read globals C_Timer.After
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
+local readableID = addon.auras.validInstanceID
 
 local cooldown, attemptInterval = 300, 2
 local maxPending, maxPendingAge = 12, 30
@@ -149,10 +150,6 @@ local function drain(now)
             drain(GetTime())
         end)
     end
-end
-
-local function readableID(id)
-    return not isSecret(id) and type(id) == "number" and id > 0 and id % 1 == 0
 end
 
 local function deferredIndex(id)

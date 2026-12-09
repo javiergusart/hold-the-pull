@@ -98,7 +98,7 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
     local function readAura(aura)
         local kind, spell, id = classify(aura, observation)
         if kind == nil then return true end
-        if not positiveInteger(id) then return kind ~= false end
+        if not positiveInteger(id) then return false end
         local previous = observedDrinkSpells and observedDrinkSpells[id]
         local knownSpell = (kind ~= "food" or previous) and positiveInteger(spell)
         if kind == "food" or (not kind and knownSpell) then occupiedIDs[id] = true end
