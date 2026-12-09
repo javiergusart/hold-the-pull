@@ -272,24 +272,28 @@ local function visibleNotes(w)
     local notes = {}
     for _, label in ipairs(w.text) do
         local text = label:GetText()
-        if text and label:IsVisible() then
-            notes[#notes + 1] = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-        end
+        if text and text ~= "- " and label:IsVisible() then notes[#notes + 1] = text end
     end
-    return table.concat(notes, "\n"):lower()
+    return notes
 end
 
-test("the upgrade notes explain the changes and the groupmate thank fix", function()
+test("the upgrade notes match every 1.1.0 changelog heading and item in order", function()
     local w = upgrade()
     w:login()
     w:advance(5)
-    local text = visibleNotes(w)
-    for _, change in ipairs({ "hold the pull 1.1.0", "full health", "hidden mana", "hold banner", "play a sound",
-        "reload", "silent done", "original group and sender", "show what's new", "/htp whatsnew",
-        "thank buffers", "groupmate", "full name", "/thank",
-        "fortitude icon", "raid-style party frames", "solo", "addon compartment", "day/night" }) do
-        assert(text:find(change, 1, true), change)
+
+    local expected = { "What's New in Hold the Pull 1.1.0" }
+    local inRelease = false
+    for line in io.lines("CHANGELOG.md") do
+        if line:match("^## ") then
+            if inRelease then break end
+            inRelease = line == "## v1.1.0" or line:match("^## v1%.1%.0 ") ~= nil
+        elseif inRelease and line ~= "" then
+            expected[#expected + 1] = assert(line:match("^### (.+)$") or line:match("^- (.+)$"), line)
+        end
     end
+    assert(#expected > 1, "missing 1.1.0 notes in CHANGELOG.md")
+    client.expect(visibleNotes(w), unpack(expected))
 end)
 
 test("Close counts as read before five seconds and keeps the notes closed through reload", function()
@@ -792,7 +796,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "New", "Fixed", "Extras")
+    client.expect(headings, "New", "Improved", "Fixed", "Extras")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -803,17 +807,18 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:manual()
     local scroll = assert(notesScroll(w))
     local defaultHeight = assertNotesLayout(scroll)
-    assert(scroll:GetVerticalScrollRange() == 0)
-    assert(not scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
+    local defaultRange = scroll:GetVerticalScrollRange()
+    assert(defaultRange > 0 and scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
 
     local frame = w.api.HoldThePullWhatsNewFrame
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)
-    assert(scroll:GetVerticalScrollRange() > 0 and scroll.ScrollBar:IsShown())
+    assert(scroll:GetVerticalScrollRange() > defaultRange and scroll.ScrollBar:IsShown())
     frame:SetSize(maxWidth, maxHeight)
     assert(assertNotesLayout(scroll) <= defaultHeight)
-    assert(scroll:GetVerticalScrollRange() == 0 and not scroll.ScrollBar:IsShown())
+    assert(scroll:GetVerticalScrollRange() < defaultRange)
+    assert(scroll.ScrollBar:IsShown() == (scroll:GetVerticalScrollRange() > 0))
 
     frame:SetSize(minWidth, minHeight)
     scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
