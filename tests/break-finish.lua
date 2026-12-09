@@ -565,6 +565,42 @@ test("a readable shield update preserves a matching removal in the same event", 
     expect(w.chat, hold, done)
 end)
 
+test("two independent drink removals finish only after the last instance goes", function()
+    for _, firstID in ipairs({ 81, 82 }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 73 }
+        local first, last = w:drink(firstID, 30), w:drink(firstID == 81 and 82 or 81, 30)
+        last.spellId = 431
+        w:buffs(shield, first, last)
+        w:nextFrame()
+        w.secretIndex, w.auras = 1, { shield, last }
+        removed(w, first.auraInstanceID)
+        expect(w.chat, hold)
+        w.auras = { shield }
+        removed(w, last.auraInstanceID)
+        expect(w.chat, hold, done)
+        removed(w, last.auraInstanceID)
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("movement and refill respect current spell and aura secrecy", function()
+    for _, finish in ipairs({ "move", "refill" }) do
+        for _, restriction in ipairs({ "spell", "auras" }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            w:nextFrame()
+            if restriction == "spell" then w.secretSpells[430] = true else w.aurasSecret = true end
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            if finish == "move" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+            expect(w.chat, hold)
+            w.aurasSecret, w.secretSpells[430] = false, false
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
 test("a named Drink keeps its known spell when the next spell ID is unreadable", function()
     for _, source in ipairs({ "scan", "added" }) do
         for _, hidden in ipairs({ false, true }) do
@@ -801,4 +837,4 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 37)
+report("Break finish scenarios", 39)
