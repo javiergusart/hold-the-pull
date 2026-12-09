@@ -248,8 +248,7 @@ for _, kind in ipairs({ "drink", "food" }) do
         local settings = { "hidden meal slot", "start toggle off" }
         if kind == "drink" then settings[#settings + 1] = "zero mana threshold" end
         for _, setting in ipairs(settings) do
-            local signals = { "none", "movement" }
-            if setting == "hidden meal slot" then signals[#signals + 1] = "refill" end
+            local signals = { "none", "movement", "refill" }
             for _, signal in ipairs(signals) do
                 local w = immediate()
                 local refill = kind == "drink" and w.power or w.heal
@@ -280,7 +279,11 @@ for _, kind in ipairs({ "drink", "food" }) do
                 w.api.C_UnitAuras.GetAuraDuration = readDuration
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
-                if signal == "none" then expect(w.chat, hold) else expect(w.chat, hold, done) end
+                if signal == "none" or (signal == "refill" and setting ~= "hidden meal slot") then
+                    expect(w.chat, hold)
+                else
+                    expect(w.chat, hold, done)
+                end
                 fullUpdate(w)
                 w:buffs()
                 expect(w.chat, hold, done)
@@ -1470,6 +1473,29 @@ for _, kind in ipairs({ "food", "drink" }) do
     end)
 end
 
+test("an announced meal can finish refilling after its start switch is turned off", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        for _, mixed in ipairs({ false, true }) do
+            local w = immediate()
+            local meal = w[kind](w, 137, 30)
+            if mixed and kind == "food" then
+                w.mana = 100
+                w:buffs(meal, w:drink(138, 30))
+            elseif mixed then
+                w.health = 100
+                w:buffs(meal, w:food(138, 30))
+            else
+                w:buffs(meal)
+            end
+            w:nextFrame()
+            w:set(kind .. "s", false)
+            expect(w.chat, hold)
+            if kind == "food" then w:heal(100) else w:power(100) end
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
 test("a queued finish earned after a meal update survives its first readable expiry", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, reload in ipairs({ false, true }) do
@@ -1955,4 +1981,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 88)
+report("Break finish scenarios", 89)

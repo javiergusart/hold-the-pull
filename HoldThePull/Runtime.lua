@@ -909,6 +909,16 @@ local function resourceEnabled(kind)
     return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
 end
 
+local refillRequirements = { food = "needsHealth", drink = "needsMana" }
+
+local function needsResource(tracked, kind)
+    local field = refillRequirements[kind]
+    if tracked[field] ~= nil then return tracked[field] end
+    local enabled = resourceEnabled(kind)
+    if tracked[kind] then tracked[field] = enabled end
+    return enabled
+end
+
 local function renewedDuration(before, expires, changed)
     if changed and (not before or before == 0) then return true end
     return before and expires and ((expires == 0 and before > 0) or expires > before + expiryTolerance)
@@ -948,7 +958,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
     owner.refill = baseline
     local allFull, gained = true, false
     for _, kind in ipairs(auraKinds) do
-        if tracked[kind] and resourceEnabled(kind) then
+        if tracked[kind] and needsResource(tracked, kind) then
             local current, maximum, noPool = resource(readings, kind)
             local initiallyFull = current and current == maximum and maximum
             local sample = baseline[kind] or { auras = {}, initiallyFull = initiallyFull }
@@ -975,7 +985,9 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                         aura.expires = nil
                     end
                     ready = ready or filled
-                    gained = gained or (refilled and not (pending and aura.expires))
+                    local eligible = resourceEnabled(kind)
+                        or not (pending or (tracked.disabledRefills and tracked.disabledRefills[id]))
+                    gained = gained or (refilled and eligible and not (pending and aura.expires))
                 end
             end
             allFull = allFull and (noPool or ready)
@@ -1006,34 +1018,55 @@ local function observeMealExpiry(owner, tracked)
     end
 end
 
+local function observeMealChanges(tracked)
+    local disabled = tracked.disabledRefills
+    if disabled then
+        for id in pairs(disabled) do
+            if not observation.ids[id] and (not tracked.ids[id]
+                or (observation.complete and not observation.missingIdentity)
+                or (observation.removed and observation.removed[id])
+                or (observation.otherBuffs and observation.otherBuffs[id])) then disabled[id] = nil end
+        end
+    end
+    local replacement = observation.anonymous and not tracked.anonymous
+    local uncertain = not observation.complete or observation.missingIdentity
+    for id, spell in pairs(observation.ids) do
+        local original = tracked.ids[id]
+        local before = tracked.signalExpires and tracked.signalExpires[id]
+        local expires = observation.expires and observation.expires[id]
+        if not expires then uncertain = true end
+        local changed = (observation.changed and observation.changed[id])
+            or (tracked.pendingUpdates and tracked.pendingUpdates[id])
+        local kind = observation.refillIDs.drink and observation.refillIDs.drink[id] and "drink"
+            or observation.refillIDs.food and observation.refillIDs.food[id] and "food"
+        if not original or (original > 0 and spell > 0 and spell ~= original)
+            or (kind and renewedDuration(before, expires, changed)) then
+            replacement = true
+            if kind and resourceEnabled(kind) then
+                tracked[refillRequirements[kind]] = true
+                if disabled then disabled[id] = nil end
+            elseif kind then
+                disabled = disabled or {}
+                disabled[id] = true
+            end
+        elseif kind and expires and before == nil then
+            replacement = true
+        end
+    end
+    tracked.disabledRefills = disabled and next(disabled) and disabled or nil
+    return replacement, uncertain
+end
+
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local finishUncertain
-    if owner.signalEnd and observation.live then
-        local replacement = observation.anonymous and not tracked.anonymous
-        finishUncertain = not observation.complete or observation.missingIdentity
-        for id, spell in pairs(observation.ids) do
-            local original = tracked.ids[id]
-            local before = tracked.signalExpires and tracked.signalExpires[id]
-            local expires = observation.expires and observation.expires[id]
-            if not expires then finishUncertain = true end
-            local changed = (observation.changed and observation.changed[id])
-                or (tracked.pendingUpdates and tracked.pendingUpdates[id])
-            local live = (observation.refillIDs.drink and observation.refillIDs.drink[id])
-                or (observation.refillIDs.food and observation.refillIDs.food[id])
-            if not original or (original > 0 and spell > 0 and spell ~= original)
-                or (live and ((expires and before == nil) or renewedDuration(before, expires, changed))) then
-                replacement = true
-            end
-        end
-        if replacement then
-            owner.phase, owner.samples = "holding", {}
-            owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
-        end
+    local replacement, finishUncertain = observeMealChanges(tracked)
+    if owner.signalEnd and observation.live and replacement then
+        owner.phase, owner.samples = "holding", {}
+        owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
     end
     if (owner.signalEnd or observation.live)
         and (observation.missingIdentity or (not observation.complete and not observation.removed)) then
@@ -1049,8 +1082,8 @@ local function checkEnd(owner, readings, event, now)
     end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     local visible = spellsReadable and observation.live
-    local allKinds = (observation.drink or not resourceEnabled("drink"))
-        and (observation.food or not resourceEnabled("food"))
+    local allKinds = (observation.drink or not needsResource(tracked, "drink"))
+        and (observation.food or not needsResource(tracked, "food"))
     local expired = clearScan and observation.expired and not observation.live
     if owner.phase == "holding" and not owner.signalEnd then
         if expired or ended then
@@ -1086,8 +1119,8 @@ local function checkEnd(owner, readings, event, now)
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
     owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
         or (ended and owner.auraCleared
-        and (not tracked.food or not resourceEnabled("food") or resource(readings, "food") ~= nil)
-        and (not tracked.drink or not resourceEnabled("drink") or mana ~= nil or noManaPool))
+        and (not tracked.food or not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
+        and (not tracked.drink or not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1808,6 +1841,11 @@ local function restoreTracked(record)
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
+    for _, field in pairs(refillRequirements) do
+        local value = tracked[field]
+        if isSecret(value) then restored[field] = true
+        elseif type(value) == "boolean" then restored[field] = value end
+    end
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
     restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
@@ -1825,6 +1863,10 @@ local function restoreTracked(record)
     local pendingUpdates = readDrinkIDs(tracked.pendingUpdates)
     if pendingUpdates and auras.allVisible(pendingUpdates.ids, restored.ids) then
         restored.pendingUpdates = pendingUpdates.ids
+    end
+    local disabledRefills = readDrinkIDs(tracked.disabledRefills)
+    if disabledRefills and auras.allVisible(disabledRefills.ids, restored.ids) then
+        restored.disabledRefills = disabledRefills.ids
     end
     local offset, deadlines = tracked.clockOffset, tracked.signalExpires
     if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
