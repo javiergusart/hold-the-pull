@@ -316,23 +316,28 @@ test("combat UI preserves an active chat draft when the setting changes", functi
     assert(editor:GetText() == "Wait for the healer." and editor.textWrites == writes + 1)
 end)
 
-test("slash and Settings previews show local banners in the player's raid-warning color", function()
-    local red, green, blue = 0.13, 0.42, 0.88
-    local w = new(nil, function(world)
-        world.api.ChatTypeInfo = { RAID_WARNING = { r = red, g = green, b = blue } }
-        world.api.RaidWarningUtil.AddMessage = function(message, color)
-            expect({ color.r, color.g, color.b }, red, green, blue)
-            world.warnings[#world.warnings + 1] = message
-        end
+for _, sound in ipairs({ false, true }) do
+    test("a8832e6 local previews follow raid-warning color and sound=" .. tostring(sound), function()
+        local random = generator()
+        local r, g, b = random(255) / 255, random(255) / 255, random(255) / 255
+        local w = new({ sound = sound }, function(world)
+            world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
+            world.api.RaidWarningUtil.AddMessage = function(message, color)
+                expect({ color.r, color.g, color.b }, r, g, b)
+                world.warnings[#world.warnings + 1] = message
+            end
+        end)
+        local warning = "Hold the pull. Mira is eating/drinking."
+        settings.findRow(w.option, "Preview Banner").buttonClick()
+        expect(w.warnings, warning)
+        w.api.SlashCmdList.HTP("test")
+        expect(w.warnings, warning, warning)
+        if sound then expect(w.sounds, 8959, 8959) else expect(w.sounds) end
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.printed)
     end)
-    w.api.SlashCmdList.HTP("test")
-    settings.findRow(w.option, "Preview Banner").buttonClick()
-    expect(w.warnings, "Hold the pull. Mira is eating/drinking.", "Hold the pull. Mira is eating/drinking.")
-    expect(w.sounds, 8959, 8959)
-    expect(w.chat)
-    expect(w.markers)
-    expect(w.printed)
-end)
+end
 
 test("local slash commands, minimap button, and one compartment entry", function()
     local w = new()
@@ -451,19 +456,6 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     w:buffs()
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
-end)
-
-test("muted Settings and slash previews show local banners without sound", function()
-    local w = new({ sound = false })
-    local warning = "Hold the pull. Mira is eating/drinking."
-    settings.findRow(w.option, "Preview Banner").buttonClick()
-    expect(w.warnings, warning)
-    w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, warning, warning)
-    expect(w.sounds)
-    expect(w.chat)
-    expect(w.markers)
-    expect(w.printed)
 end)
 
 test("selected Key Heal, minimap position and shortcut visibility persist after reload and logout", function()
@@ -678,19 +670,24 @@ local function instanceParty(w)
     w.group, w.zone = "INSTANCE_CHAT", "party"
 end
 
+local function instanceBreak(phase, groupID)
+    local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
+    if groupID then w:event("GROUP_JOINED", 2, groupID) end
+    w:buffs(w:drink(1, 30))
+    expect(w.chat, "INSTANCE_CHAT " .. hold)
+    w:nextFrame()
+    if phase == "pending" then
+        w.locked = true
+        w:buffs()
+    end
+    return w
+end
+
 for _, phase in ipairs({ "active", "pending" }) do
     for _, roster in ipairs({ "solo", "home", "home after unnamed Hold", "home on health update" }) do
         test(("instance party %s roster before named departure with %s Done"):format(roster, phase), function()
-            local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
+            local w = instanceBreak(phase, roster ~= "home after unnamed Hold" and "A")
             local first = "INSTANCE_CHAT " .. hold
-            if roster ~= "home after unnamed Hold" then w:event("GROUP_JOINED", 2, "A") end
-            w:buffs(w:drink(1, 30))
-            expect(w.chat, first)
-            w:nextFrame()
-            if phase == "pending" then
-                w.locked = true
-                w:buffs()
-            end
             w.group = roster ~= "solo" and "PARTY" or nil
             if roster == "home on health update" then w:event("UNIT_HEALTH", "player")
             else w:event("GROUP_ROSTER_UPDATE") end
@@ -708,15 +705,7 @@ for _, phase in ipairs({ "active", "pending" }) do
     for _, path in ipairs({ "live", "join during reload", "reload after join" }) do
         test(("original instance party joins before readable roster (%s, %s)"):format(phase, path),
             function()
-                local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
-                w:event("GROUP_JOINED", 2, "A")
-                w:buffs(w:drink(1, 30))
-                expect(w.chat, "INSTANCE_CHAT " .. hold)
-                w:nextFrame()
-                if phase == "pending" then
-                    w.locked = true
-                    w:buffs()
-                end
+                local w = instanceBreak(phase, "A")
                 w.group = nil
                 w:event("GROUP_LEFT", 2, "A")
                 w:buffs()
@@ -745,16 +734,8 @@ for _, phase in ipairs({ "active", "pending" }) do
     end
 
     test("instance party replacement discards " .. phase .. " Done", function()
-        local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
+        local w = instanceBreak(phase, "A")
         local first, last = "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done
-        w:event("GROUP_JOINED", 2, "A")
-        w:buffs(w:drink(1, 30))
-        expect(w.chat, first)
-        w:nextFrame()
-        if phase == "pending" then
-            w.locked = true
-            w:buffs()
-        end
         w.group = nil
         w:event("GROUP_LEFT", 2, "A")
         w:buffs()
@@ -1639,69 +1620,6 @@ test("ineligible incoming payloads leave the sender interval available", functio
     expect(w.sounds, 8959)
 end)
 
-test("incoming Hold uses the sender estimate and recipient preferences", function()
-    local w = new()
-    w:receive("D3:aB:11", "LIN")
-    w:receive("D3:ab:9", "Paz Other")
-    w:advance(10)
-    w:receive("F1:ab", "Lin")
-    w:advance(10)
-    w:receive("D2:b2:21", "Lin")
-    expect(w.warnings,
-        "Hold the pull. Lin is eating/drinking, ready in about 11s.",
-        "Hold the pull. Paz Other is eating/drinking, ready in about 9s.",
-        done, "Hold the pull. Lin is eating/drinking.")
-    expect(w.sounds, 8959, 8959, 8959)
-    assert(not w.otherAuraRead)
-
-    w:advance(10)
-    w:set("showBanners", false)
-    w:receive("D3:c3:8", "Lin")
-    w:receive("F1:c3", "Lin")
-    assert(#w.warnings == 4 and #w.sounds == 3)
-    w:set("showBanners", true)
-    w:set("sound", false)
-    w:set("bannerCountdown", false)
-    w:receive("D3:c3:8", "Lin")
-    assert(#w.warnings == 5 and w.warnings[5] == "Hold the pull. Lin is eating/drinking.")
-    assert(#w.sounds == 3)
-    w:advance(10)
-    w:set("sound", true)
-    w:receive("D3:d4:8", "Lin")
-    assert(#w.warnings == 6 and #w.sounds == 4 and not w.otherAuraRead)
-end)
-
-for _, row in ipairs({ { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
-    { "none", "openWorld", "PARTY" } }) do
-    local zone, toggle, channel = unpack(row)
-    test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
-        local warning = "Hold the pull. Lin is eating/drinking, ready in about 5s."
-        for _, renderer in ipairs({ true, false }) do
-            local w = new(nil, function(world)
-                world.zone, world.group = zone, channel
-                if not renderer then world.api.RaidWarningUtil = nil end
-            end)
-            local messages = renderer and w.warnings or w.printed
-            local unused = renderer and w.printed or w.warnings
-            local prefix = renderer and "" or "[HoldThePull] "
-            w:receive("D3:a1:5", "Lin")
-            w:advance(10)
-            w:receive("F1:a1", "Lin")
-            expect(messages, prefix .. warning, prefix .. done)
-            expect(w.sounds, 8959)
-
-            w:advance(10)
-            w:set(toggle, false)
-            w:receive("D3:a2:5", "Lin")
-            w:advance(10)
-            w:receive("F1:a2", "Lin")
-            expect(messages, prefix .. warning, prefix .. done)
-            expect(unused)
-            expect(w.sounds, 8959)
-        end
-    end)
-end
-
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
     local warning = "Hold the pull. Lin is eating/drinking."
@@ -1882,4 +1800,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 149)
+report("Settings and messaging scenarios", 145)

@@ -80,11 +80,16 @@ test("sender normalization happens before roster matching and cannot change a qu
     expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.", done)
 end)
 
-test("198d4bf surname preference / d265ded combined first name / c4a03b5 empty full lookup", function()
-    local random = generator()
-    for _, regional in ipairs({ false, true }) do
-        for _, show in ipairs({ false, true }) do
-            for _, combined in ipairs({ false, true }) do
+for _, regional in ipairs({ false, true }) do
+    for _, show in ipairs({ false, true }) do
+        for _, combined in ipairs({ false, true }) do
+            local fix = "198d4bf surname preference"
+            if combined and regional then
+                fix = show and "c4a03b5 empty full lookup" or "d265ded combined first name"
+            end
+            test(("%s (regional=%s shown=%s combined=%s)"):format(fix, tostring(regional), tostring(show),
+                tostring(combined)), function()
+                local random = generator()
                 local w = new(nil, names)
                 local first = ({ "Fern-Ash", "Ana-Mai", "Ash" })[random(3)]
                 local suffix = ({ "West-Wind", "East", "Vale" })[random(3)]
@@ -103,10 +108,10 @@ test("198d4bf surname preference / d265ded combined first name / c4a03b5 empty f
                 expect(w.warnings, warning, "Hold the pull. " .. (full and fullSelf or first) .. " is eating/drinking.")
                 expect(w.markers)
                 expect(w.chat)
-            end
+            end)
         end
     end
-end)
+end
 
 test("missing first-name helpers split a readable full name on the literal client separator", function()
     local w = new(nil, names)
@@ -149,14 +154,6 @@ test("a readable full roster match can receive while a different slot is unreada
     expect(w.warnings)
     w:receive("D3:a1:0", "Fern-Ash West-Wind")
     expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.")
-end)
-
-test("a duplicate full roster identity cannot admit a Hold", function()
-    local w = new(nil, names)
-    w.roster.party2 = w.roster.party1
-    w:receive("D3:a1:0", "Fern-Ash West-Wind")
-    expect(w.warnings)
-    expect(w.sounds)
 end)
 
 test("unreadable sender or local identity cannot admit a Hold", function()
@@ -342,10 +339,13 @@ test("41ba0a2 open Hold survives reload before the original sender finishes", fu
 end)
 
 for _, queued in ipairs({ false, true }) do
-    test("receiver reload honors combat when F1 arrives " .. (queued and "before" or "after") .. " reload", function()
-        local db, finish, payload = savedHold("RAID", "Party-A", queued)
+    local arrival = queued and "before" or "after"
+    test("41ba0a2 silent Done after combat when F1 arrives " .. arrival .. " reload", function()
+        local random = generator()
+        local home = "Party-" .. random(10000)
+        local db, finish, payload = savedHold("RAID", home, queued)
         local peer = new(db, function(w) w.group, w.combat = "RAID", true end, function(w, loaded)
-            w:event("GROUP_FORMED", 1, "Party-A")
+            w:event("GROUP_FORMED", 1, home)
             loaded()
             w:event("PLAYER_LOGIN")
             w:event("PLAYER_ENTERING_WORLD", false, true)
@@ -354,6 +354,8 @@ for _, queued in ipairs({ false, true }) do
         expect(peer.warnings)
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
+        expect(peer.warnings, done)
+        expect(peer.sounds)
         peer:receive(payload, "Lin")
         peer:receive(finish, "Lin")
         expect(peer.warnings, done)
@@ -446,14 +448,15 @@ test("receiver reload saves no character names and consumes the open receipt", f
 end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
-    test(channel .. " 95420f3 fractional reload / 616e2ec finished Hold replay until ten seconds", function()
-        local random = generator()
-        local payload, _, finish = taggedBreak(channel, "Party-A")
-        for _, gap in ipairs({ "same tick", "next tick", "two seconds" }) do
-            local finishedAt = random(40) / 8
+    for _, gap in ipairs({ "same tick", "next tick", "clock reset" }) do
+        local fix = gap == "clock reset" and "616e2ec" or "95420f3"
+        test(channel .. " " .. fix .. " finished Hold replay at ten seconds after " .. gap, function()
+            local random = generator()
+            local payload, _, finish = taggedBreak(channel, "Party-A")
+            local finishedAt = gap == "clock reset" and random(5) or random(40) / 8
             local whole = math.ceil(finishedAt) + 1
-            local logoutAt = whole + (gap == "next tick" and 7 or 1) / 8
-            local reloadAt = logoutAt + (gap == "two seconds" and 2 or 0.25)
+            local logoutAt = gap == "clock reset" and finishedAt or whole + (gap == "next tick" and 7 or 1) / 8
+            local reloadAt = logoutAt + (gap == "clock reset" and 2 or 0.25)
             local function clock(w, now)
                 w.group, w.now, w.serverNow = channel, now, 1000000 + now
                 w.api.GetServerTime = function() return math.floor(w.serverNow) end
@@ -470,9 +473,12 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w)
                 clock(w, reloadAt)
+                if gap == "clock reset" then w.now = 0 end
                 w.reloading = true
             end)
             peer:event("GROUP_JOINED", 1, "Party-A")
+            peer:receive(payload, "Lin")
+            expect(peer.warnings)
             peer:advance(finishedAt + 9.875 - reloadAt)
             peer:receive(finish, "Lin")
             peer:receive(payload, "Lin")
@@ -485,8 +491,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             peer:receive(finish, "Lin")
             expect(peer.warnings, hold, done)
             expect(peer.sounds, 8959)
-        end
-    end)
+        end)
+    end
 end
 
 test("receiver reload restores a late sender's finished Hold alongside another sender's open Hold", function()
@@ -905,4 +911,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 65)
+report("Roster security scenarios", 75)

@@ -99,15 +99,20 @@ local function world()
     return w
 end
 
-test("both switches control the same five precreated member icons", function()
+test("3756e6a both switches control icons outside the party members' role corners", function()
+    local random = generator()
     local w = world()
-    w.units.party4.auras = { aura(21564, 100) }
+    w.units.party4.auras = { aura(ranks[random(#ranks)], random(1000)) }
     w.db.fortitude = false
     w.refresh()
     check(w.created == 0)
     w.db.fortitude = true
     w.refresh()
     check(w.created == 5 and w:visible(5) and not w:visible(1))
+    local point, relativePoint, x, y = unpack(w.anchors[w.members[5]])
+    local beside = point == "LEFT" and relativePoint == "RIGHT" and x >= 0
+    local above = point:find("BOTTOM") and relativePoint:find("TOP") and y >= 0
+    check(beside or above)
     for _, key in ipairs({ "enabled", "fortitude" }) do
         w.db[key] = false
         w.refresh()
@@ -120,7 +125,7 @@ test("both switches control the same five precreated member icons", function()
     end
 end)
 
-test("3756e6a role clearance / 8e89d60 Fortitude placement at the screen edge", function()
+test("8e89d60 Fortitude placement at the screen edge", function()
     local random = generator()
     local w = world()
     w.refresh()

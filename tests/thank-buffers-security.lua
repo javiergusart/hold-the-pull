@@ -114,13 +114,12 @@ for _, delivery in ipairs({
     end)
 end
 
-for _, reading in ipairs({
-    { "2bd6fd8", "hidden added" }, { "6db3f70", "hidden updated" }, { "f6a5ca1", "failed lookup" },
-}) do
-    local fix, source = unpack(reading)
-    test(fix .. " " .. source .. " buff is settled once by its original instance after combat", function()
-        local random = generator()
-        for _, result in ipairs({ "helpful", "became readable", "harmful", "removed", "missing", "controlled" }) do
+for _, source in ipairs({ "hidden added", "hidden updated", "failed lookup" }) do
+    for _, result in ipairs({ "helpful", "became readable", "harmful", "removed", "missing", "controlled" }) do
+        local interim = result == "became readable" or result == "harmful"
+        local fix = source == "failed lookup" and "f6a5ca1" or (interim and "6db3f70" or "2bd6fd8")
+        test(fix .. " " .. source .. " buff after combat: " .. result, function()
+            local random = generator()
             local w = world()
             local touchedSecret = false
             for _, key in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
@@ -143,7 +142,7 @@ for _, reading in ipairs({
             expect(w.emotes)
             assert(not touchedSecret)
             local recovered = buff("focus", 1243, id)
-            if result == "became readable" or result == "harmful" then
+            if interim then
                 w.auras = { recovered }
                 w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { id } })
             end
@@ -162,8 +161,8 @@ for _, reading in ipairs({
             else expect(w.emotes) end
             w:advance(2)
             if eligible then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
-        end
-    end)
+        end)
+    end
 end
 
 test("a mixed aura update processes both casters and shares their cooldowns", function()
@@ -492,4 +491,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 27)
+report("Thank Buffers security scenarios", 42)

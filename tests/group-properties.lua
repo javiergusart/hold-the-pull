@@ -90,8 +90,10 @@ property("a8832e6 native raid warning rank / cooldown / ordinary fallback", 24, 
     local w = client.new({ raidWarning = true, bannerCountdown = false, chatTime = false }, function(world)
         world.group, world[rank] = route, true
     end)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-    w:advance(recent and (random(40) - 1) / 8 or 5 + (random(40) - 1) / 8)
+    if recent or index <= 12 then
+        w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+        w:advance(recent and (random(40) - 1) / 8 or 5 + (random(40) - 1) / 8)
+    end
     w:buffs(w:drink())
     w:nextFrame()
     w:buffs()
@@ -102,27 +104,60 @@ property("a8832e6 native raid warning rank / cooldown / ordinary fallback", 24, 
     check(w.blockedCalls == 0)
 end)
 
-property("a8832e6 D2/D3 estimate, viewer preferences and per-sender interval", 24, function(random, index)
+local zones = { { "none", "openWorld", "PARTY" }, { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" } }
+property("a8832e6 D2/D3 estimate, recipient settings and per-sender interval", 48, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
     local countdown, sound = math.floor((index - 1) / 2) % 2 == 0, math.floor((index - 1) / 4) % 2 == 0
-    local w = client.new({ bannerCountdown = countdown, sound = sound })
-    local warnings, sounds = {}, {}
+    local zone, toggle, route = unpack(zones[math.floor((index - 1) / 8) % 3 + 1])
+    local renderer = index <= 24
+    local w = client.new({ bannerCountdown = countdown, sound = sound }, function(world)
+        world.zone, world.group = zone, route
+        if not renderer then world.api.RaidWarningUtil = nil end
+    end)
+    local messages = renderer and w.warnings or w.printed
+    local prefix = renderer and "" or "[HoldThePull] "
+    local expected, sounds = {}, {}
+    local function record(name, seconds, audible)
+        local text = banner(name)
+        if seconds then text = text:sub(1, -2) .. ", ready in about " .. seconds .. "s." end
+        expected[#expected + 1] = prefix .. text
+        if audible then sounds[#sounds + 1] = 8959 end
+    end
+    local id = ("ab%x"):format(random(4095))
     for _, name in ipairs({ "Lin", "Paz Other" }) do
         local eta = random(3600)
-        local id = ("%x"):format(random(4095))
-        w:receive(version .. ":" .. id .. ":" .. eta, name)
-        local text = banner(name)
-        if countdown and version == "D3" then text = text:sub(1, -2) .. ", ready in about " .. eta .. "s." end
-        warnings[#warnings + 1] = text
-        if sound then sounds[#sounds + 1] = 8959 end
+        w:receive(version .. ":" .. id:upper() .. ":" .. eta, name:upper())
+        record(name, countdown and version == "D3" and eta, sound)
         for n = 1, 100 do
-            w:receive(("%s:%x:0"):format(n % 2 == 0 and "D3" or "D2", n), name:upper())
+            w:receive(("%s:%x:0"):format(n % 2 == 0 and "D3" or "D2", n), name)
         end
-        w:receive("F1:" .. id, name)
-        warnings[#warnings + 1] = client.done
     end
-    expect(w.warnings, unpack(warnings))
+    w:advance(10)
+    w:receive("F1:" .. id, "Lin")
+    expected[#expected + 1] = prefix .. client.done
+    w:advance(10)
+    w:receive("D2:b2:21", "Lin")
+    record("Lin", false, sound)
+    w:advance(10)
+    for _, gate in ipairs({ toggle, "showBanners" }) do
+        w:set(gate, false)
+        w:receive("D3:c3:8", "Lin")
+        w:receive("F1:c3", "Lin")
+        expect(messages, unpack(expected))
+        expect(w.sounds, unpack(sounds))
+        w:set(gate, true)
+    end
+    w:set("sound", false)
+    w:set("bannerCountdown", false)
+    w:receive("D3:c3:8", "Lin")
+    record("Lin", false, false)
+    w:advance(10)
+    w:set("sound", true)
+    w:receive("D3:d4:8", "Lin")
+    record("Lin", false, true)
+    expect(messages, unpack(expected))
     expect(w.sounds, unpack(sounds))
+    expect(renderer and w.printed or w.warnings)
     check(not w.otherAuraRead)
 end)
 
@@ -189,4 +224,4 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     preview(fresh, draft)
 end)
 
-report("Group properties (seed " .. seed .. ")", 88)
+report("Group properties (seed " .. seed .. ")", 112)
