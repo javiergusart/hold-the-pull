@@ -1208,4 +1208,95 @@ test("adding Food retains a continuing Drink's expiry for the next finish", func
     end
 end)
 
-report("Break finish scenarios", 56)
+test("a hidden companion first seen on reload can outlast the original drink", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, kind in ipairs({ "food", "drink", "shield", "unknown name" }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            w:advance(2)
+            w.locked = true
+            if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+            expect(w.chat, hold)
+            w:event("PLAYER_LOGOUT")
+            w = client.new(w.api.HoldThePullDB, function(world)
+                world.reloading, world.locked, world.secretIndex = true, true, 2
+                world.now, world.serverNow, world.mana = w.now, w.serverNow, w.mana
+                local added
+                if kind == "unknown name" then
+                    added = { spellId = 90001, auraInstanceID = 82, expires = 60 }
+                    world.secretIndex = nil
+                elseif kind == "shield" then added = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                else added = world[kind](world, 82, 60) end
+                world.auras = { world:drink(81, 30), added }
+            end)
+            w.auras, w.secretIndex = { w.auras[2] }, 1
+            removed(w, 81)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat)
+            w.secretIndex = nil
+            if kind == "unknown name" then w.auras[1].name = "Drink" end
+            fullUpdate(w)
+            if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
+            w:buffs()
+            fullUpdate(w)
+            expect(w.chat, done)
+        end
+    end
+end)
+
+test("removing a visible drink leaves a newly hidden companion unresolved", function()
+    for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_POWER_UPDATE" }) do
+        local w = immediate()
+        local original, companion = w:drink(81, 30), w:food(82, 60)
+        w:buffs(original)
+        w:advance(2)
+        w.locked = true
+        w.auras, w.secretIndex = { original, companion }, 2
+        w:event(event, "player", "MANA")
+        w.auras, w.secretIndex = { companion }, 1
+        removed(w, 81)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a Drink cannot inherit an expiry from before another buff used its ID", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        local w = immediate()
+        w.health = 100
+        w:buffs(w:drink(81, 45))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        local food = w:food(82, 50)
+        local stamina = { spellId = 1243, name = "Fortitude", auraInstanceID = 81 }
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
+        w.secretIndex = 3
+        w:buffs(stamina, food, shield)
+        w.secretIndex = nil
+        local readDuration = w.api.C_UnitAuras.GetAuraDuration
+        w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+            if id == 81 then return client.secret end
+            return readDuration(unit, id)
+        end
+        w:buffs(w:drink(81, 25), food, shield)
+        if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.api.C_UnitAuras.GetAuraDuration = readDuration
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 59)
