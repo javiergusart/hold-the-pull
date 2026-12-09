@@ -934,6 +934,17 @@ end
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
+    if owner.signalEnd and observation.live then
+        local replacement = observation.anonymous and not tracked.anonymous
+        for id, spell in pairs(observation.ids) do
+            local original = tracked.ids[id]
+            if not original or (original > 0 and spell > 0 and spell ~= original) then replacement = true end
+        end
+        if replacement then
+            owner.phase, owner.samples = "holding", {}
+            owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
+        end
+    end
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     local visible = spellsReadable and observation.live
@@ -1219,13 +1230,13 @@ local function observe(event, setting, update)
     if not state then
         state = watcher(zone, channel)
         state.previousHome = previousHome
-        if next(suspendedFinishes) and channel then
-            local key = audienceKey({ route = channel, home = channels.senderHome(channel),
-                instance = channels.senderInstance() })
-            state.predecessor = suspendedFinishes[key] ~= nil
-        end
     end
     if state.phase == "watching" and not state.route then return end
+    if state.phase == "watching" and state.predecessor == nil and next(suspendedFinishes) and channel then
+        local key = audienceKey({ route = channel, home = channels.senderHome(channel),
+            instance = channels.senderInstance() })
+        state.predecessor = suspendedFinishes[key] ~= nil
+    end
     if state.phase == "holding" and state.pendingSamples then
         resumeSamples(state, now, event, setting, true, readings)
     end
