@@ -1178,4 +1178,34 @@ test("a queued finish compares the last readable expiry when duration is hidden 
     end
 end)
 
-report("Break finish scenarios", 55)
+test("adding Food retains a continuing Drink's expiry for the next finish", function()
+    for _, signal in ipairs({ "none", "movement", "refill" }) do
+        for _, expiry in ipairs({ 30, 60 }) do
+            local w = immediate()
+            w.health = 100
+            w:buffs(w:drink(81, 30))
+            w:advance(2)
+            w.locked = true
+            w:event("PLAYER_STARTED_MOVING")
+            local readDuration = w.api.C_UnitAuras.GetAuraDuration
+            w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+                if id == 81 then return client.secret end
+                return readDuration(unit, id)
+            end
+            w:buffs(w:drink(81, expiry), w:food(82, 45))
+            if signal == "movement" then w:event("PLAYER_STARTED_MOVING")
+            elseif signal == "refill" then w:power(100) end
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat, hold)
+            w.api.C_UnitAuras.GetAuraDuration = readDuration
+            fullUpdate(w)
+            if signal ~= "none" and expiry == 30 then expect(w.chat, hold, done)
+            else expect(w.chat, hold) end
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 56)
