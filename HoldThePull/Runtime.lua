@@ -952,7 +952,6 @@ local function checkEnd(owner, readings, event, now)
         if replacement then
             owner.phase, owner.samples = "holding", {}
             owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
-            tracked.signalExpires, tracked.clockOffset = nil, nil
         end
     end
     if owner.signalEnd and event == "UNIT_AURA" and not observation.complete and not observation.removed then
