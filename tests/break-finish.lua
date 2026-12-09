@@ -1439,6 +1439,37 @@ local function copySave(value)
     return copy
 end
 
+for _, kind in ipairs({ "food", "drink" }) do
+    test("turning off new " .. kind .. " alerts leaves both mixed-meal resources required", function()
+        for _, reload in ipairs({ false, true }) do
+            local w = immediate()
+            w:buffs(w:drink(137, 30), w:food(138, 30))
+            w:nextFrame()
+            if kind == "food" then w:set("foods", false) else w:set("manaPercent", 0) end
+            expect(w.chat, hold)
+            if reload then
+                w:event("PLAYER_LOGOUT")
+                w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                    world.now, world.serverNow, world.reloading, world.zone = w.now, w.serverNow, true, w.zone
+                    world.mana, world.health, world.auras = w.mana, w.health, w.auras
+                end)
+            else
+                w.chat = {}
+            end
+            expect(w.chat)
+            local enabled, disabled = w.heal, w.power
+            if kind == "food" then enabled, disabled = w.power, w.heal end
+            enabled(w, 100)
+            expect(w.chat)
+            disabled(w, 100)
+            expect(w.chat, done)
+            fullUpdate(w)
+            w:buffs()
+            expect(w.chat, done)
+        end
+    end)
+end
+
 test("a queued finish earned after a meal update survives its first readable expiry", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, reload in ipairs({ false, true }) do
@@ -1924,4 +1955,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 86)
+report("Break finish scenarios", 88)
