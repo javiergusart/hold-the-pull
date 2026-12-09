@@ -69,10 +69,13 @@ local deliberateAreaCasts = {
 }
 
 local cooldown = 300
+-- A saved server tick may precede the actual attempt by nearly a second.
+local restoredCooldown = cooldown + 1
 local maxDeferredIDs, maxPendingAge = 12, 30
 local pending, pendingKeys = {}, {}
 local deferredIDs = {}
-local cooldownUntil, serverAttempts, nextExpiry = {}, {}, math.huge
+local cooldownUntil, serverAttempts = {}, {}
+local nextExpiry, nextServerExpiry = math.huge, math.huge
 
 local function enabled()
     local db = HoldThePullDB
@@ -128,7 +131,9 @@ end
 
 local function ready(key, now)
     local expires = cooldownUntil[key]
-    return not expires or now >= expires
+    if expires then return now >= expires end
+    local at = serverAttempts[key]
+    return not at or GetServerTime() >= at + restoredCooldown
 end
 
 local function validKey(key)
@@ -138,43 +143,45 @@ local function validKey(key)
     return channels.validName(first)
 end
 
-local function rememberCooldown(key, expires, serverAt)
-    cooldownUntil[key], serverAttempts[key] = expires, serverAt
-    nextExpiry = math.min(nextExpiry, expires)
-end
-
 local function loadCooldowns()
     local db = HoldThePullDB
     local saved = db.thankBufferServerCooldowns
     db.thankBufferCooldowns = nil
     if not isSecret(saved) and type(saved) == "table" then
-        local now, serverNow = GetTime(), GetServerTime()
+        local serverNow = GetServerTime()
         for key, at in pairs(saved) do
             if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
-                and serverNow - at < cooldown and validKey(key) then
-                rememberCooldown(key, now + (cooldown - (serverNow - at)), at)
+                and at % 1 == 0 and serverNow < at + restoredCooldown and validKey(key) then
+                serverAttempts[key] = at
+                nextServerExpiry = math.min(nextServerExpiry, at + restoredCooldown)
             end
         end
     end
     db.thankBufferServerCooldowns = next(serverAttempts) and serverAttempts or nil
 end
 
-local function pruneCooldowns(now)
-    if now < nextExpiry then return end
-    nextExpiry = math.huge
-    for key, expires in pairs(cooldownUntil) do
-        if now >= expires then
-            cooldownUntil[key] = nil
-            serverAttempts[key] = nil
-        else
+local function pruneCooldowns(now, serverNow)
+    if now < nextExpiry and serverNow < nextServerExpiry then return end
+    nextExpiry, nextServerExpiry = math.huge, math.huge
+    for key, at in pairs(serverAttempts) do
+        local expires = cooldownUntil[key]
+        local serverExpiry = at + restoredCooldown
+        if (expires and now >= expires) or (not expires and serverNow >= serverExpiry) then
+            cooldownUntil[key], serverAttempts[key] = nil, nil
+        elseif expires then
             nextExpiry = math.min(nextExpiry, expires)
+        else
+            nextServerExpiry = math.min(nextServerExpiry, serverExpiry)
         end
     end
 end
 
 local function attempt(key, name, now)
-    pruneCooldowns(now)
-    rememberCooldown(key, now + cooldown, GetServerTime())
+    local serverNow = GetServerTime()
+    pruneCooldowns(now, serverNow)
+    local expires = now + cooldown
+    cooldownUntil[key], serverAttempts[key] = expires, serverNow
+    nextExpiry = math.min(nextExpiry, expires)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
     pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end

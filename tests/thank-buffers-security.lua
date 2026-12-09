@@ -609,16 +609,53 @@ test("reload retains failed caster attempts and drops combat pending entries", f
     expect(w.emotes, "THANK Tao")
     w:advance(1)
     added(w, buff("target"))
+    expect(w.emotes, "THANK Tao")
+    w:advance(1)
+    added(w, buff("target"))
     expect(w.emotes, "THANK Tao", "THANK Lin Vale")
+end)
+
+test("reload waits for a full five minutes across floored server ticks", function()
+    local function floorServerTime(w)
+        w.api.GetServerTime = function() return math.floor(w.serverNow) end
+    end
+    local first = world(nil, function(w)
+        w.now, w.serverNow = 1000, 1000000.90
+        floorServerTime(w)
+    end)
+    added(first, buff("target"))
+    expect(first.emotes, "THANK Lin")
+    local db = first.api.HoldThePullDB
+    assert(db.thankBufferServerCooldowns.lin == 1000000)
+
+    for _, savedKey in ipairs({ "lin", "lin-moonguard" }) do
+        for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
+            local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
+                [savedKey] = db.thankBufferServerCooldowns.lin,
+            } }, function(w)
+                w.now, w.serverNow, w.reloading = 50000, reloadAt, true
+                floorServerTime(w)
+            end)
+            reloaded:advance(math.max(0, 1000300 - reloadAt))
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes)
+            reloaded:advance(1000300.99 - reloaded.serverNow)
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes)
+            reloaded:advance(1000301 - reloaded.serverNow)
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes, "THANK Lin")
+        end
+    end
 end)
 
 test("reload discards malformed, expired, and future cooldowns", function()
     local w = world({
         thankBuffers = true,
         thankBufferServerCooldowns = {
-            ["tao-moonguard"] = 998, ["paz-other"] = 700, ["lin-moonguard"] = 1001,
+            ["tao-moonguard"] = 998, ["paz-other"] = 699, ["lin-moonguard"] = 1001,
             ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
-            ["string"] = "999", ["hidden"] = client.secret, [client.secret] = 999,
+            ["string"] = "999", ["fractional"] = 999.5, ["hidden"] = client.secret, [client.secret] = 999,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
             [string.rep("a", 129)] = 999,
         },
@@ -651,6 +688,9 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     added(w, buff("focus"))
     expect(w.emotes, "THANK Lin West", "THANK Lin")
     w:advance(295)
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(1)
     added(w, buff("target"))
     expect(w.emotes, "THANK Lin West", "THANK Lin")
     w:advance(1)
@@ -688,9 +728,12 @@ test("a crowd of 175 casters can be thanked at once and keeps all its cooldowns 
     expect(reloaded.emotes, "THANK Lin")
     reloaded:advance(1)
     added(reloaded, auras[175])
+    expect(reloaded.emotes, "THANK Lin")
+    reloaded:advance(1)
+    added(reloaded, auras[175])
     expect(reloaded.emotes, "THANK Lin", "THANK Caster 175")
     local saved = db.thankBufferServerCooldowns
     assert(saved["caster 1"] == nil and saved["caster 175"] == reloaded.serverNow)
 end)
 
-report("Thank Buffers security scenarios", 28)
+report("Thank Buffers security scenarios", 29)
