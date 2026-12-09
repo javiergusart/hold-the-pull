@@ -152,7 +152,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
                 returnHomeID = id
                 return
             end
-            if suspendedFinishes[id] or id == olderHomeID then return end
+            if suspendedFinishes[id] or (current and id == olderHomeID) then return end
         end
         if laterHomes then laterHomes[id] = true else identifyDelivery(id) end
         if current and current ~= id then

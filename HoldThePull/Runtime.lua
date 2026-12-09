@@ -917,10 +917,10 @@ local function checkEnd(owner, readings, event)
     local tracked = delivery.tracked
     local ended = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     delivery.recheck = delivery.holdFrame and ended or nil
-    owner.endConfirmed = ended and not delivery.holdFrame
+    if ended and not delivery.holdFrame then owner.auraCleared = true end
+    owner.endConfirmed = ended and owner.auraCleared
         and (not tracked.drink or resource(readings, "drink") ~= nil)
         and (not tracked.food or resource(readings, "food") ~= nil)
-    if owner.endConfirmed then owner.auraCleared = true end
 end
 
 local function continuesAfterLoading(id, sample, after)
