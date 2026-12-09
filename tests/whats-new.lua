@@ -795,6 +795,25 @@ test("saved size and position are clamped again when the display or UI scale cha
     assert(frame:IsVisible())
 end)
 
+for _, event in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
+    test(event .. " leaves the group's active drink announcement alone", function()
+        local w = upgrade({ chatTime = false, bannerCountdown = false })
+        w.zone = "party"
+        w:login()
+        w:buffs(w:drink(81, 30))
+        local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
+        client.expect(w.chat, hold)
+        w:nextFrame()
+        w.auras = {}
+        w:event(event)
+        w:advance(1.01)
+        client.expect(w.chat, hold)
+        w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        w:advance(1.01)
+        client.expect(w.chat, hold, done)
+    end)
+end
+
 test("malformed and non-finite window saves still open with usable geometry", function()
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
         { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
@@ -807,4 +826,4 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     end
 end)
 
-report("What's New", 40)
+report("What's New", 42)
