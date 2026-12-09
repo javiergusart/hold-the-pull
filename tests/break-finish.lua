@@ -1208,4 +1208,58 @@ test("adding Food retains a continuing Drink's expiry for the next finish", func
     end
 end)
 
-report("Break finish scenarios", 56)
+test("a hidden companion first seen on reload can outlast the original drink", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, kind in ipairs({ "food", "drink", "shield" }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            w:advance(2)
+            w.locked = true
+            if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+            expect(w.chat, hold)
+            w:event("PLAYER_LOGOUT")
+            w = client.new(w.api.HoldThePullDB, function(world)
+                world.reloading, world.locked, world.secretIndex = true, true, 2
+                world.now, world.serverNow, world.mana = w.now, w.serverNow, w.mana
+                local added = kind == "shield" and { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                    or world[kind](world, 82, 60)
+                world.auras = { world:drink(81, 30), added }
+            end)
+            w.auras, w.secretIndex = { w.auras[2] }, 1
+            removed(w, 81)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat)
+            w.secretIndex = nil
+            fullUpdate(w)
+            if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
+            w:buffs()
+            fullUpdate(w)
+            expect(w.chat, done)
+        end
+    end
+end)
+
+test("removing a visible drink leaves a newly hidden companion unresolved", function()
+    for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_POWER_UPDATE" }) do
+        local w = immediate()
+        local original, companion = w:drink(81, 30), w:food(82, 60)
+        w:buffs(original)
+        w:advance(2)
+        w.locked = true
+        w.auras, w.secretIndex = { original, companion }, 2
+        w:event(event, "player", "MANA")
+        w.auras, w.secretIndex = { companion }, 1
+        removed(w, 81)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 58)
