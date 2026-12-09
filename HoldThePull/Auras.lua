@@ -740,6 +740,22 @@ local function spellReadable(spell)
     return ok and not isSecret(restricted) and restricted == false
 end
 
+local function observePendingUpdates(tracked, observation)
+    local previous, changed = tracked.pendingUpdates, observation.changed
+    if not (previous or changed) then return end
+    local pending
+    for id in pairs(tracked.ids) do
+        if ((previous and previous[id]) or (changed and changed[id]))
+            and not (observation.expires and observation.expires[id])
+            and not (observation.otherBuffs and observation.otherBuffs[id])
+            and not (observation.removed and observation.removed[id]) then
+            pending = pending or {}
+            pending[id] = true
+        end
+    end
+    tracked.pendingUpdates = pending
+end
+
 local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     if not observation.unrestricted then
         if auraUpdate and tracked.removed then
@@ -797,8 +813,13 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
                 tracked.anonymous = true
             else
                 if not ids[id] then count = count + 1 end
-                if expiryClockOffset or (tracked.signalExpires and tracked.signalExpires[id] == false) then
-                    local expires = observation.expires and observation.expires[id]
+                if tracked.pendingUpdates and ids[id] and ids[id] > 0 and spell > 0 and ids[id] ~= spell then
+                    tracked.pendingUpdates[id] = nil
+                end
+                local before = tracked.signalExpires and tracked.signalExpires[id]
+                local expires = observation.expires and observation.expires[id]
+                local shortened = before and expires and expires > 0 and expires < before
+                if expiryClockOffset or before == false or shortened then
                     if expires then
                         tracked.signalExpires = tracked.signalExpires or {}
                         tracked.signalExpires[id] = expires
@@ -810,6 +831,7 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
                 ids[id] = spell > 0 and spell or ids[id] or 0
             end
         end
+        observePendingUpdates(tracked, observation)
         return false, readable
     end
     -- A slot that became unreadable after the removal can conceal a new Food or Drink.
@@ -830,6 +852,7 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
         end
     end
     tracked.hidden = tracked.removed and observation.reachedEnd and observation.hidden or nil
+    observePendingUpdates(tracked, observation)
     return readable and (complete or tracked.removed), readable
 end
 

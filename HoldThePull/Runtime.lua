@@ -930,7 +930,6 @@ local function retainRefillSources(samples, tracked, kind)
             samples[id] = nil
         else
             sample.expires = expires or sample.expires
-            sample.awaitingExpiry = not expires and (changed or sample.awaitingExpiry) or nil
         end
     end
 end
@@ -963,8 +962,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                 for id in pairs(ids) do
                     if tracked.ids[id] and not sample.auras[id] then
                         local expires = observation.expires and observation.expires[id]
-                        sample.auras[id] = { initiallyFull = initiallyFull, expires = expires,
-                            awaitingExpiry = not expires and observation.changed and observation.changed[id] }
+                        sample.auras[id] = { initiallyFull = initiallyFull, expires = expires }
                     end
                 end
             end
@@ -972,12 +970,13 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                 local visible = ids and ids[id]
                 local filled, refilled = refillReading(aura, current, maximum, visible)
                 if visible then
-                    if current and current < maximum and aura.awaitingExpiry then
+                    local pending = tracked.pendingUpdates and tracked.pendingUpdates[id]
+                    if current and current < maximum and pending then
                         -- This reading belongs to the updated meal, even if its new duration is still hidden.
                         aura.expires = nil
                     end
                     ready = ready or filled
-                    gained = gained or (refilled and not (aura.awaitingExpiry and aura.expires))
+                    gained = gained or (refilled and not (pending and aura.expires))
                 end
             end
             allFull = allFull and (noPool or ready)
@@ -1023,7 +1022,8 @@ local function checkEnd(owner, readings, event, now)
             local before = tracked.signalExpires and tracked.signalExpires[id]
             local expires = observation.expires and observation.expires[id]
             if not expires then finishUncertain = true end
-            local changed = observation.changed and observation.changed[id]
+            local changed = (observation.changed and observation.changed[id])
+                or (tracked.pendingUpdates and tracked.pendingUpdates[id])
             local live = (observation.refillIDs.drink and observation.refillIDs.drink[id])
                 or (observation.refillIDs.food and observation.refillIDs.food[id])
             if not original or (original > 0 and spell > 0 and spell ~= original)
@@ -1071,15 +1071,14 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
     if not delivery.holdFrame and (full or moved) then
-        for _, resourceSample in pairs(owner.refill or {}) do
-            for id, sample in pairs(resourceSample.auras) do
-                if sample.awaitingExpiry then
-                    -- This finish follows the reported update. Its first readable expiry becomes the baseline.
-                    tracked.signalExpires = tracked.signalExpires or {}
-                    tracked.signalExpires[id] = false
-                    tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
-                end
+        if tracked.pendingUpdates then
+            tracked.signalExpires = tracked.signalExpires or {}
+            tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
+            for id in pairs(tracked.pendingUpdates) do
+                -- The first readable expiry belongs to the update that preceded this finish.
+                tracked.signalExpires[id] = false
             end
+            tracked.pendingUpdates = nil
         end
         owner.signalEnd, owner.doneAt, owner.refill = true, nil, nil
         finishUncertain = nil
@@ -1824,6 +1823,10 @@ local function restoreTracked(record)
         restored.ids[id] = spell
     end
     local expiry
+    local pendingUpdates = readDrinkIDs(tracked.pendingUpdates)
+    if pendingUpdates and auras.allVisible(pendingUpdates.ids, restored.ids) then
+        restored.pendingUpdates = pendingUpdates.ids
+    end
     local offset, deadlines = tracked.clockOffset, tracked.signalExpires
     if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
         and not isSecret(deadlines) and type(deadlines) == "table" then
