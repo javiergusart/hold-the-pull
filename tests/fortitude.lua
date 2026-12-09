@@ -59,7 +59,10 @@ local function world()
         assert(not w.combat and kind == "Frame" and not name and not template)
         assert(not w.icons[parent])
         local overlay = {}
-        function overlay.SetPoint(_, _, relativeTo) assert(not w.combat and relativeTo == parent) end
+        function overlay.SetPoint(_, point, relativeTo, relativePoint, x, y)
+            assert(not w.combat and relativeTo == parent)
+            assert(point == "BOTTOMLEFT" and relativePoint == "TOPRIGHT" and x >= 0 and y >= 0)
+        end
         function overlay.SetSize(_, width, height) assert(not w.combat and width > 0 and height > 0) end
         function overlay.CreateTexture()
             assert(not w.combat)

@@ -120,7 +120,7 @@ local function prepare()
     for _, member in ipairs(members) do
         if not icons[member] then
             local overlay = CreateFrame("Frame", nil, member)
-            overlay:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
+            overlay:SetPoint("BOTTOMLEFT", member, "TOPRIGHT", 1, 1)
             overlay:SetSize(12, 12)
             local texture = overlay:CreateTexture(nil, "OVERLAY")
             texture:SetAllPoints(overlay)
