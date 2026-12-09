@@ -9,7 +9,7 @@ local maxSavedCooldowns = cooldown / attemptInterval
 local pending, nextAttemptAt = {}, 0
 local deferredIDs = {}
 local lastAttempt, serverAttempts = {}, {}
-local drainScheduled
+local drainScheduled, lastLegacyAttempt
 
 local function enabled()
     local db = HoldThePullDB
@@ -18,13 +18,22 @@ end
 
 local function nameWithoutRealm(raw)
     if not channels.validName(raw) then return end
-    local name = raw:match("^(.-)%-[^%s]+$") or raw
-    if not name:find("-", 1, true) then return channels.validName(name) end
+    if not raw:find("-", 1, true) then return raw end
+    return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
-local function casterName(source)
-    local ok, raw, surname = pcall(UnitName, source)
-    if not ok or isSecret(surname) then return end
+local function unitCheck(fn, expected, ...)
+    if type(fn) ~= "function" then return false end
+    local value = fn(...)
+    return not isSecret(value) and value == expected
+end
+
+local function caster(source)
+    if type(source) ~= "string" or source == "" or not unitCheck(UnitIsUnit, false, "player", source)
+        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
+        or not unitCheck(UnitIsPlayer, true, source) then return end
+    local raw, surname = UnitName(source)
+    if isSecret(surname) then return end
     local name = nameWithoutRealm(raw)
     if not name then return end
     if surname ~= nil and surname ~= "" then
@@ -45,23 +54,7 @@ local function legacyKey(key)
     end
 end
 
-local function unitCheck(fn, expected, ...)
-    if type(fn) ~= "function" then return false end
-    local ok, result = pcall(fn, ...)
-    return ok and not isSecret(result) and result == expected
-end
-
-local function caster(source)
-    if type(source) ~= "string" or source == "" then return end
-    if not unitCheck(UnitIsUnit, false, "player", source)
-        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
-        or not unitCheck(UnitIsPlayer, true, source) then return end
-
-    return casterName(source)
-end
-
-local function ready(key, now)
-    local at = lastAttempt[key]
+local function expired(at, now)
     return not at or now - at >= cooldown
 end
 
@@ -84,6 +77,9 @@ local function loadCooldowns()
                 and serverNow - at < cooldown and validKey(key) then
                 lastAttempt[key] = now - (serverNow - at)
                 serverAttempts[key] = at
+                if key:find("-", 1, true) then
+                    lastLegacyAttempt = math.max(lastLegacyAttempt or -math.huge, lastAttempt[key])
+                end
             end
             inspected = inspected + 1
             if inspected >= maxSavedCooldowns then break end
@@ -94,8 +90,8 @@ end
 
 local function pruneCooldowns(now)
     local count = 0
-    for key in pairs(lastAttempt) do
-        if ready(key, now) then
+    for key, at in pairs(lastAttempt) do
+        if expired(at, now) then
             lastAttempt[key] = nil
             serverAttempts[key] = nil
         else
@@ -103,14 +99,6 @@ local function pruneCooldowns(now)
         end
     end
     return count
-end
-
-local function attempt(key, name, now)
-    nextAttemptAt = now + attemptInterval
-    lastAttempt[key] = now
-    serverAttempts[key] = GetServerTime()
-    HoldThePullDB.thankBufferServerCooldowns = serverAttempts
-    pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
 
 local function prunePending(now)
@@ -127,7 +115,6 @@ local function alreadyPending(key)
 end
 
 local function drain(now)
-    prunePending(now)
     if #pending == 0 then return end
     if not enabled() then
         pending = {}
@@ -141,13 +128,18 @@ local function drain(now)
             return
         end
         local entry = table.remove(pending, 1)
-        attempt(entry.key, entry.name, now)
+        nextAttemptAt = now + attemptInterval
+        lastAttempt[entry.key], serverAttempts[entry.key] = now, GetServerTime()
+        HoldThePullDB.thankBufferServerCooldowns = serverAttempts
+        pcall(C_ChatInfo.PerformEmote, "THANK", entry.name)
     end
     if #pending > 0 and not drainScheduled then
         drainScheduled = true
         C_Timer.After(nextAttemptAt - now, function()
             drainScheduled = nil
-            drain(GetTime())
+            local at = GetTime()
+            prunePending(at)
+            drain(at)
         end)
     end
 end
@@ -180,9 +172,10 @@ local function queueAura(aura, now, id)
         return
     end
     if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
-    local name = caster(source)
-    local key = name and name:lower()
-    if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
+    local ok, name = pcall(caster, source)
+    local key = ok and name and name:lower()
+    if key and expired(lastAttempt[key], now) and not alreadyPending(key)
+        and (expired(lastLegacyAttempt, now) or expired(lastAttempt[legacyKey(key)], now)) then
         pending[#pending + 1] = { key = key, name = name, receivedAt = now }
     end
 end
@@ -199,6 +192,11 @@ local function queueAuraByID(id, now, inCombat)
     end
 end
 
+local empty = {}
+local function items(list)
+    return ipairs(not isSecret(list) and type(list) == "table" and list or empty)
+end
+
 local function onAura(updateInfo, inCombat)
     if isSecret(updateInfo) or type(updateInfo) ~= "table" or not enabled() then return end
     local full = updateInfo.isFullUpdate
@@ -206,25 +204,17 @@ local function onAura(updateInfo, inCombat)
 
     local now = GetTime()
     prunePending(now)
-    local removed = updateInfo.removedAuraInstanceIDs
-    if not isSecret(removed) and type(removed) == "table" then
-        for _, id in ipairs(removed) do
-            local index = deferredIndex(id)
-            if index then table.remove(deferredIDs, index) end
-        end
+    for _, id in items(deferredIDs[1] and updateInfo.removedAuraInstanceIDs) do
+        local index = deferredIndex(id)
+        if index then table.remove(deferredIDs, index) end
     end
-    local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
-    if not isSecret(added) and type(added) == "table" then
-        for _, aura in ipairs(added) do queueAura(aura, now) end
-    end
-    if not isSecret(updated) and type(updated) == "table" then
-        for _, id in ipairs(updated) do queueAuraByID(id, now, inCombat) end
-    end
+    for _, aura in items(updateInfo.addedAuras) do queueAura(aura, now) end
+    for _, id in items(updateInfo.updatedAuraInstanceIDs) do queueAuraByID(id, now, inCombat) end
     if not inCombat then drain(now) end
 end
 
 local function afterCombat()
-    if addon.access.inCombat() then return end
+    if (#pending == 0 and #deferredIDs == 0) or addon.access.inCombat() then return end
     local now = GetTime()
     prunePending(now)
     local ids = deferredIDs
