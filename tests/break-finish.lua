@@ -1265,6 +1265,55 @@ test("a restricted reload preserves the original party's grace after a replaceme
     expectGraceAfterLoss(reloadRestricted(w, 0), "RAID")
 end)
 
+test("an original party and a deferred party use the same duration from a partial scan", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        for _, deferred in ipairs({ false, true }) do
+            for _, reloadAt in ipairs({ false, 4, 0 }) do
+                for _, duration in ipairs({ "unreadable", "extended", "readable again" }) do
+                    local w = client.new({ chatTime = false, bannerCountdown = false, foods = not deferred },
+                        wholeSecondClock)
+                    local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
+                    local meal = w[kind](w, 82, 5)
+                    if deferred then
+                        w:buffs(w:drink(81, 30))
+                        w:advance(2)
+                        w.locked = true
+                        w:buffs()
+                        w:power(75)
+                    end
+                    w:buffs(meal, shield)
+                    w.locked = false
+                    w:advance(3.75 - w.now)
+                    local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                    w.secretIndex = 2
+                    if duration == "extended" then meal.expires = 9
+                    else w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end end
+                    fullUpdate(w)
+                    if duration == "readable again" then
+                        w.api.C_UnitAuras.GetAuraDuration = readDuration
+                        fullUpdate(w)
+                    end
+                    restrictAtFour(w)
+                    if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
+                    if duration == "readable again" then
+                        expectGraceAfterLoss(w, "PARTY", shield)
+                    else
+                        w:buffs(shield)
+                        w:advance(1.25)
+                        expect(w.chat)
+                        w.aurasSecret, w.secretIndex = false, nil
+                        fullUpdate(w)
+                        expect(w.chat, done)
+                        w:advance(1)
+                        fullUpdate(w)
+                        expect(w.chat, done)
+                    end
+                end
+            end
+        end
+    end
+end)
+
 test("an early removal after a restricted reload finishes a mixed break immediately", function()
     for _, foodExpiry in ipairs({ 9, false }) do
         local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
@@ -1556,4 +1605,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 73)
+report("Break finish scenarios", 74)

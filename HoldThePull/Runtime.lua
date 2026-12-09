@@ -844,7 +844,7 @@ end
 local function recovery(breakState, now, event, setting, readings)
     local db = HoldThePullDB
     local samples = breakState.samples
-    local expiry, unknownExpiry, allFull, unknown, fresh = 0, false, true, false, true
+    local allFull, unknown, fresh = true, false, true
     local continuing = false
     for _, kind in ipairs(auraKinds) do
         local aura, sample = seen[kind], samples[kind]
@@ -884,15 +884,12 @@ local function recovery(breakState, now, event, setting, readings)
             unknown = unknown or current == nil
             fresh = fresh and sample.current == current and sample.maximum == maximum
             sample.expires = expires
-            unknownExpiry = unknownExpiry or not expires
-            expiry = math.max(expiry, expires or 0)
         elseif kind == "drink" and breakState.qualifiedDrink and (aura or obscured)
             and not (breakState.pendingSamples and breakState.pendingSamples.drink)
             and (breakState.phase == "holding" or (db.foods and seen.food)) then
             -- This Drink can delay Done, but cannot start a Hold or supply a time estimate.
             samples.drink = unresolvedDrink
             allFull = allFull and current and current == maximum
-            unknownExpiry = true
         else
             if sample and unclear and not aura then unknown = true end
             samples[kind] = nil
@@ -900,10 +897,7 @@ local function recovery(breakState, now, event, setting, readings)
     end
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
-    if next(samples) and not ambiguous then
-        breakState.expiry = not unknownExpiry and expiry or nil
-        if not continuing then breakState.sampleUntil = nil end
-    end
+    if next(samples) and not ambiguous and not continuing then breakState.sampleUntil = nil end
     return allFull, unknown, fresh
 end
 
@@ -974,6 +968,28 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
     return allFull and gained
 end
 
+local function observeMealExpiry(owner, tracked)
+    if not observation.live then return end
+    local latest
+    for id in pairs(observation.ids) do
+        local expires = observation.expires and observation.expires[id]
+        local live = (observation.refillIDs.drink and observation.refillIDs.drink[id])
+            or (observation.refillIDs.food and observation.refillIDs.food[id])
+        if not expires or (live and expires == 0) then
+            owner.expiry = nil
+            return
+        end
+        if expires > 0 then latest = math.max(latest or expires, expires) end
+    end
+    if observation.anonymous then
+        owner.expiry = nil
+    elseif auras.allVisible(tracked.ids, observation.ids) then
+        owner.expiry = latest
+    elseif latest and owner.expiry then
+        owner.expiry = math.max(owner.expiry, latest)
+    end
+end
+
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
@@ -1004,6 +1020,7 @@ local function checkEnd(owner, readings, event, now)
     end
     local expiryClockOffset = not owner.signalEnd and (tracked.clockOffset or GetServerTime() - now)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
+    if spellsReadable then observeMealExpiry(owner, tracked) end
     if owner.signalEnd and observation.live
         and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
         finishUncertain = true
@@ -1195,15 +1212,6 @@ local function observeDeferred(pending, readings, event, now)
         delivery.tracked = { ids = {} }
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
         pending.expiry = nil
-    end
-    if observation.live and observation.complete then
-        local expiry
-        for id in pairs(observation.ids) do
-            local expires = observation.expires and observation.expires[id]
-            if not expires or expires == 0 then expiry = nil break end
-            expiry = math.max(expiry or expires, expires)
-        end
-        pending.expiry = expiry
     end
     checkEnd(pending, readings, event, now)
     delivery.tracked.breakExpiry = pending.expiry or false
@@ -1401,7 +1409,8 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     state.entryDrink = nil
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
-    auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
+    local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
+    if spellsReadable then observeMealExpiry(state, delivery.tracked) end
     refillObserved(state, delivery.tracked, {}, observation.refillIDs)
     delivery.holdFrame = true
     C_Timer.After(0, function()
