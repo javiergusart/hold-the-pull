@@ -837,4 +837,25 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 39)
+for _, signal in ipairs({ "movement", "refill" }) do
+    test("a replacement before chat unlocks supersedes a pending " .. signal .. " Done", function()
+        for _, replacement in ipairs({ false, true }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 45))
+            w:nextFrame()
+            w.locked = true
+            if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+            w.mana = 70
+            w:buffs(w:drink(replacement and 82 or 81, 45))
+            w:nextFrame()
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            if replacement then expect(w.chat, hold) else expect(w.chat, hold, done) end
+            w:buffs()
+            fullUpdate(w)
+            expect(w.chat, hold, done)
+        end
+    end)
+end
+
+report("Break finish scenarios", 41)
