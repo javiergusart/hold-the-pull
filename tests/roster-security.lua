@@ -463,6 +463,65 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end)
 end
 
+test("receiver reload restores a late sender's finished Hold alongside another sender's open Hold", function()
+    local payload, _, finish = taggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(payload, "Paz Other")
+    peer:advance(12)
+    peer:receive(payload, "Lin")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, "Hold the pull. Paz Other is eating/drinking.", hold, done)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.roster.party1 = true, peer.serverNow + 2, { secret }
+    end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Paz Other")
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, done)
+    peer.roster.party1 = { "Lin" }
+    peer:receive(payload, "Lin")
+    peer:receive(finish, "Lin")
+    peer:receive(finish, "Paz Other")
+    expect(peer.warnings, done)
+    expect(peer.sounds)
+end)
+
+test("receiver reload retains the sender's remaining capacity for distinct Holds", function()
+    local sender = startTaggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    local payload, finish
+    for index = 1, 17 do
+        if index > 1 then
+            sender:nextFrame()
+            sender:buffs(sender:drink(index))
+        end
+        sender:nextFrame()
+        sender:buffs()
+        payload = assert(sender.markers[index * 2 - 1]:match("^PARTY (D3:%x+:0)$"))
+        finish = assert(sender.markers[index * 2]:match("^PARTY (F1:%x+)$"))
+        if index == 16 then
+            assert(#peer.sounds == 15 and #peer.warnings == 30)
+            peer:event("PLAYER_LOGOUT")
+            peer = new(copySave(peer.api.HoldThePullDB), function(w)
+                w.serverNow, w.reloading = peer.serverNow + 2, true
+            end)
+            peer:event("GROUP_JOINED", 1, "Party-A")
+        end
+        peer:receive(payload, "Lin")
+        peer:receive(finish, "Lin")
+    end
+    expect(peer.warnings, hold, done)
+    expect(peer.sounds, 8959)
+    peer:advance(8)
+    peer:receive(payload, "Lin")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, hold, done, hold, done)
+    expect(peer.sounds, 8959, 8959)
+end)
+
 test("receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
     local sender, first = startTaggedBreak("PARTY", "Party-A")
     sender:nextFrame()
@@ -807,4 +866,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 65)
+report("Roster security scenarios", 67)
