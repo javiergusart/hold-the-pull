@@ -1288,7 +1288,7 @@ test("reload retains the observed aura gap until the converted route is readable
     assert(reloaded.blockedCalls == 0)
 end)
 
-test("an ineligible replacement after conversion cancels an owed Done", function()
+test("an ineligible replacement after conversion defers the owed Done until the buff leaves", function()
     for _, kind in ipairs({ "food", "drink" }) do
         local w = immediate({ partyChat = false, raidChat = false, foods = false })
         w:buffs(w:drink(1))
@@ -1306,6 +1306,10 @@ test("an ineligible replacement after conversion cancels an owed Done", function
         w:event("GROUP_ROSTER_UPDATE")
         w:advance(6)
         expect(w.chat)
+        expect(w.markers, first)
+        w:buffs()
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "RAID " .. done)
         expect(w.markers, first)
         assert(w.blockedCalls == 0)
     end
@@ -1856,7 +1860,7 @@ test("unlock announces the drink already underway and cancels the old Done", fun
     expect(w.chat, partyHold, partyHold, partyDone)
 end)
 
-test("a successor that fills before unlock still cancels the old Done", function()
+test("a successor that fills before its Hold defers the old Done until the buff leaves", function()
     local w = immediate()
     w:buffs(w:drink())
     local marker = w.markers[1]
@@ -1872,6 +1876,9 @@ test("a successor that fills before unlock still cancels the old Done", function
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(4)
     expect(w.chat, partyHold)
+    w:buffs()
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, partyHold, partyDone)
     expect(w.markers, marker)
 end)
 
@@ -4560,7 +4567,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end)
 
     for _, restricted in ipairs({ "home category", "home route" }) do
-        test(channel .. " cancels the old Done when a new drink starts with a restricted " .. restricted, function()
+        test(channel .. " keeps A's Done when B has a restricted " .. restricted, function()
             local routeHidden = false
             local w = immediate({ partyChat = false, raidChat = false }, function(world)
                 world.group = channel
@@ -4608,8 +4615,9 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:advance(4)
             routeHidden = false
             moveHome(w, channel, "Party-B", "Party-A")
-            assert(#w.markers == count)
-            for _, marker in ipairs(w.markers) do assert(marker ~= channel .. " F1:" .. id) end
+            w:event("GROUP_ROSTER_UPDATE")
+            assert(#w.markers == count + 1)
+            assert(w.markers[count + 1] == channel .. " F1:" .. id)
             expect(w.chat)
             assert(w.blockedCalls == 0)
         end)

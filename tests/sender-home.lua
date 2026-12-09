@@ -135,7 +135,7 @@ return function(test, client, immediate, namedHome)
         for _, schedule in ipairs({ "early unlock in A", "unlock after B leaves", "delayed A while in B",
             "fresh B confirmation", "copied save with fresh B confirmation" }) do
             for _, transport in ipairs({ "chat", "marker" }) do
-                test(channel .. " " .. schedule .. " sends only B's " .. transport .. " Done", function()
+                test(channel .. " " .. schedule .. " sends one " .. transport .. " Done per home", function()
                     local w, a, b, idA, reload = visit(channel, "Paz")
                     local copied = schedule == "copied save with fresh B confirmation"
                     local confirmed = copied or schedule == "fresh B confirmation"
@@ -181,16 +181,21 @@ return function(test, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "B")
                     w:advance(20)
                     local bTime = confirmed and 14.5 or inB and 14.625 or 20
-                    expect(a.doneTimes)
+                    expect(a.doneTimes, 15)
                     expect(b.doneTimes, bTime)
-                    expect(a.chat)
-                    expect(a.finishes)
-                    expect(a.warnings, banner)
                     if text then
+                        expect(a.chat, channel .. " " .. done)
                         expect(b.chat, channel .. " " .. done)
+                        expect(a.finishes)
+                        expect(b.finishes)
+                        expect(a.warnings, banner)
                         expect(b.warnings, banner)
                     else
+                        expect(a.chat)
+                        expect(b.chat)
+                        expect(a.finishes, idA)
                         expect(b.finishes, idB)
+                        expect(a.warnings, banner, done)
                         expect(b.warnings, banner, done)
                     end
                     expect(a.sounds, 8959)
@@ -202,7 +207,7 @@ return function(test, client, immediate, namedHome)
             "A join before first B leave", "solo before first B leave" }
         if channel == "RAID" then transports[#transports + 1] = "native" end
         for _, mode in ipairs(transports) do
-            test(channel .. " returns the new drink's blocked finish only to B with " .. mode, function()
+            test(channel .. " returns each blocked finish to its own home with " .. mode, function()
                 local w, a, b, idA, reload = visit(channel)
                 local db = w.api.HoldThePullDB
                 local native, text = mode == "native", mode == "ordinary"
@@ -244,14 +249,21 @@ return function(test, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "A")
                 end
                 unlock(w, 15)
-                expect(a.doneTimes)
-                expect(a.warnings, banner)
+                expect(a.doneTimes, 15)
+                if text then
+                    expect(a.chat, channel .. " " .. done)
+                    expect(a.finishes)
+                    expect(a.warnings, banner)
+                else
+                    expect(a.chat)
+                    expect(a.finishes, idA)
+                    expect(a.warnings, banner, done)
+                end
                 expect(a.sounds, 8959)
                 w:advance(2)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(3)
-                expect(a.chat)
-                expect(a.finishes)
+                expect(a.doneTimes, 15)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
@@ -319,7 +331,7 @@ return function(test, client, immediate, namedHome)
         for _, repeated in ipairs({ false, true }) do
             local clue = repeated and " on the first readable roster" or " after B left"
             local event = repeated and "GROUP_JOINED" or "GROUP_FORMED"
-            test(channel .. " finishes only B's short visit with a repeated B " .. event .. clue, function()
+            test(channel .. " finishes both short visits with a repeated B " .. event .. clue, function()
                 local w, a, b, idA = visit(channel)
                 -- The fixture keeps the solo reading available.
                 local grouped = w.api.IsInGroup
@@ -347,11 +359,11 @@ return function(test, client, immediate, namedHome)
                 w:event("GROUP_JOINED", 1, "A")
                 w:event(event, 1, "B")
                 unlock(w, 15)
-                expect(a.finishes)
-                expect(a.warnings, banner)
+                expect(a.finishes, idA)
+                expect(a.warnings, banner, done)
                 expect(a.sounds, 8959)
                 w:advance(25)
-                assert(#w.markers == 3 and w.blockedCalls == 0)
+                assert(#w.markers == 4 and w.blockedCalls == 0)
             end)
         end
     end

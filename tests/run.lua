@@ -882,7 +882,7 @@ end
 for _, home in ipairs({ "PARTY", "RAID" }) do
     for _, startup in ipairs({ "live", "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
         for _, first in ipairs({ "UNIT_AURA", "UNIT_POWER_UPDATE" }) do
-            test(("instance drink cancels the named home Done (%s, %s, %s)"):format(home, startup, first), function()
+            test(("instance drink preserves the named home Done (%s, %s, %s)"):format(home, startup, first), function()
                 local db = { chatTime = false, bannerCountdown = false, sendBanner = false }
                 local w = new(db, function(world) world.group = home end)
                 w:event("GROUP_JOINED", 1, "Home-A")
@@ -930,6 +930,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
                 w:event("GROUP_JOINED", 1, "Home-A")
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(4)
+                expected[#expected + 1] = home .. " " .. done
                 expect(w.chat, unpack(expected))
                 expect(w.markers)
                 assert(w.blockedCalls == 0)
@@ -944,11 +945,11 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         { suffix = " after unlock in overlap", overlap = true, locked = true },
         { suffix = " after unlock outside overlap", locked = true },
     }) do
-        test(home .. " return keeps the superseded home Done silent" .. returnPath.suffix, function()
+        test(home .. " return waits for the instance drink to finish" .. returnPath.suffix, function()
             local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, function(world)
                 world.group = home
             end)
-            local homeHold = home .. " " .. hold
+            local homeHold, homeDone = home .. " " .. hold, home .. " " .. done
             local instanceHold, instanceDone = "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink(1, 30))
@@ -978,23 +979,22 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             end
             expect(w.chat, homeHold, instanceHold)
             w:buffs()
+            expect(w.chat, homeHold, instanceHold, homeDone)
             w:advance(30)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold)
+            expect(w.chat, homeHold, instanceHold, homeDone)
 
             w.group, w.zone = "INSTANCE_CHAT", "party"
             if not returnPath.overlap then w:event("GROUP_JOINED", 2, "Instance-A") end
             w:event("GROUP_ROSTER_UPDATE")
-            if returnPath.locked then
-                expect(w.chat, homeHold, instanceHold, instanceDone)
-            end
+            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, instanceDone)
+            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
             assert(w.blockedCalls == 0)
         end)
     end
 
-    test(home .. " instance drink before the roster event cancels the named home Done", function()
+    test(home .. " instance drink before the roster event preserves the named home Done", function()
         local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, function(world)
             world.group = home
         end)
@@ -1020,6 +1020,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         w.group, w.zone = home, "none"
         w:event("GROUP_JOINED", 1, "Home-A")
         w:event("GROUP_ROSTER_UPDATE")
+        expected[#expected + 1] = home .. " " .. done
         expect(w.chat, unpack(expected))
         assert(w.blockedCalls == 0)
     end)
