@@ -861,6 +861,59 @@ test("instance party departure survives reload until the original party is confi
     expect(w.chat, "INSTANCE_CHAT " .. done)
 end)
 
+for _, path in ipairs({ "live", "after reload" }) do
+    test("a home party's finished drink preserves the named instance party's Done " .. path, function()
+        local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, instanceParty)
+        local lines = { "INSTANCE_CHAT " .. hold }
+        w:event("GROUP_JOINED", 2, "Instance-I")
+        w:buffs(w:drink(1, 30))
+        expect(w.chat, unpack(lines))
+        w:nextFrame()
+        w.locked = true
+        w:buffs()
+        w.group = nil
+        w:event("GROUP_LEFT", 2, "Instance-I")
+        w.group, w.zone, w.locked = "PARTY", "none", false
+        w:event("GROUP_JOINED", 1, "Home-H")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, unpack(lines))
+
+        w:buffs(w:drink(2, 30))
+        lines[#lines + 1] = "PARTY " .. hold
+        expect(w.chat, unpack(lines))
+        w:nextFrame()
+        w:buffs()
+        lines[#lines + 1] = "PARTY " .. done
+        expect(w.chat, unpack(lines))
+        if path == "after reload" then
+            w:event("PLAYER_LOGOUT")
+            w = new(w.api.HoldThePullDB, function(world)
+                world.reloading, world.serverNow = true, w.serverNow
+            end)
+            lines = {}
+            expect(w.chat)
+        end
+
+        w.group = nil
+        w:event("GROUP_LEFT", 1, "Home-H")
+        instanceParty(w)
+        w:event("GROUP_JOINED", 2, "Instance-X")
+        w:event("GROUP_ROSTER_UPDATE")
+        w:advance(6)
+        expect(w.chat, unpack(lines))
+        w.group = nil
+        w:event("GROUP_LEFT", 2, "Instance-X")
+        instanceParty(w)
+        w:event("GROUP_JOINED", 2, "Instance-I")
+        lines[#lines + 1] = "INSTANCE_CHAT " .. done
+        expect(w.chat, unpack(lines))
+        w:event("GROUP_ROSTER_UPDATE")
+        w:advance(30)
+        expect(w.chat, unpack(lines))
+        expect(w.markers)
+    end)
+end
+
 for _, departed in ipairs({ false, true }) do
     test("legacy instance party reload with observed departure " .. tostring(departed), function()
         local w = new({ resumeBreak = { finished = true, route = "INSTANCE_CHAT" } }, instanceParty,
