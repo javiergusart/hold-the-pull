@@ -82,6 +82,20 @@ test("a full update with no change keeps the visible drink", function()
     removed(w, 81)
     fullUpdate(w)
     expect(w.chat, hold, done)
+
+    w = immediate()
+    local namedDrink = { spellId = 90001, name = "Drink", auraInstanceID = 84, expires = 30 }
+    w:buffs(namedDrink)
+    expect(w.chat, hold)
+    w:nextFrame()
+    namedDrink.name = nil
+    fullUpdate(w)
+    expect(w.chat, hold)
+    namedDrink.name = "Drink"
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:buffs()
+    expect(w.chat, hold, done)
 end)
 
 test("nil aura reads during a restriction keep the original drink", function()
