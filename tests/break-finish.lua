@@ -1730,6 +1730,48 @@ test("seeing the companion on movement leaves the hidden meal's renewal unresolv
     end
 end)
 
+test("a biscuit refresh first readable on movement waits for the hidden companion", function()
+    for _, hidden in ipairs({ "food", "drink" }) do
+        for _, laterRefresh in ipairs({ false, "visible", "hidden" }) do
+            local w = immediate()
+            local food, drink = w:food(81, 30), w:drink(82, 30)
+            food.spellId, drink.spellId = 25695, 25696
+            w:buffs(food, drink)
+            expect(w.chat, hold)
+            w:nextFrame()
+            local renewed, companion = drink, food
+            if hidden == "drink" then renewed, companion = food, drink end
+            w.secretIndex = hidden == "food" and 1 or 2
+            local readDuration = w.api.C_UnitAuras.GetAuraDuration
+            w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+                if id == renewed.auraInstanceID then return client.secret end
+                return readDuration(unit, id)
+            end
+            renewed.expires = 55
+            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { renewed.auraInstanceID } })
+            w.api.C_UnitAuras.GetAuraDuration = readDuration
+            w:event("PLAYER_STARTED_MOVING")
+            expect(w.chat, hold)
+            if laterRefresh then
+                local aura = laterRefresh == "visible" and renewed or companion
+                aura.expires = 65
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { aura.auraInstanceID } })
+            end
+            expect(w.chat, hold)
+            w.secretIndex = nil
+            fullUpdate(w)
+            if laterRefresh then
+                expect(w.chat, hold)
+                w:event("PLAYER_STARTED_MOVING")
+            end
+            expect(w.chat, hold, done)
+            fullUpdate(w)
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
 test("movement with a hidden meal finishes for the original group after a route change", function()
     local w = immediate()
     w:event("GROUP_JOINED", 1, "original")
@@ -1747,6 +1789,30 @@ test("movement with a hidden meal finishes for the original group after a route 
     w:event("GROUP_ROSTER_UPDATE")
     fullUpdate(w)
     expect(w.chat, hold, "RAID " .. client.done)
+end)
+
+test("a refresh of a known meal spell can retain movement through a companion spell restriction", function()
+    local w = immediate()
+    local drink, food = w:drink(81, 30), w:food(82, 30)
+    w:buffs(drink, food)
+    w:nextFrame()
+    local readDuration = w.api.C_UnitAuras.GetAuraDuration
+    w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+        if id == drink.auraInstanceID then return client.secret end
+        return readDuration(unit, id)
+    end
+    drink.expires = 55
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { drink.auraInstanceID } })
+    w.api.C_UnitAuras.GetAuraDuration = readDuration
+    w.secretSpells[food.spellId] = true
+    w:event("PLAYER_STARTED_MOVING")
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w.secretSpells[food.spellId] = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, hold, done)
+    fullUpdate(w)
+    expect(w.chat, hold, done)
 end)
 
 test("a queued finish earned after a meal update survives its first readable expiry", function()
@@ -2234,4 +2300,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 102)
+report("Break finish scenarios", 104)
