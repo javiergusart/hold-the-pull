@@ -4886,4 +4886,43 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Drink and food scenarios", 573)
+test("a legacy mixed break still needs readable mana for its pending drink", function()
+    local w = immediate({ resumeBreak = {
+        route = "PARTY", zone = "openWorld", finished = false,
+        kinds = { food = true }, pendingDrinkIDs = { [11] = true },
+    } }, function(world) world.reloading, world.mana = true, secret end)
+    expect(w.chat)
+    w:power(25)
+    expect(w.chat, partyDone)
+end)
+
+test("an untyped legacy finish distinguishes an absent mana pool from unreadable mana", function()
+    local w = immediate({ resumeBreak = { route = "PARTY", finished = true, rearm = "clear" } },
+        function(world) world.reloading, world.manaMax = true, secret end)
+    expect(w.chat)
+    w.manaMax = 0
+    w:power(0)
+    expect(w.chat, partyDone)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, partyDone)
+end)
+
+test("reload retains a confirmed removal while unrelated auras are still hidden", function()
+    local w = immediate()
+    w:buffs(w:drink(71), w:food(72))
+    expect(w.chat, partyHold)
+    w:nextFrame()
+    w:power(secret)
+    w.auras, w.secretIndex = { { name = "Shield", spellId = 17, auraInstanceID = 73 } }, 1
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
+    expect(w.chat, partyHold)
+    local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
+        world.reloading, world.auras, world.secretIndex, world.mana = true, w.auras, 1, secret
+    end)
+    expect(reloaded.chat)
+    reloaded:power(25)
+    expect(reloaded.chat, partyDone)
+end)
+
+report("Drink and food scenarios", 576)
