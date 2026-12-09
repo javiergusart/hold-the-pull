@@ -1,5 +1,5 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local function noop() end
 
@@ -93,10 +93,12 @@ local function installWindowAPI(w, version)
     end
     function scripts:RegisterForDrag(...) self.dragButtons = { ... } end
     function scripts:StartMoving() if self.movable then self.moving = true end end
-    function scripts:StartSizing() if self.resizable then self.sizing = true end end
+    function scripts:StartSizing(point) if self.resizable then self.sizing = point end end
     function scripts:StopMovingOrSizing() self.moving, self.sizing = nil, nil end
     function scripts:SetScrollChild(child) self.scrollChild = child end
     function scripts:GetVerticalScrollRange() return math.max(0, self.scrollChild:GetHeight() - self:GetHeight()) end
+    function scripts:SetVerticalScroll(offset) self.verticalScroll = offset end
+    function scripts:GetVerticalScroll() return self.verticalScroll end
     function scripts:GetStringHeight()
         local lines = 0
         local plain = (self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -131,6 +133,8 @@ local function installWindowAPI(w, version)
             windows[#windows + 1] = frame
         elseif template == "PanelResizeButtonTemplate" then
             w.grip = frame
+        elseif template == "UIPanelScrollFrameTemplate" then
+            frame.ScrollBar = widget("Slider", nil, frame)
         end
         return frame
     end
@@ -151,9 +155,10 @@ local function session(db, version)
     local w = client.new(db, function(world) installWindowAPI(world, version) end,
         function(world, loaded) world.load = loaded end)
     w.db = db
-    function w:login()
+    function w:login(reload)
         self:event("PLAYER_LOGIN")
-        self:event("PLAYER_ENTERING_WORLD", true, false)
+        if reload then self:event("GROUP_ROSTER_UPDATE") end
+        self:event("PLAYER_ENTERING_WORLD", not reload, reload == true)
     end
     function w:visible()
         for _, frame in ipairs(self.windows) do
@@ -241,8 +246,9 @@ test("the upgrade notes explain the changes and the groupmate thank fix", functi
     w:login()
     w:advance(5)
     local text = visibleNotes(w)
-    for _, change in ipairs({ "hold the pull 1.1.0", "full health", "hidden mana", "distinct hold", "reload",
-        "silent done", "show what's new", "/htp whatsnew", "thank buffers", "groupmate", "full name",
+    for _, change in ipairs({ "hold the pull 1.1.0", "full health", "hidden mana", "hold banner", "play a sound",
+        "reload", "silent done", "original group and sender", "show what's new", "/htp whatsnew",
+        "thank buffers", "groupmate", "full name", "/thank",
         "fortitude icon", "raid-style party frames" }) do
         assert(text:find(change, 1, true), change)
     end
@@ -260,7 +266,11 @@ test("Close counts as read before five seconds and keeps the notes closed throug
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(10)
     assert(#w.windows == 1 and not w:visible())
-    expectLogins(w.db, { "1.1.0" }, { 0 })
+    w:event("PLAYER_LOGOUT")
+    local reload = upgrade(client.copySave(w.db))
+    reload:login(true)
+    reload:advance(10)
+    assert(#reload.windows == 0)
 end)
 
 test("native Escape hides the named window, records the read, and does not register it twice", function()
@@ -584,6 +594,34 @@ test("a manual request during load and combat survives an automatic opt-out", fu
     assert(not w:visible())
 end)
 
+test("Escape while fighting leaves the manual notes eligible for a later automatic display", function()
+    local w = upgrade()
+    client.setCombat(w, true)
+    w:login()
+    w:manual()
+    assert(w:visible() and w:escape())
+    assertUnseen(w, "1.1.0", "1.0.0")
+    client.setCombat(w, false)
+    w:advance(5)
+    assert(w:visible() and #w.windows == 1)
+    assertUnseen(w, "1.1.0", "1.0.0")
+end)
+
+test("a manual request behind the hidden UI opens without waiting for automatic eligibility", function()
+    local w = upgrade()
+    w.zone = "party"
+    w.api.UIParent:Hide()
+    w:login()
+    w:manual()
+    w:advance(1)
+    assert(not w:visible())
+    assertUnseen(w, "1.1.0", "1.0.0")
+    w.api.UIParent:Show()
+    w:advance(1)
+    assert(w:visible())
+    assertUnseen(w, "1.1.0", "1.0.0")
+end)
+
 test("revealing the UI in combat still waits for automatic notes", function()
     local w = upgrade()
     w.api.UIParent:Hide()
@@ -614,4 +652,119 @@ test("manually reading an older version preserves existing history", function()
     expectLogins(db, { "1.1.1", "1.1.0" }, { 0, 0 })
 end)
 
-report("What's New", 32)
+test("the default window separates New, Fixed, and Extras and fits the notes in the fixture", function()
+    local w = upgrade()
+    w:login()
+    w:manual()
+    local headings, scroll = {}, nil
+    for _, frame in ipairs(w.frames) do
+        local text = frame:GetText()
+        if frame:IsVisible() and (text == "New" or text == "Fixed" or text == "Extras") then
+            headings[#headings + 1] = text
+        end
+        if frame.kind == "ScrollFrame" then scroll = frame end
+    end
+    client.expect(headings, "New", "Fixed", "Extras")
+    assert(scroll and scroll.scrollChild and scroll:GetVerticalScrollRange() == 0)
+    assert(not scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
+    local minimumHeight = 0
+    for _, label in ipairs(scroll.scrollChild.children) do
+        if label.kind == "FontString" and label:IsVisible() then
+            minimumHeight = minimumHeight + label:GetStringHeight()
+        end
+    end
+    assert(minimumHeight > 0 and scroll.scrollChild:GetHeight() >= minimumHeight)
+
+    local frame = w.api.HoldThePullWhatsNewFrame
+    local minWidth, minHeight = unpack(frame.resizeBounds)
+    frame:SetSize(minWidth, minHeight)
+    assert(scroll:GetVerticalScrollRange() > 0 and scroll.ScrollBar:IsShown())
+    scroll:SetVerticalScroll(25)
+    assert(w:escape())
+    w:manual()
+    assert(scroll:GetVerticalScroll() == 0)
+end)
+
+local function position(frame, ui)
+    local centerX, centerY = frame:GetCenter()
+    local screenX, screenY = ui:GetCenter()
+    return centerX - screenX, centerY - screenY
+end
+
+local function assertOnScreen(w)
+    local frame, ui = w.api.HoldThePullWhatsNewFrame, w.api.UIParent
+    local width, height = frame:GetSize()
+    local x, y = position(frame, ui)
+    assert(width > 0 and height > 0 and width <= ui:GetWidth() and height <= ui:GetHeight())
+    assert(math.abs(x) + width / 2 <= ui:GetWidth() / 2)
+    assert(math.abs(y) + height / 2 <= ui:GetHeight() / 2)
+end
+
+test("dragging and resizing persist the window geometry across a UI reload", function()
+    local w = upgrade()
+    w:login()
+    w:manual()
+    local frame, ui = w.api.HoldThePullWhatsNewFrame, w.api.UIParent
+    assert(frame:IsMovable() and frame:IsResizable() and frame.clamped)
+    local drag
+    for _, widget in ipairs(frame.children) do
+        if widget:GetScript("OnDragStart") then drag = widget end
+    end
+    assert(drag and drag.dragButtons[1] == "LeftButton")
+    drag:GetScript("OnDragStart")(drag, "LeftButton")
+    assert(frame.moving)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", ui, "CENTER", 72, -46)
+    drag:GetScript("OnDragStop")(drag, "LeftButton")
+    assert(not frame.moving)
+
+    local grip = assert(w.grip)
+    grip:GetScript("OnMouseDown")(grip, "LeftButton")
+    assert(frame.sizing == "BOTTOMRIGHT")
+    local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
+    local width = math.floor((minWidth + maxWidth) / 2)
+    local height = math.floor((minHeight + maxHeight) / 2)
+    frame:SetSize(width, height)
+    grip:GetScript("OnMouseUp")(grip, "LeftButton")
+    assert(not frame.sizing)
+    assert(w:escape())
+    w:event("PLAYER_LOGOUT")
+
+    local saved = w.db.whatsNewWindow
+    assert(saved.width == width and saved.height == height and saved.x == 72 and saved.y == -46)
+    local reload = upgrade(client.copySave(w.db))
+    reload:login(true)
+    reload:manual()
+    local reopened = reload.api.HoldThePullWhatsNewFrame
+    local x, y = position(reopened, reload.api.UIParent)
+    assert(reopened:GetWidth() == width and reopened:GetHeight() == height and x == 72 and y == -46)
+end)
+
+test("saved size and position are clamped again when the display or UI scale changes", function()
+    local w = upgrade({ whatsNewWindow = { width = 2000, height = 1000, x = -6000, y = 6000 } })
+    w:login()
+    w:manual()
+    assertOnScreen(w)
+    local ui, frame = w.api.UIParent, w.api.HoldThePullWhatsNewFrame
+    ui:SetSize(960, 640)
+    w:event("DISPLAY_SIZE_CHANGED")
+    assertOnScreen(w)
+    ui:SetSize(680, 500)
+    w:event("UI_SCALE_CHANGED")
+    assertOnScreen(w)
+    assert(frame:IsVisible())
+end)
+
+test("malformed and non-finite window saves still open with usable geometry", function()
+    for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
+        { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
+        { width = -400, height = -50, x = 0, y = 0 } }) do
+        local w = upgrade({ lastSeenVersion = "1.0.0", manaPercent = 45, whatsNewWindow = geometry })
+        w:login()
+        w:manual()
+        assert(w:visible() and w.db.manaPercent == 45)
+        assertOnScreen(w)
+    end
+end)
+
+report("What's New", 38)
