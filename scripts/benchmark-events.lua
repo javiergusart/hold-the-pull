@@ -1,0 +1,235 @@
+-- In each target checkout run the same script and fixtures, for example:
+-- HTP_BENCH_FIXTURES=/path/to/base lua5.1 /path/to/head/scripts/benchmark-events.lua 4000
+-- Use an even event count, optionally followed by one case name. Alternate base and head
+-- in at least five fresh processes per interpreter. Compare medians and report min/max.
+local count = tonumber(arg[1] or 4000)
+assert(count and count >= 2 and count % 2 == 0, "expected a positive even event count")
+local only = arg[2]
+local fixtures = os.getenv("HTP_BENCH_FIXTURES") or arg[0]:match("^(.*)/scripts/[^/]+$") or "."
+
+-- Only fixture scripts come from this directory. TOC entries, XML and addon Lua come from cwd.
+local function loadClient()
+    local env = setmetatable({}, { __index = _G })
+    function env.dofile(path)
+        return setfenv(assert(loadfile(fixtures .. "/" .. path)), env)()
+    end
+    return env.dofile("tests/client.lua")
+end
+
+local function heap()
+    return collectgarbage("count") * 1024
+end
+
+local function collect()
+    collectgarbage("collect")
+    collectgarbage("collect")
+end
+
+local function row(name, n, seconds, allocated, retained, work)
+    print(("%s\t%d\t%.4f\t%.2f\t%.2f\t%.2f\t%s"):format(name, n, seconds * 1e6 / n,
+        allocated / n, (allocated - retained) / n, retained / n, work))
+end
+
+local vm = rawget(_G, "jit")
+print("# " .. (vm and vm.version or _VERSION) .. " | fixtures=" .. fixtures)
+print("# CPU uses os.clock with normal GC. Heap uses a separate pass with GC stopped.")
+print("# Allocated is net Lua heap growth with GC stopped. Reclaimable is bytes freed by full GC.")
+print("# Retained is signed heap growth after full GC with the client live. Includes stub API work.")
+print("# Work totals include setup, 64 warmup events, the CPU pass and the heap pass.")
+print("case\tevents\tus/event\tallocated_B/event\treclaimable_B/event\tretained_B/event\tverified_work")
+
+-- Fresh fixture loader and addon state on each pass. Start after the mock client APIs exist.
+-- Measures TOC file I/O, compilation, initialization, login and entering world with warm OS files.
+local matched = false
+if not only or only == "cold-load-start" then
+    local function cold(memory)
+        local client = loadClient()
+        local start
+        local w = client.new(nil, function()
+            collect()
+            if memory then collectgarbage("stop") end
+            start = memory and heap() or os.clock()
+        end)
+        local elapsed = (memory and heap() or os.clock()) - start
+        local retained
+        if memory then
+            collectgarbage("restart")
+            collect()
+            retained = heap() - start
+        end
+        assert(w.frame.events.UNIT_AURA and w.frame.events.CHAT_MSG_ADDON and w.frame.events.GROUP_ROSTER_UPDATE)
+        assert(w.option.settings.enabled:GetValue() and w.api.SlashCmdList.HTP and #w.registeredCategories == 1)
+        return elapsed, retained
+    end
+    local seconds = cold(false)
+    local allocated, retained = cold(true)
+    row("cold-load-start", 1, seconds, allocated, retained, "1 ready client")
+    matched = true
+end
+
+local client = loadClient()
+local warmup = 64
+local function bench(name, setup)
+    if only and only ~= name then return end
+    matched = true
+    local step, verify = setup()
+    local function run(n)
+        for i = 1, n do step(i) end
+    end
+    run(warmup)
+    collect()
+    local start = os.clock()
+    run(count)
+    local seconds = os.clock() - start
+    verify(warmup + count)
+    collect()
+    collectgarbage("stop")
+    local before = heap()
+    run(count)
+    local allocated = heap() - before
+    collectgarbage("restart")
+    collect()
+    local retained = heap() - before
+    local work = verify(warmup + 2 * count)
+    row(name, count, seconds, allocated, retained, work)
+end
+
+local full = { isFullUpdate = true }
+local function idleAuras(size, delta)
+    local w = client.new()
+    for i = 1, size do
+        w.auras[i] = { spellId = 1000 + i, name = "Party buff", auraInstanceID = i }
+    end
+    local reads = 0
+    local api = w.api.C_UnitAuras
+    local read = api.GetAuraDataByIndex
+    function api.GetAuraDataByIndex(...)
+        reads = reads + 1
+        return read(...)
+    end
+    local update = { updatedAuraInstanceIDs = { 16 } }
+    w:event("UNIT_AURA", "player", full)
+    return function(i)
+        if delta then w.auras[size].applications = 1 + i % 2 end
+        w:event("UNIT_AURA", "player", delta and update or full)
+    end, function(n)
+        assert(reads >= (delta and 1 or n + 1) and #w.chat == 0 and #w.markers == 0)
+        return reads .. " indexed reads total"
+    end
+end
+bench("aura-empty", function() return idleAuras(0, false) end)
+bench("aura-full-16", function() return idleAuras(16, false) end)
+bench("aura-delta-16", function() return idleAuras(16, true) end)
+
+bench("aura-biscuit", function()
+    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local biscuit = {
+        { spellId = 26260, name = "Essen", auraInstanceID = 101 },
+        { spellId = 26261, name = "Trinken", auraInstanceID = 102 },
+    }
+    local empty, added = {}, { addedAuras = biscuit }
+    local removed = { removedAuraInstanceIDs = { 101, 102 } }
+    local messages = 0
+    function w.api.C_ChatInfo.SendChatMessage(message, channel)
+        assert(channel == "PARTY" and message == (messages % 2 == 0 and client.hold or client.done))
+        messages = messages + 1
+    end
+    return function(i)
+        w:advance(12)
+        local eating = i % 2 == 1
+        w.auras = eating and biscuit or empty
+        w:event("UNIT_AURA", "player", eating and added or removed)
+    end, function(n)
+        assert(messages == n and w.blockedCalls == 0)
+        return messages .. " Hold/Done lines total"
+    end
+end)
+
+-- Model five compact party members. Count only real visibility transitions.
+bench("aura-fortitude", function()
+    local w = client.new({ fortitude = true })
+    local members, changes, active = {}, 0, false
+    local fort = { spellId = 1243, auraInstanceID = 41 }
+    local added, removed = { addedAuras = { fort } }, { removedAuraInstanceIDs = { 41 } }
+    local function noop() end
+    for _, token in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        members[#members + 1] = { displayedUnit = token }
+    end
+    local api = w.api
+    api.CompactPartyFrame = { memberUnitFrames = members, GetRight = noop }
+    api.UIParent = { GetRight = noop }
+    function api.CreateFrame(_, _, member)
+        local texture = { SetAllPoints = noop, SetTexture = noop, Hide = noop }
+        function texture.SetShown(_, value)
+            if member.shown ~= nil and member.shown ~= value then changes = changes + 1 end
+            member.shown = value
+        end
+        return { SetSize = noop, SetClampedToScreen = noop, CreateTexture = function() return texture end,
+            ClearAllPoints = noop, SetPoint = noop }
+    end
+    api.UnitGUID = function(unit) return unit end
+    api.UnitIsVisible = function() return true end
+    api.UnitIsConnected = api.UnitIsVisible
+    api.UnitInRange = function() return true, true end
+    function api.C_UnitAuras.GetUnitAuraBySpellID(unit, spell)
+        if unit == "party2" and active and spell == fort.spellId then return fort end
+    end
+    w.addon.fortitude.refresh()
+    return function(i)
+        active = i % 2 == 1
+        w:event("UNIT_AURA", "party2", active and added or removed)
+    end, function(n)
+        assert(changes == n and members[3].shown == false)
+        return changes .. " icon transitions total"
+    end
+end)
+
+local function packets(accepted)
+    local w = client.new({ sound = false })
+    local prefix = accepted and "HoldPull" or "Other"
+    local banners = 0
+    function w.api.RaidWarningUtil.AddMessage(message)
+        assert(message == (banners % 2 == 0 and "Hold the pull. Lin is eating/drinking." or client.done))
+        banners = banners + 1
+    end
+    return function(i)
+        w.now = w.now + 12
+        w:receive(i % 2 == 1 and "D3:a1:0" or "F1:a1", "Lin", "PARTY", prefix)
+    end, function(n)
+        assert(banners == (accepted and n or 0))
+        return banners .. " banners total"
+    end
+end
+bench("packet-hold-done", function() return packets(true) end)
+bench("packet-foreign-prefix", function() return packets(false) end)
+
+local function roster(changing)
+    local w = client.new(nil, function(world)
+        world.group = "RAID"
+        world.api.GetNumGroupMembers = function() return 40 end
+        for i = 4, 40 do world.roster["raid" .. i] = { "Member" .. i } end
+    end)
+    local original, substitute = w.roster.raid40, { "Substitute" }
+    local read, lastSlotReads = w.api.GetUnitName, 0
+    function w.api.GetUnitName(unit, ...)
+        if unit == "raid40" then lastSlotReads = lastSlotReads + 1 end
+        return read(unit, ...)
+    end
+    w:receive("D3:a1:0", "Member40")
+    assert(#w.warnings == 1)
+    return function(i)
+        w.roster.raid40 = changing and i % 2 == 1 and substitute or original
+        w:event("GROUP_ROSTER_UPDATE")
+    end, function(n)
+        assert(lastSlotReads >= n and w.roster.raid40 == original)
+        -- Verify once after both measured passes so the stable roster keeps an open peer Hold.
+        if n == warmup + 2 * count then
+            w:receive("F1:a1", "Member40")
+            assert(#w.warnings == (changing and 1 or 2))
+        end
+        return lastSlotReads .. " last-slot reads total"
+    end
+end
+bench("roster-stable-40", function() return roster(false) end)
+bench("roster-churn-40", function() return roster(true) end)
+assert(matched, "unknown case: " .. tostring(only))
