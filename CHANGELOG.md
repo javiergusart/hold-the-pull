@@ -2,11 +2,13 @@
 
 ## v1.1.0
 
-- Fixed Hold the Pull sometimes saying “Done eating/drinking” right after you sat down.
+- Fixed an immediate Done when you sat down at full health or drank with unreadable mana. Moving, finishing your refill, or losing the last food or drink buff still ends the alert.
+- A new drink keeps a waiting Done quiet until the break ends. The original group can still receive its finish message.
+- Restored time estimates when group chat becomes available or you start a fresh drink. Two separate breaks close together can each play their Hold banner sound.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
 - The wider **Group Chat Line** box gives you more room to edit your custom message.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
-- With **Thank Buffers** on, you now thank groupmates who buff you, using their full character names.
+- **Thank Buffers** now tries to thank groupmates who buff you, using their full character names.
 - Turn on **Show Fortitude Icon** in Extras to see Power Word: Fortitude or Prayer of Fortitude on raid-style party frames. It starts off.
 - A **What's New** window shows the changes the first time you log in with a new version.
 

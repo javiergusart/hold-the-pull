@@ -24,7 +24,7 @@ Hold the Pull is made for WoW Forever. Install it with the [CurseForge](https://
 
 After installing, enable **HoldThePull** in the character-select **AddOns** list if it is not already on, then type `/htp test` in game to preview the banner.
 
-See the [changelog](CHANGELOG.md) for recent changes.
+The first time you log in with a new version, **What's New** shows the changes. If you're in combat, it waits. You can also read the [changelog](CHANGELOG.md).
 
 ## Settings
 
@@ -48,16 +48,16 @@ Type `/htp` or `/holdthepull` to request the addon's registered Settings page. B
 | Banners | **Send Banner to Group** | On | Sends a banner message to addon users in your home party or raid. |
 | Banners | **Show Banners From Others** | On | Requests a banner for Hold messages that pass the addon's sender checks, when the addon is enabled and the zone setting allows it. |
 | Banners | **Banner Countdown** | On | Includes an available estimate in outgoing banner messages and in the text it supplies for incoming banners. |
-| Banners | **Play Sound With Banner** | On | Requests a sound with the Hold banner. |
+| Banners | **Play Sound With Banner** | On | Plays a sound for each distinct Hold banner. Duplicate messages stay quiet. Done banners are silent. |
 | Where It's Active | **Dungeons** | On | Enables break alerts in dungeon instances. |
 | Where It's Active | **Raids** | On | Enables break alerts in raid instances. |
 | Where It's Active | **Open World** | On | Enables break alerts in the open world. |
 | Access | **Show Minimap Button** | On | Controls the minimap button and saves its position. Left-click requests Settings. Right-click toggles the addon. |
 | Access | **Show in Addon Compartment** | On | Controls registration of one Addon Compartment shortcut independently of the minimap button. Turning it off stops clicks right away, but an existing entry stays visible until `/reload`. On reload, the addon skips registration when this is off. |
-| Extras | **Thank Buffers** | Off | Tries `/thank` for helpful buffs the addon can match to another player, including while solo or with zone alerts off. Skipped in PvP instances. |
+| Extras | **Thank Buffers** | Off | Tries to thank the player who buffed you, using their full character name. Works while solo or with zone alerts off. Skipped in PvP instances. |
 | Extras | **Show Fortitude Icon** | Off | Shows an icon on raid-style party frames for players with Power Word: Fortitude or Prayer of Fortitude. |
 
-It stays silent in PvP instances.
+Break announcements stay silent in PvP instances.
 
 Raid warning is used only in a home raid if you enable it and the addon confirms you are a leader or assistant; that Hold then skips the addon banner. With **Only When Grouped** off, solo breaks stay on your client.
 
@@ -67,11 +67,13 @@ Time to full is estimated from health or mana gains and capped by the remaining 
 
 The addon tracks one Hold per break. Extra food or water during that break is part of it. After a gap with no recognized buff, the next eligible buff can start a new Hold. On `/reload`, it rechecks its readings and uses saved state so it does not repeat Hold.
 
-With **Announce When Done** on, the addon waits until it can confirm your food or drink buff has ended before posting Done. If combat hides your buffs, it checks again when combat ends. Starting another drink keeps the break open.
+With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. Natural buff expiry normally adds one second.
+
+If you start drinking again while Done is waiting to go out, the addon holds that message until the new break ends. A group that received Hold can still get its own Done when its original chat or banner route is available.
 
 - Done prefers ordinary chat. If raid chat is off, a Hold that used raid warning can get a raid-warning Done when the setting and rank check still allow it.
 - If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. Recipients need a version that supports that Done message. After a party or raid conversion, Done needs chat enabled in the new group.
-- Turning off zone alerts after Hold still allows Done on an eligible route, after the addon checks chat lockdown, the route settings, and group identity.
+- A Hold that already went out can still get Done after you change the zone, grouping, or master setting. Turn off **Announce When Done** to suppress the finish message.
 
 ## Feedback
 
