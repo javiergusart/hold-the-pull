@@ -1046,4 +1046,43 @@ test("a whole-second server clock preserves the fraction of expiry grace left on
     end
 end)
 
-report("Break finish scenarios", 50)
+test("a queued finish waits for a readable duration before accepting the same aura again", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, renew in ipairs({ false, true }) do
+            for _, reload in ipairs({ false, true }) do
+                local w = immediate()
+                w:buffs(w:drink(81, 30))
+                w:advance(2)
+                w.locked = true
+                if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+                expect(w.chat, hold)
+                local expires = renew and 60 or 30
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                w:buffs(w:drink(81, expires))
+                if reload then
+                    w:event("PLAYER_LOGOUT")
+                    w = client.new(w.api.HoldThePullDB, function(world)
+                        world.reloading, world.now, world.serverNow, world.locked = true, w.now, w.serverNow, true
+                        world.mana, world.auras = w.mana, { world:drink(81, expires) }
+                        readDuration = world.api.C_UnitAuras.GetAuraDuration
+                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                    end)
+                end
+                w.locked = false
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                if reload then expect(w.chat) else expect(w.chat, hold) end
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                fullUpdate(w)
+                if renew then
+                    if reload then expect(w.chat) else expect(w.chat, hold) end
+                elseif reload then expect(w.chat, done)
+                else expect(w.chat, hold, done) end
+                w:buffs()
+                if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+            end
+        end
+    end
+end)
+
+report("Break finish scenarios", 51)
