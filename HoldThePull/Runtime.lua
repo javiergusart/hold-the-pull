@@ -1117,10 +1117,18 @@ local function serverDeadline(at, now)
     if at then return at > now and GetServerTime() + (at - now) or 0 end
 end
 
-local function localDeadline(at)
+local function localDeadline(at, monotonicAt)
     if not isSecret(at) and type(at) == "number" then
-        local serverNow = GetServerTime()
-        if at <= serverNow + naturalFinishDelay then return GetTime() + math.max(0, at - serverNow) end
+        local now, serverNow = GetTime(), GetServerTime()
+        local remaining = at - serverNow
+        if remaining <= naturalFinishDelay then
+            -- The server clock rounds to seconds. Retain the precise deadline on the same client clock.
+            if at > 0 and not isSecret(monotonicAt) and type(monotonicAt) == "number"
+                and monotonicAt <= now + naturalFinishDelay and math.abs((monotonicAt - now) - remaining) < 1 then
+                return math.max(now, monotonicAt)
+            end
+            return now + math.max(0, remaining)
+        end
     end
 end
 
@@ -1143,7 +1151,9 @@ local function observeDeferred(pending, readings, event, now)
     end
     checkEnd(pending, readings, event, now)
     delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
-    if previousDeadline ~= pending.doneAt then delivery.doneServerAt = serverDeadline(pending.doneAt, now) end
+    if previousDeadline ~= pending.doneAt then
+        delivery.doneAt, delivery.doneServerAt = pending.doneAt, serverDeadline(pending.doneAt, now)
+    end
 end
 
 local function observe(event, setting, update)
@@ -1428,7 +1438,7 @@ local function save()
         retiredDrinkVariants = variants, retiredDrinkObservedSpells = observedSpells,
         retiredDrinkOccupiedIDs = occupied, retiredDrinkOccupancyGeneration = occupancyGeneration,
         qualifiedDrinkSlots = qualifiedSlots, qualifiedDrinkSpells = qualifiedSpells, retiredDrinkSlots = retiredSlots,
-        doneServerAt = doneServerAt }
+        doneAt = doneAt, doneServerAt = doneServerAt }
     savedDoneAt = doneAt
 end
 
@@ -1783,8 +1793,8 @@ local function restore(reloading)
                 and validDelivery(record.route, record.marker, record.native) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
                 local pending = restoreDelivery(record)
-                local doneAt = localDeadline(record.doneServerAt)
-                pending.doneServerAt = doneAt and record.doneServerAt
+                local doneAt = localDeadline(record.doneServerAt, record.doneAt)
+                pending.doneAt, pending.doneServerAt = doneAt, doneAt and record.doneServerAt
                 suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt,
                     signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
                     auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
@@ -1825,7 +1835,7 @@ local function restore(reloading)
     local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
-    local doneAt = delivery and localDeadline(resume.doneServerAt)
+    local doneAt = delivery and localDeadline(resume.doneServerAt, resume.doneAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
         signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
