@@ -1,22 +1,236 @@
 local addonName, addon = ...
-local installedVersion, pending, window
+local installedVersion, window, openMode, manualRequested
+local inWorld, loading, combat, eligibleAt, readingSince, retryQueued
+local frameName = "HoldThePullWhatsNewFrame"
+local startDelay, readDelay, retryDelay = 5, 5, 1
+local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
-local changes = table.concat({
-    "Fixed an early Done when you sat down at full health or drank with hidden mana.",
-    "Each distinct Hold banner can play a sound. After you reload your UI, you can still see the matching silent Done "
-        .. "if the addon recognizes the original group and sender.",
-    "Turn off Show What's New in General to skip automatic notes. Read them anytime with /htp whatsnew.",
-    "Extras",
-    "Fixed a case where Thank Buffers mistook a groupmate's buff for your own. "
-        .. "It now uses the caster's full name for /thank.",
-    "Turn on Show Fortitude Icon to see who has Fortitude on raid-style party frames.",
-}, "\n\n")
+local changes = {
+    { "New",
+        "Automatic notes wait until you're outside instances and out of combat.",
+        "Turn off Show What's New in General, or read the notes anytime with /htp whatsnew." },
+    { "Fixed",
+        "Sitting down to eat at full health or drinking with hidden mana no longer sends Done early.",
+        "Each distinct Hold banner can play a sound.",
+        "After a UI reload, you can still see a silent Done if the addon recognizes the original group and sender." },
+    { "Extras",
+        "Thank Buffers could mistake a groupmate's buff for your own. It now uses the caster's full name for /thank.",
+        "Show Fortitude Icon marks party members with Fortitude on raid-style party frames." },
+}
 
 local function rememberVersion()
     local db = HoldThePullDB
     if db.seenVersions[installedVersion] then return end
     db.seenVersions[installedVersion] = true
     db.lastSeenVersion = installedVersion
+end
+
+local function outsideCombat()
+    if combat then return false end
+    local ok, locked = pcall(InCombatLockdown)
+    if not ok or addon.isSecret(locked) or (locked ~= false and locked ~= nil) then return false end
+    local readable, fighting = pcall(UnitAffectingCombat, "player")
+    return readable and not addon.isSecret(fighting) and fighting == false
+end
+
+local function outsideInstance()
+    local ok, inside, instanceType = pcall(IsInInstance)
+    return ok and not addon.isSecret(inside) and not addon.isSecret(instanceType)
+        and inside == false and instanceType == "none"
+end
+
+local function interrupt()
+    openMode, readingSince = nil, nil
+    if window then window:Hide() end
+end
+
+local function onHide(frame)
+    if not openMode then return end
+    openMode, readingSince = nil, nil
+    if frame:IsShown() then
+        -- Hiding UIParent also fires OnHide. Clear the child's shown flag before the UI comes back.
+        frame:Hide()
+    elseif UIParent:IsVisible() and outsideCombat() then
+        -- Native Escape and both close buttons hide the window directly.
+        rememberVersion()
+    end
+end
+
+local function clamp(value, default, low, high)
+    if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then value = default end
+    return math.min(math.max(value, low), high)
+end
+
+local function placeWindow(frame, saved)
+    if type(saved) ~= "table" then saved = {} end
+    local viewWidth, viewHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    local availableWidth, availableHeight = viewWidth - math.min(32, viewWidth / 2),
+        viewHeight - math.min(32, viewHeight / 2)
+    local maxWidth, maxHeight = math.min(860, availableWidth), math.min(660, availableHeight)
+    local minWidth, minHeight = math.min(420, maxWidth), math.min(260, maxHeight)
+    local width = clamp(saved.width, 620, minWidth, maxWidth)
+    local height = clamp(saved.height, 380, minHeight, maxHeight)
+    local roomX, roomY = (availableWidth - width) / 2, (availableHeight - height) / 2
+    local x, y = clamp(saved.x, 0, -roomX, roomX), clamp(saved.y, 0, -roomY, roomY)
+
+    frame:SetResizeBounds(minWidth, minHeight, maxWidth, maxHeight)
+    frame:ClearAllPoints()
+    frame:SetSize(width, height)
+    frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+    HoldThePullDB.whatsNewWindow = { width = width, height = height, x = x, y = y }
+end
+
+local function createWindow()
+    local frame = CreateFrame("Frame", frameName, UIParent, "BasicFrameTemplateWithInset")
+    frame:Hide()
+    frame:SetFrameStrata("DIALOG")
+    frame:EnableMouse(true)
+    frame:SetMovable(true)
+    frame:SetResizable(true)
+    frame:SetClampedToScreen(true)
+    frame.TitleText:SetText("What's New in Hold the Pull " .. installedVersion)
+
+    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", scrollLeft, -scrollTop)
+    scroll:SetPoint("BOTTOMRIGHT", -scrollRight, scrollBottom)
+
+    local content = CreateFrame("Frame", nil, scroll)
+    scroll:SetScrollChild(content)
+    local rows = {}
+    local function addRow(text, font, inset, gap)
+        local label = content:CreateFontString(nil, "OVERLAY", font)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(true)
+        label:SetText(text)
+        rows[#rows + 1] = { label = label, inset = inset, gap = gap }
+    end
+    for sectionIndex, section in ipairs(changes) do
+        addRow(section[1], "GameFontNormalLarge", 0, sectionIndex == 1 and 0 or 17)
+        for index = 2, #section do
+            addRow(section[index], "GameFontHighlightMedium", 16, 7)
+        end
+    end
+
+    local function reflow(_, width, height)
+        local textWidth = math.max(1, width - scrollLeft - scrollRight)
+        local textHeight = 0
+        for _, row in ipairs(rows) do
+            local label = row.label
+            textHeight = textHeight + row.gap
+            label:ClearAllPoints()
+            label:SetPoint("TOPLEFT", content, "TOPLEFT", row.inset, -textHeight)
+            label:SetWidth(math.max(1, textWidth - row.inset))
+            textHeight = textHeight + label:GetStringHeight()
+        end
+        textHeight = textHeight + 4
+        content:SetSize(textWidth, textHeight)
+        scroll:UpdateScrollChildRect()
+        scroll.ScrollBar:SetShown(textHeight - (height - scrollTop - scrollBottom) >= 1)
+    end
+    frame:SetScript("OnSizeChanged", reflow)
+    frame:SetScript("OnShow", function() scroll:SetVerticalScroll(0) end)
+
+    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    close:SetSize(100, 22)
+    close:SetPoint("BOTTOM", 0, 14)
+    close:SetText(CLOSE)
+    close:SetScript("OnClick", function() frame:Hide() end)
+
+    local movingOrSizing
+    local function finishPositioning()
+        if not movingOrSizing then return end
+        movingOrSizing = nil
+        frame:StopMovingOrSizing()
+        frame:SetUserPlaced(false)
+        local centerX, centerY = frame:GetCenter()
+        local parentX, parentY = UIParent:GetCenter()
+        placeWindow(frame, { width = frame:GetWidth(), height = frame:GetHeight(),
+            x = centerX and parentX and centerX - parentX, y = centerY and parentY and centerY - parentY })
+    end
+
+    local titleBar = CreateFrame("Frame", nil, frame)
+    titleBar:SetPoint("TOPLEFT", 4, -2)
+    titleBar:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT", -28, -22)
+    titleBar:EnableMouse(true)
+    titleBar:RegisterForDrag("LeftButton")
+    titleBar:SetScript("OnDragStart", function()
+        movingOrSizing = true
+        frame:StartMoving()
+    end)
+    titleBar:SetScript("OnDragStop", finishPositioning)
+
+    local grip = CreateFrame("Button", nil, frame, "PanelResizeButtonTemplate")
+    grip:SetPoint("BOTTOMRIGHT", -10, 10)
+    grip:SetScript("OnMouseDown", function(_, button)
+        if button ~= "LeftButton" then return end
+        movingOrSizing = true
+        frame:StartSizing("BOTTOMRIGHT", true)
+    end)
+    grip:SetScript("OnMouseUp", finishPositioning)
+
+    frame:SetScript("OnHide", function(self)
+        finishPositioning()
+        onHide(self)
+    end)
+    placeWindow(frame, HoldThePullDB.whatsNewWindow)
+    table.insert(UISpecialFrames, frameName)
+    return frame
+end
+
+local function open(mode)
+    if window then
+        placeWindow(window, HoldThePullDB.whatsNewWindow)
+    else
+        window = createWindow()
+    end
+    openMode = mode
+    window:Show()
+    if window:IsVisible() then manualRequested = nil end
+end
+
+local function update()
+    if not installedVersion or not inWorld or loading then return end
+    if openMode and not window:IsVisible() then interrupt() end
+    local db = HoldThePullDB
+    local unseen = not db.seenVersions[installedVersion]
+    local automatic = unseen and db.showWhatsNew
+    if not manualRequested and not (openMode and unseen) and not automatic then return end
+
+    local now, delay = GetTime(), retryDelay
+    local safeToRead = outsideCombat()
+    if not openMode and UIParent:IsVisible() then
+        if manualRequested then
+            open("manual")
+        elseif now < eligibleAt then
+            delay = eligibleAt - now
+        elseif safeToRead and outsideInstance() then
+            open("automatic")
+        end
+    end
+
+    if openMode then
+        if not unseen then return end
+        if window:IsVisible() and safeToRead then
+            readingSince = readingSince or GetTime()
+            local remaining = readingSince + readDelay - now
+            if remaining <= 0 then
+                rememberVersion()
+                return
+            end
+            delay = math.min(delay, remaining)
+        else
+            readingSince = nil
+            if openMode == "automatic" then interrupt() end
+        end
+    end
+
+    if not retryQueued then
+        retryQueued = true
+        C_Timer.After(delay, function()
+            retryQueued = nil
+            update()
+        end)
+    end
 end
 
 local function load(freshInstall)
@@ -28,69 +242,52 @@ local function load(freshInstall)
     if type(db.lastSeenVersion) == "string" then
         db.seenVersions[db.lastSeenVersion] = true
     end
-    if freshInstall or not db.showWhatsNew then
-        rememberVersion()
-    elseif not db.seenVersions[version] then
-        pending = "automatic"
+    if freshInstall or not db.showWhatsNew then rememberVersion() end
+    update()
+end
+
+local function show()
+    if not installedVersion then return end
+    if openMode and window:IsVisible() then
+        openMode = "manual"
+        return
     end
+    manualRequested = true
+    update()
 end
 
 local function skipAutomatic()
     if not installedVersion then return end
     rememberVersion()
-    if pending == "automatic" then
-        pending = nil
-        if window then window:Hide() end
+    if openMode == "automatic" then interrupt() end
+end
+
+local function onEvent(event)
+    if event == "PLAYER_LOGIN" then
+        eligibleAt = GetTime() + startDelay
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        inWorld, eligibleAt = true, GetTime() + startDelay
+        interrupt()
+    elseif event == "PLAYER_LEAVING_WORLD" then
+        inWorld = nil
+        interrupt()
+    elseif event == "LOADING_SCREEN_ENABLED" then
+        loading = true
+        interrupt()
+    elseif event == "LOADING_SCREEN_DISABLED" then
+        loading = nil
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        combat = true
+        interrupt()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        combat = nil
+    elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
+        if window then placeWindow(window, HoldThePullDB.whatsNewWindow) end
+        return
+    else
+        return
     end
+    update()
 end
 
-local function createWindow()
-    local frame = CreateFrame("Frame", nil, UIParent, "BasicFrameTemplateWithInset")
-    frame:Hide()
-    frame:SetSize(440, 280)
-    frame:SetPoint("CENTER")
-    frame:SetFrameStrata("DIALOG")
-    frame:EnableMouse(true)
-    frame.TitleText:SetText("What's New in Hold the Pull " .. installedVersion)
-
-    local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
-    scroll:SetPoint("TOPLEFT", 20, -38)
-    scroll:SetPoint("BOTTOMRIGHT", -42, 48)
-    scroll.scrollBarHideable = true
-
-    local content = CreateFrame("Frame", nil, scroll)
-    local notes = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    notes:SetPoint("TOPLEFT")
-    notes:SetWidth(scroll:GetWidth())
-    notes:SetJustifyH("LEFT")
-    notes:SetText(changes)
-    content:SetSize(notes:GetWidth(), notes:GetStringHeight())
-    scroll:SetScrollChild(content)
-
-    local close = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-    close:SetSize(100, 22)
-    close:SetPoint("BOTTOM", 0, 14)
-    close:SetText(CLOSE)
-    close:SetScript("OnClick", function() frame:Hide() end)
-
-    frame:SetScript("OnShow", function(self)
-        if not pending then return end
-        if addon.access.inCombat() then
-            self:Hide()
-            return
-        end
-        rememberVersion()
-        pending = nil
-    end)
-    return frame
-end
-
-local function show(manual)
-    if not installedVersion or (window and window:IsVisible()) then return end
-    if manual then pending = "manual" end
-    if not pending or addon.access.inCombat() then return end
-    if not window then window = createWindow() end
-    window:Show()
-end
-
-addon.whatsNew = { load = load, show = show, skipAutomatic = skipAutomatic }
+addon.whatsNew = { load = load, show = show, skipAutomatic = skipAutomatic, onEvent = onEvent }

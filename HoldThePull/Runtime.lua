@@ -2072,15 +2072,11 @@ local function restore(reloading)
 end
 
 local function registerEvents(frame)
-    for _, event in ipairs({ "PLAYER_LEAVING_WORLD", "PLAYER_DEAD",
-        "PLAYER_STARTED_MOVING", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+    for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_STARTED_MOVING",
         "UNIT_AURA", "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
         frame:RegisterEvent(event)
     end
     addon.registerOptionalEvent(frame, restriction)
-    if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
-        addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
-    end
 end
 
 local function observeHome(event, unit, detail, observed)
