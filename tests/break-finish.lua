@@ -376,4 +376,45 @@ test("an unreadable change prevents a partial scan from confirming removal", fun
     end
 end)
 
-report("Break finish scenarios", 13)
+test("a cached removal waits for current spell and aura restrictions", function()
+    for _, restriction in ipairs({ "spell", "auras", "hidden update" }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        expect(w.chat, hold)
+        w:nextFrame()
+        w:power(client.secret)
+        w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }, 1
+        removed(w, 81)
+        if restriction == "spell" then w.secretSpells[430] = true else w.aurasSecret = true end
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if restriction == "hidden update" then fullUpdate(w) end
+        w:power(25)
+        expect(w.chat, hold)
+        w.secretSpells[430], w.aurasSecret = false, false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if restriction == "hidden update" then
+            expect(w.chat, hold)
+            w.secretIndex = nil
+            fullUpdate(w)
+        end
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("an added name with no spell preserves a new spell read in the same scan", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    local changed = w:drink(81, 30)
+    changed.spellId = 431
+    w.auras = { changed }
+    w:event("UNIT_AURA", "player", { addedAuras = { { name = "Drink", auraInstanceID = 81 } } })
+    w.secretSpells[431] = true
+    w:buffs()
+    expect(w.chat, hold)
+    w.secretSpells[430], w.secretSpells[431] = true, false
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 15)
