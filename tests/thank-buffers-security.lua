@@ -1,5 +1,5 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local expect = client.expect
 
@@ -12,8 +12,9 @@ local function world(db, change)
     end)
 end
 
-local function buff(unit, spellId)
-    return { isHelpful = true, sourceUnit = unit, spellId = spellId }
+local function buff(unit, spellId, id)
+    return { isHelpful = true, sourceUnit = unit, spellId = spellId, auraInstanceID = id,
+        isFromPlayerOrPlayerPet = true }
 end
 
 local function added(w, ...)
@@ -87,14 +88,13 @@ test("combat-queued thanks begin both cooldowns at the attempt even when the API
     w:advance(1)
     expect(w.emotes, "THANK Lin")
     w:advance(1)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
-    w.roster.target = { "Lin", "MoonGuard" }
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(297)
     added(w, buff("target"), buff("focus"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(1)
     added(w, buff("target"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other", "THANK Lin-MoonGuard")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other", "THANK Lin")
 end)
 
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
@@ -106,10 +106,10 @@ test("expired combat entries neither delay fresher casters nor start a cooldown"
     expect(w.emotes)
     w:advance(6)
     combat(w, false)
-    expect(w.emotes, "THANK Paz-Other")
+    expect(w.emotes, "THANK Paz Other")
     added(w, buff("target"))
     w:advance(2)
-    expect(w.emotes, "THANK Paz-Other", "THANK Lin")
+    expect(w.emotes, "THANK Paz Other", "THANK Lin")
 end)
 
 test("Thank Buffers honors enable and PvP settings even outside groups and with break zones off", function()
@@ -124,7 +124,7 @@ test("Thank Buffers honors enable and PvP settings even outside groups and with 
         expect(w.emotes)
         if setting then w:set(blocked, true) else w.zone = "none" end
         added(w, buff("focus"))
-        expect(w.emotes, "THANK Paz-Other")
+        expect(w.emotes, "THANK Paz Other")
     end
 end)
 
@@ -140,9 +140,9 @@ test("combat end shares the immediate window and the timer pauses for renewed co
     w:advance(1)
     expect(w.emotes, "THANK Lin")
     combat(w, false)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(2)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("paced attempts recheck both switches and PvP eligibility", function()
@@ -157,7 +157,7 @@ test("paced attempts recheck both switches and PvP eligibility", function()
         w:advance(2)
         expect(w.emotes, "THANK Lin")
         added(w, buff("focus"))
-        expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+        expect(w.emotes, "THANK Lin", "THANK Paz Other")
     end
 end)
 
@@ -213,14 +213,15 @@ test("queued buffs age out while pacing and repeats keep their original arrival 
     w:advance(2)
     expect(w.emotes, "THANK Lin")
     added(w, buff("focus"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("reload retains failed caster attempts but starts with an empty queue and pacing window", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
+    w.roster.target = { "Lin", "Vale" }
     w.emoteResult = false
     added(w, buff("target"), buff("focus"))
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
     w:event("PLAYER_LOGOUT")
 
     local reloadServerNow = w.serverNow + 1
@@ -231,7 +232,7 @@ test("reload retains failed caster attempts but starts with an empty queue and p
     end)
     w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
     expect(w.emotes)
-    w.roster.target = { "Lin", "MoonGuard" }
+    w.roster.target = { "Lin Vale" }
     added(w, buff("target"), buff("party1"))
     expect(w.emotes, "THANK Tao")
     w:advance(298)
@@ -239,7 +240,7 @@ test("reload retains failed caster attempts but starts with an empty queue and p
     expect(w.emotes, "THANK Tao")
     w:advance(1)
     added(w, buff("target"))
-    expect(w.emotes, "THANK Tao", "THANK Lin-MoonGuard")
+    expect(w.emotes, "THANK Tao", "THANK Lin Vale")
 end)
 
 test("reload discards malformed, expired, and future cooldowns", function()
@@ -262,7 +263,7 @@ test("reload discards malformed, expired, and future cooldowns", function()
     added(w, buff("party1"), buff("target"), buff("focus"))
     expect(w.emotes, "THANK Lin")
     w:advance(2)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("untagged caster stamps cannot restore a cooldown even if they match server time", function()

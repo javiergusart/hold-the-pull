@@ -140,8 +140,8 @@ local function thankWorld(db, change)
     end)
 end
 
-local function buffFrom(source, own)
-    return { isHelpful = true, sourceUnit = source, isFromPlayerOrPlayerPet = own }
+local function buffFrom(source, fromPlayerOrPet)
+    return { isHelpful = true, sourceUnit = source, isFromPlayerOrPlayerPet = fromPlayerOrPet ~= false }
 end
 
 local function addedBuffs(w, ...)
@@ -163,7 +163,7 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     w:event("PLAYER_LEAVING_WORLD")
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = { buff } })
-    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 1 }, removedAuraInstanceIDs = { 2 } })
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 2 } })
     w:event("UNIT_AURA", "target", { addedAuras = { buff } })
     expect(w.emotes)
     addedBuffs(w, buff)
@@ -181,15 +181,15 @@ test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources
     w:event("UNIT_AURA", secret, { addedAuras = { buff } })
     w:event("UNIT_AURA", "player", { isFullUpdate = secret, addedAuras = { buff } })
     w:event("UNIT_AURA", "player", { addedAuras = secret })
-    addedBuffs(w, unreadable, buffFrom("player"), buffFrom("pet", true), buffFrom("target", true),
-        buffFrom("npc"), buffFrom(nil), buffFrom(""), buffFrom(secret), buffFrom("target", secret),
+    addedBuffs(w, unreadable, buffFrom("player"), buffFrom("pet"),
+        buffFrom("npc", false), buffFrom(nil), buffFrom(""), buffFrom(secret),
         { sourceUnit = "target", isHelpful = false }, { sourceUnit = "target", isHelpful = secret })
     expect(w.emotes)
     addedBuffs(w, buff)
     expect(w.emotes, "THANK Lin")
 end)
 
-test("Thank Buffers skips unusable names and addresses valid cross-realm casters", function()
+test("Thank Buffers skips unusable names and addresses a caster by first name and surname", function()
     local w = thankWorld({ thankBuffers = true })
     for _, fields in ipairs({ {}, { "" }, { w.api.UNKNOWNOBJECT }, { secret }, { "Lin", secret } }) do
         w.roster.target = fields
@@ -203,7 +203,7 @@ test("Thank Buffers skips unusable names and addresses valid cross-realm casters
     w:advance(2)
     w.api.UNKNOWNOBJECT = nil
     addedBuffs(w, buffFrom("focus"))
-    expect(w.emotes, "THANK Unknown", "THANK Paz-Other")
+    expect(w.emotes, "THANK Unknown", "THANK Paz Other")
 end)
 
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
