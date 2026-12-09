@@ -936,15 +936,15 @@ end
 local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
-    local durationUnclear
+    local finishUncertain
     if owner.signalEnd and observation.live then
         local replacement = observation.anonymous and not tracked.anonymous
-        durationUnclear = observation.anonymous or observation.missingIdentity
+        finishUncertain = not observation.complete or observation.missingIdentity
         for id, spell in pairs(observation.ids) do
             local original = tracked.ids[id]
             local before = tracked.signalExpires and tracked.signalExpires[id]
             local expires = observation.expires and observation.expires[id]
-            if not expires then durationUnclear = true end
+            if not expires then finishUncertain = true end
             if not original or (original > 0 and spell > 0 and spell ~= original)
                 or (expires and (not before or expires > before + 0.001)) then replacement = true end
         end
@@ -954,10 +954,14 @@ local function checkEnd(owner, readings, event, now)
             tracked.signalExpires, tracked.clockOffset = nil, nil
         end
     end
+    if owner.signalEnd and event == "UNIT_AURA" and not observation.complete and not observation.removed then
+        -- A hidden change can introduce a second drink even while the first is still visible.
+        tracked.anonymous = true
+    end
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     if owner.signalEnd and observation.live
         and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
-        durationUnclear = true
+        finishUncertain = true
     end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     local visible = spellsReadable and observation.live
@@ -985,11 +989,11 @@ local function checkEnd(owner, readings, event, now)
             tracked.signalExpires, tracked.clockOffset = observation.expires, GetServerTime() - now
         end
         owner.signalEnd, owner.doneAt = true, nil
-        if moved then durationUnclear = nil end
+        if moved then finishUncertain = nil end
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
-    owner.endConfirmed = owner.signalEnd and ((visible and not durationUnclear) or ended)
+    owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
         or (ended and owner.auraCleared
         and (not tracked.food or not resourceEnabled("food") or resource(readings, "food") ~= nil)
         and (not tracked.drink or not resourceEnabled("drink") or mana ~= nil or noManaPool))
