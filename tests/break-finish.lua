@@ -475,8 +475,9 @@ end)
 
 test("MEAL-EARLY-REMOVAL an early removal on the Hold frame stays early when checked on the next frame", function()
     local w = immediate()
-    w:buffs(w:drink(81, 0.06))
-    w:advance(0.005)
+    local removedAt = draw(5) / 1024
+    w:buffs(w:drink(draw(100000), removedAt + 0.05 + draw(8) / 1024))
+    w:advance(removedAt)
     w:buffs()
     expect(w.chat, hold)
     w:nextFrame()
@@ -594,12 +595,15 @@ test("starting a drink in combat waits for an unrestricted observation", functio
 end)
 
 test("MEAL-COMBAT a pull mid-drink holds until combat ends and a scan proves absence", function()
-    local w = startedDrink(81, 30)
+    local w = startedDrink(draw(100000), 15 + draw(50))
     w.combat, w.aurasSecret = true, true
     w:event("PLAYER_REGEN_DISABLED")
     w:buffs()
-    w:power(100)
-    w:advance(3)
+    for _ = 1, draw(4) do
+        if draw(2) == 1 then w:event("PLAYER_STARTED_MOVING") else fullUpdate(w) end
+        w:power(100)
+    end
+    w:advance(draw(32) / 4)
     expect(w.chat, hold)
 
     w.combat, w.aurasSecret = false, false
@@ -816,13 +820,14 @@ end)
 
 test("MEAL-NAME a replacement with a missing name keeps the previous Done out of chat", function()
     local w = immediate()
-    local first = { spellId = 90001, auraInstanceID = 71, name = "Drink" }
-    local second = { spellId = 90001, auraInstanceID = 72 }
+    local id, spell = draw(100000), 2000000 + draw(1000)
+    local first = { spellId = spell, auraInstanceID = id, name = "Drink" }
+    local second = { spellId = spell, auraInstanceID = id + draw(50) }
     w:buffs(first)
     w:nextFrame()
     w:power(client.secret)
     w.auras = {}
-    removed(w, 71)
+    removed(w, id)
     w.auras = { second }
     w:event("UNIT_AURA", "player", { addedAuras = { second } })
     w:power(25)
@@ -837,12 +842,15 @@ end)
 
 test("MEAL-SHIELD a readable shield update preserves a matching removal in the same event", function()
     local w = immediate()
-    local fortitude = { spellId = 1243, name = "Power Word: Fortitude", auraInstanceID = 73 }
-    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 74 }
-    w:buffs(w:drink(71), fortitude, shield)
+    local id = draw(100000)
+    local fortitude = { spellId = 1243, name = "Power Word: Fortitude", auraInstanceID = id + 1 }
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = id + 2 }
+    local hidden = draw(2)
+    local buffs = hidden == 1 and { fortitude, shield } or { shield, fortitude }
+    w:buffs(w:drink(id), unpack(buffs))
     w:nextFrame()
-    w.auras, w.secretIndex = { fortitude, shield }, 1
-    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 }, removedAuraInstanceIDs = { 71 } })
+    w.auras, w.secretIndex = buffs, hidden
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { shield.auraInstanceID }, removedAuraInstanceIDs = { id } })
     expect(w.chat, hold, done)
 end)
 

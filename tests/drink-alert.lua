@@ -945,90 +945,6 @@ test("explicit combat plus aura loss rearms a later drink without requiring move
     expect(w.chat, partyHold, partyDone, partyHold, partyDone)
 end)
 
-test("a different member in the same party preserves the break until aura loss", function()
-    local w = immediate()
-    w:buffs(w:drink())
-    w:nextFrame()
-    w.roster.party1 = { "Nia" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, partyHold)
-    w:buffs()
-    expect(w.chat, partyHold, partyDone)
-    w:event("GROUP_ROSTER_UPDATE")
-    w:power(100)
-    expect(w.chat, partyHold, partyDone)
-end)
-
-test("a departure confirmed by a complete PARTY roster still waits for aura loss", function()
-    local w = immediate(nil, function(world) world.roster.party2 = nil end)
-    w:buffs(w:drink())
-    expect(w.chat, partyHold)
-    w:nextFrame()
-
-    w.roster.party1, w.roster.party2 = { "Nia" }, { "Paz", "Other" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, partyHold)
-    w:buffs()
-    expect(w.chat, partyHold, partyDone)
-    w:event("GROUP_ROSTER_UPDATE")
-    w:power(100)
-    expect(w.chat, partyHold, partyDone)
-end)
-
-test("a departure confirmed by a partial RAID roster still waits for aura loss", function()
-    local w = immediate(nil, function(world)
-        world.group = "RAID"
-        world.api.GetNumGroupMembers = function() return 5 end
-        world.roster.raid3 = { "Uma" }
-    end)
-    w:buffs(w:drink())
-    local raidHold, raidDone = "RAID " .. hold, "RAID " .. done
-    expect(w.chat, raidHold)
-    w:nextFrame()
-
-    w.roster.raid2, w.roster.raid3, w.roster.raid4 = { "Nia" }, { "Paz", "Other" }, { "Kai" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, raidHold)
-    w:buffs()
-    expect(w.chat, raidHold, raidDone)
-    w:event("GROUP_ROSTER_UPDATE")
-    w:power(100)
-    expect(w.chat, raidHold, raidDone)
-end)
-
-test("a PARTY break continues while unreadable slots can account for missing names", function()
-    local w = immediate(nil, function(world) world.roster.party2 = nil end)
-    w:buffs(w:drink())
-    expect(w.chat, partyHold)
-    w:nextFrame()
-
-    w.roster.party1, w.roster.party2 = nil, { "Paz", "Other" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, partyHold)
-
-    w.roster.party1 = { "Lin" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, partyHold)
-    w:power(100)
-    expect(w.chat, partyHold, partyDone)
-end)
-
-test("a PARTY break continues when a slot becomes readable after an idle roster change", function()
-    local w = immediate()
-    w.roster.party1, w.roster.party2 = { "Nia" }, nil
-    w:event("GROUP_ROSTER_UPDATE")
-
-    w:buffs(w:drink())
-    expect(w.chat, partyHold)
-    w:nextFrame()
-
-    w.roster.party2 = { "Paz", "Other" }
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, partyHold)
-    w:power(100)
-    expect(w.chat, partyHold, partyDone)
-end)
-
 test("a home conversion completes on the current home route without a readable roster", function()
     local w = immediate()
     w:buffs(w:drink())
@@ -2894,20 +2810,6 @@ test("return waits for a readable aura scan before resuming the same drink", fun
     assert(#w.markers == 1 and not w.secretAuraRead)
 end)
 
-test("two real mana gains determine the estimate, with duplicates ignored", function()
-    local w = new()
-    w:buffs(w:drink(1, 60))
-    manaAfter(w, 0.3, 30, "UNIT_POWER_FREQUENT")
-    expect(w.chat)
-    manaAfter(w, 0.5, 30)
-    w:event("UNIT_POWER_UPDATE", "party1", "MANA")
-    w:event("UNIT_POWER_FREQUENT", "player", "ENERGY")
-    expect(w.chat)
-    manaAfter(w, 1.5, 35)
-    expect(w.chat, partyHold .. " (ready in about 26s)")
-    assert(w.markers[1]:match("^PARTY D3:%x+:26$"))
-end)
-
 local function twoPlayers(w)
     w.roster.party2, w.roster.raid3 = nil, nil
     w.api.GetNumGroupMembers = function() return 2 end
@@ -4490,16 +4392,6 @@ test("health gains can announce Food refreshed past its original deadline", func
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:4$"))
 end)
 
-test("health uses measured gains capped by remaining aura duration", function()
-    local w = new()
-    w:buffs(w:food(2, 4.8))
-    healthAfter(w, 0.2, 82)
-    expect(w.chat)
-    healthAfter(w, 1.3, 84)
-    expect(w.chat, partyHold .. " (ready in about 3s)")
-    assert(w.markers[1]:match("^PARTY D3:%x+:3$"))
-end)
-
 for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, scenario in ipairs({
         { name = "distinct high-mana Drink", seconds = 2 },
@@ -4552,16 +4444,8 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-test("a single gain or a raw expiration field alone provides no estimate", function()
+test("a raw expiration field alone provides no estimate", function()
     local w = new()
-    w:buffs(w:drink(1, 60))
-    manaAfter(w, 0.2, 30)
-    expect(w.chat)
-    w:advance(2.3)
-    expect(w.chat, partyHold)
-    assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
-
-    w = new()
     local drink = w:drink(1)
     drink.expirationTime = 60
     w:buffs(drink)
@@ -4688,17 +4572,6 @@ test("a raid warning becomes ready while the fallback banner waits for an ETA", 
     expect(w.markers)
 end)
 
-test("a max-power event and an unchanged power event do not count as gains", function()
-    local w = new()
-    w:buffs(w:drink(1, 60))
-    manaAfter(w, 0.5, 30, "UNIT_MAXPOWER")
-    manaAfter(w, 0.5, 35)
-    manaAfter(w, 0.5, 35, "UNIT_POWER_FREQUENT")
-    expect(w.chat)
-    manaAfter(w, 0.5, 40)
-    expect(w.chat, partyHold .. " (ready in about 12s)")
-end)
-
 for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, copied in ipairs({ false, true }) do
         test(("%s pending Drink ID is occupied, copied reload %s"):format(route, tostring(copied)), function()
@@ -4803,31 +4676,6 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     expect(concealed.chat, partyHold, partyDone)
 end)
 
-for _, secondGain in ipairs({ true, false }) do
-    test("a newly readable party route samples mana with a second gain " .. tostring(secondGain), function()
-        local w = new()
-        local inRaid = w.api.IsInRaid
-        w.api.IsInRaid = function() return secret end
-        w:buffs(w:drink(1, 45))
-        w:advance(3)
-        w.api.IsInRaid = inRaid
-        w:event("UNIT_AURA", "player")
-        manaAfter(w, 0.5, 30)
-        w:advance(0.5)
-        if secondGain then
-            w:power(35)
-            expect(w.chat, partyHold .. " (ready in about 7s)")
-            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:7$"))
-        else
-            w:advance(1.49)
-            expect(w.chat)
-            w:advance(0.01)
-            expect(w.chat, partyHold)
-            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
-        end
-    end)
-end
-
 for _, id in ipairs({ 2, 3 }) do
     test("Drink " .. id .. " measures two new gains after its predecessor expires", function()
         local w = new()
@@ -4905,4 +4753,47 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 599)
+for _, membership in ipairs({ "replacement", "departure", "partial raid", "unreadable member", "idle change" }) do
+    property("MEAL-ROSTER a break continues through " .. membership, function(draw)
+        local raid = membership == "partial raid"
+        local w = immediate(nil, function(world)
+            if raid then
+                world.group = "RAID"
+                world.api.GetNumGroupMembers = function() return 5 end
+                world.roster.raid3 = { "Uma" }
+            elseif membership == "departure" or membership == "unreadable member" then
+                world.roster.party2 = nil
+            end
+        end)
+        local channel = w.group .. " "
+        local substitute = { ({ "Nia", "Mali", "Ana" })[draw(3)] }
+        if membership == "idle change" then
+            w.roster.party1, w.roster.party2 = substitute, nil
+            w:event("GROUP_ROSTER_UPDATE")
+        end
+        w:buffs(w:drink(draw(100000), 10 + draw(60)))
+        expect(w.chat, channel .. hold)
+        w:nextFrame()
+        if raid then
+            w.roster.raid2, w.roster.raid3, w.roster.raid4 = substitute, { "Paz", "Other" }, { "Kai" }
+        else
+            w.roster.party1, w.roster.party2 = substitute, { "Paz", "Other" }
+            if membership == "unreadable member" then w.roster.party1 = nil end
+        end
+        for _ = 1, draw(4) do w:event("GROUP_ROSTER_UPDATE") end
+        expect(w.chat, channel .. hold)
+        if membership == "unreadable member" then
+            w.roster.party1 = { "Lin" }
+            w:event("GROUP_ROSTER_UPDATE")
+            expect(w.chat, channel .. hold)
+        end
+        if membership == "idle change" or membership == "unreadable member" then w:power(100)
+        else w:buffs() end
+        expect(w.chat, channel .. hold, channel .. done)
+        w:event("GROUP_ROSTER_UPDATE")
+        w:power(100)
+        expect(w.chat, channel .. hold, channel .. done)
+    end)
+end
+
+report("Drink and food scenarios", 594)

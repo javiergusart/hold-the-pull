@@ -139,8 +139,8 @@ property("MEAL-ETA", 96, function(i, draw)
     if lateRoute then w.api.IsInRaid = function() return secret end end
     local id, start = draw(100000), 5 + draw(25)
     w.health, w.mana = start, start
-    local firstGain, gain, interval = draw(9), 2 + draw(8), draw(6) / 8
-    local cap = 6 + draw(50)
+    local firstGain, gain, interval = 1 + draw(8), 2 + draw(8), draw(6) / 8
+    local cap = i % 4 == 0 and 3 + draw(12) / 8 or 6 + draw(50)
     local openAt = lateRoute and 3 + draw(12) / 8 or 0
     local meal = food and w:food(id, openAt + cap) or w:drink(id, openAt + cap)
     local refill = food and w.heal or w.power
@@ -149,12 +149,16 @@ property("MEAL-ETA", 96, function(i, draw)
         w:advance(openAt)
         expect(w.chat)
         w.api.IsInRaid = readRaid
-        update(w)
+        if i % 3 == 0 then update(w) else w:event("UNIT_AURA", "player") end
     end
-    w:advance(0.25)
-    refill(w, start + firstGain)
+    w:advance(0.125)
+    if not food then w:power(start + 1, "UNIT_MAXPOWER") end
+    w:advance(0.125)
+    refill(w, start + firstGain, "UNIT_POWER_FREQUENT")
     w:advance(interval / 2)
     refill(w, start + firstGain)
+    w:event("UNIT_POWER_UPDATE", "party1", "MANA")
+    w:event("UNIT_POWER_FREQUENT", "player", "ENERGY")
     expect(w.chat)
     expect(w.markers)
     w:advance(interval / 2)
