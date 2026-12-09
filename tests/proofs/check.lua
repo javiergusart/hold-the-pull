@@ -707,7 +707,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, "B")
         w.group, w.mana = route, 25
         w:buffs(w:drink(3))
-        check(#delivered == 3)
+        check(#delivered == 4, "the superseded finish cannot block the third Hold")
         if leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
         w:event("GROUP_JOINED", 1, "C")
         if not leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
