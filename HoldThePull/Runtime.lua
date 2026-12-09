@@ -1097,8 +1097,9 @@ local function observe(event, setting, update)
         or (state and state.delivery)
     local boundary = boundaries[event]
     local db = HoldThePullDB
-    if state and state.delivery and state.delivery.route == "INSTANCE_CHAT" and not groupEvents[event] then
-        channels.observeInstanceRoster(state.delivery, channels.instanceMembership())
+    if (next(suspendedFinishes) or (state and state.delivery and state.delivery.route == "INSTANCE_CHAT"))
+        and not groupEvents[event] then
+        channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership(), suspendedFinishes)
     end
     if not state and not scan and not (retiredDrink and boundary) then return end
     if not state and event == "SETTINGS" and not next(suspendedFinishes) then return end
@@ -1843,9 +1844,9 @@ local function restoreEntry(entry)
     for _, instance in ipairs(entry.instances) do
         local delivery = state and state.delivery
         if instance.event then
-            channels.observeSenderInstance(instance.event, instance.id, delivery, instance.member)
+            channels.observeSenderInstance(instance.event, instance.id, delivery, instance.member, suspendedFinishes)
         else
-            channels.observeInstanceRoster(delivery, instance.member)
+            channels.observeInstanceRoster(delivery, instance.member, suspendedFinishes)
         end
     end
     if state and state.delivery then channels.inDeliveryHome(state.delivery) end
@@ -1861,9 +1862,9 @@ local function onEvent(event, unit, detail)
         local changed = observeHome(event, unit, detail)
         if not isSecret(unit) and unit and unit == _G.LE_PARTY_CATEGORY_INSTANCE then
             changed = channels.observeSenderInstance(event, detail, state and state.delivery,
-                channels.instanceMembership()) or changed
+                channels.instanceMembership(), suspendedFinishes) or changed
         else
-            channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership())
+            channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership(), suspendedFinishes)
         end
         if not changed and (event == "GROUP_JOINED" or event == "GROUP_FORMED") then return end
     end
