@@ -12,7 +12,8 @@ Hold the Pull 1.1.0 helps your WoW Forever group know when to wait and when to p
 
 - **When to say Hold.** Food and drink alerts are both on by default. Drinks normally qualify below 60% mana. You can change the cutoff in 5% steps or set it to 0% to disable drink alerts. At a nonzero cutoff, a recognized drink can still qualify when WoW hides your mana. Turn on **Only When Low on a Key Heal** to require the game to confirm you lack the mana for the heal you picked.
 - **How long to wait.** Hold can include an estimate based on your measured health or mana gains, capped by the time left on the buff. Chat and banner estimates have separate switches. If the addon can’t calculate a time, it leaves the estimate out. Turning an output off won’t hold up a short break just to estimate a time for that output.
-- **When to say Done.** With **Announce When Done** on, movement, a genuine refill, or losing the last recognized food or drink buff can end an announced break. Sitting down with full health doesn’t count as a refill. If a biscuit break tracks both bars, a refill counts only when both are full and at least one rose from below full. Natural expiry normally adds a one-second wait. If plain water runs out while mana is hidden, Done can wait for a readable mana value.
+- **When to say Done.** With **Announce When Done** on, moving, refilling, or losing your last food or drink buff outside combat can send Done. Standing up early can send it even if your mana is still low. Sitting down with full health doesn’t count as a refill. If a biscuit break tracks both bars, a refill counts only when both are full and at least one rose from below full. Natural expiry normally adds a one-second wait. If plain water runs out while mana is hidden, Done can wait for a readable mana value.
+- **If a fight starts.** Your break continues while you still have the food or drink buff. Health or mana changes during combat won’t send Done. If the addon sees the last meal buff end in combat, it uses the Interrupted line in group chat and clears the matching Hold silently for groupmates using the updated addon. The default is `Break interrupted, back in the fight.` It never goes to raid warning.
 - **If the group changes.** A pending Done can go out in an enabled zone when the original group and an eligible way to reach it are available again. Starting another drink can postpone a waiting Done until that break ends.
 
 ## Who sees the alert?
@@ -27,7 +28,7 @@ If the realm allows addon messages, regular party or raid members who also use H
 
 1. Install **HoldThePull** for your WoW Forever installation with the CurseForge app. If you install the release ZIP manually, extract it into that installation’s `Interface/AddOns` folder. The resulting path should be `Interface/AddOns/HoldThePull/HoldThePull_Camelot.toc`.
 2. Enable **HoldThePull** in the character-select **AddOns** list. In game, type `/htp test` for a private banner preview.
-3. Type `/htp` to open Settings. Under **Chat**, you can edit **Group Chat Line**, hover to read your draft, and press Enter or leave the field to save it. **Reset** restores the default Hold line.
+3. Type `/htp` to open Settings. Under **Chat**, edit **Group Chat Line** for Hold, **Done Chat Line** for a normal finish, or **Interrupted Chat Line** for a break cut short in combat. Hover to read the draft and press Enter or leave the field to save it. A blank line or its **Reset** button restores just that message’s default.
 
 ## Settings and shortcuts
 
