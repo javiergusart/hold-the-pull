@@ -947,8 +947,11 @@ end
 local function refillReading(sample, current, maximum, visible)
     if not current or sample.below ~= maximum then sample.below = nil end
     if current and current < maximum then
-        sample.initiallyFull = nil
+        sample.initiallyFull = false
         if visible then sample.below = maximum end
+    elseif current and sample.initiallyFull == nil then
+        -- A bar first seen at full can accompany a refill. It cannot prove a gain of its own.
+        sample.initiallyFull = maximum
     end
     local full = current and current == maximum
     return full and (sample.below == maximum or sample.initiallyFull == maximum), full and sample.below == maximum
@@ -961,8 +964,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and needsResource(tracked, kind) then
             local current, maximum, noPool = resource(readings, kind)
-            local initiallyFull = current and current == maximum and maximum
-            local sample = baseline[kind] or { auras = {}, initiallyFull = initiallyFull }
+            local sample = baseline[kind] or { auras = {} }
             baseline[kind] = sample
             -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
             local ready = refillReading(sample, current, maximum, visibleIDs ~= nil)
@@ -972,7 +974,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                 for id in pairs(ids) do
                     if tracked.ids[id] and not sample.auras[id] then
                         local expires = observation.expires and observation.expires[id]
-                        sample.auras[id] = { initiallyFull = initiallyFull, expires = expires }
+                        sample.auras[id] = { expires = expires }
                     end
                 end
             end
@@ -1112,7 +1114,9 @@ local function checkEnd(owner, readings, event, now)
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local observedMove = moved and (ended or (visible and auras.allVisible(tracked.ids, observation.ids)))
-    if not delivery.holdFrame and (full or observedMove) then
+    local confirmedSignal = not delivery.holdFrame and (full or observedMove)
+    local hiddenMove = moved and not clearScan and not replacement and next(tracked.ids)
+    if confirmedSignal or hiddenMove then
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
@@ -1122,11 +1126,10 @@ local function checkEnd(owner, readings, event, now)
             end
             tracked.pendingUpdates = nil
         end
-        owner.signalEnd, owner.doneAt, owner.refill = true, nil, nil
-        finishUncertain = nil
-    elseif moved and not clearScan and not replacement and next(tracked.ids) then
-        -- Recheck the move against this meal's spell, instance and expiry when it becomes readable.
         owner.signalEnd, owner.doneAt = true, nil
+        if confirmedSignal then
+            owner.refill, finishUncertain = nil, nil
+        end
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end

@@ -711,13 +711,15 @@ local function readDelta(update, observation, occupiedIDs)
     end
     if not readable or isSecret(removed) then return end
     -- An unseen update could be a replacement drink. Only the full scan can settle that case.
-    if unseenUpdate then return true end
-    local ids = {}
-    for _, id in ipairs(removed or {}) do
-        if not positiveInteger(id) then return end
-        ids[id] = true
+    if not unseenUpdate then
+        local ids = {}
+        for _, id in ipairs(removed or {}) do
+            if not positiveInteger(id) then return end
+            ids[id] = true
+        end
+        observation.removed = ids
     end
-    observation.removed = ids
+    observation.scopedUpdate = true
     return true
 end
 
@@ -757,6 +759,14 @@ local function observePendingUpdates(tracked, observation)
 end
 
 local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
+    if auraUpdate and tracked.signalExpires then
+        for id, before in pairs(tracked.signalExpires) do
+            -- A later change can supersede the move before we learn the earlier renewal's expiry.
+            local hidden = not (observation.expires and observation.expires[id])
+            if before == false and ((observation.changed and observation.changed[id])
+                or (hidden and not observation.scopedUpdate)) then tracked.signalExpires[id] = nil end
+        end
+    end
     if not observation.unrestricted then
         if auraUpdate and tracked.removed then
             tracked.anonymous, tracked.removed, tracked.hidden = true, nil, nil
@@ -766,11 +776,6 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     local ids = tracked.ids
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
-    if observation.changed and tracked.signalExpires then
-        for id in pairs(observation.changed) do
-            if tracked.signalExpires[id] == false then tracked.signalExpires[id] = nil end
-        end
-    end
     if observation.otherBuffs and tracked.signalExpires then
         for id in pairs(observation.otherBuffs) do tracked.signalExpires[id] = nil end
     end
