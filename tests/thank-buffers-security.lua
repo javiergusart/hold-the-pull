@@ -32,6 +32,21 @@ local function updated(w, ...)
     w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { ... } })
 end
 
+local function recordAttemptTimes(w)
+    local times = {}
+    local performEmote = w.api.C_ChatInfo.PerformEmote
+    w.api.C_ChatInfo.PerformEmote = function(emote, name)
+        times[#times + 1] = w.now
+        return performEmote(emote, name)
+    end
+    return times
+end
+
+local function threeCasters(w)
+    w.roster.party1, w.playerUnits.party1 = { "Tao" }, true
+    return timedBuff("target", 1243, 10), timedBuff("focus", 1243, 20), timedBuff("party1", 1243, 30)
+end
+
 local combat = client.setCombat
 
 local function restrictedUpdate(w, ...)
@@ -242,19 +257,17 @@ test("regen resolves secret or throwing fields of added and updated auras by ins
     end
 end)
 
-test("a mixed aura update processes both casters and shares their cooldowns", function()
+test("one mixed aura event thanks three casters in order before it returns", function()
     local w = world()
-    local lin, paz = buff("target", 1243, 10), buff("focus", 1243, 20)
-    w.auras = { lin, paz }
-    w:event("UNIT_AURA", "player", { addedAuras = { lin }, updatedAuraInstanceIDs = { 10, 20 } })
-    assert(#w.emotes == 1)
-    w:advance(2)
-    local attempts = { unpack(w.emotes) }
-    table.sort(attempts)
-    expect(attempts, "THANK Lin", "THANK Paz Other")
-    w:event("UNIT_AURA", "player", { addedAuras = { paz }, updatedAuraInstanceIDs = { 10 } })
-    w:advance(2)
-    assert(#w.emotes == 2)
+    local times = recordAttemptTimes(w)
+    local lin, paz, tao = threeCasters(w)
+    w.auras = { lin, paz, tao }
+    w:advance(10)
+    w:event("UNIT_AURA", "player", { addedAuras = { lin }, updatedAuraInstanceIDs = { 10, 20, 30 } })
+    expect(w.emotes, "THANK Lin", "THANK Paz Other", "THANK Tao")
+    expect(times, 10, 10, 10)
+    w:event("UNIT_AURA", "player", { addedAuras = { paz }, updatedAuraInstanceIDs = { 10, 30 } })
+    expect(times, 10, 10, 10)
 end)
 
 test("regen checks deferred auras again for cast eligibility", function()
@@ -361,8 +374,9 @@ test("UnitName targets preserve surnames and strip synthetic realm suffixes", fu
     end
 end)
 
-test("combat-queued thanks begin both cooldowns at the attempt even when the API returns false", function()
+test("the caster cooldown starts at the combat-end attempt even when the API returns false", function()
     local w = world()
+    local times = recordAttemptTimes(w)
     w.emoteResult = false
     combat(w, true)
     added(w, buff("target"), buff("target"))
@@ -372,17 +386,16 @@ test("combat-queued thanks begin both cooldowns at the attempt even when the API
     combat(w, false)
     expect(w.emotes, "THANK Lin")
     added(w, buff("target"), buff("focus"))
-    w.serverNow = w.serverNow + 500
-    w:advance(1)
-    expect(w.emotes, "THANK Lin")
-    w:advance(1)
     expect(w.emotes, "THANK Lin", "THANK Paz Other")
-    w:advance(297)
+    expect(times, 30, 30)
+    w.serverNow = w.serverNow + 500
+    w:advance(299)
     added(w, buff("target"), buff("focus"))
     expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(1)
     added(w, buff("target"))
     expect(w.emotes, "THANK Lin", "THANK Paz Other", "THANK Lin")
+    expect(times, 30, 30, 330)
 end)
 
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
@@ -396,7 +409,6 @@ test("expired combat entries neither delay fresher casters nor start a cooldown"
     combat(w, false)
     expect(w.emotes, "THANK Paz Other")
     added(w, buff("target"))
-    w:advance(2)
     expect(w.emotes, "THANK Paz Other", "THANK Lin")
 end)
 
@@ -413,102 +425,102 @@ test("Thank Buffers honors enable and PvP settings even outside groups and with 
         if setting then w:set(blocked, true) else w.zone = "none" end
         added(w, buff("focus"))
         expect(w.emotes, "THANK Paz Other")
-    end
-end)
-
-test("combat end shares the immediate window and the timer pauses for renewed combat", function()
-    local w = world()
-    added(w, buff("target"))
-    combat(w, true)
-    added(w, buff("focus"))
-    combat(w, false)
-    expect(w.emotes, "THANK Lin")
-    w:advance(1)
-    combat(w, true)
-    w:advance(1)
-    expect(w.emotes, "THANK Lin")
-    combat(w, false)
-    expect(w.emotes, "THANK Lin", "THANK Paz Other")
-    w:advance(2)
-    expect(w.emotes, "THANK Lin", "THANK Paz Other")
-end)
-
-test("paced attempts recheck both switches and PvP eligibility", function()
-    for _, blocked in ipairs({ "enabled", "thankBuffers", "arena", "pvp" }) do
-        local w = world()
-        added(w, buff("target"), buff("focus"))
-        local setting = w.option.settings[blocked]
         if setting then w:set(blocked, false) else w.zone = blocked end
-        w:advance(2)
-        expect(w.emotes, "THANK Lin")
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Paz Other")
         if setting then w:set(blocked, true) else w.zone = "none" end
-        w:advance(2)
-        expect(w.emotes, "THANK Lin")
-        added(w, buff("focus"))
-        expect(w.emotes, "THANK Lin", "THANK Paz Other")
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Paz Other", "THANK Lin")
     end
 end)
 
-test("the queue paces twelve distinct casters with one drain timer at a time", function()
+test("combat end immediately thanks confirmed and recovered casters in order", function()
     local w = world()
-    local attemptTimes = {}
-    local performEmote = w.api.C_ChatInfo.PerformEmote
-    w.api.C_ChatInfo.PerformEmote = function(emote, name)
-        attemptTimes[#attemptTimes + 1] = w.now
-        return performEmote(emote, name)
-    end
-    local after = w.api.C_Timer.After
-    local scheduled = 0
-    w.api.C_Timer.After = function(delay, callback)
-        scheduled = scheduled + 1
-        assert(scheduled == 1)
-        after(delay, function()
-            scheduled = scheduled - 1
-            callback()
-        end)
-    end
-    local expected = {}
+    local times = recordAttemptTimes(w)
+    local lin, paz, tao = threeCasters(w)
+    added(w, lin)
     combat(w, true)
-    for index = 1, 14 do
+    added(w, paz, buff(client.secret, 1243, 30))
+    expect(w.emotes, "THANK Lin")
+    w.auras = { lin, paz, tao }
+    combat(w, false)
+    expect(w.emotes, "THANK Lin", "THANK Paz Other", "THANK Tao")
+    expect(times, 0, 0, 0)
+    combat(w, true)
+    updated(w, 10, 20, 30)
+    combat(w, false)
+    expect(times, 0, 0, 0)
+end)
+
+test("separate aura events thank three casters in the same frame", function()
+    local w = world()
+    local times = recordAttemptTimes(w)
+    local lin, paz, tao = threeCasters(w)
+    w.auras = { lin, paz, tao }
+    w:advance(17)
+    updated(w, 20)
+    expect(w.emotes, "THANK Paz Other")
+    added(w, tao)
+    expect(w.emotes, "THANK Paz Other", "THANK Tao")
+    updated(w, 10)
+    expect(w.emotes, "THANK Paz Other", "THANK Tao", "THANK Lin")
+    expect(times, 17, 17, 17)
+    updated(w, 10, 20, 30)
+    expect(times, 17, 17, 17)
+end)
+
+test("combat end releases every confirmed caster and still bounds unreadable aura rechecks", function()
+    local w = world()
+    local times = recordAttemptTimes(w)
+    local expectedNames, expectedTimes = {}, {}
+    combat(w, true)
+    for index = 1, 27 do
         local unit = "raid" .. index
-        local name = "Caster" .. string.char(64 + index)
+        local name = "Caster" .. index
         w.roster[unit], w.playerUnits[unit] = { name }, true
-        added(w, buff(unit), buff(unit))
-        if index <= 12 then expected[index] = "THANK " .. name end
+        local readable = index <= 14
+        local aura = timedBuff(readable and unit or client.secret, 1243, index)
+        added(w, aura, aura)
+        w.auras[index] = timedBuff(unit, 1243, index)
+        if index <= 26 then
+            expectedNames[index], expectedTimes[index] = "THANK " .. name, 30
+        end
     end
     expect(w.emotes)
-    combat(w, false)
-    expect(attemptTimes, w.now)
     w:advance(30)
-    expect(w.emotes, unpack(expected))
-    for index = 2, #expected do
-        local gap = attemptTimes[index] - attemptTimes[index - 1]
-        assert(gap >= 2, ("attempts %d and %d were %g seconds apart"):format(index - 1, index, gap))
-    end
-    assert(scheduled == 0)
-end)
-
-test("queued buffs age out while pacing and repeats keep their original arrival time", function()
-    local w = world()
-    combat(w, true)
-    added(w, buff("target"), buff("focus"))
-    w:advance(29)
-    added(w, buff("focus"))
-    w.serverNow = w.serverNow + 500
     combat(w, false)
-    expect(w.emotes, "THANK Lin")
-    w.serverNow = w.serverNow - 500
-    w:advance(2)
-    expect(w.emotes, "THANK Lin")
-    added(w, buff("focus"))
-    expect(w.emotes, "THANK Lin", "THANK Paz Other")
+    expect(w.emotes, unpack(expectedNames))
+    expect(times, unpack(expectedTimes))
+    w:advance(30)
+    expect(times, unpack(expectedTimes))
 end)
 
-test("reload retains failed caster attempts but starts with an empty queue and pacing window", function()
+test("three refreshed casters stay on their original five-minute cooldowns", function()
+    local w = world()
+    local times = recordAttemptTimes(w)
+    local lin, paz, tao = threeCasters(w)
+    w.auras = { lin, paz, tao }
+    updated(w, 30, 20, 10)
+    expect(w.emotes, "THANK Tao", "THANK Paz Other", "THANK Lin")
+    added(w, lin, paz, tao)
+    updated(w, 30, 20, 10)
+    expect(times, 0, 0, 0)
+    w:advance(299)
+    updated(w, 10, 20, 30)
+    expect(times, 0, 0, 0)
+    w:advance(1)
+    updated(w, 10, 20, 30)
+    expect(w.emotes, "THANK Tao", "THANK Paz Other", "THANK Lin", "THANK Lin", "THANK Paz Other", "THANK Tao")
+    expect(times, 0, 0, 0, 300, 300, 300)
+end)
+
+test("reload retains failed caster attempts and drops combat pending entries", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
     w.roster.target = { "Lin", "Vale" }
     w.emoteResult = false
-    added(w, buff("target"), buff("focus"))
+    added(w, buff("target"))
+    combat(w, true)
+    added(w, buff("focus"))
     expect(w.emotes, "THANK Lin Vale")
     w:event("PLAYER_LOGOUT")
 
@@ -519,6 +531,7 @@ test("reload retains failed caster attempts but starts with an empty queue and p
         reloaded.auras = { buff("target"), buff("focus") }
     end)
     w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+    combat(w, false)
     expect(w.emotes)
     w.roster.target = { "Lin Vale" }
     added(w, buff("target"), buff("party1"))
@@ -549,8 +562,6 @@ test("reload discards malformed, expired, and future cooldowns", function()
     assert(next(saved) == "tao-moonguard" and saved["tao-moonguard"] == 998 and not next(saved, "tao-moonguard"))
     expect(w.emotes)
     added(w, buff("party1"), buff("target"), buff("focus"))
-    expect(w.emotes, "THANK Lin")
-    w:advance(2)
     expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
@@ -579,31 +590,39 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     expect(w.emotes, "THANK Lin West", "THANK Lin", "THANK Lin Vale")
 end)
 
-test("the saved cooldown map stays bounded through a sustained stream and an oversized reload", function()
+test("a crowd of 175 casters can be thanked at once and keeps all its cooldowns across reload", function()
     local w = world()
+    local auras, names = {}, {}
     for index = 1, 175 do
-        w.roster.target = { "Caster" .. index }
-        added(w, buff("target"))
-        if index < 175 then w:advance(2) end
+        local unit, name = "raid" .. index, "Caster " .. index
+        w.roster[unit], w.playerUnits[unit] = { name }, true
+        auras[index], names[index] = timedBuff(unit, 1243, index), "THANK " .. name
     end
-    assert(#w.emotes == 175)
+    added(w, unpack(auras))
+    expect(w.emotes, unpack(names))
     local db = w.api.HoldThePullDB
-    local function countActive(saved, now)
-        local count = 0
-        for _, at in pairs(saved) do
-            assert(at <= now and now - at < 300)
-            count = count + 1
+    local function checkSaved(saved, now)
+        for index = 1, 175 do
+            assert(saved["caster " .. index] == now)
         end
-        return count
     end
-    assert(countActive(db.thankBufferServerCooldowns, w.serverNow) == 150)
+    checkSaved(db.thankBufferServerCooldowns, w.serverNow)
 
-    for index = 1, 175 do db.thankBufferServerCooldowns["excess" .. index] = w.serverNow end
     local reloaded = world(db, function(nextWorld)
-        nextWorld.serverNow, nextWorld.reloading = w.serverNow, true
+        nextWorld.serverNow, nextWorld.reloading = w.serverNow + 1, true
+        nextWorld.roster, nextWorld.playerUnits = w.roster, w.playerUnits
     end)
-    assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 150)
+    checkSaved(db.thankBufferServerCooldowns, w.serverNow)
+    reloaded:advance(298)
+    added(reloaded, unpack(auras))
     expect(reloaded.emotes)
+    added(reloaded, buff("target"))
+    expect(reloaded.emotes, "THANK Lin")
+    reloaded:advance(1)
+    added(reloaded, auras[175])
+    expect(reloaded.emotes, "THANK Lin", "THANK Caster 175")
+    local saved = db.thankBufferServerCooldowns
+    assert(saved["caster 1"] == nil and saved["caster 175"] == reloaded.serverNow)
 end)
 
 report("Thank Buffers security scenarios", 26)
