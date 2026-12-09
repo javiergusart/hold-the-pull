@@ -421,7 +421,8 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] HoldThePull disabled.",
         "[HoldThePull] /htp opens Settings. /htp test previews the Hold banner on your screen."
-            .. " /htp toggle turns the addon on or off. /htp whatsnew opens the update notes."
+            .. " /htp toggle switches new alerts on or off without canceling a pending Done."
+            .. " /htp whatsnew opens the update notes."
             .. " /htp help shows these commands. /holdthepull works the same way.",
         "[HoldThePull] HoldThePull enabled.")
 end)
@@ -766,6 +767,20 @@ for _, row in ipairs(zoneCases) do
         expect(sender.printed)
     end)
 end
+
+test("turning new alerts off by slash command still lets an announced break finish", function()
+    local w = new({ chatTime = false, sendBanner = false })
+    w:buffs(w:drink(81))
+    w:nextFrame()
+    w.api.SlashCmdList.HTP("toggle")
+    expect(w.chat, "PARTY " .. hold)
+    w:buffs()
+    w:advance(2)
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    w:buffs(w:drink(83))
+    w:advance(2)
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+end)
 
 test("a queued native Done waits through a disabled destination and reload", function()
     local function officer(w)
@@ -2259,4 +2274,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 166)
+report("Settings and messaging scenarios", 167)
