@@ -35,7 +35,7 @@
 
 ### Improved
 
-- Hold waits up to one second for an estimate. If none is ready, your group gets Hold without a time.
+- Hold waits up to one second for an estimate. If none is ready, Hold leaves out the time.
 - A late update from WoW no longer adds a full second to Done if the addon knows when your buff ran out.
 - Solo breaks are always quiet. Only When Grouped was removed from General. It used to start on, and turning it off printed alerts to your own chat.
 - Your other settings carry over from 1.0.0, including your custom Group Chat Line.
@@ -101,7 +101,7 @@
 - The Fortitude icon updates when WoW lets the addon see a party member's buffs again.
 - The icon can clear when Fortitude ends even if WoW can't check the party member's range.
 - Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.
-- Thank Buffers no longer thanks players for buffs you get by standing nearby, like a paladin's Retribution Aura or a shaman's totems.
+- Thank Buffers skips buffs you get just by standing near a paladin or a shaman's totem. Retribution Aura used to use up the thank for a later Blessing.
 - Outside combat, Thank Buffers tries /thank as each player's buff lands. It used to wait two seconds between players.
 - Reloading your UI could let Thank Buffers try again a little early. It now keeps the full five-minute wait.
 - Thank Buffers uses the caster's full name for /thank, so players who share a first name stay separate.
