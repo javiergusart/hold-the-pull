@@ -1,6 +1,7 @@
 local loadAddon = dofile("tests/load-addon.lua")
 local settings = dofile("tests/settings-api.lua")
 local secret = {}
+local frameTime = 1 / 60
 local hold = "Hold the pull, eating/drinking (food/mana break)."
 local done = "Done eating/drinking."
 
@@ -12,7 +13,7 @@ local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
         chat = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
-        now = 0, serverNow = 1000000,
+        now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
         roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
@@ -22,13 +23,18 @@ local function client(db, change, startup)
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:IsEventRegistered(event) return self.events[event] == true end
     function frame:SetScript(script, fn) self[script] = fn end
-    function w.event(_, event, ...)
+    function w:event(event, ...)
         assert(frame.events[event], "event was not registered " .. event)
-        frame:OnEvent(event, ...)
+        if event == "UNIT_AURA" and self.aurasSecret then
+            local unit = ...
+            frame:OnEvent(event, unit, secret)
+        else
+            frame:OnEvent(event, ...)
+        end
     end
     function w:buffs(...)
         self.auras = { ... }
-        self:event("UNIT_AURA", "player")
+        self:event("UNIT_AURA", "player", { isFullUpdate = true })
     end
     function w.drink(_, id, expires)
         return { spellId = 430, name = "Drink", auraInstanceID = id or 1, expires = expires }
@@ -56,6 +62,9 @@ local function client(db, change, startup)
         end
         self.serverNow = self.serverNow + (untilTime - self.now)
         self.now = untilTime
+    end
+    function w:nextFrame()
+        self:advance(frameTime)
     end
     function w:set(key, value)
         self.option.settings[key]:SetValue(value)
@@ -144,6 +153,7 @@ local function client(db, change, startup)
             GetAuraDataByAuraInstanceID = function(unit, id)
                 if id == secret then w.secretInstanceLookup = true end
                 assert(unit == "player" and type(id) == "number")
+                if w.aurasSecret then return secret end
                 for _, aura in ipairs(w.auras) do
                     if aura ~= secret and aura.auraInstanceID == id then return aura end
                 end
@@ -151,6 +161,7 @@ local function client(db, change, startup)
             GetAuraDataByIndex = function(unit, index, filter)
                 if unit ~= "player" then w.otherAuraRead = true end
                 assert(unit == "player" and filter == "HELPFUL")
+                if w.aurasSecret then return nil end
                 if restrictedIndex(index) then w.secretAuraRead = true end
                 assert(not restrictedIndex(index), "attempted to read restricted aura index")
                 return w.auras[index]
@@ -158,6 +169,7 @@ local function client(db, change, startup)
             GetAuraDuration = function(unit, id)
                 if unit ~= "player" then w.otherAuraRead = true end
                 assert(unit == "player" and type(id) == "number")
+                if w.aurasSecret then return secret end
                 for _, aura in ipairs(w.auras) do
                     if aura.auraInstanceID == id then
                         return {
@@ -171,13 +183,17 @@ local function client(db, change, startup)
                 end
             end,
         },
-        C_Secrets = { ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
-            assert(unit == "player" and filter == "HELPFUL")
-            return restrictedIndex(index)
-        end },
+        C_Secrets = {
+            ShouldAurasBeSecret = function() return w.aurasSecret end,
+            ShouldSpellAuraBeSecret = function(id) return w.secretSpells[id] or false end,
+            ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
+                assert(unit == "player" and filter == "HELPFUL")
+                return restrictedIndex(index)
+            end,
+        },
         C_EventUtils = { IsEventValid = function() return true end },
         C_Timer = { After = function(delay, fn)
-            timers[#timers + 1] = { at = w.now + delay, fn = fn }
+            timers[#timers + 1] = { at = w.now + (delay == 0 and frameTime or delay), fn = fn }
         end },
         C_ChatInfo = {
             PerformEmote = function(emote, target)
