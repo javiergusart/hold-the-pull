@@ -4817,6 +4817,132 @@ test("banner and text timing options are independent and both off starts immedia
     expect(w.chat, partyHold)
 end)
 
+for _, case in ipairs({
+    { name = "party text", group = "PARTY", settings = { sendBanner = false, chatTime = false } },
+    { name = "instance text", group = "INSTANCE_CHAT", settings = { chatTime = false } },
+    { name = "solo text", settings = { onlyGrouped = false, chatTime = false } },
+    { name = "native warning", group = "RAID", settings = { raidWarning = true, chatTime = false } },
+    { name = "party text with a restricted banner", group = "PARTY",
+        configure = function(w) w.addonRestricted = true end, settings = { chatTime = false } },
+    { name = "party text without addon messaging", group = "PARTY",
+        configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end, settings = { chatTime = false } },
+    { name = "party text without addon send results", group = "PARTY",
+        configure = function(w) w.api.Enum.SendAddonMessageResult = nil end, settings = { chatTime = false } },
+    { name = "party text with no room for an ETA", group = "PARTY",
+        settings = { sendBanner = false, message = string.rep("x", 255) } },
+}) do
+    test("a short drink announces Hold and Done through " .. case.name, function()
+        local w = new(case.settings, function(world)
+            world.group, world.leader = case.group, true
+            if case.configure then case.configure(world) end
+        end)
+        local output = case.group and w.chat or w.printed
+        local prefix = case.group or "[HoldThePull]"
+        local first = (case.settings.raidWarning and "RAID_WARNING" or prefix) .. " " .. (case.settings.message or hold)
+        w:buffs(w:drink(1, 60))
+        expect(output, first)
+        w:advance(1)
+        w:buffs()
+        w:advance(3)
+        expect(output, first, prefix .. " " .. done)
+        expect(w.markers)
+        assert(w.blockedCalls == 0)
+    end)
+end
+
+test("a short drink sends paired banners when only disabled chat requests an ETA", function()
+    local w = new({ partyChat = false, bannerCountdown = false })
+    local peer = markerRecipient("PARTY")
+    w:buffs(w:drink(1, 60))
+    local count = relayMarkers(w, peer, w.now, 0)
+    expect(peer.warnings, peerHold)
+    w:advance(1)
+    w:buffs()
+    w:advance(3)
+    relayMarkers(w, peer, w.now, count)
+    expect(peer.warnings, peerHold, done)
+    expect(w.chat)
+    assert(#w.markers == 2)
+end)
+
+for _, case in ipairs({
+    { name = "solo text", prefix = "[HoldThePull]" },
+    { name = "instance text", group = "INSTANCE_CHAT", prefix = "INSTANCE_CHAT" },
+    { name = "native warning", group = "RAID", prefix = "RAID_WARNING" },
+}) do
+    test(case.name .. " with chat ETA enabled waits for measured gains", function()
+        local w = new({ raidWarning = true, raidChat = false, onlyGrouped = false, bannerCountdown = false },
+            function(world) world.group, world.leader = case.group, true end)
+        local output = case.group and w.chat or w.printed
+        w:buffs(w:drink(1, 60))
+        w:advance(0.5)
+        w:power(30)
+        expect(output)
+        w:advance(1)
+        w:power(35)
+        expect(output, case.prefix .. " " .. hold .. " (ready in about 13s)")
+        expect(w.markers)
+    end)
+end
+
+test("a banner-only drink keeps both gains when its route opens", function()
+    local w = new({ partyChat = false, chatTime = false, showBanners = false }, function(world)
+        world.addonRestricted = true
+    end)
+    w:buffs(w:drink(1, 60))
+    w:advance(0.5)
+    w:power(30)
+    w:advance(1)
+    w:power(35)
+    expect(w.markers)
+    w.addonRestricted = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    local peer = markerRecipient("PARTY")
+    local count = relayMarkers(w, peer, w.now, 0)
+    local timed = "Hold the pull. Mira is eating/drinking, ready in about 13s."
+    expect(peer.warnings, timed)
+    clearAurasNextFrame(w)
+    relayMarkers(w, peer, w.now, count)
+    expect(peer.warnings, timed, done)
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
+end)
+
+test("a raid warning cooldown lets the fallback banner use its own ETA", function()
+    local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
+        world.group, world.assist = "RAID", true
+    end)
+    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+    w:buffs(w:drink(1, 60))
+    w:advance(0.5)
+    w:power(30)
+    expect(w.markers)
+    w:advance(1)
+    w:power(35)
+    local id = assert(w.markers[1]:match("^RAID D3:(%x+):13$"))
+    clearAurasNextFrame(w)
+    expect(w.markers, "RAID D3:" .. id .. ":13", "RAID F1:" .. id)
+    expect(w.chat)
+end)
+
+test("a raid warning becomes ready while the fallback banner waits for an ETA", function()
+    local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
+        world.group, world.assist = "RAID", true
+    end)
+    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+    w:advance(4.5)
+    w:buffs(w:drink(1, 60))
+    expect(w.chat)
+    expect(w.markers)
+    w:advance(0.5)
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:advance(0.5)
+    w:buffs()
+    w:advance(4.5)
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.markers)
+end)
+
 test("a max-power event and an unchanged power event do not count as gains", function()
     local w = new()
     w:buffs(w:drink(1, 60))
@@ -5041,4 +5167,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 585)
+report("Drink and food scenarios", 600)

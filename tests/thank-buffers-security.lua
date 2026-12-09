@@ -24,6 +24,14 @@ end
 
 local combat = client.setCombat
 
+local function restrictedUpdate(w, ...)
+    local api = w.api.C_UnitAuras
+    local lookup = api.GetAuraDataByAuraInstanceID
+    api.GetAuraDataByAuraInstanceID = function() error("restricted") end
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { ... } })
+    api.GetAuraDataByAuraInstanceID = lookup
+end
+
 local function expectRejectedPlayerCheck(checkPlayer)
     local w = world({ thankBuffers = true, chatTime = false, bannerCountdown = false }, function(grouped)
         grouped.group = "PARTY"
@@ -150,6 +158,45 @@ test("a deferred aura that becomes readable during combat is still checked on re
         combat(w, false)
         if stillHelpful then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
     end
+end)
+
+test("regen thanks the recovered caster once after a combat lookup throws", function()
+    local w = world()
+    w.roster.party1, w.playerUnits.party1 = { "Paz", "Other" }, true
+    combat(w, true)
+    restrictedUpdate(w, 74, 74)
+    expect(w.emotes)
+    w.auras = { buff("target", 1243, 91), buff("party1", 1243, 74) }
+    combat(w, false)
+    expect(w.emotes, "THANK Paz Other")
+    combat(w, false)
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("regen skips removed, missing and player-controlled buffs after a combat lookup throws", function()
+    local w = world()
+    combat(w, true)
+    restrictedUpdate(w, 71, 72, 73)
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71 } })
+    w.controlledUnits.focus = true
+    w.auras = { buff("target", 1243, 71), buff("focus", 1243, 73) }
+    combat(w, false)
+    w:advance(2)
+    expect(w.emotes)
+end)
+
+test("a failed out-of-combat lookup and an absent combat aura do not schedule a thank", function()
+    local w = world()
+    restrictedUpdate(w, 71)
+    combat(w, true)
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 72, client.secret } })
+    assert(not w.secretInstanceLookup)
+    w.auras = { buff("target", 1243, 71), buff("focus", 1243, 72) }
+    combat(w, false)
+    w:advance(2)
+    expect(w.emotes)
 end)
 
 test("regen skips nil sources, missing instances and sources that resolve to the player", function()
@@ -435,4 +482,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 23)
+report("Thank Buffers security scenarios", 26)

@@ -31,7 +31,7 @@ local function dispatch(event, arg1, ...)
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
         runtime.save()
-        if not startup then comms.save() end
+        comms.save(startup ~= nil)
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()
@@ -65,7 +65,7 @@ local function enterWorld(recheck)
     end
     local entry = startup
     startup = nil
-    for _, home in ipairs(entry.homes) do comms.onEvent(home.event, home.category, home.id) end
+    comms.restoreEntry(entry)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
 end

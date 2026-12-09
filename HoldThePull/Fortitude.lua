@@ -214,7 +214,8 @@ local function onEvent(event, unit, update)
             local displayed = member.displayedUnit
             if not isSecret(displayed) and displayed == unit then updateMember(member, icon, update) end
         end
-    elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
+        or event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
         refresh()
     end
 end

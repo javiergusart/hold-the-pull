@@ -1,5 +1,5 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
 local hold = "Hold the pull. Lin is eating/drinking."
@@ -256,7 +256,7 @@ local function queueDone(w)
     expect(w.warnings, hold)
 end
 
-local function taggedBreak(channel, home)
+local function startTaggedBreak(channel, home)
     local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, function(w)
         w.group = channel
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
@@ -268,11 +268,230 @@ local function taggedBreak(channel, home)
     sender:buffs(sender:drink())
     local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+):0)$")
     assert(payload and #id == 32 and #payload <= 40)
+    return sender, payload, id
+end
+
+local function taggedBreak(channel, home)
+    local sender, payload, id = startTaggedBreak(channel, home)
     sender:nextFrame()
     sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
     return payload, id
 end
+
+local function copySave(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, item in pairs(value) do result[key] = copySave(item) end
+    return result
+end
+
+local function savedHold(channel, home, queued)
+    local payload, id = taggedBreak(channel, "Party-A")
+    local peer = new(nil, function(w) w.group = channel end)
+    if home then peer:event("GROUP_JOINED", 1, home) end
+    peer:receive(payload, "Lin")
+    if queued then
+        peer.combat = true
+        peer:receive("F1:" .. id, "Lin")
+    end
+    expect(peer.warnings, hold)
+    expect(peer.sounds, 8959)
+    peer:event("PLAYER_LOGOUT")
+    return copySave(peer.api.HoldThePullDB), "F1:" .. id, payload
+end
+
+test("receiver reload in the same named party preserves one silent Done", function()
+    local sender, payload, id = startTaggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, hold)
+    expect(peer.sounds, 8959)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    sender:nextFrame()
+    sender:buffs()
+    local finish = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    assert(finish == "F1:" .. id)
+    expect(sender.chat)
+    peer:receive(payload, "Lin")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Paz Other")
+    peer:receive("F1:bad", "Lin")
+    peer:receive(finish, "Lin", "RAID")
+    peer:receive(payload, "LIN")
+    expect(peer.warnings)
+    peer:receive(finish, "Lin")
+    peer:receive(payload, "Lin")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, done)
+    expect(peer.sounds)
+end)
+
+for _, queued in ipairs({ false, true }) do
+    test("receiver reload honors combat when F1 arrives " .. (queued and "before" or "after") .. " reload", function()
+        local db, finish, payload = savedHold("RAID", "Party-A", queued)
+        local peer = new(db, function(w) w.group, w.combat = "RAID", true end, function(w, loaded)
+            w:event("GROUP_FORMED", 1, "Party-A")
+            loaded()
+            w:event("PLAYER_LOGIN")
+            w:event("PLAYER_ENTERING_WORLD", false, true)
+        end)
+        if not queued then peer:receive(finish, "Lin") end
+        expect(peer.warnings)
+        peer.combat = false
+        peer:event("PLAYER_REGEN_ENABLED")
+        peer:receive(payload, "Lin")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings, done)
+        expect(peer.sounds)
+    end)
+end
+
+for _, change in ipairs({ "another home", "another route", "absent sender", "another receiver",
+    "ordinary login", "unnamed original home", "departed during reload" }) do
+    test("receiver reload discards the receipt after " .. change, function()
+        local db, finish = savedHold("PARTY", change ~= "unnamed original home" and "Party-A")
+        local peer = new(db, function(w)
+            if change == "another route" then w.group = "RAID" end
+            if change == "absent sender" then w.roster.party1 = { "Lin", "South" } end
+            if change == "another receiver" then w.roster.player = { "Nox" } end
+        end, function(w, loaded)
+            if change == "departed during reload" then w:event("GROUP_LEFT", 1, "Party-A") end
+            w:event("GROUP_JOINED", 1, change == "another home" and "Party-B" or "Party-A")
+            loaded()
+            w:event("PLAYER_LOGIN")
+            w:event("PLAYER_ENTERING_WORLD", change == "ordinary login", change ~= "ordinary login")
+        end)
+        peer:receive(finish, "Lin")
+        peer.group, peer.roster.party1 = "PARTY", { "Lin" }
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings)
+        expect(peer.sounds)
+    end)
+end
+
+test("receiver reload waits for a readable roster and still matches a sender who changed slots", function()
+    local db, finish = savedHold("PARTY", "Party-A")
+    local peer = new(db, function(w)
+        w.reloading, w.roster.party1 = true, { secret }
+    end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings)
+    peer.roster.party1, peer.roster.party2 = peer.roster.party2, { "Lin" }
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, done)
+    expect(peer.sounds)
+end)
+
+test("receiver reload retires a queued Done when the zone or settings block banners", function()
+    for _, gate in ipairs({ "pvp", "openWorld", "showBanners", "enabled" }) do
+        local db, finish = savedHold("PARTY", "Party-A", true)
+        local peer = new(db, function(w) w.reloading = true end)
+        peer.combat = true
+        peer:event("PLAYER_REGEN_DISABLED")
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        if gate == "pvp" then peer.zone = "pvp" else peer:set(gate, false) end
+        peer.combat = false
+        peer:event("PLAYER_REGEN_ENABLED")
+        if gate == "pvp" then peer.zone = "none" else peer:set(gate, true) end
+        peer:event("GROUP_ROSTER_UPDATE")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings)
+        expect(peer.sounds)
+    end
+end)
+
+test("receiver reload saves no character names and consumes the open receipt", function()
+    local db, finish = savedHold("PARTY", "Party-A")
+    local function checkNames(value)
+        if type(value) == "table" then
+            for key, item in pairs(value) do
+                checkNames(key)
+                checkNames(item)
+            end
+        elseif type(value) == "string" then
+            assert(not value:lower():find("lin", 1, true) and not value:lower():find("mira", 1, true))
+        end
+    end
+    checkNames(db.peerHolds)
+    local peer = new(db, function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, done)
+    peer:event("PLAYER_LOGOUT")
+    assert(peer.api.HoldThePullDB.peerHolds == nil)
+end)
+
+test("receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
+    local sender, first = startTaggedBreak("PARTY", "Party-A")
+    sender:nextFrame()
+    sender:buffs()
+    sender:nextFrame()
+    sender:buffs(sender:drink(2))
+    sender:nextFrame()
+    sender:buffs()
+    local firstDone = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    local second = assert(sender.markers[3]:match("^PARTY (D3:%x+:0)$"))
+    local secondDone = assert(sender.markers[4]:match("^PARTY (F1:%x+)$"))
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(first, "Lin")
+    peer:receive(firstDone, "Lin")
+    peer:advance(2)
+    peer:receive(second, "Lin")
+    expect(peer.warnings, hold, done, hold)
+    peer:event("PLAYER_LOGOUT")
+    for _, elapsed in ipairs({ 2, 11 }) do
+        local fresh = new(copySave(peer.api.HoldThePullDB), function(w)
+            w.reloading, w.serverNow = true, peer.serverNow + elapsed
+        end)
+        fresh:event("GROUP_JOINED", 1, "Party-A")
+        fresh:receive(first, "Lin")
+        fresh:receive(secondDone, "Lin")
+        if elapsed == 2 then
+            expect(fresh.warnings, done)
+            expect(fresh.sounds)
+        else
+            expect(fresh.warnings, hold)
+            expect(fresh.sounds, 8959)
+        end
+    end
+end)
+
+test("receiver reload cannot pair a Finish with a Hold that combat blocked", function()
+    local payload, id = taggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer.combat = true
+    peer:receive(payload, "Lin")
+    expect(peer.warnings)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive("F1:" .. id, "Lin")
+    expect(peer.warnings)
+    expect(peer.sounds)
+end)
+
+test("receiver reload after an interrupted login cannot recover an earlier session's Hold", function()
+    local db, finish = savedHold("PARTY", "Party-A")
+    local login = new(db, nil, function(w, loaded)
+        loaded()
+        w:event("PLAYER_LOGIN")
+        w:event("PLAYER_LOGOUT")
+    end)
+    local peer = new(copySave(login.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings)
+    expect(peer.sounds)
+end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " preserves the tagged marker when a saved finish resumes", function()
@@ -553,4 +772,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 47)
+report("Roster security scenarios", 63)

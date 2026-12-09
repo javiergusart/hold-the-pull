@@ -44,7 +44,7 @@ Type `/htp` or `/holdthepull` to request the addon's registered Settings page. B
 | Chat | **Party Chat Line** | On | Sends the hold line in parties. |
 | Chat | **Raid Chat in Raids** | On | Sends the hold line in raids. |
 | Chat | **Raid Warning When Lead or Assist** | Off | The addon chooses raid warning only in a home raid, when its leader or assistant check and its own warning interval allow it. Otherwise it uses ordinary raid chat when enabled. |
-| Chat | **Group Chat Line** | `Hold the pull, eating/drinking (food/mana break).` | Edits the hold line. Click **Reset** to restore the default. |
+| Chat | **Group Chat Line** | `Hold the pull, eating/drinking (food/mana break).` | Press Enter or leave the field to save. Hover over the row to read your draft. Click **Reset** to restore the default. |
 | Banners | **Send Banner to Group** | On | Sends a banner message to addon users in your home party or raid. |
 | Banners | **Show Banners From Others** | On | Requests a banner for Hold messages that pass the addon's sender checks, when the addon is enabled and the zone setting allows it. |
 | Banners | **Banner Countdown** | On | Includes an available estimate in outgoing banner messages and in the text it supplies for incoming banners. |
@@ -61,20 +61,22 @@ Break announcements stay silent in PvP instances.
 
 Raid warning is used only in a home raid if you enable it and the addon confirms you are a leader or assistant; that Hold then skips the addon banner. With **Only When Grouped** off, solo breaks stay on your client.
 
-Time to full is estimated from health or mana gains and capped by the remaining buff duration. Hold still goes out without a time if the addon cannot calculate one. Turning off both time options skips the wait for an estimate.
+Time to full is estimated from health or mana gains and capped by the remaining buff duration. Hold still goes out without a time if the addon cannot calculate one. If neither the selected chat line nor the outgoing banner can show an estimate, Hold goes out without the sampling wait.
 
 ## When a break ends
 
 The addon tracks one Hold per break. Extra food or water during that break is part of it. After a gap with no recognized buff, the next eligible buff can start a new Hold. On `/reload`, it rechecks its readings and uses saved state so it does not repeat Hold.
 
-With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. Natural buff expiry normally adds one second.
+With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. Natural buff expiry normally adds one second.
+
+If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. For example, plain water can trigger Hold while mana is hidden. If the water buff then ends while mana is still hidden, Done waits until mana is readable again.
 
 If Hold tracked both health and mana, both bars must read full and at least one must rise from below full. For example, if your health first becomes readable at full while eating a biscuit, refilling your mana can still send Done. Turning off new food or drink alerts during the meal keeps both bars in the check.
 
 If you start drinking again while Done is waiting to go out, the addon holds that message until the new break ends. A group that received Hold can still get its own Done when its original chat or banner route is available.
 
 - Done prefers ordinary chat. If raid chat is off, a Hold that used raid warning can get a raid-warning Done when the setting and rank check still allow it.
-- If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. Recipients need a version that supports that Done message. After a party or raid conversion, Done needs chat enabled in the new group.
+- If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. After a UI reload, a recipient can still see Done if the addon can match the original group and sender before the message arrives. The Hold sound stays quiet. After a party or raid conversion, Done needs chat enabled in the new group.
 - A Hold that already went out can still get Done after you change the zone, grouping, or master setting. Turn off **Announce When Done** to suppress the finish message.
 
 ## Feedback
