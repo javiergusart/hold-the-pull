@@ -1,6 +1,6 @@
 local addonName, addon = ...
 local installedVersion, window, openMode, manualRequested
-local inWorld, loading, combat, eligibleAt, readingSince, retryQueued
+local inWorld, loading, combat, eligibleAt, readingSince, retryQueued, closedByGame
 local frameName = "HoldThePullWhatsNewFrame"
 local startDelay, readDelay, retryDelay = 5, 5, 1
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
@@ -50,9 +50,9 @@ local function onHide(frame)
     if frame:IsShown() then
         -- Hiding UIParent also fires OnHide. Clear the child's shown flag before the UI comes back.
         frame:Hide()
-    elseif UIParent:IsVisible() and outsideCombat() then
-        -- Native Escape and both close buttons hide the window directly.
-        rememberVersion()
+    else
+        -- CloseAllWindows also runs on death. Offer the notes on a later world entry.
+        closedByGame = true
     end
 end
 
@@ -134,7 +134,15 @@ local function createWindow()
     close:SetSize(100, 22)
     close:SetPoint("BOTTOM", 0, 14)
     close:SetText(CLOSE)
-    close:SetScript("OnClick", function() frame:Hide() end)
+    local function dismiss()
+        if not frame:IsVisible() then return end
+        if outsideCombat() then rememberVersion() end
+        interrupt()
+        return true
+    end
+    close:SetScript("OnClick", dismiss)
+    frame.CloseButton:SetScript("OnClick", dismiss)
+    RegisterGameMenuEscHandler(GameMenuEscPriority.AddOn, dismiss)
 
     local movingOrSizing
     local function finishPositioning()
@@ -193,7 +201,7 @@ local function update()
     if openMode and not window:IsVisible() then interrupt() end
     local db = HoldThePullDB
     local unseen = not db.seenVersions[installedVersion]
-    local automatic = unseen and db.showWhatsNew
+    local automatic = unseen and db.showWhatsNew and not closedByGame
     if not manualRequested and not (openMode and unseen) and not automatic then return end
 
     local now, delay = GetTime(), retryDelay
@@ -266,7 +274,7 @@ local function onEvent(event)
     if event == "PLAYER_LOGIN" then
         eligibleAt = GetTime() + startDelay
     elseif event == "PLAYER_ENTERING_WORLD" then
-        inWorld, eligibleAt = true, GetTime() + startDelay
+        inWorld, eligibleAt, closedByGame = true, GetTime() + startDelay, nil
         interrupt()
     elseif event == "PLAYER_LEAVING_WORLD" then
         inWorld = nil
