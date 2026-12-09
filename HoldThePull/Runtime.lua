@@ -7,7 +7,7 @@ local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
 local sampleWindow, sampleRetryInterval = 2.5, 0.5
 local maxDrinkIDs = 255
-local unnamedHome = ""
+local unnamedHome = "departed"
 local auraKinds = { "drink", "food" }
 local routes = { LOCAL = true, PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local zones = { openWorld = true, dungeons = true, raids = true }
@@ -73,16 +73,23 @@ local function stop(rearm, doneAt)
     state.qualifiedDrink, state.entryDrink, state.admittedGroup = nil, nil, nil
 end
 
+local function audienceKey(delivery)
+    if delivery.route == "INSTANCE_CHAT" then return "instance:" .. (delivery.instance or "") end
+    if delivery.route == "LOCAL" then return "local" end
+    if delivery.home then return "home:" .. delivery.home end
+    return delivery.laterHomes and unnamedHome or "home"
+end
+
+local function homeFinish(home)
+    return home and suspendedFinishes["home:" .. home]
+end
+
 local function suspendFinish(finished)
     local delivery = finished.delivery
-    local home = delivery.home or (delivery.laterHomes and unnamedHome)
-    if not home then return end
-    finished.doneAt = nil
-    delivery.away = true
-    suspendedFinishes[home] = finished
-    savedHomeFinishes[home] = { route = delivery.route, marker = delivery.marker,
-        native = delivery.native, zone = finished.zone, laterHomes = delivery.laterHomes,
-        tracked = delivery.tracked }
+    local key = audienceKey(delivery)
+    delivery.zone = finished.zone
+    suspendedFinishes[key] = { phase = "finished", delivery = delivery, zone = finished.zone }
+    savedHomeFinishes[key] = delivery
 end
 
 local function finishDelivery(owner, channel, zone, now)
@@ -99,7 +106,7 @@ local function finishDelivery(owner, channel, zone, now)
             return
         end
         local returning = channels.pendingReturnHome()
-        if returning and (suspendedFinishes[returning] or delivery.previousHome == returning) then return end
+        if returning and (homeFinish(returning) or delivery.previousHome == returning) then return end
         if not channels.inDeliveryHome(delivery) then return end
         if owner.doneAt and now < owner.doneAt then
             waitUntil(owner.doneAt)
@@ -115,27 +122,6 @@ local function finishDelivery(owner, channel, zone, now)
             if sent or result ~= nil then owner.delivery = nil end
         end
     end
-end
-
-local function resumeHomeFinish(channel)
-    local home = channels.senderHome(channel)
-    local pending = suspendedFinishes[home]
-    if not pending then return end
-    local active = state and state.delivery
-    if active and active.route == "INSTANCE_CHAT" then
-        finishDelivery(pending, channel, channels.zone(), GetTime())
-        if pending.delivery then return end
-    else
-        local waitForClear = state and (state.phase == "holding" or state.rearm == "awaiting-clear")
-        if active then
-            if active.home == home or not (active.home or active.afterHome or active.laterHomes) then return end
-            stop(waitForClear)
-            suspendFinish(state)
-        end
-        if waitForClear then pending.rearm = "awaiting-clear" end
-        state = pending
-    end
-    suspendedFinishes[home], savedHomeFinishes[home] = nil, nil
 end
 
 local function unsafe()
@@ -1115,7 +1101,7 @@ local function observe(event, setting, update)
         channels.observeInstanceRoster(state.delivery, channels.instanceMembership())
     end
     if not state and not scan and not (retiredDrink and boundary) then return end
-    if not state and event == "SETTINGS" then return end
+    if not state and event == "SETTINGS" and not next(suspendedFinishes) then return end
     if state and state.phase == "finished" and not state.delivery and not state.rearm
         and not scan and not boundaries[event] then return end
 
@@ -1144,16 +1130,28 @@ local function observe(event, setting, update)
     if scanned then
         local active = observation.drink or observation.food
         if next(suspendedFinishes) then
-            if active or not db.ready then
+            if not db.ready then
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
-                for _, pending in pairs(suspendedFinishes) do checkEnd(pending, readings, event, now) end
-                resumeHomeFinish(channel)
+                for key, pending in pairs(suspendedFinishes) do
+                    checkEnd(pending, readings, event, now)
+                    local home = pending.delivery.home
+                    if not active and (not home or channels.senderHome(channel) == home)
+                        and not (state and state.delivery and state.delivery.holdFrame) then
+                        finishDelivery(pending, channel, zone, now)
+                        if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
+                    end
+                end
             end
         end
         if state and state.delivery then
             if active and state.auraCleared then
                 previousHome = state.delivery.home
+                channels.inDeliveryHome(state.delivery)
+                if db.ready then
+                    suspendFinish(state)
+                    checkEnd(suspendedFinishes[audienceKey(state.delivery)], readings, event, now)
+                end
                 state = nil
             else
                 checkEnd(state, readings, event, now)
@@ -1217,6 +1215,11 @@ local function observe(event, setting, update)
     if not state then
         state = watcher(zone, channel)
         state.previousHome = previousHome
+        if next(suspendedFinishes) and channel then
+            local key = audienceKey({ route = channel, home = channels.senderHome(channel),
+                instance = channels.senderInstance() })
+            state.predecessor = suspendedFinishes[key] ~= nil
+        end
     end
     if state.phase == "watching" and not state.route then return end
     if state.phase == "holding" and state.pendingSamples then
@@ -1264,6 +1267,8 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
         return
     end
     channels.admitDelivery(delivery)
+    local key = audienceKey(delivery)
+    suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
     if candidate.previousHome ~= delivery.home then delivery.previousHome = candidate.previousHome end
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
@@ -1331,7 +1336,7 @@ local function save()
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
         and previous.currentHome == currentHome and previous.departedHome == departedHome
-        and previous.homeFinishes == homeFinishes and previous.afterHome == afterHome
+        and previous.deferredFinishes == homeFinishes and previous.afterHome == afterHome
         and previous.laterHomes == laterHomes
         and previous.zone == zone and previous.rearm == rearm
         and previous.auraCleared == auraCleared and previous.signalEnd == (not watching and state.signalEnd or nil)
@@ -1358,7 +1363,8 @@ local function save()
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
-        finished = finished, zone = zone, homeFinishes = homeFinishes, afterHome = afterHome, laterHomes = laterHomes,
+        finished = finished, zone = zone, deferredFinishes = homeFinishes,
+        afterHome = afterHome, laterHomes = laterHomes,
         rearm = rearm, auraCleared = auraCleared, kinds = kinds and { drink = drink, food = food },
         tracked = delivery and delivery.tracked, signalEnd = not watching and state.signalEnd or nil,
         pendingDrinkIDs = pending and pending.drink and pendingDrinkIDs(pending.drink) or nil,
@@ -1660,24 +1666,17 @@ local function restoreTracked(record)
     return restored
 end
 
-local function restore(reloading)
-    local resume = saved
-    if not resume then return end
-    saved = nil
-    HoldThePullDB.resumeBreak = nil
-    if isSecret(reloading) or reloading ~= true then return end
-    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
-    local route, stopped = resume.route, resume.finished
-    local delivery = route and { route = route, marker = resume.marker, native = resume.native,
+local function restoreDelivery(resume)
+    local route = resume.route
+    local delivery = { route = route, marker = resume.marker, native = resume.native,
         tracked = restoreTracked(resume) }
-    if delivery and not rosterRoute then rosterRoute = route end
-    if delivery and route ~= "LOCAL" and not isSecret(resume.away) and resume.away == true then
+    if route ~= "LOCAL" and not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
-    if delivery and route == "INSTANCE_CHAT" then
+    if route == "INSTANCE_CHAT" then
         channels.restoreInstanceDelivery(delivery, resume.instance, resume.pendingInstanceJoin)
     end
-    if delivery and (route == "PARTY" or route == "RAID") then
+    if route == "PARTY" or route == "RAID" then
         local afterHome = resume.afterHome
         if channels.validHomeID(resume.home) then
             delivery.home = resume.home
@@ -1696,10 +1695,33 @@ local function restore(reloading)
             delivery.needsJoin = true
         end
     end
+    return delivery
+end
+
+local function restore(reloading)
+    local resume = saved
+    if not resume then return end
+    saved = nil
+    HoldThePullDB.resumeBreak = nil
+    if isSecret(reloading) or reloading ~= true then return end
+    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    local deferred = resume.deferredFinishes
+    if not isSecret(deferred) and type(deferred) == "table" then
+        for _, record in pairs(deferred) do
+            if not isSecret(record) and type(record) == "table"
+                and validDelivery(record.route, record.marker, record.native) then
+                local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
+                suspendFinish({ zone = zone, delivery = restoreDelivery(record) })
+            end
+        end
+    end
+    local route, stopped = resume.route, resume.finished
+    local delivery = route and restoreDelivery(resume)
+    if delivery and not rosterRoute then rosterRoute = route end
     local homeFinishes = resume.homeFinishes
     if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
         for home, finishRecord in pairs(homeFinishes) do
-            local unnamed = not isSecret(home) and home == unnamedHome
+            local unnamed = not isSecret(home) and home == ""
             if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
                 and not isSecret(finishRecord) and type(finishRecord) == "table" then
                 local homeRoute, marker, native = finishRecord.route, finishRecord.marker, finishRecord.native
@@ -1721,9 +1743,7 @@ local function restore(reloading)
             end
         end
     end
-    local namedFinish = next(suspendedFinishes)
-    if namedFinish == unnamedHome then namedFinish = next(suspendedFinishes, unnamedHome) end
-    if delivery and delivery.home and namedFinish then delivery.away, delivery.needsName = true, true end
+    if delivery and delivery.home and next(suspendedFinishes) then delivery.away, delivery.needsName = true, true end
     local rearm = resume.rearm
     if isSecret(rearm) or (rearm ~= "clear" and rearm ~= "awaiting-clear") then rearm = nil end
     local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
@@ -1803,12 +1823,14 @@ end
 
 local function observeHome(event, unit, detail, observed)
     local delivery = state and state.delivery
-    local changed = channels.observeSenderHome(event, unit, detail, suspendedFinishes,
+    local changed = channels.observeSenderHome(event, unit, detail, homeFinish,
         delivery and delivery.home, observed)
-    local unnamed = suspendedFinishes[unnamedHome]
-    if unnamed and unnamed.delivery.home then
-        suspendedFinishes[unnamedHome], savedHomeFinishes[unnamedHome] = nil, nil
-        suspendFinish(unnamed)
+    for _, key in ipairs({ unnamedHome, "home" }) do
+        local pending = suspendedFinishes[key]
+        if pending and audienceKey(pending.delivery) ~= key then
+            suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
+            suspendFinish(pending)
+        end
     end
     return changed
 end
