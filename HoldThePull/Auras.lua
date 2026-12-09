@@ -743,7 +743,7 @@ local function observeEnd(tracked, observation, auraUpdate)
     end
     if observation.missingIdentity or (auraUpdate and (not readable or not (observation.fullUpdate or removed))) then
         tracked.removed = nil
-    elseif removed then
+    elseif removed and not tracked.removed then
         if next(ids) and not tracked.anonymous and allVisible(ids, removed) then
             tracked.removed = true
         else
