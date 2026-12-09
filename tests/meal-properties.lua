@@ -183,8 +183,11 @@ property("MEAL-GRACE", 96, function(i, draw)
     local frame = 1 / 64
     local natural = math.floor((i - 1) / 8) % 2 == 0
     local expires = 5 + draw(20) / 4
+    local convertOnReload = i % 3 ~= 0
     local w = immediate(function(world)
-        world.api.GetServerTime = function() return math.floor(world.serverNow + 0.5) end
+        if convertOnReload then
+            world.api.GetServerTime = function() return math.floor(world.serverNow + 0.5) end
+        end
     end)
     w:event("GROUP_JOINED", 1, "original")
     local id = draw(100000)
@@ -198,7 +201,7 @@ property("MEAL-GRACE", 96, function(i, draw)
     w:buffs(w:drink(id + 1, expires))
     w.locked = false
     w:advance(expires - w.now - (natural and 0 or 1))
-    w:buffs()
+    if natural and boundary == "settings" then w:set("sound", false) else w:buffs() end
     if not natural then
         expect(w.chat, hold, done)
         update(w)
@@ -220,12 +223,23 @@ property("MEAL-GRACE", 96, function(i, draw)
         w.locked, w.aurasSecret = false, false
         client.setCombat(w, false)
     elseif boundary == "settings" then
-        w:set("sound", false)
+        w:buffs()
+        w.locked = draw(2) == 1
+        update(w)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
     else
+        if convertOnReload then
+            w.group, channel = "RAID", "RAID"
+            w:event("GROUP_ROSTER_UPDATE")
+        end
         w:event("PLAYER_LOGOUT")
         w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
-            fresh.reloading, fresh.now, fresh.serverNow = true, w.now, w.serverNow
-            fresh.api.GetServerTime = function() return math.floor(fresh.serverNow + 0.5) end
+            fresh.reloading, fresh.group, fresh.serverNow = true, channel, w.serverNow
+            if convertOnReload then
+                fresh.now = w.now
+                fresh.api.GetServerTime = function() return math.floor(fresh.serverNow + 0.5) end
+            end
         end)
         w:event("GROUP_JOINED", 1, "original")
         expect(w.chat)
