@@ -14,6 +14,7 @@ local function client(db, change, startup)
         chat = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
         now = 0, serverNow = 1000000,
         blockedCalls = 0, playerUnits = { player = true },
+        selfUnits = { player = true }, controlledUnits = { pet = true },
         roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
             raid1 = { "Mira" }, raid2 = { "Lin" }, raid3 = { "Paz", "Other" } },
     }
@@ -114,7 +115,11 @@ local function client(db, change, startup)
         end },
         UnitIsUnit = function(player, unit)
             assert(player == "player" and type(unit) == "string" and unit ~= "")
-            return unit == "player"
+            return w.selfUnits[unit] == true
+        end,
+        UnitIsOwnerOrControllerOfUnit = function(player, unit)
+            assert(player == "player" and type(unit) == "string" and unit ~= "")
+            return w.controlledUnits[unit] == true
         end,
         UnitIsPlayer = function(unit)
             assert(type(unit) == "string" and unit ~= "")
@@ -136,6 +141,12 @@ local function client(db, change, startup)
         UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
         UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
         C_UnitAuras = {
+            GetAuraDataByAuraInstanceID = function(unit, id)
+                assert(unit == "player" and type(id) == "number")
+                for _, aura in ipairs(w.auras) do
+                    if aura ~= secret and aura.auraInstanceID == id then return aura end
+                end
+            end,
             GetAuraDataByIndex = function(unit, index, filter)
                 if unit ~= "player" then w.otherAuraRead = true end
                 assert(unit == "player" and filter == "HELPFUL")
