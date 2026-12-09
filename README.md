@@ -76,7 +76,7 @@ If Hold tracked both health and mana, both bars must read full and at least one 
 If you start drinking again while Done is waiting to go out, the addon holds that message until the new break ends. A group that received Hold can still get its own Done when its original chat or banner route is available.
 
 - Done prefers ordinary chat. If raid chat is off, a Hold that used raid warning can get a raid-warning Done when the setting and rank check still allow it.
-- If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. After a UI reload, a recipient can still see Done if the addon can match the original group and sender before the message arrives. The Hold sound stays quiet. After a party or raid conversion, Done needs chat enabled in the new group.
+- If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. After a UI reload, a recipient can still see Done if the addon can match the original group and sender before the message arrives. If Done already appeared, a repeat of that Hold stays quiet for ten seconds after Done, including across a reload in the same group. After a party or raid conversion, Done needs chat enabled in the new group.
 - A Hold that already went out can still get Done after you change the zone, grouping, or master setting. Turn off **Announce When Done** to suppress the finish message.
 
 ## Feedback
