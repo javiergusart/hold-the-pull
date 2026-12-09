@@ -62,17 +62,16 @@ end
 
 local function markerAllowed(channel)
     if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
+    if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
     return restrictionAllows(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
 end
 
 local function sendMarker(channel, payload)
-    local send = C_ChatInfo and C_ChatInfo.SendAddonMessage
-    local results = Enum and Enum.SendAddonMessageResult
-    if not send or not results or isSecret(payload) or not markerAllowed(channel) then return end
-    local ok, result = pcall(send, prefix, payload, channel)
+    if isSecret(payload) or not markerAllowed(channel) then return end
+    local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
     -- For a Hold, Success lets the addon pair the marker with Done.
-    return result == results.Success, result
+    return result == Enum.SendAddonMessageResult.Success, result
 end
 
 local function warningAllowed(channel)
@@ -88,34 +87,40 @@ local function warningReadyAt(now)
     if lastWarning and now < lastWarning + warningGap then return lastWarning + warningGap end
 end
 
-local function canHold(channel)
-    local db = HoldThePullDB
-    return channel == "LOCAL" or group.textEnabled(channel)
-        or warningAllowed(channel)
-        or (db.sendBanner and markerAllowed(channel))
+local function holdOutputs(channel, markerAttempted, now)
+    if channel == "LOCAL" then return channel end
+    local readyAt
+    if warningAllowed(channel) then
+        readyAt = warningReadyAt(now)
+        if not readyAt then return "RAID_WARNING" end
+    end
+    local text = group.textEnabled(channel) and channel
+    local banner = HoldThePullDB.sendBanner and not markerAttempted and markerAllowed(channel)
+    return text, banner, readyAt
 end
 
-local function hold(channel, seconds, markerAttempted)
+local function hold(channel, seconds, markerAttempted, sampleUntil)
+    local db, now = HoldThePullDB, GetTime()
+    local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
+    if not text and not banner then return nil, nil, readyAt end
+    -- A one-digit estimate is the shortest suffix that can fit the configured line.
+    if sampleUntil and ((text and strings.chatHold(1) ~= strings.chatHold()) or (banner and db.bannerCountdown)) then
+        return nil, nil, math.min(sampleUntil, readyAt or sampleUntil)
+    end
     local message = strings.chatHold(seconds)
-    if channel == "LOCAL" then
+    if text == "LOCAL" then
         strings.localMessage(message)
         return { route = channel }
     end
     if not chatAllowed() then return end
-    local db, now, home = HoldThePullDB, GetTime(), group.senderHome(channel)
-    local readyAt
-    if warningAllowed(channel) then
-        readyAt = warningReadyAt(now)
-        if not readyAt then
-            sendWarning(message, now)
-            return { route = channel, native = true, home = home }
-        end
+    local home = group.senderHome(channel)
+    if text == "RAID_WARNING" then
+        sendWarning(message, now)
+        return { route = channel, native = true, home = home }
     end
-
-    local text = group.textEnabled(channel)
-    if text then C_ChatInfo.SendChatMessage(message, channel) end
+    if text then C_ChatInfo.SendChatMessage(message, text) end
     local marker, result
-    if db.sendBanner and not markerAttempted and markerAllowed(channel) then
+    if banner then
         local id = newMarkerID(now, channel, text and message == strings.finishMessage and "cd" or "dd", home)
         local sent
         sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
@@ -322,5 +327,5 @@ local function onEvent(event, ...)
     return false
 end
 
-addon.comms = { canHold = canHold, hold = hold, done = done,
+addon.comms = { hold = hold, done = done,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save }

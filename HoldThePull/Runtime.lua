@@ -1454,7 +1454,7 @@ local function observe(event, setting, update)
     end
 
     state.sampleUntil = state.sampleUntil or now + sampleWindow
-    if (event == "SETTINGS" and not rearmed) or not comms.canHold(channel) then return end
+    if event == "SETTINGS" and not rearmed then return end
     announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
 end
 
@@ -1469,11 +1469,8 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
         local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
         if not fresh or unmeasured then seconds = nil end
     end
-    if waiting and now < candidate.sampleUntil then
-        waitUntil(candidate.sampleUntil)
-        return
-    end
-    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted)
+    local sampleUntil = waiting and now < candidate.sampleUntil and candidate.sampleUntil
+    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted, sampleUntil)
     if not delivery then
         if result ~= nil then candidate.markerAttempted = true end
         if readyAt then waitUntil(readyAt) end
