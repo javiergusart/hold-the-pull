@@ -35,6 +35,8 @@
 
 ### Improved
 
+- Hold waits up to one second for an estimate. If none is ready, your group gets Hold without a time.
+- A late update from WoW no longer adds a full second to Done if the addon knows when your buff ran out.
 - Solo breaks are always quiet. Only When Grouped was removed from General. It used to start on, and turning it off printed alerts to your own chat.
 - Your other settings carry over from 1.0.0, including your custom Group Chat Line.
 - Two breaks close together from the same player can each show a Hold banner and play a sound.
