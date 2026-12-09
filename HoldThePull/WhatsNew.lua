@@ -8,7 +8,7 @@ local changes = table.concat({
     "Banners now recognize characters with surnames. Banners and /htp test follow your surname display setting.",
     "The Group Chat Line box is wider so you can see more of your custom message.",
     "Extras is now at the bottom of Settings. Your Thank Buffers setting carries over.",
-    "Thank Buffers now tries to thank groupmates who buff you, using their full character names.",
+    "Thank Buffers now tries to thank players who buff you, using their full character names, even when you're solo.",
     "Turn on the Fortitude icon in Extras to see who has the buff on raid-style party frames. It's off by default.",
 }, "\n\n")
 

@@ -67,7 +67,9 @@ Time to full is estimated from health or mana gains and capped by the remaining 
 
 The addon tracks one Hold per break. Extra food or water during that break is part of it. After a gap with no recognized buff, the next eligible buff can start a new Hold. On `/reload`, it rechecks its readings and uses saved state so it does not repeat Hold.
 
-With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. Natural buff expiry normally adds one second.
+With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. Natural buff expiry normally adds one second.
+
+If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. For example, plain water can trigger Hold while mana is hidden. If the water buff then ends while mana is still hidden, Done waits until mana is readable again.
 
 If Hold tracked both health and mana, both bars must read full and at least one must rise from below full. For example, if your health first becomes readable at full while eating a biscuit, refilling your mana can still send Done. Turning off new food or drink alerts during the meal keeps both bars in the check.
 
