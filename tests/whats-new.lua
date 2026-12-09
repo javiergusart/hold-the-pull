@@ -293,6 +293,18 @@ test("the upgrade notes match every 1.1.0 changelog heading and item in order", 
     end
     assert(#expected > 1, "missing 1.1.0 notes in CHANGELOG.md")
     client.expect(visibleNotes(w), unpack(expected))
+    for _, path in ipairs({ "README.md", "docs/curseforge-description.md" }) do
+        local guide, inNotes = { expected[1] }, false
+        for line in io.lines(path) do
+            if line:match("^## ") then
+                inNotes = line == "## What's new in 1.1.0"
+            elseif inNotes then
+                local item = line:match("^### (.+)$") or line:match("^- (.+)$")
+                if item then guide[#guide + 1] = item end
+            end
+        end
+        client.expect(guide, unpack(expected))
+    end
 end)
 
 test("Close counts as read before five seconds and keeps the notes closed through reload", function()
