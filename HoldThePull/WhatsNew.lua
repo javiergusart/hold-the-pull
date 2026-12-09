@@ -51,8 +51,8 @@ local function onHide(frame)
         -- Hiding UIParent also fires OnHide. Clear the child's shown flag before the UI comes back.
         frame:Hide()
     else
-        -- CloseAllWindows also runs on death. Offer the notes on a later world entry.
-        closedByGame = true
+        -- Escape and WoW's own window cleanup both use CloseSpecialWindows.
+        closedByGame = outsideCombat()
     end
 end
 
@@ -138,11 +138,11 @@ local function createWindow()
         if not frame:IsVisible() then return end
         if outsideCombat() then rememberVersion() end
         interrupt()
-        return true
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
-    RegisterGameMenuEscHandler(GameMenuEscPriority.AddOn, dismiss)
+    -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
+    EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
     local movingOrSizing
     local function finishPositioning()
@@ -206,12 +206,14 @@ local function update()
 
     local now, delay = GetTime(), retryDelay
     local safeToRead = outsideCombat()
+    local menuVisible = (SettingsPanel and SettingsPanel:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible())
+    if menuVisible and openMode == "automatic" then interrupt() end
     if not openMode and UIParent:IsVisible() then
         if manualRequested then
             open("manual")
         elseif now < eligibleAt then
             delay = eligibleAt - now
-        elseif safeToRead and outsideInstance() then
+        elseif safeToRead and not menuVisible and outsideInstance() then
             open("automatic")
         end
     end

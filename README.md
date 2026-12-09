@@ -18,9 +18,9 @@ Hold the Pull tells your WoW Forever group when you sit down to eat or drink and
 
 ### What's New
 
-A fresh install skips the notes. After an update, automatic notes wait at least five seconds after you enter the world. They open only outside instances, after loading has finished and while you're out of combat. If you log in inside a dungeon, you can finish the run first. Use `/htp whatsnew` to read the notes yourself, even in an instance, during combat or with **Show What's New** turned off under **General**. A request during loading waits for the UI to return.
+A fresh install skips the notes. After an update, automatic notes wait at least five seconds after you enter the world. They open only outside instances, after loading has finished and while you're out of combat. They also wait while Settings or the game menu is open. If you log in inside a dungeon, you can finish the run first. Use `/htp whatsnew` to read the notes yourself, even in an instance, during combat or with **Show What's New** turned off under **General**. A request during loading waits for the UI to return.
 
-Combat closes the window. The addon remembers a version across your characters after five uninterrupted seconds of reading outside combat, or when you choose Close or press Escape outside combat. If a fight interrupts you sooner, the notes can return after combat. If WoW closes unread notes when you die, they wait until you enter the world again.
+Combat closes the window. The addon remembers a version across your characters after five uninterrupted seconds of reading outside combat, or when you click either Close button on the notes outside combat. If a fight interrupts you sooner, the notes can return after combat. Press Escape to put them away. If you press it before five seconds have passed outside combat, the notes stay unread and can return the next time you enter the world.
 
 Drag the title bar to move the window or the lower-right grip to resize it. Your size and position are saved. [Full changelog](CHANGELOG.md)
 
