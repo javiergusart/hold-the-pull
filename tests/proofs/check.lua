@@ -1234,8 +1234,9 @@ prove("U2 optional events and minimap settings are independent", function(check)
         local entries = api.AddonCompartmentFrame.registeredAddons
         local entry = entries[1]
         if entry then entry.func(nil, { buttonName = "LeftButton" }) end
-        check(icon:IsShown() == nextShow and #entries == ((compartment or nextCompartment) and 1 or 0)
-            and #settingsWorld.openedCategories == (nextCompartment and 1 or 0))
+        local expectedEntries = (compartment or nextCompartment) and 1 or 0
+        check(icon:IsShown() == nextShow and #entries == expectedEntries
+            and #settingsWorld.openedCategories == expectedEntries)
     end)
 end)
 

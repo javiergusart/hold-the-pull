@@ -20,7 +20,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     end
     expect(iconTextures, "Interface\\AddOns\\HoldThePull\\Media\\icon")
     assert(body:match("\n## SavedVariables: HoldThePullDB\n") and not body:match("|c%x%x%x%x%x%x%x%x"))
-    assert(not body:find("AddonCompartmentFunc", 1, true))
+    assert(not body:lower():find("addoncompartmentfunc", 1, true))
 end)
 
 test("native settings are in their approved sections with their labels and defaults", function()
@@ -386,30 +386,31 @@ test("local slash commands, minimap button, and one compartment entry", function
     icon:GetScript("OnEnter")(icon)
     assert(minimap.tooltip.lines[1] == "HoldThePull")
     icon:GetScript("OnLeave")(icon)
-    local row = {}
-    entry.funcOnEnter(row)
-    assert(minimap.tooltip:IsOwned(row) and minimap.tooltip.lines[1] == "HoldThePull")
-    entry.funcOnLeave(row)
-    assert(not minimap.tooltip:IsShown())
     w:set("minimap", false)
     assert(not icon:IsShown() and #entries == 1)
     w:set("minimap", true)
     assert(icon:IsShown() and #entries == 1)
     w:set("showCompartment", false)
-    assert(#entries == 1 and icon:IsShown())
-    entry.func(nil, { buttonName = "LeftButton" })
-    entry.func(nil, { buttonName = "RightButton" })
-    expect(w.openedCategories, w.option.id)
-    assert(w.option.settings.enabled:GetValue() == true)
+    assert(api.AddonCompartmentFrame:IsShown() and #entries == 1 and icon:IsShown())
+    local row, description, menu = {}, {}, {}
+    entry.funcOnEnter(row, description)
+    assert(minimap.tooltip:IsOwned(row) and minimap.tooltip:IsShown() and minimap.tooltip.lines[1] == "HoldThePull")
+    entry.funcOnLeave({}, description)
+    assert(minimap.tooltip:IsShown())
+    entry.funcOnLeave(row, description)
+    assert(not minimap.tooltip:IsShown())
+    entry.func(nil, { buttonName = "LeftButton" }, menu)
+    entry.func(nil, { buttonName = "RightButton" }, menu)
+    expect(w.openedCategories, w.option.id, w.option.id)
+    assert(w.option.settings.enabled:GetValue() == false)
     w:set("showCompartment", true)
     w:set("showCompartment", true)
     assert(#entries == 1 and entries[1] == entry)
-    entry.func(nil, { buttonName = "LeftButton" })
-    expect(w.openedCategories, w.option.id, w.option.id)
-    slash("toggle")
-    assert(w.option.settings.enabled:GetValue() == false)
+    entry.func(nil, { buttonName = "LeftButton" }, menu)
+    expect(w.openedCategories, w.option.id, w.option.id, w.option.id)
     slash("help")
     slash("toggle")
+    assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] HoldThePull disabled.",
         "[HoldThePull] /htp opens Settings. /htp test previews the Hold banner on your screen."
             .. " /htp toggle turns the addon on or off. /htp whatsnew opens the update notes."
@@ -448,6 +449,9 @@ test("an enabled empty compartment accepts its first entry after login", functio
         local w = new({ showCompartment = inCombat }, function(world) world.combat = inCombat end)
         local compartment = w.api.AddonCompartmentFrame
         assert(not compartment:IsShown() and #compartment.registeredAddons == 0)
+        w.api.AddonCompartmentFrame = {
+            RegisterAddon = function(_, entry) compartment:RegisterAddon(entry) end,
+        }
         if inCombat then setCombat(w, false) else w:set("showCompartment", true) end
         assert(compartment:IsShown() and #compartment.registeredAddons == 1)
     end
@@ -532,11 +536,16 @@ test("selected Key Heal, minimap position and shortcut visibility persist after 
     w:set("showCompartment", false)
     w:event("PLAYER_LOGOUT")
 
-    w = start(w.api.HoldThePullDB)
+    w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     assert(w.option.settings.heal:GetValue() == 2061)
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
-    assert(icon:IsShown() and #w.api.AddonCompartmentFrame.registeredAddons == 0)
+    local compartment = w.api.AddonCompartmentFrame
+    assert(icon:IsShown() and not compartment:IsShown() and #compartment.registeredAddons == 0)
+
+    w:event("PLAYER_LOGOUT")
+    w = start(w.api.HoldThePullDB)
+    assert(w.option.settings.showCompartment:GetValue() == false and not w.api.AddonCompartmentFrame:IsShown())
 end)
 
 test("combat UI defers startup registration and runs queued slash actions once", function()
