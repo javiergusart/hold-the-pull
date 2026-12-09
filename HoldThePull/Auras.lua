@@ -53,14 +53,36 @@ local function observeAura(seen, kind, id, expires, spell, count)
     previous.ids[id or false] = expires or true
 end
 
-local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs)
+local function classify(aura, observation)
+    local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
+    local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
+    local kind = not hiddenSpell and (drinks[spell] and "drink" or foods[spell] and "food")
+        or (not hiddenName and names[name])
+    if kind then
+        observation[kind] = true
+        if positiveInteger(id) then
+            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or 0
+        else
+            observation.anonymous = true
+        end
+    elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
+        observation.missingIdentity = true
+    end
+    if hiddenName or hiddenSpell or isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
+        or (kind and not positiveInteger(id)) then return end
+    return kind or false, spell, id
+end
+
+local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation)
     local seen, slots = {}, {}
+    local restricted = C_Secrets.ShouldAurasBeSecret()
+    if isSecret(restricted) or restricted ~= false then return seen, true, slots end
+    observation.unrestricted = true
     local drinkIDs
     local function readAura(aura)
-        local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
-        if isSecret(id) or isSecret(spell) or isSecret(name) then return true end
-        local kind = drinks[spell] and "drink" or foods[spell] and "food" or names[name]
-        if not positiveInteger(id) then return kind ~= nil end
+        local kind, spell, id = classify(aura, observation)
+        if kind == nil then return true end
+        if not positiveInteger(id) then return kind ~= false end
         local previous = observedDrinkSpells and observedDrinkSpells[id]
         local knownSpell = (kind ~= "food" or previous) and positiveInteger(spell)
         if kind == "food" or (not kind and knownSpell) then occupiedIDs[id] = true end
@@ -88,8 +110,8 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         end
     end
     for index = 1, 255 do
-        local restricted = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
-        if isSecret(restricted) or restricted then
+        local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
+        if isSecret(hidden) or hidden ~= false then
             slots.hidden = (slots.hidden or 0) + 1
         else
             local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
@@ -626,11 +648,87 @@ local function possibleSurvivors(accounted, slots)
     return accounted
 end
 
-local function scanAuras(now, observedDrinkSpells)
+local function readDelta(update, observation)
+    if isSecret(update) then return end
+    if not update then return true end
+    if type(update) ~= "table" then return end
+    local full = update.isFullUpdate
+    if isSecret(full) then return end
+    if full ~= nil and full ~= false then return full == true end
+    local added, updated, removed = update.addedAuras, update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
+    if isSecret(added) then return end
+    if added then
+        for _, aura in ipairs(added) do
+            if isSecret(aura) or type(aura) ~= "table" or classify(aura, observation) == nil then return end
+        end
+    end
+    if isSecret(updated) or isSecret(removed) then return end
+    if updated and next(updated) then return true end
+    local ids = {}
+    for _, id in ipairs(removed or {}) do
+        if not positiveInteger(id) then return end
+        ids[id] = true
+    end
+    observation.removed = ids
+    return true
+end
+
+local function scanAuras(now, observedDrinkSpells, update)
     local expiredDrinks, occupiedIDs, replacedIDs = {}, {}, {}
-    local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs)
-    if not ok then return {}, true, nil, expiredDrinks, occupiedIDs, replacedIDs end
-    return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs
+    local observation = { ids = {} }
+    local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs,
+        observation)
+    if not ok then seen, unclear, slots = {}, true, nil end
+    if observation.unrestricted then
+        local parsed, readable = pcall(readDelta, update, observation)
+        observation.complete = not unclear and parsed and readable
+    end
+    return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
+end
+
+local function observeEnd(tracked, observation, auraUpdate)
+    if not observation.unrestricted then
+        tracked.removed = nil
+        return
+    end
+    local ids = tracked.ids
+    local complete = observation.complete and not observation.missingIdentity
+    local readable, removed, remaining = true, observation.removed, 0
+    for id, spell in pairs(ids) do
+        if not (removed and removed[id]) then remaining = remaining + 1 end
+        if spell > 0 then
+            local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
+            if not ok or isSecret(restricted) or restricted ~= false then readable = false end
+        end
+    end
+    -- A partial update can introduce a new break while the previous removal is waiting for delivery.
+    if not readable or (auraUpdate and not removed) then tracked.removed = nil end
+    local ended = removed and remaining == 0 and next(ids) ~= nil and not tracked.anonymous
+    if ended then tracked.removed = readable end
+    if observation.drink or observation.food then
+        tracked.removed = nil
+        tracked.drink = tracked.drink or observation.drink
+        tracked.food = tracked.food or observation.food
+        if complete and readable then
+            tracked.ids, tracked.anonymous = observation.ids, observation.anonymous
+        else
+            tracked.anonymous = tracked.anonymous or observation.anonymous
+            for id in pairs(removed or {}) do ids[id] = nil end
+            for id, spell in pairs(observation.ids) do
+                if not ids[id] then remaining = remaining + 1 end
+                if remaining > 255 then
+                    tracked.anonymous = true
+                    break
+                end
+                ids[id] = spell
+            end
+        end
+        return false
+    end
+    if not ended then
+        for id in pairs(removed or {}) do ids[id] = nil end
+    end
+    return readable and (complete or tracked.removed)
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)
@@ -989,4 +1087,4 @@ end
 
 addon.auras = { allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
-    scan = scanAuras, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }
+    scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

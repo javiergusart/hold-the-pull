@@ -2,7 +2,7 @@ local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
-local unidentifiedDelivery, restoredHomeID
+local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
 
 local function zone()
@@ -108,6 +108,7 @@ local function identifyDelivery(id)
     if unidentifiedDelivery then
         unidentifiedDelivery.home, unidentifiedDelivery.afterHome = id, nil
         unidentifiedDelivery.away, unidentifiedDelivery.needsName = nil, nil
+        unidentifiedDelivery.needsJoin = nil
         unidentifiedDelivery.laterHomes = nil
         unidentifiedDelivery = nil
     end
@@ -151,7 +152,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
                 returnHomeID = id
                 return
             end
-            if suspendedFinishes[id] then return end
+            if suspendedFinishes[id] or id == olderHomeID then return end
         end
         if laterHomes then laterHomes[id] = true else identifyDelivery(id) end
         if current and current ~= id then
@@ -173,6 +174,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
     if namesOldHome then
         local pending = unidentifiedDelivery
         identifyDelivery(id)
+        olderHomeID = id
         if solo and not leaving and not next(laterHomes) then leaving = id end
         if not solo then
             if not leaving then pending.away = true end
@@ -183,6 +185,9 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
         leaving = id
         if id == lastDepartedHomeID then
             if not solo then return end
+        elseif unidentifiedDelivery.needsJoin and not solo then
+            olderHomeID = id
+            return
         elseif solo or unidentifiedDelivery.afterHome then
             identifyDelivery(id)
         end
@@ -218,6 +223,8 @@ local function admitDelivery(delivery)
     elseif delivery.home then
         returnHomeID = nil
     elseif senderSawSolo and homeBreakAvailable(delivery.route) then
+        -- A late leave could name the previous unidentified home instead of this Hold's group.
+        if unidentifiedDelivery and unidentifiedDelivery.laterHomes then delivery.needsJoin = true end
         delivery.afterHome = lastDepartedHomeID or true
         unidentifiedDelivery = delivery
     elseif senderHomeID == nil and (delivery.route == "PARTY" or delivery.route == "RAID")
@@ -263,7 +270,7 @@ local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
 end
 
 local function inDeliveryHome(delivery)
-    if not delivery.home then return not (delivery.away or delivery.needsName) end
+    if not delivery.home then return not (delivery.away or delivery.needsName or delivery.needsJoin) end
     if senderHomeID == nil then return not delivery.away end
     delivery.needsName = nil
     if senderHomeID == delivery.home then delivery.away = nil else delivery.away = true end

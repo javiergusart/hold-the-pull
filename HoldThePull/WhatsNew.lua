@@ -2,6 +2,7 @@ local addonName, addon = ...
 local pendingVersion
 
 local changes = table.concat({
+    "Fixed Hold the Pull sometimes saying 'Done eating/drinking' right after you sat down.",
     "Banners now recognize characters with surnames. Banners and /htp test follow your surname display setting.",
     "The Group Chat Line box is wider so you can see more of your custom message.",
     "Extras is now at the bottom of Settings. Your Thank Buffers setting carries over.",

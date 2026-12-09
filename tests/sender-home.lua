@@ -3,7 +3,7 @@ return function(test, client, immediate, namedHome)
     local healer, partner = "Mira", "Lin"
     local banner = "Hold the pull. Mira is eating/drinking."
 
-    test("a party member leaving and rejoining finishes the break once before mana fills", function()
+    test("a party member leaving and rejoining keeps the Hold until the Drink leaves", function()
         local w = immediate(nil, function(world)
             world.api.GetNumGroupMembers = function() return world.roster.party2 and 3 or 2 end
         end)
@@ -14,13 +14,16 @@ return function(test, client, immediate, namedHome)
         assert(holdMarker:match("^PARTY D3:%x+:0$"))
 
         local member = w.roster.party2
+        w:nextFrame()
         w.roster.party2 = nil
         w:event("GROUP_ROSTER_UPDATE")
-        expect(w.chat, partyHold, partyDone)
+        expect(w.chat, partyHold)
         expect(w.markers, holdMarker)
 
         w.roster.party2 = member
         w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, partyHold)
+        w:buffs()
         expect(w.chat, partyHold, partyDone)
         expect(w.markers, holdMarker)
 
@@ -85,9 +88,9 @@ return function(test, client, immediate, namedHome)
         w:buffs(w:drink(1, 30))
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
         w.locked = true
-        w:power(100)
+        w:advance(0.25)
         w:buffs()
-        w:advance(7.75)
+        w:advance(7.5)
         w.peer = b
         local function reload(lockedOnLogin)
             w:event("PLAYER_LOGOUT")
@@ -126,7 +129,7 @@ return function(test, client, immediate, namedHome)
         for _, schedule in ipairs({ "early unlock in A", "unlock after B leaves", "delayed A while in B",
             "fresh B confirmation", "copied save with fresh B confirmation" }) do
             for _, transport in ipairs({ "chat", "marker" }) do
-                test(channel .. " " .. schedule .. " sends one " .. transport .. " Done per home", function()
+                test(channel .. " " .. schedule .. " sends only B's " .. transport .. " Done", function()
                     local w, a, b, idA, reload = visit(channel, "Paz")
                     local copied = schedule == "copied save with fresh B confirmation"
                     local confirmed = copied or schedule == "fresh B confirmation"
@@ -143,7 +146,6 @@ return function(test, client, immediate, namedHome)
                     local db = w.api.HoldThePullDB
                     db.partyChat, db.raidChat = text, text
                     w.locked = true
-                    w:power(100)
                     w:buffs()
                     if copied then w = reload(true) end
                     w:advance(0.25)
@@ -173,17 +175,16 @@ return function(test, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "B")
                     w:advance(20)
                     local bTime = confirmed and 14.5 or inB and 14.625 or 20
-                    expect(a.doneTimes, 15)
+                    expect(a.doneTimes)
                     expect(b.doneTimes, bTime)
+                    expect(a.chat)
+                    expect(a.finishes)
+                    expect(a.warnings, banner)
                     if text then
-                        expect(a.chat, channel .. " " .. done)
                         expect(b.chat, channel .. " " .. done)
-                        expect(a.warnings, banner)
                         expect(b.warnings, banner)
                     else
-                        expect(a.finishes, idA)
                         expect(b.finishes, idB)
-                        expect(a.warnings, banner, done)
                         expect(b.warnings, banner, done)
                     end
                     expect(a.sounds, 8959)
@@ -195,7 +196,7 @@ return function(test, client, immediate, namedHome)
             "A join before first B leave", "solo before first B leave" }
         if channel == "RAID" then transports[#transports + 1] = "native" end
         for _, mode in ipairs(transports) do
-            test(channel .. " returns each blocked finish to its own home with " .. mode, function()
+            test(channel .. " returns the new drink's blocked finish only to B with " .. mode, function()
                 local w, a, b, idA, reload = visit(channel)
                 local db = w.api.HoldThePullDB
                 local native, text = mode == "native", mode == "ordinary"
@@ -217,7 +218,6 @@ return function(test, client, immediate, namedHome)
                 w:advance(0.625)
                 db.partyChat, db.raidChat = text, text
                 w.locked = true
-                w:power(100)
                 w:buffs()
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)
@@ -238,18 +238,14 @@ return function(test, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "A")
                 end
                 unlock(w, 15)
-                if text then
-                    expect(a.chat, channel .. " " .. done)
-                    expect(a.warnings, banner)
-                else
-                    assert(w.markers[#w.markers] == channel .. " F1:" .. idA, "A missed its exact F1 at 15")
-                    expect(a.warnings, banner, done)
-                end
+                expect(a.doneTimes)
+                expect(a.warnings, banner)
                 expect(a.sounds, 8959)
                 w:advance(2)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(3)
-                if text then expect(a.chat, channel .. " " .. done) else expect(a.chat) end
+                expect(a.chat)
+                expect(a.finishes)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
@@ -317,7 +313,7 @@ return function(test, client, immediate, namedHome)
         for _, repeated in ipairs({ false, true }) do
             local clue = repeated and " on the first readable roster" or " after B left"
             local event = repeated and "GROUP_JOINED" or "GROUP_FORMED"
-            test(channel .. " finishes both short visits with a repeated B " .. event .. clue, function()
+            test(channel .. " finishes only B's short visit with a repeated B " .. event .. clue, function()
                 local w, a, b, idA = visit(channel)
                 -- The fixture keeps the solo reading available.
                 local grouped = w.api.IsInGroup
@@ -335,22 +331,21 @@ return function(test, client, immediate, namedHome)
                 local idB = assert(holdB:match(" D3:(%x+):0$"))
                 assert(idA ~= idB, "B reused A's Hold ID")
                 w:advance(0.625)
-                w:power(100)
+                w:buffs()
                 assert(w.markers[3] == channel .. " F1:" .. idB)
                 expect(b.warnings, banner, done)
                 expect(b.sounds, 8959)
-                w:buffs()
                 w:advance(1.125)
                 w.locked, w.peer = true, a
                 w:event("GROUP_LEFT", 1, "B")
                 w:event("GROUP_JOINED", 1, "A")
                 w:event(event, 1, "B")
                 unlock(w, 15)
-                assert(w.markers[4] == channel .. " F1:" .. idA, "obsolete B callback stranded A")
-                expect(a.warnings, banner, done)
+                expect(a.finishes)
+                expect(a.warnings, banner)
                 expect(a.sounds, 8959)
                 w:advance(25)
-                assert(#w.markers == 4 and w.blockedCalls == 0)
+                assert(#w.markers == 3 and w.blockedCalls == 0)
             end)
         end
     end
