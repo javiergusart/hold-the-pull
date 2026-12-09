@@ -453,12 +453,12 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     assert(w.option.settings.enabled:GetValue() == true)
-    expect(w.printed, "[HoldThePull] HoldThePull disabled.",
-        "[HoldThePull] /htp opens Settings. /htp test previews the Hold banner on your screen."
-            .. " /htp toggle switches new alerts on or off without canceling a pending Done."
-            .. " /htp whatsnew opens the update notes."
-            .. " /htp help shows these commands. /holdthepull works the same way.",
-        "[HoldThePull] HoldThePull enabled.")
+    expect(w.printed, "[HoldThePull] New alerts are off.",
+        "[HoldThePull] - /htp opens Settings.\n- /htp test previews the Hold banner on your screen."
+            .. "\n- /htp toggle turns new alerts on or off. A break you already announced can still send its finish."
+            .. "\n- /htp whatsnew opens What's New."
+            .. "\n- /htp help lists these commands. You can also use /holdthepull.",
+        "[HoldThePull] New alerts are on.")
 end)
 
 test("compartment registration and the minimap button are independent of native visibility", function()
@@ -521,7 +521,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, "[HoldThePull] HoldThePull disabled.")
+    expect(w.printed, "[HoldThePull] New alerts are off.")
 
     click(icon, "RightButton")
     assert(w.option.settings.enabled:GetValue() == true)
@@ -601,7 +601,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull. Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] HoldThePull disabled.")
+    expect(w.printed, "[HoldThePull] New alerts are off.")
 
     setCombat(w, true)
     setCombat(w, false)
@@ -610,7 +610,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull. Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] HoldThePull disabled.")
+    expect(w.printed, "[HoldThePull] New alerts are off.")
     expect(w.chat)
     expect(w.markers)
 end)
