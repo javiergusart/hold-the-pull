@@ -1131,6 +1131,29 @@ test("an early removal after a restricted reload finishes a mixed break immediat
     end
 end)
 
+test("a second restricted reload remembers an expiry at or before the new clock's origin", function()
+    for _, elapsed in ipairs({ 1, 2 }) do
+        local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
+        w:buffs(w:drink(81, 5))
+        restrictAtFour(w)
+        w:advance(elapsed)
+        w = reloadRestricted(w, 0)
+        w:buffs()
+        w:advance(0.25)
+        w = reloadRestricted(w, w.now)
+        w.aurasSecret, w.secretSpells[430] = false, true
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        expect(w.chat)
+        w.secretSpells[430] = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(0.75)
+        expect(w.chat)
+        w:advance(0.25)
+        expect(w.chat, done)
+    end
+end)
+
 test("a queued finish waits for a readable duration before accepting the same aura again", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, renew in ipairs({ false, true }) do
@@ -1384,4 +1407,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 62)
+report("Break finish scenarios", 63)
