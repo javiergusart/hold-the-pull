@@ -1870,6 +1870,32 @@ for _, finish in ipairs({ "ordinary chat", "paired banner" }) do
     end)
 end
 
+test("recipient rejects a long Hold replayed just after its replacement or paired Done", function()
+    local sender = new({ partyChat = false })
+    sender:buffs(sender:drink())
+    sender:advance(12)
+    sender:buffs()
+    sender:buffs(sender:drink(2))
+    local first = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
+    local finish = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    local second = assert(sender.markers[3]:match("^PARTY (D3:%x+:0)$"))
+    local warning = "Hold the pull. Mira is eating/drinking."
+    for _, paired in ipairs({ true, false }) do
+        local peer = new(nil, function(w) w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" } end)
+        peer:receive(first, "Mira")
+        peer:advance(12)
+        if paired then peer:receive(finish, "Mira") else peer:receive(second, "Mira") end
+        peer:receive(first, "Mira")
+        if paired then
+            expect(peer.sounds, 8959)
+            expect(peer.warnings, warning, done)
+        else
+            expect(peer.sounds, 8959, 8959)
+            expect(peer.warnings, warning, warning)
+        end
+    end
+end)
+
 test("recipient deferral keeps one Done per sender and route", function()
     local w = new()
     w:receive("D3:a1:0", "Lin")
@@ -1993,4 +2019,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 154)
+report("Settings and messaging scenarios", 155)
