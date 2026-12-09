@@ -34,6 +34,35 @@ test("moving after the Hold frame finishes even with the drink still visible", f
     expect(w.chat, hold, done)
 end)
 
+test("movement on the Hold frame is ignored and a later move can finish with unreadable mana", function()
+    local w = immediate()
+    w.mana = client.secret
+    w:buffs(w:drink(81, 30))
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold)
+    w:nextFrame()
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, done)
+end)
+
+test("a refill on the Hold frame is checked against the next frame's reading", function()
+    for _, staysFull in ipairs({ true, false }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        w:power(100)
+        expect(w.chat, hold)
+        if not staysFull then w:power(40) end
+        w:nextFrame()
+        if not staysFull then
+            expect(w.chat, hold)
+            w:power(100)
+        end
+        expect(w.chat, hold, done)
+    end
+end)
+
 for _, kind in ipairs({ "drink", "food" }) do
     test("refilling " .. kind .. " while seated sends one Done", function()
         local w = immediate()
@@ -74,6 +103,23 @@ test("a mixed meal needs both resources to refill while seated", function()
     end
 end)
 
+test("a mixed meal cannot use an earlier full reading for a currently unreadable resource", function()
+    for _, hiddenResource in ipairs({ "mana", "health" }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        w:nextFrame()
+        local hide, refill = w.power, w.heal
+        if hiddenResource == "health" then hide, refill = w.heal, w.power end
+        hide(w, 100)
+        hide(w, client.secret)
+        refill(w, 100)
+        expect(w.chat, hold)
+        hide(w, 90)
+        hide(w, 100)
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("a food buff at full health needs a later injury and refill", function()
     local w = immediate()
     w.health = 100
@@ -88,6 +134,79 @@ test("a food buff at full health needs a later injury and refill", function()
     expect(w.chat, hold)
     w:heal(100)
     expect(w.chat, hold, done)
+end)
+
+test("a mixed meal at full health and 75 percent mana finishes when mana really refills", function()
+    local w = party()
+    w.health, w.mana = 100, 75
+    w:buffs(w:food(82, 30), w:drink(81, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:heal(100)
+    w:power(75)
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:power(100)
+    expect(w.chat, hold, done)
+end)
+
+for _, kind in ipairs({ "drink", "food" }) do
+    test("unreadable " .. kind .. " resources never prove a refill", function()
+        for _, hidden in ipairs({ false, true }) do
+            local w = immediate()
+            local change = kind == "drink" and w.power or w.heal
+            local unreadable = hidden and client.secret or nil
+            change(w, unreadable)
+            w:buffs(w[kind](w, 81, 30))
+            expect(w.chat, hold)
+            w:nextFrame()
+            change(w, 100)
+            fullUpdate(w)
+            expect(w.chat, hold)
+            change(w, 50)
+            change(w, unreadable)
+            expect(w.chat, hold)
+            change(w, 60)
+            change(w, 100)
+            expect(w.chat, hold, done)
+        end
+    end)
+end
+
+test("a known zero mana pool permits Done after removal and an unreadable maximum waits", function()
+    for _, mixed in ipairs({ false, true }) do
+        for _, maximum in ipairs({ 0, false, client.secret }) do
+            local w = immediate()
+            w.mana, w.manaMax = 0, maximum or nil
+            local drink = w:drink(81, 30)
+            if mixed then w:buffs(drink, w:food(82, 30)) else w:buffs(drink) end
+            expect(w.chat, hold)
+            w:nextFrame()
+            w:power(0)
+            fullUpdate(w)
+            expect(w.chat, hold)
+            w:buffs()
+            if maximum ~= 0 then
+                expect(w.chat, hold)
+                w.manaMax = 0
+                w:power(0, "UNIT_MAXPOWER")
+            end
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+test("disabled food with unreadable health cannot strand a drink", function()
+    for _, finish in ipairs({ "refill", "removal" }) do
+        local w = immediate()
+        w:set("foods", false)
+        w.health = client.secret
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        expect(w.chat, hold)
+        w:nextFrame()
+        if finish == "refill" then w:power(100) else w:buffs() end
+        expect(w.chat, hold, done)
+    end
 end)
 
 test("starting a drink in combat waits for an unrestricted observation", function()
@@ -573,4 +692,4 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 23)
+report("Break finish scenarios", 31)
