@@ -958,7 +958,8 @@ local function checkEnd(owner, readings, event, now)
         -- A hidden change can introduce a second drink even while the first is still visible.
         tracked.anonymous = true
     end
-    local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
+    local expiryClockOffset = not owner.signalEnd and (tracked.clockOffset or GetServerTime() - now)
+    local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if owner.signalEnd and observation.live
         and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
         finishUncertain = true
@@ -985,9 +986,6 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
     if not delivery.holdFrame and (owner.phase == "holding" or owner.signalEnd) and (full or moved) then
-        if (not owner.signalEnd or moved) and observation.expires then
-            tracked.signalExpires, tracked.clockOffset = observation.expires, GetServerTime() - now
-        end
         owner.signalEnd, owner.doneAt = true, nil
         if moved then finishUncertain = nil end
     end
@@ -1357,7 +1355,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     state.entryDrink = nil
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
-    auras.observeEnd(delivery.tracked, observation)
+    auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
     refillObserved(state, delivery.tracked, {})
     delivery.holdFrame = true
     C_Timer.After(0, function()

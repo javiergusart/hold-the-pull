@@ -733,7 +733,7 @@ local function spellReadable(spell)
     return ok and not isSecret(restricted) and restricted == false
 end
 
-local function observeEnd(tracked, observation, auraUpdate)
+local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     if not observation.unrestricted then
         if auraUpdate and tracked.removed then
             tracked.anonymous, tracked.removed, tracked.hidden = true, nil, nil
@@ -772,6 +772,7 @@ local function observeEnd(tracked, observation, auraUpdate)
         for id in pairs(ids) do
             if not observation.ids[id] and (replace or (removed and removed[id])) then
                 ids[id] = nil
+                if tracked.signalExpires then tracked.signalExpires[id] = nil end
             else
                 count = count + 1
             end
@@ -781,6 +782,16 @@ local function observeEnd(tracked, observation, auraUpdate)
                 tracked.anonymous = true
             else
                 if not ids[id] then count = count + 1 end
+                if expiryClockOffset then
+                    local expires = observation.expires and observation.expires[id]
+                    if expires then
+                        tracked.signalExpires = tracked.signalExpires or {}
+                        tracked.signalExpires[id] = expires
+                        tracked.clockOffset = expiryClockOffset
+                    elseif tracked.signalExpires and spell > 0 and ids[id] ~= spell then
+                        tracked.signalExpires[id] = nil
+                    end
+                end
                 ids[id] = spell > 0 and spell or ids[id] or 0
             end
         end
@@ -797,7 +808,10 @@ local function observeEnd(tracked, observation, auraUpdate)
         if next(ids) and allVisible(ids, removed) then
             tracked.removed = true
         else
-            for id in pairs(removed) do ids[id] = nil end
+            for id in pairs(removed) do
+                ids[id] = nil
+                if tracked.signalExpires then tracked.signalExpires[id] = nil end
+            end
         end
     end
     tracked.hidden = tracked.removed and observation.reachedEnd and observation.hidden or nil
