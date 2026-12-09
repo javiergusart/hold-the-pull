@@ -4831,13 +4831,18 @@ for _, case in ipairs({
     { name = "solo text", settings = { onlyGrouped = false, chatTime = false } },
     { name = "native warning", group = "RAID", settings = { raidWarning = true, chatTime = false } },
     { name = "party text with a restricted banner", group = "PARTY",
-        restricted = true, settings = { chatTime = false } },
+        configure = function(w) w.addonRestricted = true end, settings = { chatTime = false } },
+    { name = "party text without addon messaging", group = "PARTY",
+        configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end, settings = { chatTime = false } },
+    { name = "party text without addon send results", group = "PARTY",
+        configure = function(w) w.api.Enum.SendAddonMessageResult = nil end, settings = { chatTime = false } },
     { name = "party text with no room for an ETA", group = "PARTY",
         settings = { sendBanner = false, message = string.rep("x", 255) } },
 }) do
     test("a short drink announces Hold and Done through " .. case.name, function()
         local w = new(case.settings, function(world)
-            world.group, world.leader, world.addonRestricted = case.group, true, case.restricted
+            world.group, world.leader = case.group, true
+            if case.configure then case.configure(world) end
         end)
         local output = case.group and w.chat or w.printed
         local prefix = case.group or "[HoldThePull]"
@@ -5170,4 +5175,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 598)
+report("Drink and food scenarios", 600)
