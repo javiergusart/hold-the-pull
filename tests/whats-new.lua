@@ -21,9 +21,11 @@ local function installWindowAPI(w, version)
     local frames, windows, text = {}, {}, {}
     w.frames, w.windows, w.text = frames, windows, text
     local scripts = {
-        SetFrameStrata = noop, SetFrameLevel = noop, EnableMouse = noop, SetJustifyH = noop,
-        SetJustifyV = noop, SetWordWrap = noop, SetTextColor = noop, UpdateScrollChildRect = noop,
+        SetFrameStrata = noop, SetFrameLevel = noop, EnableMouse = noop,
+        SetJustifyV = noop, SetTextColor = noop, UpdateScrollChildRect = noop,
     }
+    function scripts:SetJustifyH(justify) self.justifyH = justify end
+    function scripts:SetWordWrap(wrap) self.wordWrap = wrap end
     function scripts:SetScript(event, handler) self[event] = handler end
     function scripts:GetScript(event) return self[event] end
     function scripts:HookScript(event, handler)
@@ -110,7 +112,7 @@ local function installWindowAPI(w, version)
         local lines = 0
         local plain = (self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
         for line in (plain .. "\n"):gmatch("(.-)\n") do
-            lines = lines + math.max(1, math.ceil(#line * 6 / math.max(self.width, 1)))
+            lines = lines + (self.wordWrap and math.max(1, math.ceil(#line * 6 / math.max(self.width, 1))) or 1)
         end
         return 14 * lines
     end
@@ -122,8 +124,9 @@ local function installWindowAPI(w, version)
         frames[#frames + 1] = frame
         return frame
     end
-    function scripts:CreateFontString(name)
+    function scripts:CreateFontString(name, _, font)
         local label = widget("FontString", name, self)
+        label.font = font
         text[#text + 1] = label
         return label
     end
@@ -748,34 +751,72 @@ test("manually reading an older version preserves existing history", function()
     expectLogins(db, { "1.1.1", "1.1.0" }, { 0, 0 })
 end)
 
-test("the default window separates New, Fixed, and Extras and fits the notes in the fixture", function()
+local function notesScroll(w)
+    for _, frame in ipairs(w.frames) do
+        if frame.kind == "ScrollFrame" and frame:IsVisible() then return frame end
+    end
+end
+
+local function assertNotesLayout(scroll)
+    local content = assert(scroll.scrollChild)
+    local headings, rows, markers = {}, {}, {}
+    for _, label in ipairs(content.children) do
+        if label.kind == "FontString" and label:IsVisible() then
+            if label:GetText() == "- " then
+                local point, note, relativePoint, x, y = label:GetPoint()
+                assert(point == "TOPLEFT" and relativePoint == "TOPLEFT" and x == -16 and y == 0)
+                assert(label.justifyH == "LEFT" and not markers[note])
+                markers[note] = label
+            else
+                rows[#rows + 1] = label
+            end
+        end
+    end
+
+    local textHeight = 0
+    for index, label in ipairs(rows) do
+        local heading, marker = label.font == "GameFontNormalLarge", markers[label]
+        local inset = heading and 0 or 16
+        if heading then
+            headings[#headings + 1] = label:GetText()
+            assert(not marker)
+        else
+            assert(label.font == "GameFontHighlightMedium" and marker and marker.font == label.font, label:GetText())
+        end
+        markers[label] = nil
+
+        textHeight = textHeight + (heading and (index == 1 and 0 or 17) or 7)
+        local point, relative, relativePoint, x, y = label:GetPoint()
+        assert(point == "TOPLEFT" and relative == content and relativePoint == "TOPLEFT")
+        assert(x == inset and y == -textHeight and label:GetWidth() == scroll:GetWidth() - inset)
+        assert(label.justifyH == "LEFT" and label.wordWrap)
+        textHeight = textHeight + label:GetStringHeight()
+    end
+    client.expect(headings, "New", "Fixed", "Extras")
+    assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
+    return content:GetHeight()
+end
+
+test("the notes keep their hanging dashes and scroll correctly through resize", function()
     local w = upgrade()
     w:login()
     w:manual()
-    local headings, scroll = {}, nil
-    for _, frame in ipairs(w.frames) do
-        local text = frame:GetText()
-        if frame:IsVisible() and (text == "New" or text == "Fixed" or text == "Extras") then
-            headings[#headings + 1] = text
-        end
-        if frame.kind == "ScrollFrame" then scroll = frame end
-    end
-    client.expect(headings, "New", "Fixed", "Extras")
-    assert(scroll and scroll.scrollChild and scroll:GetVerticalScrollRange() == 0)
+    local scroll = assert(notesScroll(w))
+    local defaultHeight = assertNotesLayout(scroll)
+    assert(scroll:GetVerticalScrollRange() == 0)
     assert(not scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
-    local minimumHeight = 0
-    for _, label in ipairs(scroll.scrollChild.children) do
-        if label.kind == "FontString" and label:IsVisible() then
-            minimumHeight = minimumHeight + label:GetStringHeight()
-        end
-    end
-    assert(minimumHeight > 0 and scroll.scrollChild:GetHeight() >= minimumHeight)
 
     local frame = w.api.HoldThePullWhatsNewFrame
-    local minWidth, minHeight = unpack(frame.resizeBounds)
+    local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
     frame:SetSize(minWidth, minHeight)
+    assert(assertNotesLayout(scroll) > defaultHeight)
     assert(scroll:GetVerticalScrollRange() > 0 and scroll.ScrollBar:IsShown())
-    scroll:SetVerticalScroll(25)
+    frame:SetSize(maxWidth, maxHeight)
+    assert(assertNotesLayout(scroll) <= defaultHeight)
+    assert(scroll:GetVerticalScrollRange() == 0 and not scroll.ScrollBar:IsShown())
+
+    frame:SetSize(minWidth, minHeight)
+    scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())
     assert(w:escape())
     w:manual()
     assert(scroll:GetVerticalScroll() == 0)
