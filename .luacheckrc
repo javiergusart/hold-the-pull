@@ -8,7 +8,8 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
 files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
 files["HoldThePull/Fortitude.lua"].read_globals = {
-    "HoldThePullDB", "CompactPartyFrame", "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID",
+    "HoldThePullDB", "CompactPartyFrame", "PartyFrame", "EditModeManagerFrame", "UIParent",
+    "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID",
     "UnitIsVisible", "UnitIsConnected", "UnitInRange", "C_Secrets.ShouldAurasBeSecret",
     "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
     "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByIndex",

@@ -19,11 +19,17 @@ local function world()
         w.units[token] = { guid = "member-" .. index, auras = {} }
     end
     local party = { memberUnitFrames = w.members, petUnitFrames = { { displayedUnit = "partypet1" } } }
+    w.right, w.scale, w.anchors = 500, 1, {}
+    function party.GetRight() return w.right end
+    function party.GetEffectiveScale() return w.scale end
     local db = { enabled = true, fortitude = true }
     local env = setmetatable({
         HoldThePullDB = db,
         issecretvalue = function(value) return value == secret end,
         CompactPartyFrame = party,
+        PartyFrame = { OnAnyEditModeSystemAnchorChanged = function() end },
+        EditModeManagerFrame = { ShouldRaidFrameUseHorizontalRaidGroups = function() return w.horizontal end },
+        UIParent = { GetRight = function() return 1000 end, GetEffectiveScale = function() return 1 end },
         InCombatLockdown = function() return w.combat end,
         UnitGUID = function(unit) return w.units[unit].guid end,
         UnitIsVisible = function() return true end,
@@ -46,12 +52,13 @@ local function world()
     }, { __index = _G })
     env._G = env
     function env.CompactPartyFrame_Generate() env.CompactPartyFrame = party end
+    function env.CompactRaidGroup_UpdateLayout() end
     function env.CompactUnitFrame_SetUnit(member, unit) member.displayedUnit = unit end
     function env.CompactUnitFrame_UpdateUnitEvents() end
-    function env.hooksecurefunc(name, hook)
+    function env.hooksecurefunc(owner, name, hook)
         assert(not w.combat)
-        local original = assert(env[name])
-        env[name] = function(...)
+        local original = assert(owner[name])
+        owner[name] = function(...)
             original(...)
             hook(...)
         end
@@ -62,8 +69,10 @@ local function world()
         local overlay = {}
         function overlay.SetPoint(_, point, relativeTo, relativePoint, x, y)
             assert(not w.combat and relativeTo == parent)
-            assert(point == "BOTTOMLEFT" and relativePoint == "TOPRIGHT" and x >= 0 and y >= 0)
+            w.anchors[parent] = { point, relativePoint, x, y }
         end
+        function overlay.ClearAllPoints() assert(not w.combat) end
+        function overlay.SetClampedToScreen(_, clamped) assert(not w.combat and clamped) end
         function overlay.SetSize(_, width, height) assert(not w.combat and width > 0 and height > 0) end
         function overlay.CreateTexture()
             assert(not w.combat)
@@ -108,6 +117,31 @@ test("both switches control the same five precreated member icons", function()
         w.refresh()
         check(w:visible(5) and w.created == 5)
     end
+end)
+
+test("Fortitude stays beside its member in vertical and horizontal layouts at the screen edge", function()
+    local w = world()
+    w.refresh()
+    local function anchored(point, relativePoint, x, y)
+        for _, member in ipairs(w.members) do
+            local a = w.anchors[member]
+            check(a[1] == point and a[2] == relativePoint and a[3] == x and a[4] == y)
+        end
+    end
+    anchored("LEFT", "RIGHT", 1, 0)
+    w.right, w.scale = 499, 2
+    w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
+    anchored("RIGHT", "LEFT", -1, 0)
+    w.horizontal = true
+    w.env.CompactRaidGroup_UpdateLayout(w.env.CompactPartyFrame)
+    anchored("BOTTOMRIGHT", "TOPRIGHT", -1, 1)
+    w.combat, w.horizontal = true, false
+    w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
+    anchored("BOTTOMRIGHT", "TOPRIGHT", -1, 1)
+    w.combat = false
+    w.event("PLAYER_REGEN_ENABLED")
+    anchored("RIGHT", "LEFT", -1, 0)
+    check(w.created == 5)
 end)
 
 test("full scans recognize all eight spell ranks through either aura API", function()
@@ -333,4 +367,4 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 12)
+report(("Fortitude scenarios (%d checks)"):format(checks), 13)
