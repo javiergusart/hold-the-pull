@@ -831,18 +831,6 @@ test("an unreadable zone pauses a queued Done", function()
     expect(w.sounds, 8959)
 end)
 
-test("unavailable ordinary chat events leave addon Hold and Done usable", function()
-    local w = new(nil, function(world)
-        world.api.C_EventUtils.IsEventValid = function(event) return not event:match("^CHAT_MSG_") end
-    end)
-    assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
-    w:receive("D3:a1:0", "Lin")
-    w:advance(10)
-    w:receive("F1:a1", "Lin")
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
-end)
-
 for _, scenario in ipairs({
     { "both loading events", true, true },
     { "only the start event available", true, false },
@@ -913,4 +901,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 70)
+report("Roster security scenarios", 69)

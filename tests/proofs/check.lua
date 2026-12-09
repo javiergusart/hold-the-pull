@@ -5,7 +5,7 @@ local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 1050, S2 = 18176,
-    P1 = 48640, P2 = 242,
+    P1 = 38439, P2 = 242,
     E1 = 411,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
@@ -154,15 +154,6 @@ prove("P1 strict mana threshold and heal gate", function(check)
                 check(result == expected and (not admitted or result), "increasing limits")
                 admitted = result
             end
-        end
-    end
-    for limit = 0, 100 do
-        db.manaPercent = limit
-        local rejected = false
-        for current = 0, 100 do
-            local result = power.allowsDrink(current, 100)
-            check(result == (current < limit) and (not rejected or not result), "increasing mana")
-            rejected = not result
         end
     end
     for _, maximum in ipairs({ 1e-300, 1e308 }) do

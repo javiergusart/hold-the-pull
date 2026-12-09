@@ -1606,8 +1606,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     for _, code in ipairs({ 3, 8, 9, 999 }) do
         test(channel .. " preserves addon send result " .. code .. " on Hold and Done", function()
             local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
-            local comms = dofile("tests/load-addon.lua")(w.api).comms
-            comms.registerEvents(w.frame)
+            local comms = w.addon.comms
             w.markerFailure = function() return code end
             local delivery, result = comms.hold(channel, 0)
             assert(delivery == nil and result == code)
@@ -1690,6 +1689,7 @@ test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", fu
     local warning = "Hold the pull. Lin is eating/drinking."
     for _, elapsed in ipairs({ 2, 9.5 }) do
         local w = new()
+        assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
         w:receive("D3:a1:0", "Lin")
         expect(w.warnings, warning)
         w:advance(elapsed)
