@@ -1,21 +1,26 @@
 local installMinimapAPI = dofile("tests/minimap-api.lua")
 
-local entries = {}
-for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
-    local path = line:match("^%s*([^#%s][^%s]+)%s*$")
-    if path then
-        path = path:gsub("\\", "/")
-        if path:match("%.lua$") then
-            entries[#entries + 1] = { chunk = assert(loadfile("HoldThePull/" .. path)), library = path:match("^Libs/") }
-        else
-            assert(path == "SettingsMessage.xml", "unexpected TOC entry " .. path)
-            local xml = assert(io.open("HoldThePull/" .. path))
-            local source = xml:read("*a")
-            xml:close()
-            assert(source:find('mixin="HoldThePullMessageControlMixin"', 1, true))
-            entries[#entries + 1] = { template = source:gsub("<!%-%-.-%-%->", "") }
+local entries
+local function readEntries()
+    local result = {}
+    for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
+        local path = line:match("^%s*([^#%s][^%s]+)%s*$")
+        if path then
+            path = path:gsub("\\", "/")
+            if path:match("%.lua$") then
+                local chunk = assert(loadfile("HoldThePull/" .. path))
+                result[#result + 1] = { chunk = chunk, library = path:match("^Libs/") }
+            else
+                assert(path == "SettingsMessage.xml", "unexpected TOC entry " .. path)
+                local xml = assert(io.open("HoldThePull/" .. path))
+                local source = xml:read("*a")
+                xml:close()
+                assert(source:find('mixin="HoldThePullMessageControlMixin"', 1, true))
+                result[#result + 1] = { template = source:gsub("<!%-%-.-%-%->", "") }
+            end
         end
     end
+    return result
 end
 
 return function(env)
@@ -34,6 +39,7 @@ return function(env)
     end
     local createAddonFrame = env.CreateFrame
     local createMinimapFrame = installMinimapAPI(env)
+    if not entries then entries = readEntries() end
     for _, entry in ipairs(entries) do
         if entry.chunk then
             env.CreateFrame = entry.library and createMinimapFrame or createAddonFrame
