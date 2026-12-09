@@ -20,7 +20,7 @@ For a manual install, extract the Forever release ZIP into your installation's `
 
 **Hold.** Food and drink alerts start on under **Announcements**. Drinks normally qualify below 60% mana. Set **Only Announce Below Mana %** to 0% to turn off drink alerts. At a higher cutoff, drinks can still qualify when WoW keeps your mana reading private. Select a **Key Heal** and turn on **Only When Low on a Key Heal** if you also want the game to confirm you're short on mana for that spell.
 
-**How long to wait.** Hold can show an estimated wait, up to the time left on the buff. **Include Time to Full** controls the chat estimate. **Banner Countdown** controls the estimate in banners. Hold can go out without a time.
+**How long to wait.** Hold can show an estimated wait, up to the time left on the buff. **Include Time to Full** controls the chat estimate. **Banner Countdown** controls the estimate in banners. An eligible Hold goes out as soon as the estimate is ready, or without a time after one second. WoW's chat restrictions still apply.
 
 **Done.** Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. Done can also go out when you finish refilling or lose your last food or drink buff. Sitting down with a full bar doesn't count as a refill. If a biscuit tracks both bars, both must be full and at least one must have risen during that break. When the last buff runs out on its own, Done normally waits one second. A drink can wait longer when WoW keeps your mana reading private.
 
@@ -93,6 +93,8 @@ Type `/htp whatsnew` for the full notes, even in combat or an instance. After an
 
 ### Improved
 
+- Hold waits up to one second for an estimate. If none is ready, your group gets Hold without a time.
+- A late update from WoW no longer adds a full second to Done if the addon knows when your buff ran out.
 - Solo breaks are always quiet. Only When Grouped was removed from General. It used to start on, and turning it off printed alerts to your own chat.
 - Your other settings carry over from 1.0.0, including your custom Group Chat Line.
 - Two breaks close together from the same player can each show a Hold banner and play a sound.
