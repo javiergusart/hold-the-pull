@@ -66,8 +66,8 @@ local changes = {
         "/htp toggle prints \"New alerts are on.\" or \"New alerts are off.\" A break you already"
             .. " announced can still send its finish.",
         "The AddOns list shows version 1.1.0 when you download the addon files directly from GitHub.",
-        "Buff updates, repeat Hold banners, and raid roster changes with many active Holds take less time"
-            .. " to process." },
+        "The addon does less work when unrelated buffs change, a Hold banner repeats, or a raid roster"
+            .. " has many active Holds." },
     { "Fixed",
         "Entering combat could send Done early. Hold now stays active while your food or drink buff lasts.",
         "Health or mana changes during a fight could count as a refill. Only gains outside combat now"
