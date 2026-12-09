@@ -1496,6 +1496,124 @@ test("an announced meal can finish refilling after its start switch is turned of
     end
 end)
 
+for _, restriction in ipairs({ "meal slot", "all auras", "known spell" }) do
+    test("movement waits for the same meal after a restriction on " .. restriction, function()
+        for _, reload in ipairs({ false, true }) do
+            for _, change in ipairs({ "same", "new instance", "new spell", "renewal", "gone" }) do
+                local w = immediate()
+                local meal = w:drink(137, 30)
+                w:buffs(meal)
+                w:advance(0.25)
+                w.secretIndex = restriction == "meal slot" and 1 or nil
+                w.aurasSecret = restriction == "all auras"
+                w.secretSpells[430] = restriction == "known spell"
+                w:event("PLAYER_STARTED_MOVING")
+                expect(w.chat, hold)
+                if reload then
+                    w:event("PLAYER_LOGOUT")
+                    w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                        world.reloading, world.zone, world.now, world.serverNow = true, "party", w.now, w.serverNow
+                        world.secretIndex, world.aurasSecret = w.secretIndex, w.aurasSecret
+                        world.auras, world.secretSpells[430] = { meal }, w.secretSpells[430]
+                    end)
+                else
+                    w.chat = {}
+                end
+                expect(w.chat)
+                if change == "new instance" then meal.auraInstanceID = 138 end
+                if change == "new spell" then meal.spellId = 431 end
+                if change == "renewal" then meal.expires = 30.5 end
+                if change == "gone" then w.auras = {} end
+                w.secretIndex, w.aurasSecret, w.secretSpells[430] = nil, false, false
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                fullUpdate(w)
+                if change ~= "same" and change ~= "gone" then
+                    expect(w.chat)
+                    w:event("PLAYER_STARTED_MOVING")
+                end
+                expect(w.chat, done)
+                w:buffs()
+                expect(w.chat, done)
+            end
+        end
+    end)
+end
+
+test("combat and Hold-frame movement are ignored even if the meal slot is hidden", function()
+    for _, combat in ipairs({ false, true }) do
+        local w = immediate()
+        w:buffs(w:drink(137, 30))
+        w.secretIndex = 1
+        if combat then
+            w:nextFrame()
+            w.combat = true
+            w:event("PLAYER_REGEN_DISABLED")
+        end
+        w:event("PLAYER_STARTED_MOVING")
+        w:nextFrame()
+        w.secretIndex, w.combat = nil, false
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.chat, hold)
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a different restricted spell first seen on movement needs a fresh finish", function()
+    local w = immediate()
+    w:buffs(w:drink(137, 30))
+    w:nextFrame()
+    local replacement = w:drink(137, 30)
+    replacement.spellId = 431
+    w.secretSpells[431], w.auras = true, { replacement }
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold)
+    w.secretSpells[431] = false
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, done)
+end)
+
+test("movement with a hidden meal waits through an unreadable addition and removal", function()
+    for _, replacement in ipairs({ false, true }) do
+        local w = immediate()
+        w:buffs(w:drink(137, 30))
+        w:nextFrame()
+        w.secretIndex = 1
+        w:event("PLAYER_STARTED_MOVING")
+        w.auras = { replacement and w:food(138, 45) or { spellId = 17, name = "Shield", auraInstanceID = 138 } }
+        w:event("UNIT_AURA", "player", { addedAuras = client.secret, removedAuraInstanceIDs = { 137 } })
+        removed(w, 137)
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        if replacement then
+            expect(w.chat, hold)
+            w:buffs()
+        end
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("movement with a hidden meal finishes for the original group after a route change", function()
+    local w = immediate()
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(137, 30))
+    w:nextFrame()
+    w.aurasSecret = true
+    w:event("PLAYER_STARTED_MOVING")
+    w.group = "INSTANCE_CHAT"
+    w:event("GROUP_ROSTER_UPDATE")
+    w.aurasSecret = false
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    fullUpdate(w)
+    expect(w.chat, hold, "RAID " .. client.done)
+end)
+
 test("a queued finish earned after a meal update survives its first readable expiry", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, reload in ipairs({ false, true }) do
@@ -1981,4 +2099,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 89)
+report("Break finish scenarios", 96)
