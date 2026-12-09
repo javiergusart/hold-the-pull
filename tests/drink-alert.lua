@@ -3651,11 +3651,12 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             if admitted then
                 expect(peer.warnings, peerHold, done)
                 expect(peer.sounds, 8959)
+                expect(w.chat, route .. " " .. hold)
             else
                 expect(peer.warnings)
                 expect(peer.sounds)
+                expect(w.chat, route .. " " .. hold, route .. " " .. done)
             end
-            expect(w.chat, route .. " " .. hold)
         end)
     end
 
@@ -3771,7 +3772,13 @@ local function checkDrinkDelivery(w, chat, owed, admitted)
     end
     w:set(chat, true)
     w:advance(6)
-    if owed then
+    if owed and not admitted then
+        if #w.auras > 0 then
+            expect(w.chat, route .. " " .. hold)
+            w:buffs()
+        end
+        expect(w.chat, route .. " " .. hold, route .. " " .. done)
+    elseif owed then
         expect(w.chat, route .. " " .. hold)
     else
         expect(w.chat)
