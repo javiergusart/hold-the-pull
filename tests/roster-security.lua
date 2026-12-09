@@ -1,5 +1,5 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
 local hold = "Hold the pull. Lin is eating/drinking."
@@ -256,7 +256,7 @@ local function queueDone(w)
     expect(w.warnings, hold)
 end
 
-local function taggedBreak(channel, home)
+local function startTaggedBreak(channel, home)
     local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, function(w)
         w.group = channel
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
@@ -268,11 +268,44 @@ local function taggedBreak(channel, home)
     sender:buffs(sender:drink())
     local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+):0)$")
     assert(payload and #id == 32 and #payload <= 40)
+    return sender, payload, id
+end
+
+local function taggedBreak(channel, home)
+    local sender, payload, id = startTaggedBreak(channel, home)
     sender:nextFrame()
     sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
     return payload, id
 end
+
+local function copySave(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, item in pairs(value) do result[key] = copySave(item) end
+    return result
+end
+
+test("receiver reload in the same named party preserves one silent Done", function()
+    local sender, payload, id = startTaggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, hold)
+    expect(peer.sounds, 8959)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    sender:nextFrame()
+    sender:buffs()
+    local finish = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    assert(finish == "F1:" .. id)
+    expect(sender.chat)
+    peer:receive(finish, "Lin")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings, done)
+    expect(peer.sounds)
+end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " preserves the tagged marker when a saved finish resumes", function()
@@ -553,4 +586,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 47)
+report("Roster security scenarios", 48)
