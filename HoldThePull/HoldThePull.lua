@@ -31,7 +31,7 @@ local function dispatch(event, arg1, ...)
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
         runtime.save()
-        if not startup then comms.save() end
+        comms.save(startup ~= nil)
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()

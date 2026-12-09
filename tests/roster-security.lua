@@ -428,6 +428,71 @@ test("receiver reload saves no character names and consumes the open receipt", f
     assert(peer.api.HoldThePullDB.peerHolds == nil)
 end)
 
+test("receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
+    local sender, first = startTaggedBreak("PARTY", "Party-A")
+    sender:nextFrame()
+    sender:buffs()
+    sender:nextFrame()
+    sender:buffs(sender:drink(2))
+    sender:nextFrame()
+    sender:buffs()
+    local firstDone = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    local second = assert(sender.markers[3]:match("^PARTY (D3:%x+:0)$"))
+    local secondDone = assert(sender.markers[4]:match("^PARTY (F1:%x+)$"))
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(first, "Lin")
+    peer:receive(firstDone, "Lin")
+    peer:advance(2)
+    peer:receive(second, "Lin")
+    expect(peer.warnings, hold, done, hold)
+    peer:event("PLAYER_LOGOUT")
+    for _, elapsed in ipairs({ 2, 11 }) do
+        local fresh = new(copySave(peer.api.HoldThePullDB), function(w)
+            w.reloading, w.serverNow = true, peer.serverNow + elapsed
+        end)
+        fresh:event("GROUP_JOINED", 1, "Party-A")
+        fresh:receive(first, "Lin")
+        fresh:receive(secondDone, "Lin")
+        if elapsed == 2 then
+            expect(fresh.warnings, done)
+            expect(fresh.sounds)
+        else
+            expect(fresh.warnings, hold)
+            expect(fresh.sounds, 8959)
+        end
+    end
+end)
+
+test("receiver reload cannot pair a Finish with a Hold that combat blocked", function()
+    local payload, id = taggedBreak("PARTY", "Party-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer.combat = true
+    peer:receive(payload, "Lin")
+    expect(peer.warnings)
+    peer:event("PLAYER_LOGOUT")
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive("F1:" .. id, "Lin")
+    expect(peer.warnings)
+    expect(peer.sounds)
+end)
+
+test("receiver reload after an interrupted login cannot recover an earlier session's Hold", function()
+    local db, finish = savedHold("PARTY", "Party-A")
+    local login = new(db, nil, function(w, loaded)
+        loaded()
+        w:event("PLAYER_LOGIN")
+        w:event("PLAYER_LOGOUT")
+    end)
+    local peer = new(copySave(login.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings)
+    expect(peer.sounds)
+end)
+
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " preserves the tagged marker when a saved finish resumes", function()
         local _, id = taggedBreak(channel, "Party-B")
@@ -707,4 +772,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 60)
+report("Roster security scenarios", 63)

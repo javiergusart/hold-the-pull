@@ -169,6 +169,28 @@ local function peerKey(home, viewer, sender)
     return fingerprint(home .. "\0" .. viewer:lower() .. "\0" .. sender)
 end
 
+-- Move live replay deadlines to server time for the save, then back to the new UI clock.
+local function copyPeerHistory(recent, from, to)
+    if isSecret(recent) or type(recent) ~= "table" or isSecret(recent.ids) or type(recent.ids) ~= "table" then
+        return
+    end
+    local function deadline(at)
+        if not isSecret(at) and type(at) == "number" and at > from and at <= from + peerBannerGap then
+            return to + (at - from)
+        end
+    end
+    local expires = deadline(recent.expires)
+    if not expires then return end
+    local history = { expires = expires, holdReadyAt = deadline(recent.holdReadyAt), ids = {} }
+    local count = 0
+    for id, at in pairs(recent.ids) do
+        count = count + 1
+        if count > maxRecentPeerHolds + 1 then return end
+        if validId(id) then history.ids[id] = deadline(at) end
+    end
+    return history
+end
+
 local function matchSavedPeers(route, enabled)
     local saved = savedPeers
     if enabled == false or (route and route ~= saved.route) then
@@ -186,6 +208,7 @@ local function matchSavedPeers(route, enabled)
         if not isSecret(entry) and type(entry) == "table" and validId(entry.id) then
             holds[route][sender] = { id = entry.id, home = saved.home,
                 showAfterCombat = not isSecret(entry.showAfterCombat) and entry.showAfterCombat == true }
+            recentPeerHolds[sender] = copyPeerHistory(entry.recent, GetServerTime(), GetTime())
         end
         saved.peers[key] = nil
     end
@@ -357,17 +380,20 @@ local function restoreWarning(reloading)
     end
 end
 
-local function save()
-    HoldThePullDB.lastRaidWarningServerAt = lastWarning and (GetServerTime() - (GetTime() - lastWarning))
+local function save(enteringWorld)
     HoldThePullDB.peerHolds = nil
-    local route = group.homeRosterRoute()
-    if not knownHome or not holds[route] or recipientBannersEnabled() == false then return end
+    if enteringWorld then return end
+    HoldThePullDB.lastRaidWarningServerAt = lastWarning and (GetServerTime() - (GetTime() - lastWarning))
+    local route = knownHome and group.homeRosterRoute()
+    local entries = holds[route]
+    if not entries or not next(entries) or recipientBannersEnabled() == false then return end
     local viewer = group.unitFullName("player")
     if not viewer then return end
     local peers = {}
-    for sender, entry in pairs(holds[route]) do
+    for sender, entry in pairs(entries) do
         if entry.home == knownHome and group.rosterMember(sender, route) then
-            peers[peerKey(knownHome, viewer, sender)] = { id = entry.id, showAfterCombat = entry.showAfterCombat }
+            peers[peerKey(knownHome, viewer, sender)] = { id = entry.id, showAfterCombat = entry.showAfterCombat,
+                recent = copyPeerHistory(recentPeerHolds[sender], GetTime(), GetServerTime()) }
         end
     end
     if next(peers) then HoldThePullDB.peerHolds = { home = knownHome, route = route, peers = peers } end
