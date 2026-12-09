@@ -4,9 +4,9 @@ set -e
 usage() {
     printf '%s\n' \
         'Usage: scripts/check.sh [--proofs | --help]' \
-        '  No arguments  Run all suites on Lua 5.1 and LuaJIT, Luacheck, both proofs' \
-        '                on Lua 5.1, and the Python tests and art check.' \
-        '  --proofs      Run both invariant proofs on Lua 5.1.' \
+        '  No arguments  Run the Lua suites on both interpreters, Luacheck, the warning-model' \
+        '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
+        '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
         '  --help        Show this help.'
 }
 

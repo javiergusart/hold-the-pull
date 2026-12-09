@@ -2,7 +2,7 @@
 
 ## v1.1.0
 
-- Fixed an immediate Done when you sat down at full health or drank with unreadable mana. Moving, finishing your refill, or losing the last food or drink buff still ends the alert.
+- Fixed an immediate Done when you sat down at full health or drank with unreadable mana. Moving, finishing your refill, or losing the last food or drink buff can end the alert. If plain water ends while mana is hidden, the addon checks again when mana becomes readable.
 - A new drink keeps a waiting Done quiet until the break ends. The original group can still receive its finish message. A refreshed drink cannot use the previous drink's refill.
 - If WoW hides a food or drink buff when you move, the addon remembers the move and checks again before sending Done. Entering combat or changing a setting preserves the one-second wait after a natural expiry.
 - A biscuit can finish when mana refills and health first reads full. Changing a food or drink setting during a mixed meal keeps both tracked bars in the refill check.
@@ -10,7 +10,7 @@
 - Short breaks now get a Hold even if the only time estimate you enabled belongs to a chat line or banner you turned off.
 - When the addon recognizes the original group and sender after a UI reload, a party or raid member can receive the silent Done for a Hold they saw. If Done already appeared, a repeat of that Hold stays quiet during the ten-second replay window.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
-- The wider **Group Chat Line** box gives you more room to edit your custom message.
+- The wider **Group Chat Line** box gives you more room to edit your custom message. Hover over it to read the full draft.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
 - **Thank Buffers** now tries to thank players who buff you using their full character names, even when you're solo.
 - If a buff lookup fails during combat, Thank Buffers can check the same buff again afterward.

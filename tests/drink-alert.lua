@@ -1442,11 +1442,10 @@ for _, mana in ipairs({ 25, 75 }) do
     end)
 end
 
-for _, format in ipairs({ "6d23af0", "current" }) do
-    test(("a %s Food save at a 0%% Drink threshold waits for the auras to end"):format(format), function()
+for _, format in ipairs({ "legacy", "current" }) do
+    test(("a %s Food save at a 0%% Drink threshold finishes when health refills"):format(format), function()
         local db = { manaPercent = 0 }
-        if format == "6d23af0" then
-            -- Captured after Hold and logout on 6d23af0.
+        if format == "legacy" then
             db.resumeBreak = { route = "PARTY", finished = false, marker = "100092611700000001", holdAt = 1 }
         else
             local w = immediate(db, function(world) world.mana, world.health = 75, 55 end)
@@ -1461,6 +1460,7 @@ for _, format in ipairs({ "6d23af0", "current" }) do
         end)
         expect(w.chat)
         w:heal(100)
+        expect(w.chat, partyDone)
         clearAurasNextFrame(w)
         expect(w.chat, partyDone)
         w:advance(20)
@@ -3975,9 +3975,9 @@ for _, scenario in ipairs({
     end)
 end
 
--- The dab27bf writer saved the same retirement after either anonymous spell expired.
+-- This save format could not distinguish which anonymous spell expired.
 for _, outcome in ipairs({ "direct change", "same ID and spell", "indistinguishable save" }) do
-    test("copied dab27bf retirement on the first world scan, " .. outcome, function()
+    test("a saved Drink retirement on the first world scan, " .. outcome, function()
         local exact = outcome ~= "indistinguishable save"
         local resume = { finished = true, rearm = "clear", retiredDrinkZone = "openWorld",
             retiredDrinkOccupancyGeneration = 2, retiredDrinkOccupiedIDs = { [83] = true, [84] = true },
@@ -3998,7 +3998,7 @@ for _, outcome in ipairs({ "direct change", "same ID and spell", "indistinguisha
     end)
 end
 
--- The a9d5bb6 writer retired ID 82 before binding it to either spell.
+-- The older format saved ID 82 before it could be matched to either spell.
 local function unboundRetirementSave()
     return { partyChat = false, resumeBreak = {
         finished = true, rearm = "clear", retiredDrinkZone = "openWorld", retiredDrinkIDs = { [82] = true },
@@ -4057,7 +4057,7 @@ test("a fresh Drink beside an unbound retirement stays eligible when chat unlock
     expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
 end)
 
--- The a9d5bb6 writer had qualified spells 430 and 431 and one unbound ID.
+-- Both spells qualified, but the save could not identify which one owned the instance ID.
 for _, scenario in ipairs({
     { spell = 430, zero = true },
     { spell = 431 },

@@ -124,7 +124,6 @@ local function client(db, change, startup)
         LE_PARTY_CATEGORY_INSTANCE = 2,
         GetNumGroupMembers = function() return 3 end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
-        UnitFullName = unitName,
         UnitName = unitName,
         GetUnitName = getUnitName,
         NameUtil = { GetUnitFirstName = function(unit) return (unitName(unit)) end },

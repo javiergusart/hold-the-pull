@@ -36,8 +36,6 @@ class ChangelogSectionTest(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, "## v1.0.0 — 5 December 2026\n\nReal body.\n")
-        self.assertNotIn("v1x0x0", run.stdout)
-        self.assertNotIn("Decoy", run.stdout)
 
     def test_heading_only_section_fails(self):
         run = self.extract("v1.0.0", "## v1.0.0\n")
@@ -59,8 +57,6 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(first.stdout, "## v1.0.0\n\nFirst.\n\n")
         self.assertEqual(second.stdout, "## v1.0.01\n\nSecond.\n")
-        self.assertNotIn("v1.0.01", first.stdout)
-        self.assertNotIn("First.", second.stdout)
 
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)

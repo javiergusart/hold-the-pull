@@ -127,7 +127,6 @@ def verify_zip(archive, source, commit, version):
     print(f"Verified {len(shipped_files)} files under HoldThePull/ with {len(load_entries)} TOC load entries")
     print(f"TOC version {version_bytes.decode()}, author javiergusart")
     print(f"Source commit {commit}")
-    return len(shipped_files), len(load_entries)
 
 
 def build_zip(commit, output):

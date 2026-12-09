@@ -63,10 +63,10 @@ local function classify(aura, observation)
     if kind then
         observation[kind] = true
         if positiveInteger(id) then
-            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or observation.ids[id] or 0
+            observation.ids[id] = positiveInteger(spell) and spell or observation.ids[id] or 0
         else
             observation.anonymous = true
-            if not hiddenSpell and positiveInteger(spell) then
+            if positiveInteger(spell) then
                 observation.anonymousSpells = observation.anonymousSpells or {}
                 observation.anonymousSpells[spell] = true
             end
@@ -91,7 +91,7 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
     local function readAura(aura)
         local kind, spell, id = classify(aura, observation)
         if kind == nil then return true end
-        if not positiveInteger(id) then return kind ~= false end
+        if not positiveInteger(id) then return false end
         local previous = observedDrinkSpells and observedDrinkSpells[id]
         local knownSpell = (kind ~= "food" or previous) and positiveInteger(spell)
         if kind == "food" or (not kind and knownSpell) then occupiedIDs[id] = true end

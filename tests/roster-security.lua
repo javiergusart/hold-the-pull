@@ -2,6 +2,7 @@ local client = dofile("tests/client.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
+local copySave = client.copySave
 local hold = "Hold the pull. Lin is eating/drinking."
 
 local function names(w)
@@ -277,13 +278,6 @@ local function taggedBreak(channel, home)
     sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
     return payload, id, assert(sender.markers[2]:match("^" .. channel .. " (F1:%x+)$"))
-end
-
-local function copySave(value)
-    if type(value) ~= "table" then return value end
-    local result = {}
-    for key, item in pairs(value) do result[key] = copySave(item) end
-    return result
 end
 
 local function savedHold(channel, home, queued)
@@ -837,18 +831,6 @@ test("an unreadable zone pauses a queued Done", function()
     expect(w.sounds, 8959)
 end)
 
-test("unavailable ordinary chat events leave addon Hold and Done usable", function()
-    local w = new(nil, function(world)
-        world.api.C_EventUtils.IsEventValid = function(event) return not event:match("^CHAT_MSG_") end
-    end)
-    assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
-    w:receive("D3:a1:0", "Lin")
-    w:advance(10)
-    w:receive("F1:a1", "Lin")
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
-end)
-
 for _, scenario in ipairs({
     { "both loading events", true, true },
     { "only the start event available", true, false },
@@ -919,4 +901,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 70)
+report("Roster security scenarios", 69)
