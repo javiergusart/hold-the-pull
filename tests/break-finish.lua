@@ -1009,4 +1009,41 @@ test("the original group's expiry grace survives reload after a replacement", fu
     expect(w.chat, done)
 end)
 
-report("Break finish scenarios", 49)
+test("a whole-second server clock preserves the fraction of expiry grace left on reload", function()
+    local function serverClock(world)
+        world.api.GetServerTime = function() return math.floor(1000000.5 + world.now) end
+    end
+    for _, replacement in ipairs({ false, true }) do
+        for _, reloadAt in ipairs({ 5.25, 5.75 }) do
+            local w = client.new({ chatTime = false, bannerCountdown = false }, serverClock)
+            w:buffs(w:drink(81, replacement and 30 or 5))
+            if replacement then
+                w:advance(2)
+                w.locked = true
+                w:buffs()
+                w:power(75)
+                w:buffs(w:drink(82, 5))
+                w.locked = false
+            end
+            w:advance(5 - w.now)
+            w:buffs()
+            w:advance(0.1)
+            w.group = "RAID"
+            w:event("GROUP_ROSTER_UPDATE")
+            w:advance(reloadAt - w.now)
+            expect(w.chat, hold)
+            w:event("PLAYER_LOGOUT")
+            w = client.new(w.api.HoldThePullDB, function(world)
+                world.now, world.reloading, world.group = reloadAt, true, "RAID"
+                serverClock(world)
+            end)
+            expect(w.chat)
+            w:advance(5.99 - w.now)
+            expect(w.chat)
+            w:advance(0.02)
+            expect(w.chat, "RAID " .. client.done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 50)
