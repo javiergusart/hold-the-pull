@@ -1129,10 +1129,11 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
             local endedAt = math.min(now, owner.expiry or now)
             owner.doneAt = owner.doneAt or (natural and endedAt + naturalFinishDelay or 0)
-            if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
         elseif observation.live then
             owner.doneAt = nil
         end
+        local checkAt = owner.doneAt or (owner.expiry and owner.expiry + naturalFinishDelay)
+        if checkAt and now < checkAt then waitUntil(checkAt) end
     end
     local full
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
@@ -1516,6 +1517,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     delivery.tracked = { ids = {} }
     local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
     if spellsReadable then observeMealExpiry(state, delivery.tracked) end
+    if state.expiry then waitUntil(state.expiry + naturalFinishDelay) end
     refillObserved(state, delivery.tracked, {}, observation.refillIDs)
     delivery.holdFrame = true
     C_Timer.After(0, function()
