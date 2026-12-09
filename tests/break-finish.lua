@@ -2582,6 +2582,30 @@ test("SEATED a silent renewal keeps checking at the old meal expiry", function()
     client.assert(w.chatTimes[2] <= filledAt + 1)
 end)
 
+test("SEATED a hidden renewal keeps checking after the old expiry", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        local w = immediate()
+        local meal = w[kind](w, 81, 2)
+        w.health, w.mana = 25, 25
+        w:buffs(meal)
+        w:advance(1.875)
+        w.secretIndex, meal.expires = 1, 30
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+        w:advance(0.25)
+        if kind == "food" then w:heal(35) else w:power(35) end
+        w:advance(1.25)
+        w.secretIndex = nil
+        w:advance(3)
+        expect(w.chat, hold)
+        if kind == "food" then w.health = 100 else w.mana = 100 end
+        local filledAt = w.now
+        w:advance(1)
+        expect(w.chat, hold, done)
+        client.assert(w.chatTimes[2] <= filledAt + 1)
+        client.assert(w.blockedCalls == 0)
+    end
+end)
+
 test("SEATED gains during combat or unreadable combat state do not finish a meal", function()
     for _, unreadable in ipairs({ false, true }) do
         local w = immediate()
@@ -2620,4 +2644,4 @@ test("SEATED a refill under chat lockdown finishes when chat unlocks", function(
     client.assert(w.blockedCalls == 0)
 end)
 
-report("Break finish scenarios", 228)
+report("Break finish scenarios", 229)
