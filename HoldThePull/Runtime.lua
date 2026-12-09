@@ -85,11 +85,12 @@ local function homeFinish(home)
     return home and suspendedFinishes["home:" .. home]
 end
 
-local function suspendFinish(finished)
-    local delivery = finished.delivery
+local function suspendFinish(pending)
+    local delivery = pending.delivery
     local key = audienceKey(delivery)
-    delivery.zone = finished.zone
-    suspendedFinishes[key] = { phase = "finished", delivery = delivery, zone = finished.zone }
+    delivery.zone = pending.zone
+    pending.phase = "holding"
+    suspendedFinishes[key] = pending
     savedHomeFinishes[key] = delivery
 end
 
@@ -940,11 +941,15 @@ local function checkEnd(owner, readings, event, now)
         local replacement = observation.anonymous and not tracked.anonymous
         for id, spell in pairs(observation.ids) do
             local original = tracked.ids[id]
-            if not original or (original > 0 and spell > 0 and spell ~= original) then replacement = true end
+            local before = tracked.signalExpires and tracked.signalExpires[id]
+            local expires = observation.expires and observation.expires[id]
+            if not original or (original > 0 and spell > 0 and spell ~= original)
+                or (before and expires and expires > before + 0.001) then replacement = true end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
             owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
+            tracked.signalExpires, tracked.clockOffset = nil, nil
         end
     end
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
@@ -956,7 +961,7 @@ local function checkEnd(owner, readings, event, now)
     if owner.phase == "holding" then
         if expired or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
-            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or now)
+            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or 0)
             if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
         elseif observation.live then
             owner.doneAt = nil
@@ -970,6 +975,9 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     if not delivery.holdFrame and owner.phase == "holding"
         and (full or (event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe())) then
+        if not owner.signalEnd and observation.expires then
+            tracked.signalExpires, tracked.clockOffset = observation.expires, GetServerTime() - now
+        end
         owner.signalEnd, owner.doneAt = true, nil
     end
     local mana, _, noManaPool
@@ -1106,6 +1114,39 @@ local function waitingForRecovery(owner, readings)
     end
 end
 
+local function serverDeadline(at, now)
+    if at then return at > now and GetServerTime() + (at - now) or 0 end
+end
+
+local function localDeadline(at)
+    if not isSecret(at) and type(at) == "number" then
+        local serverNow = GetServerTime()
+        if at <= serverNow + naturalFinishDelay then return GetTime() + math.max(0, at - serverNow) end
+    end
+end
+
+local function observeDeferred(pending, readings, event, now)
+    local delivery = pending.delivery
+    local previousDeadline = pending.doneAt
+    if pending.auraCleared and (observation.drink or observation.food) then
+        delivery.tracked = { ids = {} }
+        pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
+        pending.expiry = nil
+    end
+    if observation.live and observation.complete then
+        local expiry
+        for id in pairs(observation.ids) do
+            local expires = observation.expires and observation.expires[id]
+            if not expires then expiry = nil break end
+            expiry = math.max(expiry or expires, expires)
+        end
+        pending.expiry = expiry
+    end
+    checkEnd(pending, readings, event, now)
+    delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
+    if previousDeadline ~= pending.doneAt then delivery.doneServerAt = serverDeadline(pending.doneAt, now) end
+end
+
 local function observe(event, setting, update)
     local rosterCheck = rosterEvents[event]
     local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
@@ -1151,9 +1192,9 @@ local function observe(event, setting, update)
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
                 for key, pending in pairs(suspendedFinishes) do
-                    checkEnd(pending, readings, event, now)
+                    observeDeferred(pending, readings, event, now)
                     local home = pending.delivery.home
-                    if not active and (not home or channels.senderHome(channel) == home)
+                    if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
                         and not (state and state.delivery and state.delivery.holdFrame) then
                         finishDelivery(pending, channel, zone, now)
                         if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
@@ -1166,8 +1207,9 @@ local function observe(event, setting, update)
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if db.ready then
-                    suspendFinish(state)
-                    checkEnd(suspendedFinishes[audienceKey(state.delivery)], readings, event, now)
+                    local pending = { delivery = state.delivery, zone = state.zone, auraCleared = true }
+                    suspendFinish(pending)
+                    observeDeferred(pending, readings, event, now)
                 end
                 state = nil
             else
@@ -1216,7 +1258,7 @@ local function observe(event, setting, update)
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        if routeChanged or homeChanged or interrupted then state.doneAt = nil end
+        if event == "PLAYER_STARTED_MOVING" and state.endConfirmed then state.doneAt = nil end
         finishDelivery(state, channel, zone, now)
         if state.delivery or state.rearm ~= "clear" then return end
         state, rearmed = nil, true
@@ -1372,10 +1414,7 @@ local function save()
     end
 
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
-    if doneAt and not doneServerAt then
-        local now = GetTime()
-        doneServerAt = GetServerTime() + (doneAt - now)
-    end
+    if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -1676,6 +1715,20 @@ local function restoreTracked(record)
         end
         restored.ids[id] = spell
     end
+    local offset, deadlines = tracked.clockOffset, tracked.signalExpires
+    if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
+        and not isSecret(deadlines) and type(deadlines) == "table" then
+        local clockOffset = GetServerTime() - GetTime()
+        -- Server time is rounded to seconds. Keep the original clock if only its rounding changed.
+        if math.abs(clockOffset - offset) < 1 then clockOffset = offset end
+        restored.signalExpires, restored.clockOffset = {}, clockOffset
+        for id in pairs(restored.ids) do
+            local deadline = deadlines[id]
+            if not isSecret(deadline) and type(deadline) == "number" and deadline > 0 and deadline < math.huge then
+                restored.signalExpires[id] = deadline + (offset - clockOffset)
+            end
+        end
+    end
     if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
         and not isSecret(tracked.removed) and tracked.removed == true then
         restored.removed = true
@@ -1730,7 +1783,12 @@ local function restore(reloading)
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
-                suspendFinish({ zone = zone, delivery = restoreDelivery(record) })
+                local pending = restoreDelivery(record)
+                local doneAt = localDeadline(record.doneServerAt)
+                pending.doneServerAt = doneAt and record.doneServerAt
+                suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt,
+                    signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
+                    auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
             end
         end
     end
@@ -1768,12 +1826,7 @@ local function restore(reloading)
     local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
-    local now, serverNow = GetTime(), GetServerTime()
-    local doneAt, doneServerAt = nil, resume.doneServerAt
-    if delivery and not isSecret(doneServerAt) and type(doneServerAt) == "number"
-        and doneServerAt <= serverNow + naturalFinishDelay then
-        doneAt = now + math.max(0, doneServerAt - serverNow)
-    end
+    local doneAt = delivery and localDeadline(resume.doneServerAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
         signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }

@@ -916,4 +916,97 @@ test("a known replacement spell stays protected when its aura instance ID is hid
     end
 end)
 
-report("Break finish scenarios", 44)
+test("converting a party to a raid preserves the natural expiry deadline", function()
+    local w = immediate()
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(81, 5))
+    w:advance(5)
+    w:buffs()
+    w:advance(0.1)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, hold)
+    w:advance(0.89)
+    expect(w.chat, hold)
+    w:advance(0.02)
+    expect(w.chat, hold, "RAID " .. client.done)
+end)
+
+test("a same-instance refresh cancels a blocked finish live and after reload", function()
+    for _, reload in ipairs({ false, true }) do
+        for _, refreshed in ipairs({ false, true }) do
+            local w = immediate()
+            w.now = 100
+            w:buffs(w:drink(81, 130))
+            w:advance(2)
+            w.locked = true
+            w:event("PLAYER_STARTED_MOVING")
+            expect(w.chat, hold)
+            if reload then
+                w:event("PLAYER_LOGOUT")
+                local serverNow = w.serverNow
+                w = client.new(w.api.HoldThePullDB, function(world)
+                    world.locked, world.reloading, world.serverNow = true, true, serverNow
+                    world.auras = { world:drink(81, 28) }
+                end)
+            end
+            if refreshed then w:buffs(w:drink(81, w.now + 60)) end
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            if refreshed then
+                if reload then expect(w.chat) else expect(w.chat, hold) end
+            elseif reload then expect(w.chat, done)
+            else expect(w.chat, hold, done) end
+            w:buffs()
+            if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+        end
+    end
+end)
+
+for _, signal in ipairs({ "movement", "refill" }) do
+    test("an unannounced replacement finishes the original Hold on " .. signal, function()
+        local w = immediate()
+        w:event("GROUP_JOINED", 1, "original")
+        w:buffs(w:drink(81, 60))
+        w:advance(2)
+        w.locked = true
+        w:buffs()
+        w:power(75)
+        w:buffs(w:drink(82, 90))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
+test("the original group's expiry grace survives reload after a replacement", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:advance(2)
+    w.locked = true
+    w:buffs()
+    w:power(75)
+    w:buffs(w:drink(82, 5))
+    w.locked = false
+    w:advance(3)
+    w:buffs()
+    w:advance(0.1)
+    expect(w.chat, hold)
+    w:event("PLAYER_LOGOUT")
+    local serverNow = w.serverNow
+    w = client.new(w.api.HoldThePullDB, function(world)
+        world.reloading, world.zone, world.serverNow = true, "party", serverNow
+    end)
+    expect(w.chat)
+    w:advance(0.89)
+    expect(w.chat)
+    w:advance(0.02)
+    expect(w.chat, done)
+end)
+
+report("Break finish scenarios", 49)
