@@ -162,30 +162,33 @@ local function lookupAura(id)
     if ok then return aura end
 end
 
-local function setDeferred(id, keep)
+local function deferredIndex(id)
     if not readableID(id) then return end
     for i, stored in ipairs(deferredIDs) do
-        if stored == id then
-            if not keep then table.remove(deferredIDs, i) end
-            return
-        end
+        if stored == id then return i end
     end
-    if keep and #deferredIDs < maxPending then deferredIDs[#deferredIDs + 1] = id end
+end
+
+local function defer(id)
+    if #deferredIDs < maxPending and readableID(id) and not deferredIndex(id) then
+        deferredIDs[#deferredIDs + 1] = id
+    end
 end
 
 local function queueAura(aura, now, id)
     if isSecret(aura) then
-        setDeferred(id, true)
+        defer(id)
         return
     end
     if type(aura) ~= "table" then return end
     if id == nil then id = aura.auraInstanceID end
+    -- Once deferred, only a removal or the post-combat lookup settles this instance.
+    if deferredIndex(id) then return end
     local source, helpful = aura.sourceUnit, aura.isHelpful
     if isSecret(source) then
-        setDeferred(id, isSecret(helpful) or helpful == true)
+        if isSecret(helpful) or helpful == true then defer(id) end
         return
     end
-    setDeferred(id, false)
     if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
     local name = caster(source)
     local key = name and name:lower()
@@ -203,7 +206,10 @@ local function onAura(updateInfo, inCombat)
     prunePending(now)
     local removed = updateInfo.removedAuraInstanceIDs
     if not isSecret(removed) and type(removed) == "table" then
-        for _, id in ipairs(removed) do setDeferred(id, false) end
+        for _, id in ipairs(removed) do
+            local index = deferredIndex(id)
+            if index then table.remove(deferredIDs, index) end
+        end
     end
     local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
     if not isSecret(added) and type(added) == "table" then
