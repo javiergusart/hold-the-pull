@@ -2,6 +2,7 @@ local client = dofile("tests/client.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local expect = client.expect
+local generator = dofile("tests/generator.lua")
 local unavailableAPIs = { false, function() error("restricted") end, function() return client.secret end }
 
 local function world(db, change)
@@ -86,49 +87,84 @@ test("unavailable caster names skip the thank and still announce the drink", fun
     expect(w.chat, "PARTY " .. client.hold)
 end)
 
-test("a solo player thanks the same caster once for two different buffs", function()
-    local w = world({ thankBuffers = true, openWorld = false })
-    added(w, buff("target", 17))
-    expect(w.emotes, "THANK Lin")
-    w:advance(3)
-    added(w, buff("target", 1243))
-    expect(w.emotes, "THANK Lin")
-end)
+for _, delivery in ipairs({
+    { "2b1486c caster ownership", "added", 1 },
+    { "8abab25 full solo caster", "added", 5 },
+    { "df9941d updated instances", "updated", 5 },
+}) do
+    test(delivery[1], function()
+        local random = generator()
+        for shape = 1, delivery[3] do
+            local first = ({ "Lin", "Tao", "Paz" })[random(3)]
+            local surname = ({ "Vale", "East", "Other" })[random(3)]
+            local name = shape == 1 and first or first .. " " .. surname
+            local fields = { { first }, { first, surname }, { name }, { name, "" }, { name .. "-TestRealm" } }
+            local w = world({ thankBuffers = true, openWorld = false })
+            w.roster.target = fields[shape]
+            if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end
+            local aura = buff("target", 17, random(500))
+            w.auras = { aura }
+            if delivery[2] == "added" then added(w, aura)
+            else w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { aura.auraInstanceID } }) end
+            expect(w.emotes, "THANK " .. name)
+            w:advance(2 + random(60))
+            added(w, buff("target", 1243))
+            expect(w.emotes, "THANK " .. name)
+        end
+    end)
+end
 
-test("regen resolves the secret source of an added or updated aura by instance ID", function()
-    for _, event in ipairs({ "added", "updated" }) do
-        local touchedSecret = false
-        local w = world(nil, function(clientWorld)
-            for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
-                local read = clientWorld.api[name]
-                clientWorld.api[name] = function(...)
+for _, reading in ipairs({
+    { "2bd6fd8", "hidden added" }, { "6db3f70", "hidden updated" }, { "f6a5ca1", "failed lookup" },
+}) do
+    local fix, source = unpack(reading)
+    test(fix .. " " .. source .. " buff is settled once by its original instance after combat", function()
+        local random = generator()
+        for _, result in ipairs({ "helpful", "became readable", "harmful", "removed", "missing", "controlled" }) do
+            local w = world()
+            local touchedSecret = false
+            for _, key in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+                local read = w.api[key]
+                w.api[key] = function(...)
                     local first, second = ...
                     if first == client.secret or second == client.secret then touchedSecret = true end
                     return read(...)
                 end
             end
-        end)
-        combat(w, true)
-        local hidden = buff(client.secret, 1243, 74)
-        hidden.isHelpful = client.secret
-        w.auras = { hidden }
-        if event == "added" then
-            added(w, hidden)
-        else
-            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+            local id = random(10000)
+            local hidden = buff(client.secret, 1243, id)
+            hidden.isHelpful = client.secret
+            w.auras = { hidden }
+            combat(w, true)
+            if source == "hidden added" then added(w, hidden)
+            elseif source == "hidden updated" then
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { id } })
+            else restrictedUpdate(w, id, id) end
+            expect(w.emotes)
+            assert(not touchedSecret)
+            local recovered = buff("focus", 1243, id)
+            if result == "became readable" or result == "harmful" then
+                w.auras = { recovered }
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { id } })
+            end
+            w:advance(31 + random(60))
+            recovered.isHelpful = result ~= "harmful"
+            w.controlledUnits.focus = result == "controlled"
+            if result == "removed" then w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { id } }) end
+            w.auras = { buff("target", 1243, id + 1), result ~= "missing" and recovered or nil }
+            combat(w, false)
+            combat(w, false)
+            local eligible = result == "helpful" or result == "became readable"
+            if eligible then
+                expect(w.emotes, "THANK Paz Other")
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { id } })
+                added(w, recovered)
+            else expect(w.emotes) end
+            w:advance(2)
+            if eligible then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
         end
-        expect(w.emotes)
-        assert(not touchedSecret)
-        w:advance(60)
-        w.auras = { buff("target", 1243, 91), buff("focus", 1243, 74) }
-        combat(w, false)
-        expect(w.emotes, "THANK Paz Other")
-        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
-        added(w, w.auras[2])
-        w:advance(2)
-        expect(w.emotes, "THANK Paz Other")
-    end
-end)
+    end)
+end
 
 test("a mixed aura update processes both casters and shares their cooldowns", function()
     local w = world()
@@ -143,48 +179,6 @@ test("a mixed aura update processes both casters and shares their cooldowns", fu
     w:event("UNIT_AURA", "player", { addedAuras = { paz }, updatedAuraInstanceIDs = { 10 } })
     w:advance(2)
     assert(#w.emotes == 2)
-end)
-
-test("a deferred aura that becomes readable during combat is still checked on regen", function()
-    for _, stillHelpful in ipairs({ true, false }) do
-        local w = world()
-        combat(w, true)
-        added(w, buff(client.secret, 1243, 74))
-        local aura = buff("focus", 1243, 74)
-        w.auras = { aura }
-        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
-        w:advance(60)
-        aura.isHelpful = stillHelpful
-        combat(w, false)
-        if stillHelpful then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
-    end
-end)
-
-test("regen thanks the recovered caster once after a combat lookup throws", function()
-    local w = world()
-    w.roster.party1, w.playerUnits.party1 = { "Paz", "Other" }, true
-    combat(w, true)
-    restrictedUpdate(w, 74, 74)
-    expect(w.emotes)
-    w.auras = { buff("target", 1243, 91), buff("party1", 1243, 74) }
-    combat(w, false)
-    expect(w.emotes, "THANK Paz Other")
-    combat(w, false)
-    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
-    w:advance(2)
-    expect(w.emotes, "THANK Paz Other")
-end)
-
-test("regen skips removed, missing and player-controlled buffs after a combat lookup throws", function()
-    local w = world()
-    combat(w, true)
-    restrictedUpdate(w, 71, 72, 73)
-    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71 } })
-    w.controlledUnits.focus = true
-    w.auras = { buff("target", 1243, 71), buff("focus", 1243, 73) }
-    combat(w, false)
-    w:advance(2)
-    expect(w.emotes)
 end)
 
 test("a failed out-of-combat lookup and an absent combat aura do not schedule a thank", function()
@@ -224,16 +218,6 @@ test("an unavailable instance lookup skips updated IDs and still handles added a
         expect(w.emotes)
         added(w, buff("focus"))
         expect(w.emotes, "THANK Paz Other")
-    end
-end)
-
-test("UnitName targets preserve surnames and strip synthetic realm suffixes", function()
-    for _, fields in ipairs({ { "Lin", "Vale" }, { "Lin Vale" }, { "Lin Vale", "" }, { "Lin Vale-TestRealm" } }) do
-        local w = world()
-        w.roster.target = fields
-        w.api.UnitFullName = function() return "Different", "Name" end
-        added(w, buff("target"))
-        expect(w.emotes, "THANK Lin Vale")
     end
 end)
 
@@ -438,6 +422,32 @@ test("untagged caster stamps cannot restore a cooldown even if they match server
     expect(w.emotes, "THANK Lin")
 end)
 
+test("8abab25 namesake caster cooldowns use full names across added and updated buffs", function()
+    local random = generator()
+    for flags = 0, 7 do
+        local same, legacy, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
+        local first = ({ "Lin", "Ada", "Fern" })[random(3)]
+        local a, b = first .. " Vale", first .. (same and " Vale" or " West")
+        local db = { thankBuffers = true }
+        if legacy then db.thankBufferServerCooldowns = { [first:lower() .. "-vale"] = 999998 } end
+        local w = world(db)
+        w.roster.target, w.roster.focus = { first, "Vale" }, { b }
+        local sources = reverse and { "focus", "target" } or { "target", "focus" }
+        local expected, seen = {}, {}
+        if legacy then seen[a] = true end
+        for _, source in ipairs(sources) do
+            local name = source == "target" and a or b
+            local aura = buff(source, 1243, random(10000))
+            w.auras = { aura }
+            added(w, aura)
+            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { aura.auraInstanceID } })
+            w:advance(2)
+            if not seen[name] then expected[#expected + 1], seen[name] = "THANK " .. name, true end
+            expect(w.emotes, unpack(expected))
+        end
+    end
+end)
+
 test("a legacy surname cooldown applies only to the matching full name until expiry", function()
     local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
@@ -482,4 +492,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 26)
+report("Thank Buffers security scenarios", 27)

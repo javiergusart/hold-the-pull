@@ -1,5 +1,7 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
+local generator = dofile("tests/generator.lua")
+local ranks = { 1243, 1244, 1245, 2791, 10937, 10938, 21562, 21564 }
 local secret = client.secret
 local checks = 0
 
@@ -57,6 +59,7 @@ local function world()
     function env.CompactUnitFrame_UpdateUnitEvents() end
     function env.hooksecurefunc(owner, name, hook)
         assert(not w.combat)
+        if type(owner) == "string" then owner, name, hook = env, owner, name end
         local original = assert(owner[name])
         owner[name] = function(...)
             original(...)
@@ -117,7 +120,8 @@ test("both switches control the same five precreated member icons", function()
     end
 end)
 
-test("Fortitude stays beside its member in vertical and horizontal layouts at the screen edge", function()
+test("3756e6a role clearance / 8e89d60 Fortitude placement at the screen edge", function()
+    local random = generator()
     local w = world()
     w.refresh()
     local function anchored(point, relativePoint, x, y)
@@ -127,7 +131,11 @@ test("Fortitude stays beside its member in vertical and horizontal layouts at th
         end
     end
     anchored("LEFT", "RIGHT", 1, 0)
-    w.right, w.scale = 499, 2
+    w.scale = random(4) / 2
+    w.right = 1000 / w.scale - 13
+    w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
+    anchored("LEFT", "RIGHT", 1, 0)
+    w.right = w.right + random(16) / 16
     w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
     anchored("RIGHT", "LEFT", -1, 0)
     w.horizontal = true
@@ -142,58 +150,44 @@ test("Fortitude stays beside its member in vertical and horizontal layouts at th
     check(w.created == 5)
 end)
 
-test("full scans recognize all eight spell ranks through either aura API", function()
-    local w = world()
-    w.refresh()
+test("9ba04a4 all ranks and aura APIs / 82d36bd confirmed removal while range is unreadable", function()
+    local random = generator()
     for _, lookup in ipairs({ "direct", "indexed" }) do
+        local w = world()
         if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
-        for _, spell in ipairs({ 1243, 1244, 1245, 2791, 10937, 10938, 21562, 21564 }) do
-            w.units.player.auras = { aura(430, 10), aura(spell, 11) }
+        w.refresh()
+        for _, spell in ipairs(ranks) do
+            local id = random(50000)
+            w.units.player.auras = { aura(430, id), aura(spell, id + 1) }
             w.event("UNIT_AURA", "player", { isFullUpdate = true })
             check(w:visible(1))
-            w.units.player.auras = { aura(430, 10) }
+            w.units.player.auras = { aura(430, id) }
             w.event("UNIT_AURA", "player")
             check(not w:visible(1))
+            local slot = random(4) + 1
+            local unit = w.members[slot].displayedUnit
+            local reads = w.reads
+            w.event("UNIT_AURA", unit, { addedAuras = { aura(430, id), aura(spell, id + 1) } })
+            w.event("UNIT_AURA", unit, { removedAuraInstanceIDs = { id } })
+            check(w:visible(slot) and not w:visible(1) and w.reads == reads)
+            w.env.UnitInRange = function() return secret, secret end
+            w.units[unit].auras = { aura(ranks[random(#ranks)], id + 2) }
+            w.event("UNIT_AURA", unit, { removedAuraInstanceIDs = { id + 1 } })
+            check(w:visible(slot))
+            w.units[unit].auras = {}
+            w.event("UNIT_AURA", unit, { removedAuraInstanceIDs = { id + 2 }, updatedAuraInstanceIDs = { id } })
+            check(not w:visible(slot))
+            w.event("PLAYER_REGEN_ENABLED")
+            check(not w:visible(slot))
+            w.env.UnitInRange = function() return true, true end
+            w.units[unit].auras = { aura(spell, id + 3) }
+            w.event("UNIT_AURA", unit, { updatedAuraInstanceIDs = { id + 3 } })
+            check(w:visible(slot))
+            w.units[unit].auras = {}
+            w.event("UNIT_AURA", unit, { updatedAuraInstanceIDs = { id + 3 } })
+            check(not w:visible(slot))
         end
     end
-end)
-
-test("deltas show added Fortitude and reconcile updated and removed instances", function()
-    local w = world()
-    w.refresh()
-    local reads = w.reads
-    w.event("UNIT_AURA", "party2", { addedAuras = { aura(430, 1), aura(1244, 2) } })
-    check(w:visible(3) and not w:visible(2) and w.reads == reads)
-    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { 1 } })
-    check(w:visible(3) and w.reads == reads)
-    w.units.party2.auras = { aura(21562, 3) }
-    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { 2 } })
-    check(w:visible(3))
-    w.units.party2.auras = {}
-    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { 3 } })
-    check(not w:visible(3))
-    w.units.party2.auras = { aura(1245, 4) }
-    w.event("UNIT_AURA", "party2", { updatedAuraInstanceIDs = { 4 } })
-    check(w:visible(3))
-    w.units.party2.auras = {}
-    w.event("UNIT_AURA", "party2", { updatedAuraInstanceIDs = { 4 } })
-    check(not w:visible(3))
-end)
-
-test("a confirmed removal clears the known instance even when range is unreadable", function()
-    local w = world()
-    w.units.party1.auras = { aura(1243, 42) }
-    w.refresh()
-    check(w:visible(2))
-    w.env.UnitInRange = function() return secret, secret end
-    w.units.party1.auras = { aura(21564, 43) }
-    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 42 } })
-    check(w:visible(2))
-    w.units.party1.auras = {}
-    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 43 }, updatedAuraInstanceIDs = { 7 } })
-    check(not w:visible(2))
-    w.event("PLAYER_REGEN_ENABLED")
-    check(not w:visible(2))
 end)
 
 test("icons follow the displayed party member through layout and identity changes", function()
@@ -220,9 +214,45 @@ test("icons follow the displayed party member through layout and identity change
     check(w.created == 5)
 end)
 
-test("a return to range reconciles the member's last known aura", function()
+test("9ba04a4 / dc5a9d2 party icons follow their GUID's last readable Fortitude", function()
+    local random = generator()
+    local states = { { false, false }, { false, true }, { true, false }, { true, true } }
+    for _, before in ipairs(states) do
+        for _, after in ipairs(states) do
+            for flags = 0, 7 do
+                local restricted, swap, replace = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
+                local w = world()
+                local function buffs(state)
+                    for i = 1, 2 do
+                        local spell = aura(ranks[random(#ranks)], random(10000))
+                        w.units["party" .. i].auras = state[i] and { spell } or {}
+                    end
+                end
+                buffs(before)
+                w.refresh()
+                check(w:visible(2) == before[1] and w:visible(3) == before[2])
+                w.env.C_Secrets.ShouldAurasBeSecret = function() return restricted end
+                if replace then w.units.party1.guid = "replacement-" .. random(1000) end
+                buffs(after)
+                local first, second = swap and 3 or 2, swap and 2 or 3
+                w.env.CompactUnitFrame_SetUnit(w.members[first], "party1")
+                w.env.CompactUnitFrame_SetUnit(w.members[second], "party2")
+                w.event("GROUP_ROSTER_UPDATE")
+                local visible = restricted and before or after
+                check(w:visible(first) == (visible[1] and not (restricted and replace)))
+                check(w:visible(second) == visible[2])
+                restricted = false
+                w.event("ADDON_RESTRICTION_STATE_CHANGED")
+                check(w:visible(first) == after[1] and w:visible(second) == after[2])
+            end
+        end
+    end
+end)
+
+test("ea43fa6 a return to range reconciles the member's last known aura", function()
+    local random = generator()
     local w = world()
-    w.units.party1.auras = { aura(1243, 42) }
+    w.units.party1.auras = { aura(ranks[random(#ranks)], random(1000)) }
     w.refresh()
     check(w:visible(2))
     w.units.party1.auras = {}
@@ -241,7 +271,7 @@ test("a return to range reconciles the member's last known aura", function()
     w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
     w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
     check(not w:visible(2))
-    w.units.party1.auras = { aura(21564, 43) }
+    w.units.party1.auras = { aura(ranks[random(#ranks)], random(1000)) }
     w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
     check(w:visible(2))
 end)
@@ -264,44 +294,35 @@ test("an icon inherits visibility from its compact party member and container", 
     check(w:visible(4))
 end)
 
-test("a restricted reading preserves each character's last observation", function()
-    local w = world()
-    w.units.party1.auras = { aura(1243, 1) }
-    w.refresh()
-    local reads = w.reads
-    w.units.party1.auras, w.units.party2.auras = {}, { aura(21564, 2) }
-    for _, result in ipairs({ true, secret }) do
-        w.env.C_Secrets.ShouldAurasBeSecret = function() return result end
-        w.event("PLAYER_ENTERING_WORLD")
-        w.event("UNIT_AURA", "party2", { addedAuras = w.units.party2.auras })
-        w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 1 } })
-        check(w:visible(2) and not w:visible(3) and w.reads == reads)
-    end
-    w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
-    w.event("PLAYER_REGEN_ENABLED")
-    check(not w:visible(2) and w:visible(3))
-end)
-
-test("a restriction change restores readable party icons on the first event", function()
-    local w = world()
-    w.units.party1.auras, w.units.party3.auras = { aura(1243, 1) }, { aura(1244, 3) }
-    w.refresh()
-    check(w:visible(2) and not w:visible(3) and w:visible(4))
-
-    w.env.C_Secrets.ShouldAurasBeSecret = function() return true end
-    w.units.party1.auras, w.units.party2.auras, w.units.party3.auras = {}, { aura(21564, 2) }, {}
-    w.units.raid1 = { guid = "raid-member", auras = { aura(1243, 4) } }
-    w.env.CompactUnitFrame_SetUnit(w.members[5], "raid1")
-    local reads = w.reads
-    w.event("ADDON_RESTRICTION_STATE_CHANGED")
-    check(w:visible(2) and not w:visible(3) and w:visible(4) and w.reads == reads)
-
-    w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
-    w.env.UnitInRange = function(unit) return unit ~= "party3", true end
-    w.event("ADDON_RESTRICTION_STATE_CHANGED")
-    check(not w:visible(2) and w:visible(3))
-    check(w:visible(4) and not w:visible(5))
-end)
+for _, retry in ipairs({ "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED" }) do
+    test("dc5a9d2 first readable " .. retry .. " reconciles only visible party members", function()
+        local random = generator()
+        local w = world()
+        local start = random(3)
+        local had, gained, away = start + 1, start % 3 + 2, (start + 1) % 3 + 2
+        local a, b, c = w.members[had].displayedUnit, w.members[gained].displayedUnit, w.members[away].displayedUnit
+        local id, spell = random(1000), ranks[random(#ranks)]
+        w.units[a].auras, w.units[c].auras = { aura(spell, id) }, { aura(spell, id + 1) }
+        w.refresh()
+        check(w:visible(had) and not w:visible(gained) and w:visible(away))
+        w.units[a].auras, w.units[b].auras, w.units[c].auras = {}, { aura(spell, id + 2) }, {}
+        w.units.raid1 = { guid = "raid-member", auras = { aura(spell, id + 3) } }
+        w.env.CompactUnitFrame_SetUnit(w.members[5], "raid1")
+        local reads = w.reads
+        for _, hidden in ipairs({ true, secret }) do
+            w.env.C_Secrets.ShouldAurasBeSecret = function() return hidden end
+            w.event("PLAYER_ENTERING_WORLD")
+            w.event("UNIT_AURA", b, { addedAuras = w.units[b].auras })
+            w.event("UNIT_AURA", a, { removedAuraInstanceIDs = { id } })
+            w.event(retry)
+            check(w:visible(had) and not w:visible(gained) and w:visible(away) and w.reads == reads)
+        end
+        w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
+        w.env.UnitInRange = function(unit) return unit ~= c, true end
+        w.event(retry)
+        check(not w:visible(had) and w:visible(gained) and w:visible(away) and not w:visible(5))
+    end)
+end
 
 test("an incomplete scan cannot remove a known buff", function()
     local w = world()
@@ -360,9 +381,10 @@ test("late party frames acquire their icons when out of combat", function()
     check(not w:visible(3))
 end)
 
-test("setup waits for a readable lockdown result and retries after combat", function()
+test("07b7c77 setup waits for readable lockdown and retries after combat", function()
+    local random = generator()
     local w = world()
-    w.units.party1.auras = { aura(1243, 1) }
+    w.units.party1.auras = { aura(ranks[random(#ranks)], random(1000)) }
     w.env.InCombatLockdown = function() error("unavailable") end
     w.refresh()
     check(w.created == 0)
@@ -386,4 +408,4 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 14)
+report(("Fortitude scenarios (%d checks)"):format(checks), 13)

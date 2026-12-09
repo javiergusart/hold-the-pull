@@ -1,5 +1,6 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
+local generator = dofile("tests/generator.lua")
 local function noop() end
 
 local function session(db, version)
@@ -44,19 +45,6 @@ local function session(db, version)
     return w
 end
 
-local function loginCounts(db, ...)
-    local counts = {}
-    for _, version in ipairs({ ... }) do
-        local w = session(db, version)
-        w.load()
-        w:event("PLAYER_LOGIN")
-        w:event("PLAYER_ENTERING_WORLD", true, false)
-        for _, window in ipairs(w.windows) do client.assert(window.shown) end
-        counts[#counts + 1] = #w.windows
-    end
-    return counts
-end
-
 local assert = client.assert
 test("a fresh install waits for startup and shows the version and player changes", function()
     local w = session({}, "1.1.0")
@@ -87,29 +75,6 @@ test("closing the popup keeps it closed through later events and a reload", func
     assert(reload.created == 0)
 end)
 
-test("an update records the installed version only when its popup becomes visible", function()
-    local w = session({ lastSeenVersion = "1.1.0" }, "1.1.1")
-    w.uiHidden = true
-    w.load()
-    w:event("PLAYER_LOGIN")
-    w:event("PLAYER_ENTERING_WORLD", true, false)
-    assert(w.db.lastSeenVersion == "1.1.0" and #w.windows == 1)
-    w:revealUI()
-    assert(w.db.lastSeenVersion == "1.1.1")
-end)
-
-test("combat defers creation and preserves the previous version until the retry", function()
-    local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
-    w.combat = true
-    w.load()
-    w:event("PLAYER_LOGIN")
-    w:event("PLAYER_ENTERING_WORLD", true, false)
-    assert(w.created == 0 and w.db.lastSeenVersion == "1.0.0")
-    w.combat = false
-    w:event("PLAYER_REGEN_ENABLED")
-    assert(#w.windows == 1 and w.windows[1].shown and w.db.lastSeenVersion == "1.1.0")
-end)
-
 test("missing version metadata leaves the previous version alone", function()
     local w = session({ lastSeenVersion = "1.0.0" }, nil)
     w.load()
@@ -125,26 +90,61 @@ test("a missing metadata API leaves the popup closed", function()
     assert(w.created == 0 and w.db.lastSeenVersion == nil)
 end)
 
-test("repeat logins and downgrades skip versions already displayed", function()
-    local db = {}
-    client.expect(loginCounts(db, "1.1.0", "1.1.0", "1.1.1", "1.1.0"), 1, 0, 1, 0)
-    assert(db.lastSeenVersion == "1.1.1")
-end)
+for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
+    test("9d6abd1 What's New shows each visible version once across " .. initial .. " saves", function()
+        local random = generator()
+        local versions = { "1.1.0", "1.1.1", ("1.%d.%d"):format(1 + random(6), random(20)) }
+        local last = initial ~= "fresh" and versions[1] or nil
+        local seen, db = {}, { lastSeenVersion = last }
+        if last then seen[last] = true end
+        if initial == "version history" then
+            db.seenVersions = { [versions[3]] = true }
+            seen[versions[3]] = true
+        end
+        local function login(version, hidden, combat, reveal)
+            local w = session(db, version)
+            w.uiHidden, w.combat = hidden, combat
+            w.load()
+            w:event("PLAYER_LOGIN")
+            w:event("PLAYER_ENTERING_WORLD", true, false)
+            local newVersion = not seen[version]
+            if combat then
+                assert(w.created == 0 and db.lastSeenVersion == last)
+                w.combat = false
+                w:event("PLAYER_REGEN_ENABLED")
+            end
+            assert(#w.windows == (newVersion and 1 or 0))
+            if newVersion then
+                assert(w.windows[1].shown)
+                if hidden then
+                    assert(db.lastSeenVersion == last)
+                    if reveal then w:revealUI() end
+                end
+                if not hidden or reveal then seen[version], last = true, version end
+            end
+            assert(db.lastSeenVersion == last)
+            db = client.copySave(db)
+        end
+        local initialDB, initialSeen, initialLast = client.copySave(db), client.copySave(seen), last
+        for _, first in ipairs({ versions[1], versions[2] }) do
+            for _, second in ipairs({ versions[1], versions[2] }) do
+                for _, third in ipairs({ versions[1], versions[2] }) do
+                    db, seen, last = client.copySave(initialDB), client.copySave(initialSeen), initialLast
+                    login(first, false, false)
+                    login(second, false, false)
+                    login(third, false, false)
+                end
+            end
+        end
+        db, seen, last = initialDB, initialSeen, initialLast
+        login(versions[1], false, false)
+        login(versions[2], true, true, false)
+        login(versions[1], false, false)
+        login(versions[2], true, true, true)
+        login(versions[2], false, false)
+        login(versions[1], false, false)
+        for _ = 1, 12 do login(versions[random(#versions)], random(2) == 1, random(2) == 1, random(2) == 1) end
+    end)
+end
 
-test("upgrading a legacy save remembers the previous version through downgrade and reupgrade", function()
-    local db = { lastSeenVersion = "1.1.0" }
-    client.expect(loginCounts(db, "1.1.1", "1.1.0", "1.1.1"), 1, 0, 0)
-    assert(db.lastSeenVersion == "1.1.1")
-end)
-
-test("leaving the UI hidden keeps the version eligible for the next login", function()
-    local db = { lastSeenVersion = "1.1.0" }
-    local w = session(db, "1.1.1")
-    w.uiHidden = true
-    w.load()
-    w:event("PLAYER_LOGIN")
-    assert(#w.windows == 1 and db.lastSeenVersion == "1.1.0")
-    client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.1"), 0, 1, 0)
-end)
-
-report("What's New", 9)
+report("What's New", 7)
