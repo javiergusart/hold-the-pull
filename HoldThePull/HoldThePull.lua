@@ -80,6 +80,7 @@ local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = tru
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
     whatsNew.onEvent(event)
+    if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
     addon.fortitude.onEvent(event, arg1, ...)
     if event == "UNIT_IN_RANGE_UPDATE" then return end
     if startup then
