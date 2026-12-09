@@ -1,7 +1,8 @@
 local _, addon = ...
 local strings, inCombat = addon.strings, addon.access.inCombat
 local L = strings.enUS
-local activeEditor, pendingDraft
+local activeEditor
+local pendingDrafts = {}
 local staleEditorText = {}
 
 local function readEditorDraft(row)
@@ -13,11 +14,13 @@ HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 
 function HoldThePullMessageControlMixin:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
+    local key = self.data.messageKey
     self.Editor:SetMaxBytes(strings.chatVisibleBytes)
     self:SetTooltipFunc(function()
-        local label, description = unpack(L.options.message)
-        local message = addon.readPendingMessage() or self:GetSetting():GetValue()
-        Settings.InitTooltip(label, description .. "\n\n" .. strings.cleanMessage(message))
+        local label, description = unpack(L.options[key])
+        local message = addon.readPendingMessage(key) or self:GetSetting():GetValue()
+        local preview = strings.cleanMessage(message, strings.messageDefaults[key])
+        Settings.InitTooltip(label, description .. "\n\n" .. preview)
     end)
     self.Reset:SetText(L.resetMessage)
     self.Reset:SetTooltipFunc(function()
@@ -42,7 +45,7 @@ end
 
 function HoldThePullMessageControlMixin:OnEditorTextChanged(userInput)
     if userInput and activeEditor == self and not staleEditorText[self] then
-        pendingDraft = nil
+        pendingDrafts[self.data.messageKey] = nil
     end
 end
 
@@ -54,9 +57,10 @@ function HoldThePullMessageControlMixin:OnEditorBlur()
         if not inCombat() then self:SetValue(self:GetSetting():GetValue()) end
         return
     end
-    local value = strings.cleanMessage(text)
+    local key = self.data.messageKey
+    local value = strings.cleanMessage(text, strings.messageDefaults[key])
     if inCombat() then
-        pendingDraft = value
+        pendingDrafts[key] = value
     else
         self:GetSetting():SetValue(value)
     end
@@ -64,8 +68,8 @@ end
 
 function HoldThePullMessageControlMixin:ResetMessage()
     if inCombat() then return end
-    self:GetSetting():SetValueToDefault()
     self.Editor:ClearFocus()
+    self:GetSetting():SetValueToDefault()
 end
 
 function HoldThePullMessageControlMixin:Release()
@@ -74,23 +78,24 @@ function HoldThePullMessageControlMixin:Release()
     SettingsControlMixin.Release(self)
 end
 
-function addon.discardPendingMessage()
-    pendingDraft = nil
+function addon.discardPendingMessage(key)
+    pendingDrafts[key] = nil
 end
 
-function addon.readPendingMessage()
-    return activeEditor and readEditorDraft(activeEditor) or pendingDraft
+function addon.readPendingMessage(key)
+    return activeEditor and activeEditor.data.messageKey == key and readEditorDraft(activeEditor) or pendingDrafts[key]
 end
 
 function addon.applyPendingMessage()
     if inCombat() then return end
     local editor = activeEditor
-    local draft = pendingDraft
-    pendingDraft = nil
     if editor and staleEditorText[editor] and readEditorDraft(editor) then
+        pendingDrafts[editor.data.messageKey] = nil
         staleEditorText[editor] = nil
-    elseif draft then
-        addon.settings.set("message", draft)
+    end
+    for key, draft in pairs(pendingDrafts) do
+        pendingDrafts[key] = nil
+        addon.settings.set(key, draft)
     end
     for row in pairs(staleEditorText) do
         row:SetValue(row:GetSetting():GetValue())
