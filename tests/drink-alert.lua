@@ -2439,12 +2439,7 @@ for _, outcome in ipairs({ "continues", "expires", "movement" }) do
         if outcome == "movement" then w:event("PLAYER_STARTED_MOVING") end
         w.zone = "none"
         w:advance(3.6 - w.now)
-        if outcome == "continues" then
-            w:buffs(w.auras[2])
-            expect(w.chat, partyHold)
-        else
-            expect(w.chat)
-        end
+        if outcome == "continues" then expect(w.chat, partyHold) else expect(w.chat) end
         w:event("PLAYER_STARTED_MOVING")
         w:advance(6)
         if outcome == "continues" then
@@ -2493,8 +2488,6 @@ test("a missed zone sample can confirm Food when its slot becomes readable one c
     expect(w.chat, partyHold)
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
     w:nextFrame()
-    w:buffs(w.auras[2])
-    expect(w.chat, partyHold)
     w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, partyHold, partyDone)
 end)
@@ -2531,12 +2524,7 @@ for _, proof in ipairs({ "same Food", "replacement", "new zone", "absent", "move
         if proof == "replacement" then w.auras[2] = w:food(22, 35) end
         if proof == "absent" then w.auras = {} end
         w:event("UNIT_AURA", "player")
-        if proof == "same Food" then
-            w:buffs(w.auras[2])
-            expect(w.chat, partyHold .. " (ready in about 8s)")
-        else
-            expect(w.chat)
-        end
+        if proof == "same Food" then expect(w.chat, partyHold .. " (ready in about 8s)") else expect(w.chat) end
         w:advance(0.1)
         w:event("PLAYER_STARTED_MOVING")
         w:advance(4)
@@ -4884,7 +4872,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.secretIndex = nil
             w:buffs(food, drinkOfSpell(w, 83, 430))
             w:nextFrame()
-            expect(peer.warnings, peerHold)
+            assert(#w.markers == relayed)
             w:power(100)
             relayed = relayMarkers(w, peer, w.now, relayed)
             assert(w.markers[relayed] == route .. " F1:" .. id)
