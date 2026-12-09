@@ -5010,6 +5010,7 @@ for _, scenario in ipairs({
     { name = "before expiry", delay = 0.5, qualifies = true },
     { name = "before expiry with a delayed zone reading", delay = 0.5, qualifies = true, hiddenZone = true },
     { name = "after expiry", delay = 1 },
+    { name = "after expiry with a previously unreadable party route", delay = 1, hiddenRoute = true },
 }) do
     test("a successor above the cutoff returns " .. scenario.name, function()
         local w = new()
@@ -5018,8 +5019,15 @@ for _, scenario in ipairs({
         w.locked = true
         w:buffs()
         w:advance(0.75)
+        local inRaid = w.api.IsInRaid
+        if scenario.hiddenRoute then w.api.IsInRaid = function() return secret end end
         w:buffs(w:drink(2, 2))
-        w:advance(0.25)
+        if scenario.hiddenRoute then
+            w:advance(0.125)
+            w.api.IsInRaid = inRaid
+            w:event("UNIT_AURA", "player")
+        end
+        w:advance(1.25 - w.now)
         w:power(60)
         w:event("LOADING_SCREEN_ENABLED")
         w:advance(scenario.delay)
@@ -5041,4 +5049,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 584)
+report("Drink and food scenarios", 585)
