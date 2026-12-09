@@ -7,6 +7,12 @@ local function installWindowAPI(w, version)
     local api = w.api
     api.CLOSE = "Close"
     api.UISpecialFrames = {}
+    api.GameMenuEscPriority = { AddOn = 8 }
+    local escapeHandlers = {}
+    api.RegisterGameMenuEscHandler = function(priority, handler)
+        assert(priority == api.GameMenuEscPriority.AddOn)
+        table.insert(escapeHandlers, handler)
+    end
     api.C_AddOns = { GetAddOnMetadata = function(name, key)
         if name == "HoldThePull" and key == "Version" then return version end
     end }
@@ -138,7 +144,7 @@ local function installWindowAPI(w, version)
         end
         return frame
     end
-    function w.escape()
+    function w.closeSpecialWindows()
         local closed
         for _, name in pairs(api.UISpecialFrames) do
             local frame = api[name]
@@ -148,6 +154,12 @@ local function installWindowAPI(w, version)
             end
         end
         return closed
+    end
+    function w.escape()
+        for _, handler in ipairs(escapeHandlers) do
+            if handler() then return true end
+        end
+        return w:closeSpecialWindows()
     end
 end
 
@@ -288,6 +300,34 @@ test("native Escape hides the named window, records the read, and does not regis
     end
     assert(count == 1)
     expectLogins(w.db, { "1.1.0" }, { 0 })
+end)
+
+test("the title bar Close button acknowledges notes the player chose to dismiss", function()
+    local w = upgrade()
+    w:login()
+    w:advance(5.25)
+    local x = w.api.HoldThePullWhatsNewFrame.CloseButton
+    x:GetScript("OnClick")(x, "LeftButton")
+    assert(not w:visible())
+    assertSeen(w, "1.1.0")
+end)
+
+test("the game closing special windows at death leaves interrupted notes unread", function()
+    local w = upgrade()
+    w:login()
+    w:advance(5.25)
+    assert(w:visible())
+    w:event("PLAYER_DEAD")
+    assert(w:closeSpecialWindows())
+    w:advance(10)
+    assert(not w:visible())
+    assertUnseen(w, "1.1.0", "1.0.0")
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:advance(5)
+    assert(w:visible())
+    assertUnseen(w, "1.1.0", "1.0.0")
+    w:advance(5)
+    assertSeen(w, "1.1.0")
 end)
 
 test("automatic notes wait five seconds from the later world entry and five visible seconds to record", function()
@@ -767,4 +807,4 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     end
 end)
 
-report("What's New", 38)
+report("What's New", 40)
