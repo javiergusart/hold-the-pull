@@ -224,6 +224,18 @@ test("plain water waits for readable mana after the aura is gone", function()
     expect(w.chat, hold, done)
     fullUpdate(w)
     expect(w.chat, hold, done)
+
+    w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    w:power(client.secret)
+    w:buffs()
+    expect(w.chat, hold)
+    w.mana = 75
+    w:buffs(w:drink(83, 30))
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, hold)
 end)
 
 report("Break finish scenarios", 7)
