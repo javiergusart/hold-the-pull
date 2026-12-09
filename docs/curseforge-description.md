@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your installation's `
 
 **How long to wait.** Hold can show an estimated wait, up to the time left on the buff. **Include Time to Full** controls the chat estimate. **Banner Countdown** controls the estimate in banners. An eligible Hold goes out as soon as the estimate is ready, or without a time after one second. WoW's chat restrictions still apply.
 
-**Done.** Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. Done can also go out when you finish refilling or lose your last food or drink buff. Sitting down with a full bar doesn't count as a refill. If a biscuit tracks both bars, both must be full and at least one must have risen during that break. When the last buff runs out on its own, Done normally waits one second. A drink can wait longer when WoW keeps your mana reading private.
+**Done.** Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. You can stay seated. Done can go out when drink fills your mana, food fills your health, or your last meal buff ends. Sitting down with a full bar doesn't count as a refill. If a biscuit tracks both bars, both must be full and at least one must have risen during that break. When the last buff runs out on its own, Done normally waits one second. A drink can wait longer when WoW keeps your mana reading private.
 
 **Interrupted.** Entering combat leaves your break active while a food or drink buff lasts. If the addon confirms the last buff is gone while you're still in combat, Interrupted can go to the group's enabled chat, even after `/reload`. It never uses a raid warning. If the loss is first confirmed outside combat, the usual Done rules apply.
 
@@ -127,6 +127,8 @@ Type `/htp whatsnew` for the full notes, even in combat or an instance. After an
 - Drinking while WoW hid your mana could send Done early. After the buff ends, Done can wait for a readable mana bar.
 - Losing one food or drink buff could send Done early when WoW hid another. The addon now checks the rest of the meal.
 - A biscuit could count as a refill without a gain. When it tracks both bars, both must be full and at least one must have risen for a refill to count.
+- Done could stay quiet after your bars filled. The addon now checks for a refill while you’re still sitting.
+- A quick refill just before Hold could go unreported. Done can now follow Hold when the same meal filled your bars.
 - Turning off new food or drink alerts mid-biscuit could drop a bar from its refill check. An announced meal keeps tracking the bars it started with.
 - A drop in maximum health or mana could look like a refill. Only an actual gain counts.
 - Moving while WoW hid a meal buff could send Done too soon. Done now waits until the addon can confirm it was the same meal.

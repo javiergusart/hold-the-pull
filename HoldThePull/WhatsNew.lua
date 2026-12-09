@@ -95,6 +95,10 @@ local changes = {
             .. " checks the rest of the meal.",
         "A biscuit could count as a refill without a gain. When it tracks both bars, both must be full"
             .. " and at least one must have risen for a refill to count.",
+        "Done could stay quiet after your bars filled. The addon now checks for a refill while you’re"
+            .. " still sitting.",
+        "A quick refill just before Hold could go unreported. Done can now follow Hold when the same"
+            .. " meal filled your bars.",
         "Turning off new food or drink alerts mid-biscuit could drop a bar from its refill check. An"
             .. " announced meal keeps tracking the bars it started with.",
         "A drop in maximum health or mana could look like a refill. Only an actual gain counts.",

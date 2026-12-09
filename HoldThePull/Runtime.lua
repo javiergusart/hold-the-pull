@@ -6,6 +6,7 @@ local thankBuffers = addon.thankBuffers
 
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
+local refillCheckInterval = 0.5
 local expiryTolerance = 0.001
 local holdTimeLimit = 1
 local sampleProofWindow, sampleProofHorizon, sampleRetryInterval = 2.5, 5, 0.5
@@ -992,15 +993,21 @@ local function refillReading(sample, current, maximum, visible)
     return full and (sample.below == maximum or sample.initiallyFull == maximum), full and sample.below == maximum
 end
 
-local function refillObserved(owner, tracked, readings, visibleIDs)
+local function refillObserved(owner, tracked, readings, visibleIDs, event)
     local baseline = owner.refill or {}
     owner.refill = baseline
-    local allFull, gained = true, false
+    local allFull, allAtCap, gained, possibleGain, missingSource = true, true, false, false, false
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and needsResource(tracked, kind) then
             local current, maximum, noPool = resource(readings, kind)
             local sample = baseline[kind] or { auras = {} }
             baseline[kind] = sample
+            if resourceEvents[event] == kind and maximum == sample.maximum then
+                -- The max event can arrive while the API still returns the old maximum.
+                current = nil
+            end
+            sample.current, sample.maximum, sample.noPool = current, maximum, noPool
+            allAtCap = allAtCap and (noPool or (current and current == maximum))
             -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
             local ready = refillReading(sample, current, maximum, visibleIDs ~= nil)
             local ids = visibleIDs and visibleIDs[kind]
@@ -1013,10 +1020,13 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                     end
                 end
             end
+            local sawSource
             for id, aura in pairs(sample.auras) do
                 local visible = ids and ids[id]
                 local filled, refilled = refillReading(aura, current, maximum, visible)
+                possibleGain = possibleGain or refilled
                 if visible then
+                    sawSource = true
                     local pending = tracked.pendingUpdates and tracked.pendingUpdates[id]
                     if current and current < maximum and pending then
                         -- This reading belongs to the updated meal, even if its new duration is still hidden.
@@ -1028,10 +1038,47 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                     gained = gained or (refilled and eligible and not (pending and aura.expires))
                 end
             end
+            missingSource = missingSource or (current and current < maximum and not sawSource)
             allFull = allFull and (noPool or ready)
         end
     end
-    return allFull and gained
+    return allFull and gained, missingSource or (allAtCap and possibleGain)
+end
+
+local function activeRefill(owner)
+    return state == owner and owner.phase == "holding" and owner.delivery and not owner.delivery.interrupted
+        and not (saved or leaving or loading or owner.signalEnd or owner.doneAt) and HoldThePullDB.ready
+end
+
+local function watchRefill(owner, now)
+    if owner.refillCheck or not activeRefill(owner) or (owner.expiry and now >= owner.expiry) then return end
+    local at = math.min(now + refillCheckInterval, owner.expiry or math.huge)
+    owner.refillCheck = true
+    C_Timer.After(at - now, function()
+        owner.refillCheck = nil
+        if not activeRefill(owner) then return end
+        local checkedAt = GetTime()
+        local combat = playerCombat()
+        if unsafe(combat) then
+            owner.refill, owner.refillUnconfirmed = nil, nil
+            if combat == nil then watchRefill(owner, checkedAt) end
+            return
+        end
+        local tracked, readings, changed = owner.delivery.tracked, {}, false
+        for _, kind in ipairs(auraKinds) do
+            if tracked[kind] and needsResource(tracked, kind) then
+                local current, maximum, noPool = resource(readings, kind)
+                local last = owner.refill and owner.refill[kind]
+                changed = changed or not last or current ~= last.current or maximum ~= last.maximum
+                    or noPool ~= last.noPool
+            end
+        end
+        -- Unchanged bars only need another aura scan when evidence was hidden or the meal may have renewed.
+        if changed or owner.refillUnconfirmed or (owner.expiry and checkedAt >= owner.expiry) then
+            refresh("TIMER", nil, nil, readings)
+        end
+        watchRefill(owner, checkedAt)
+    end)
 end
 
 local function observeMealExpiry(owner, tracked)
@@ -1104,6 +1151,27 @@ local function observeMealChanges(tracked)
     return newIdentity, refreshed, uncertain
 end
 
+local function watchFirstRefill(owner, readings, event, now)
+    if not observation.complete or observation.missingIdentity or not observation.live then
+        owner.refill, owner.refillTracked = nil, nil
+        return
+    end
+    local tracked = owner.refillTracked or { ids = {} }
+    if owner.refill then
+        for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
+    end
+    local _, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", GetServerTime() - now)
+    for id, spell in pairs(observation.ids) do
+        if spell == 0 or not (observation.expires and observation.expires[id]) then readable = false end
+    end
+    if readable then
+        owner.refillTracked = tracked
+        refillObserved(owner, tracked, readings, observation.refillIDs, event)
+    else
+        owner.refill, owner.refillTracked = nil, nil
+    end
+end
+
 local function confirmInterruption(owner)
     local delivery = owner.delivery
     delivery.interrupted = true
@@ -1120,7 +1188,7 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
         return
     end
     -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
-    if combat ~= false then owner.refill = nil end
+    if combat ~= false then owner.refill, owner.refillUnconfirmed = nil, nil end
     if event == "PLAYER_REGEN_DISABLED" or combat == nil then return end
     local tracked = delivery.tracked
     if owner.refill then
@@ -1166,11 +1234,13 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
         local checkAt = owner.doneAt or (owner.expiry and owner.expiry + naturalFinishDelay)
         if checkAt and now < checkAt then waitUntil(checkAt) end
     end
-    local full
+    local full, needsSource
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
         local sources = visible and safe and observation.refillIDs or nil
-        full = refillObserved(owner, tracked, readings, sources) and (clearScan or allKinds)
+        full, needsSource = refillObserved(owner, tracked, readings, sources, event)
+        full = full and (clearScan or allKinds)
     end
+    owner.refillUnconfirmed = needsSource and (finishUncertain or not spellsReadable) and not full or nil
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local observedMove = moved and (ended or (visible and auras.allVisible(tracked.ids, observation.ids)))
@@ -1198,6 +1268,7 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
         or (ended and owner.auraCleared
         and (not tracked.food or not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
         and (not tracked.drink or not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
+    if safe and not owner.endConfirmed then watchRefill(owner, now) end
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1364,7 +1435,7 @@ local function observeDeferred(pending, readings, event, now, combat)
     end
 end
 
-local function observe(event, setting, update)
+local function observe(event, setting, update, readings)
     local rosterCheck = rosterEvents[event]
     local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
     local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or next(suspendedFinishes)
@@ -1392,7 +1463,8 @@ local function observe(event, setting, update)
     if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
-    local now, readings, combat = GetTime(), {}, playerCombat()
+    local now, combat = GetTime(), playerCombat()
+    readings = readings or {}
     local zone, zoneReadable = channels.zone()
     local zoneEnabled = channels.zoneEnabled(zone)
     if state and state.phase == "watching" and not state.watchWindow and channel and not boundary then
@@ -1530,6 +1602,7 @@ local function observe(event, setting, update)
     local allFull, unknown, fresh = recovery(state, now, event, setting, readings)
     state.resumeKinds = nil
     if state.phase == "holding" then return end
+    if scanned then watchFirstRefill(state, readings, event, now) end
     if state.qualifiedDrink and not next(state.samples) then return end
     local pendingRecovery = waitingForRecovery(state, readings)
     if not next(state.samples) then
@@ -1550,10 +1623,10 @@ local function observe(event, setting, update)
     end
     state.holdUntil = state.holdUntil or now + holdTimeLimit
     if event == "SETTINGS" and not rearmed then return end
-    announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
+    announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
 end
 
-announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery)
+announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
     if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
@@ -1585,12 +1658,15 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
     if spellsReadable then observeMealExpiry(state, delivery.tracked) end
     if state.expiry then waitUntil(state.expiry + naturalFinishDelay) end
-    refillObserved(state, delivery.tracked, {}, observation.refillIDs)
+    state.refillTracked = nil
+    local sources = spellsReadable and observation.refillIDs or nil
+    delivery.recheck = refillObserved(state, delivery.tracked, readings, sources) or nil
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
         if delivery.recheck then refresh("TIMER") end
     end)
+    watchRefill(state, now)
 end
 
 local function pendingDrinkIDs(candidates)
@@ -1717,7 +1793,7 @@ local function save(watchWindow)
     savedDoneAt = doneAt
 end
 
-refresh = function(event, setting, update)
+refresh = function(event, setting, update, readings)
     if saved then return end
     if leaving or loading then
         if state and not state.delivery and boundaries[event] then
@@ -1726,7 +1802,7 @@ refresh = function(event, setting, update)
         end
         return
     end
-    observe(event, setting, update)
+    observe(event, setting, update, readings)
     save()
 end
 
