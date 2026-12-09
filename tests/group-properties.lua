@@ -183,7 +183,7 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
             elseif action == 5 then entry.func(nil, { buttonName = "RightButton" })
             else w.api.SlashCmdList.HTP("  ToGgLe  ") end
             enabled = not enabled
-            printed[#printed + 1] = "[HoldThePull] HoldThePull " .. (enabled and "enabled." or "disabled.")
+            printed[#printed + 1] = "[HoldThePull] New alerts are " .. (enabled and "on." or "off.")
         end
         check(w.option.settings.enabled:GetValue() == enabled)
         check(w.option.settings.showCompartment:GetValue() == showAfterReload)
