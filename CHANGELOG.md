@@ -2,9 +2,10 @@
 
 ## v1.1.0
 
-- Group banners now recognize characters with surnames and hyphenated names. Banners and `/htp test` follow your WoW surname display setting.
+- Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
 - The wider **Group Chat Line** box gives you more room to edit your custom message.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
+- With **Thank Buffers** on, you now thank groupmates who buff you, using their full character names.
 - Turn on **Show Fortitude Icon** in Extras to see Power Word: Fortitude or Prayer of Fortitude on raid-style party frames. It starts off.
 - A **What's New** window shows the changes the first time you log in with a new version.
 

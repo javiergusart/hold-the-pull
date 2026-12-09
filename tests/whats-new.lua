@@ -67,7 +67,7 @@ test("a fresh install waits for startup and shows the version and player changes
     w:event("PLAYER_LOGIN")
     assert(#w.windows == 1 and w.windows[1].shown and w.db.lastSeenVersion == "1.1.0")
     local text = table.concat(w.text, "\n")
-    for _, change in ipairs({ "1.1.0", "surnames", "hyphenated", "/htp test", "Group Chat Line",
+    for _, change in ipairs({ "1.1.0", "surnames", "thank groupmates", "/htp test", "Group Chat Line",
         "Extras", "Thank Buffers", "Fortitude", "raid-style party frames", "off by default" }) do
         assert(text:find(change, 1, true), change)
     end
