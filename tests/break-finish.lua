@@ -2545,4 +2545,41 @@ test("death and regen do not finish an already interrupted break again", functio
     expect(w.markers, w.markers[1], clear)
 end)
 
-report("Break finish scenarios", 123)
+for _, reading in ipairs({ "gone", "present", "unreadable" }) do
+    test("first meal reading after a combat reload is " .. reading, function()
+        local w = immediate()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:buffs(w:drink(81, 30))
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        client.setCombat(w, true)
+        expect(w.chat, hold)
+        w:event("PLAYER_LOGOUT")
+
+        local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+            world.combat, world.reloading, world.zone = true, true, "party"
+            world.now, world.serverNow = w.now, w.serverNow
+            world.aurasSecret = reading == "unreadable"
+            if reading == "present" then world.auras = { world:drink(81, 30) } end
+        end, function(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            world:event("GROUP_JOINED", 1, "Party-A")
+            world:event("GROUP_ROSTER_UPDATE")
+            world:event("PLAYER_ENTERING_WORLD", false, true)
+        end)
+        if reading ~= "gone" then expect(reloaded.chat) end
+        reloaded.aurasSecret = false
+        client.setCombat(reloaded, false)
+        if reading == "present" then
+            expect(reloaded.chat)
+            reloaded:buffs()
+        end
+        reloaded:advance(2)
+        fullUpdate(reloaded)
+        expect(reloaded.chat, reading == "gone" and "PARTY " .. interrupted or done)
+        if reading == "gone" then expect(reloaded.markers, "PARTY I1:" .. id) end
+    end)
+end
+
+report("Break finish scenarios", 126)
