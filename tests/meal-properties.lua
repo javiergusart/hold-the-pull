@@ -326,4 +326,57 @@ property("MEAL-REMOVAL", 96, function(i, draw)
     expect(w.chat, hold, done)
 end)
 
-report("Meal properties", 493)
+property("MEAL-INSTANCE", 32, function(i, draw)
+    local home = i % 2 == 0 and "RAID" or "PARTY"
+    local w = immediate(function(world) world.group, world.zone = "INSTANCE_CHAT", "party" end)
+    local history = {}
+    local original = "Instance-" .. draw(100000)
+    local function arrive(category, group, id)
+        w.group, w.zone = group, category == 2 and "party" or "none"
+        w:event("GROUP_JOINED", category, id)
+        w:event("GROUP_ROSTER_UPDATE")
+    end
+    local function leave(category, id)
+        w.group = nil
+        w:event("GROUP_LEFT", category, id)
+    end
+    arrive(2, "INSTANCE_CHAT", original)
+    w:buffs(w:drink(draw(100000), 60))
+    history[1] = "INSTANCE_CHAT " .. client.hold
+    expect(w.chat, unpack(history))
+    w:nextFrame()
+    w.locked = true
+    w:buffs()
+    leave(2, original)
+    w.locked = false
+    arrive(1, home, "Home")
+    expect(w.chat, unpack(history))
+    w:buffs(w:drink(100000 + draw(100000), 60))
+    w:advance(draw(8) / 8)
+    w:buffs()
+    history[2], history[3] = home .. " " .. client.hold, home .. " " .. client.done
+    expect(w.chat, unpack(history))
+    if math.floor((i - 1) / 2) % 2 == 1 then
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
+            fresh.reloading, fresh.serverNow, fresh.group = true, w.serverNow, home
+        end)
+        history = {}
+        expect(w.chat)
+    end
+    leave(1, "Home")
+    for visit = 1, draw(4) do
+        local other = "Other-" .. visit
+        arrive(2, "INSTANCE_CHAT", other)
+        w:advance(draw(8))
+        expect(w.chat, unpack(history))
+        leave(2, other)
+    end
+    arrive(2, "INSTANCE_CHAT", original)
+    history[#history + 1] = "INSTANCE_CHAT " .. client.done
+    expect(w.chat, unpack(history))
+    w:advance(30)
+    expect(w.chat, unpack(history))
+end)
+
+report("Meal properties", 525)
