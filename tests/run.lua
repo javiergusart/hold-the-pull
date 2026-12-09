@@ -4,10 +4,7 @@ local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 
-local function setCombat(w, active)
-    w.combat = active
-    w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
-end
+local setCombat = client.setCombat
 
 test("the Camelot TOC keeps its interface, title, metadata, and saved variable", function()
     local toc = assert(io.open("HoldThePull/HoldThePull_Camelot.toc"))
@@ -42,7 +39,7 @@ test("native settings are in their approved sections with their labels and defau
         { "thankBuffers", "Thank Buffers", false }, { "fortitude", "Show Fortitude Icon", false },
     }
     local option = w.option
-    assert(option.registered == "HoldThePull")
+    expect(w.registeredCategories, "HoldThePull")
     local names = {}
     for _, row in ipairs(option.rows) do
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
@@ -1526,7 +1523,8 @@ test("Done waits while group text and banners are off after a mixed Hold", funct
 end)
 
 for _, locked in ipairs({ true, secret }) do
-    test("ordinary Done waits for a readable, open chat route", function()
+    local state = locked == true and "locked" or "unreadable"
+    test("ordinary Done waits while the chat route is " .. state, function()
         local w = new()
         w:buffs(w:drink())
         local first = w.markers[1]
@@ -1688,7 +1686,11 @@ end)
 test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", function()
     local warning = "Hold the pull. Lin is eating/drinking."
     for _, elapsed in ipairs({ 2, 9.5 }) do
-        local w = new()
+        local w = new(nil, function(world)
+            world.api.C_EventUtils.IsEventValid = function(event)
+                return event ~= "CHAT_MSG_PARTY" and event ~= "CHAT_MSG_RAID"
+            end
+        end)
         assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
         w:receive("D3:a1:0", "Lin")
         expect(w.warnings, warning)

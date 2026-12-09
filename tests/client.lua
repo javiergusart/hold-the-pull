@@ -16,6 +16,11 @@ local function copySave(value)
     return result
 end
 
+local function setCombat(w, active)
+    w.combat = active
+    w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+
 local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
@@ -119,7 +124,6 @@ local function client(db, change, startup)
         LE_PARTY_CATEGORY_INSTANCE = 2,
         GetNumGroupMembers = function() return 3 end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
-        UnitFullName = unitName,
         UnitName = unitName,
         GetUnitName = getUnitName,
         NameUtil = { GetUnitFirstName = function(unit) return (unitName(unit)) end },
@@ -235,8 +239,7 @@ local function client(db, change, startup)
         Enum = {
             PowerType = { Mana = 0 },
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
-            SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, InvalidChatType = 4,
-                NotInGroup = 5, ChannelThrottle = 8, GeneralError = 9, AddOnMessageLockdown = 11 },
+            SendAddonMessageResult = { Success = 0, GeneralError = 9 },
             SpellBookSpellBank = { Player = 0 },
             SpellBookItemType = { Spell = 1 },
         },
@@ -298,6 +301,6 @@ end
 
 return {
     new = client, assert = scenarioAssert, expect = expect, suite = suite,
-    copySave = copySave,
+    copySave = copySave, setCombat = setCombat,
     secret = secret, hold = hold, done = done,
 }

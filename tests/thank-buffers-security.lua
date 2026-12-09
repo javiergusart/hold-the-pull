@@ -22,10 +22,7 @@ local function added(w, ...)
     w:event("UNIT_AURA", "player", { addedAuras = { ... } })
 end
 
-local function combat(w, active)
-    w.combat = active
-    w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
-end
+local combat = client.setCombat
 
 local function restrictedUpdate(w, ...)
     local api = w.api.C_UnitAuras
@@ -81,7 +78,7 @@ end)
 test("unavailable caster names skip the thank and still announce the drink", function()
     local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
         grouped.group = "PARTY"
-        grouped.api.UnitFullName, grouped.api.UnitName = nil, nil
+        grouped.api.UnitName = nil
     end)
     w.auras = { w:drink() }
     added(w, buff("target"))

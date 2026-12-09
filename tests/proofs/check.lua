@@ -408,6 +408,11 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
 end)
 
 prove("C4 pending Done stays with its observed home", function(check)
+    local function expectedDone(route, markerOnly, hold)
+        if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
+        return route .. " " .. client.done
+    end
+
     local function endBreak(w)
         w:nextFrame()
         w:buffs()
@@ -553,8 +558,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         local delivered = markerOnly and w.markers or w.chat
         w:buffs(w:drink(1))
         local hold = assert(delivered[1])
-        local done = markerOnly and route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local done = expectedDone(route, markerOnly, hold)
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -680,12 +684,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -694,7 +694,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
         endBreak(w)
-        check(#delivered == 3 and delivered[3] == doneFor(delivered[2]))
+        check(#delivered == 3 and delivered[3] == expectedDone(route, markerOnly, delivered[2]))
         w.group = nil
         w:event("GROUP_LEFT", 1, "B")
         w.group, w.mana = route, 25
@@ -705,7 +705,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         if not leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
         check(#delivered == 4)
         endBreak(w)
-        check(#delivered == 5 and delivered[5] == doneFor(delivered[4]))
+        check(#delivered == 5 and delivered[5] == expectedDone(route, markerOnly, delivered[4]))
         w.group = nil
         w:event("GROUP_LEFT", 1, "C")
         w.group = route
@@ -723,8 +723,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             w:event("GROUP_JOINED", 1, home)
         end
         w:buffs(w:drink(1))
-        local doneA = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -732,8 +731,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         enter("B")
         w:buffs(w:drink(2))
         check(#delivered == 2)
-        local doneB = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneB = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -756,12 +754,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -769,7 +763,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "C")
         w:buffs(w:drink(2))
-        local doneC = doneFor(delivered[2])
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w:event("GROUP_LEFT", 1, "A")
         w:event("GROUP_JOINED", 1, "A")
         check(#delivered == 2, "an old join cannot replace the current home")
@@ -796,8 +790,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         local delivered = markerOnly and w.markers or w.chat
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(1))
-        local doneB = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneB = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -805,8 +798,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w.group, w.locked = route, false
         w:buffs(w:drink(2))
         check(#delivered == 2, "an unnamed home can Hold after a solo gap")
-        local doneC = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -827,13 +819,9 @@ prove("C4 pending Done stays with its observed home", function(check)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -842,7 +830,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
-        local doneB = doneFor(delivered[2])
+        local doneB = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
         endBreak(w)
         local beforeReturn = #delivered
@@ -889,8 +877,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         leave("B")
         visit("C")
         w:buffs(w:drink(2))
-        local doneC = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
         endBreak(w)
         leave("C")
