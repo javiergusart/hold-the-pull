@@ -3,9 +3,10 @@ set -e
 
 usage() {
     printf '%s\n' \
-        'Usage: scripts/check.sh [--proofs | --help]' \
+        'Usage: scripts/check.sh [--lua lua5.1|luajit | --proofs | --help]' \
         '  No arguments  Run the Lua suites on both interpreters, Luacheck, the warning-model' \
         '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
+        '  --lua ENGINE  Run all Lua suites and proofs with one interpreter.' \
         '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
         '  --help        Show this help.'
 }
@@ -50,10 +51,18 @@ run_lint() {
     esac
 }
 
+run_suites() {
+    printf 'Running tests with %s\n' "$1"
+    for suite in run drink-alert break-finish roster-security thank-buffers-security fortitude whats-new; do
+        require_nonempty_file "tests/$suite.lua"
+        "$1" "tests/$suite.lua"
+    done
+}
+
 run_proofs() {
     for proof in tests/proofs/warning.lua tests/proofs/check.lua; do
         require_nonempty_file "$proof"
-        lua5.1 "$proof"
+        "$1" "$proof"
     done
 }
 
@@ -71,14 +80,10 @@ case "$#:${1-}" in
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
         for lua in lua5.1 luajit; do
-            printf 'Running tests with %s\n' "$lua"
-            for suite in run drink-alert break-finish roster-security thank-buffers-security fortitude whats-new; do
-                require_nonempty_file "tests/$suite.lua"
-                "$lua" "tests/$suite.lua"
-            done
+            run_suites "$lua"
         done
         run_lint
-        run_proofs
+        run_proofs lua5.1
         for check in \
             tests/test_package_preflight.py \
             tests/test_publish_config.py \
@@ -93,7 +98,13 @@ case "$#:${1-}" in
         ;;
     1:--proofs)
         require_command lua5.1
-        run_proofs
+        run_proofs lua5.1
+        ;;
+    2:--lua)
+        case "$2" in lua5.1|luajit) ;; *) usage >&2; exit 2 ;; esac
+        require_command "$2"
+        run_suites "$2"
+        run_proofs "$2"
         ;;
     1:--help | 1:-h)
         usage
