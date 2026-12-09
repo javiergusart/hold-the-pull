@@ -8,8 +8,8 @@ local function check(condition)
     checks = checks + 1
 end
 
-local function aura(spell, id)
-    return { spellId = spell, auraInstanceID = id }
+local function aura(spell, id, expires)
+    return { spellId = spell, auraInstanceID = id, expirationTime = expires }
 end
 
 local function world()
@@ -208,6 +208,23 @@ test("full scans recognize all eight spell ranks through either aura API", funct
             w.event("UNIT_AURA", "player")
             check(not w:visible(1))
         end
+    end
+end)
+
+test("a timed buff disappears at its absolute expiry without an aura event or hover", function()
+    for _, lookup in ipairs({ "direct", "indexed" }) do
+        local w = world()
+        if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+        w.game:advance(70)
+        w.units.party1.auras = { aura(1243, 42, 100) }
+        w.refresh()
+        local reads = w.reads
+        w.game:advance(29.75)
+        w:tick()
+        check(w:visible(2) and w.reads == reads)
+        w.units.party1.auras = {}
+        w.game:advance(0.25)
+        check(not w:visible(2) and w.reads > reads)
     end
 end)
 
@@ -652,4 +669,4 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 21)
+report(("Fortitude scenarios (%d checks)"):format(checks), 22)
