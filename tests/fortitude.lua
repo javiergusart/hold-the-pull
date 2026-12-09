@@ -111,8 +111,16 @@ local function world()
             function overlay:SetMouseClickEnabled(value) self.clicks = value end
             function overlay:SetMouseMotionEnabled(value) self.motion = value end
         end
-        function overlay.EnableMouse() error("mouse clicks would intercept member targeting") end
-        function overlay:SetScript(script, fn) self[script] = fn end
+        function overlay:EnableMouse(value)
+            assert(value == false, "mouse clicks would intercept member targeting")
+            self.clicks, self.motion = value, value
+        end
+        function overlay:SetScript(script, fn)
+            self[script] = fn
+            if fn and (script == "OnEnter" or script == "OnLeave") then
+                self.clicks, self.motion = true, true
+            end
+        end
         function overlay:SetShown(value) self.shown = value end
         function overlay:Hide() self.shown = false end
         function overlay.CreateTexture()
