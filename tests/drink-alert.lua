@@ -4945,4 +4945,67 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     expect(concealed.chat, partyHold, partyDone)
 end)
 
-report("Drink and food scenarios", 576)
+for _, secondGain in ipairs({ true, false }) do
+    test("a newly readable party route samples mana with a second gain " .. tostring(secondGain), function()
+        local w = new()
+        local inRaid = w.api.IsInRaid
+        w.api.IsInRaid = function() return secret end
+        w:buffs(w:drink(1, 45))
+        w:advance(3)
+        w.api.IsInRaid = inRaid
+        w:event("UNIT_AURA", "player")
+        w:advance(0.5)
+        w:power(30)
+        w:advance(0.5)
+        if secondGain then
+            w:power(35)
+            expect(w.chat, partyHold .. " (ready in about 7s)")
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:7$"))
+        else
+            w:advance(1.49)
+            expect(w.chat)
+            w:advance(0.01)
+            expect(w.chat, partyHold)
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+        end
+    end)
+end
+
+for _, id in ipairs({ 2, 3 }) do
+    test("Drink " .. id .. " measures two new gains after its predecessor expires", function()
+        local w = new()
+        w:buffs(w:drink(1))
+        w:advance(0.25)
+        w.locked = true
+        w:buffs()
+        w:advance(0.75)
+        w:buffs(w:drink(2, 2))
+        w:advance(0.25)
+        w:power(30)
+        w:advance(1)
+        w.auras, w.locked = { w:drink(id, 40) }, false
+        w:power(35)
+        w:advance(0.5)
+        w:power(40)
+        w:advance(1)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+        w:power(45)
+        assert(w.chat[#w.chat] == partyHold .. " (ready in about 11s)")
+        assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:11$"))
+    end)
+end
+
+test("a Drink refreshed before expiry keeps its initial sampling deadline", function()
+    local w = new()
+    w:buffs(w:drink(1, 2))
+    w:advance(1.75)
+    w:power(30)
+    w:buffs(w:drink(1, 40))
+    w:advance(0.74)
+    expect(w.chat)
+    w:advance(0.01)
+    expect(w.chat, partyHold)
+    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+end)
+
+report("Drink and food scenarios", 581)
