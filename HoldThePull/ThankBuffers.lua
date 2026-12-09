@@ -6,6 +6,7 @@ local cooldown, attemptInterval = 300, 2
 local maxPending, maxPendingAge = 12, 30
 local maxSavedCooldowns = cooldown / attemptInterval
 local pending, nextAttemptAt = {}, 0
+local deferredIDs = {}
 local lastAttempt, serverAttempts = {}, {}
 local drainScheduled
 
@@ -49,11 +50,8 @@ local function unitCheck(fn, expected, ...)
     return ok and not isSecret(result) and result == expected
 end
 
-local function caster(aura)
-    if isSecret(aura) or type(aura) ~= "table" then return end
-    local helpful, source = aura.isHelpful, aura.sourceUnit
-    if isSecret(helpful) or helpful ~= true or isSecret(source)
-        or type(source) ~= "string" or source == "" then return end
+local function caster(source)
+    if type(source) ~= "string" or source == "" then return end
     if not unitCheck(UnitIsUnit, false, "player", source)
         or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
         or not unitCheck(UnitIsPlayer, true, source) then return end
@@ -159,14 +157,37 @@ end
 
 local function lookupAura(id)
     local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
-    if type(lookup) ~= "function" or not readableID(id) then return end
+    if type(lookup) ~= "function" then return end
     local ok, aura = pcall(lookup, "player", id)
     if ok then return aura end
 end
 
-local function queueAura(aura, now)
-    if #pending >= maxPending then return end
-    local name = caster(aura)
+local function setDeferred(id, keep)
+    if not readableID(id) then return end
+    for i, stored in ipairs(deferredIDs) do
+        if stored == id then
+            if not keep then table.remove(deferredIDs, i) end
+            return
+        end
+    end
+    if keep and #deferredIDs < maxPending then deferredIDs[#deferredIDs + 1] = id end
+end
+
+local function queueAura(aura, now, id)
+    if isSecret(aura) then
+        setDeferred(id, true)
+        return
+    end
+    if type(aura) ~= "table" then return end
+    if id == nil then id = aura.auraInstanceID end
+    local source, helpful = aura.sourceUnit, aura.isHelpful
+    if isSecret(source) then
+        setDeferred(id, isSecret(helpful) or helpful == true)
+        return
+    end
+    setDeferred(id, false)
+    if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
+    local name = caster(source)
     local key = name and name:lower()
     if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
         pending[#pending + 1] = { key = key, name = name, receivedAt = now }
@@ -180,18 +201,32 @@ local function onAura(updateInfo, inCombat)
 
     local now = GetTime()
     prunePending(now)
+    local removed = updateInfo.removedAuraInstanceIDs
+    if not isSecret(removed) and type(removed) == "table" then
+        for _, id in ipairs(removed) do setDeferred(id, false) end
+    end
     local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
     if not isSecret(added) and type(added) == "table" then
         for _, aura in ipairs(added) do queueAura(aura, now) end
     end
     if not isSecret(updated) and type(updated) == "table" then
-        for _, id in ipairs(updated) do queueAura(lookupAura(id), now) end
+        for _, id in ipairs(updated) do
+            if readableID(id) then queueAura(lookupAura(id), now, id) end
+        end
     end
     if not inCombat then drain(now) end
 end
 
 local function afterCombat()
-    drain(GetTime())
+    if addon.access.inCombat() then return end
+    local now = GetTime()
+    prunePending(now)
+    local ids = deferredIDs
+    deferredIDs = {}
+    if enabled() then
+        for _, id in ipairs(ids) do queueAura(lookupAura(id), now, id) end
+    end
+    drain(now)
 end
 
 addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, afterCombat = afterCombat }

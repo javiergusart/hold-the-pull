@@ -102,6 +102,7 @@ test("regen resolves the secret source of an added or updated aura by instance I
         end)
         combat(w, true)
         local hidden = buff(client.secret, 1243, 74)
+        hidden.isHelpful = client.secret
         w.auras = { hidden }
         if event == "added" then
             added(w, hidden)
@@ -110,6 +111,7 @@ test("regen resolves the secret source of an added or updated aura by instance I
         end
         expect(w.emotes)
         assert(not touchedSecret)
+        w:advance(60)
         w.auras = { buff("target", 1243, 91), buff("focus", 1243, 74) }
         combat(w, false)
         expect(w.emotes, "THANK Paz Other")
