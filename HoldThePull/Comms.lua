@@ -5,10 +5,11 @@ local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true }
 local warningGap = 5
 local peerBannerGap = 10
+local maxRecentPeerHolds = 16
 local prefixRegistered, lastWarning
 local sequence = 0
 local holds = { PARTY = {}, RAID = {} }
-local peerBannerReadyAt = {}
+local recentPeerHolds = {}
 local knownHome
 local originHome, originFingerprint
 
@@ -155,14 +156,28 @@ local function recipientBannersEnabled()
     if readable then return group.zoneEnabled(zone) == true end
 end
 
-local function showPeerHold(sender, message)
+local function showPeerHold(sender, id, isBreakID, message)
     local now = GetTime()
-    local senderReadyAt = peerBannerReadyAt[sender]
-    if (senderReadyAt and now < senderReadyAt) or not addon.banner.show(message) then return end
-    for key, readyAt in pairs(peerBannerReadyAt) do
-        if now >= readyAt then peerBannerReadyAt[key] = nil end
+    local recent = recentPeerHolds[sender]
+    if recent and now < recent.expires then
+        if not isBreakID then return end
+        local count = 0
+        for seen, expires in pairs(recent.ids) do
+            if now >= expires then recent.ids[seen] = nil
+            elseif seen == id then return
+            else count = count + 1 end
+        end
+        if count >= maxRecentPeerHolds then return end
+    else
+        recent = { ids = {} }
     end
-    peerBannerReadyAt[sender] = now + peerBannerGap
+    if not addon.banner.show(message) then return end
+    for key, history in pairs(recentPeerHolds) do
+        if now >= history.expires then recentPeerHolds[key] = nil end
+    end
+    recent.expires = now + peerBannerGap
+    recent.ids[id] = recent.expires
+    recentPeerHolds[sender] = recent
     return true
 end
 
@@ -186,7 +201,10 @@ local function receive(tag, payload, channel, sender)
         if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
         local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
-        if showPeerHold(canonical, strings.warningMessage(name, seconds)) then
+        -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
+        -- Keep opaque legacy IDs on their original per-sender interval.
+        local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
+        if showPeerHold(canonical, id, isBreakID, strings.warningMessage(name, seconds)) then
             entries[canonical] = { id = id }
         end
         return
