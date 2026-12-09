@@ -850,7 +850,9 @@ test("MEAL-SHIELD a readable shield update preserves a matching removal in the s
     w:buffs(w:drink(id), unpack(buffs))
     w:nextFrame()
     w.auras, w.secretIndex = buffs, hidden
-    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { shield.auraInstanceID }, removedAuraInstanceIDs = { id } })
+    w:event("UNIT_AURA", "player", {
+        updatedAuraInstanceIDs = { shield.auraInstanceID }, removedAuraInstanceIDs = { id },
+    })
     expect(w.chat, hold, done)
 end)
 
