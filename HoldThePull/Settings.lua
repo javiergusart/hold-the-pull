@@ -21,6 +21,8 @@ local sections = {
         { "raidChat", true },
         { "raidWarning", false },
         { "message", L.defaultHold },
+        { "doneMessage", L.finishMessage },
+        { "interruptedMessage", L.interruptedMessage },
     },
     { name = L.sections.banners, preview = true,
         { "sendBanner", true },
@@ -69,7 +71,9 @@ local function load()
             end
         end
     end
-    db.message = strings.cleanMessage(db.message)
+    for key, default in pairs(strings.messageDefaults) do
+        db[key] = strings.cleanMessage(db[key], default)
+    end
     local mana = db.manaPercent
     if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end
     db.manaPercent = math.floor(mana / 5 + 0.5) * 5
@@ -105,8 +109,8 @@ local function changed(key)
     if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
-    elseif key == "message" then
-        addon.discardPendingMessage()
+    elseif strings.messageDefaults[key] then
+        addon.discardPendingMessage(key)
     else
         addon.runtime.update(key)
     end
@@ -131,8 +135,10 @@ local function finishMigration()
 end
 
 local function save()
-    local text = addon.readPendingMessage()
-    HoldThePullDB.message = strings.cleanMessage(text or HoldThePullDB.message)
+    for key, default in pairs(strings.messageDefaults) do
+        local text = addon.readPendingMessage(key)
+        HoldThePullDB[key] = strings.cleanMessage(text or HoldThePullDB[key], default)
+    end
 end
 
 local function spellChoices()
@@ -191,8 +197,9 @@ local function registerControl(category, layout, key, default)
         Settings.CreateSlider(category, setting, slider, tooltip)
     elseif key == "heal" then
         Settings.CreateDropdown(category, setting, spellChoices, tooltip)
-    elseif key == "message" then
+    elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
+        data.messageKey = key
         local initializer = Settings.CreateSettingInitializer("HoldThePullMessageControlTemplate", data)
         initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
