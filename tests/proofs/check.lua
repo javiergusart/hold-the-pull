@@ -227,7 +227,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         end
         w:event("PLAYER_LOGOUT")
         w = client.new(w.api.HoldThePullDB, function(world)
-            world.reloading = true
+            world.reloading, world.serverNow = true, w.serverNow
             if not finished then world.auras = { world:drink(1) } end
         end, function(world, loaded)
             for event in order:gmatch(".") do
