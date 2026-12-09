@@ -71,6 +71,10 @@ local function classify(aura, observation)
             observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or observation.ids[id] or 0
         else
             observation.anonymous = true
+            if not hiddenSpell and positiveInteger(spell) then
+                observation.anonymousSpells = observation.anonymousSpells or {}
+                observation.anonymousSpells[spell] = true
+            end
         end
     elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
         observation.missingIdentity = true
@@ -738,6 +742,15 @@ local function observeEnd(tracked, observation, auraUpdate)
     for id, spell in pairs(observation.ids) do
         if spell ~= ids[id] and not spellReadable(spell) then readable = false end
     end
+    if observation.anonymousSpells then
+        tracked.anonymousSpells = tracked.anonymousSpells or {}
+        for spell in pairs(observation.anonymousSpells) do tracked.anonymousSpells[spell] = true end
+    end
+    if tracked.anonymousSpells then
+        for spell in pairs(tracked.anonymousSpells) do
+            if not spellReadable(spell) then readable = false end
+        end
+    end
     -- Unidentified auras require a scan. Keep the known spells for its secrecy checks.
     local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
         and observation.removed
@@ -746,6 +759,7 @@ local function observeEnd(tracked, observation, auraUpdate)
         tracked.drink = tracked.drink or observation.drink
         tracked.food = tracked.food or observation.food
         local replace = complete and readable
+        if replace then tracked.anonymousSpells = observation.anonymousSpells end
         tracked.anonymous = observation.anonymous == true or (not replace and tracked.anonymous == true)
         local count = 0
         for id in pairs(ids) do
