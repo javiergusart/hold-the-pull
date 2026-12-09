@@ -238,4 +238,36 @@ test("plain water waits for readable mana after the aura is gone", function()
     expect(w.chat, hold)
 end)
 
-report("Break finish scenarios", 7)
+test("a replacement with a missing name keeps the previous Done out of chat", function()
+    local w = immediate()
+    local first = { spellId = 90001, auraInstanceID = 71, name = "Drink" }
+    local second = { spellId = 90001, auraInstanceID = 72 }
+    w:buffs(first)
+    w:nextFrame()
+    w:power(client.secret)
+    w.auras = {}
+    removed(w, 71)
+    w.auras = { second }
+    w:event("UNIT_AURA", "player", { addedAuras = { second } })
+    w:power(25)
+    expect(w.chat, hold)
+    second.name = "Drink"
+    fullUpdate(w)
+    expect(w.chat, hold, hold)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, hold, hold, done)
+end)
+
+test("a readable shield update preserves a matching removal in the same event", function()
+    local w = immediate()
+    local fortitude = { spellId = 1243, name = "Power Word: Fortitude", auraInstanceID = 73 }
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 74 }
+    w:buffs(w:drink(71), fortitude, shield)
+    w:nextFrame()
+    w.auras, w.secretIndex = { fortitude, shield }, 1
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 }, removedAuraInstanceIDs = { 71 } })
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 9)
