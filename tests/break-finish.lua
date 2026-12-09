@@ -2485,6 +2485,49 @@ test("SEATED a maximum change with old or new API values is not a refill", funct
     end
 end)
 
+for _, meal in ipairs({ "drink", "food", "mixed" }) do
+    test("SEATED an unchanged maximum event confirms the " .. meal .. " refill", function()
+        for _, repeatEvent in ipairs({ false, true }) do
+            local w = immediate()
+            if meal == "mixed" then w:buffs(w:food(81, 30), w:drink(82, 30))
+            else w:buffs(w[meal](w, 81, 30)) end
+            expect(w.chat, hold)
+            w:advance(0.25)
+            if meal ~= "food" then w.mana = 100 end
+            if meal ~= "drink" then w.health = 100 end
+            local event = meal == "drink" and "UNIT_MAXPOWER" or "UNIT_MAXHEALTH"
+            w:event(event, "player", "MANA")
+            expect(w.chat, hold)
+            if repeatEvent then
+                w:event(event, "player", "MANA")
+                fullUpdate(w)
+                expect(w.chat, hold)
+            end
+            w:advance(0.5)
+            expect(w.chat, hold, done)
+        end
+    end)
+end
+
+test("SEATED a mixed refill needs fresh evidence after its maximum changes", function()
+    for _, maximum in ipairs({ 75, 125 }) do
+        local w = immediate()
+        w:buffs(w:food(81, 30), w:drink(82, 30))
+        w:advance(0.25)
+        w.health = 100
+        w:event("UNIT_MAXHEALTH", "player")
+        w:event("UNIT_MAXHEALTH", "player")
+        w:power(100)
+        expect(w.chat, hold)
+        w.healthMax, w.health = maximum, maximum
+        w:advance(1.25)
+        expect(w.chat, hold)
+        w:heal(maximum - 1)
+        w:heal(maximum)
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("SEATED a mixed refill waits for both bars and a hidden companion", function()
     for _, hidden in ipairs({ false, true }) do
         local w = immediate()
@@ -2577,4 +2620,4 @@ test("SEATED a refill under chat lockdown finishes when chat unlocks", function(
     client.assert(w.blockedCalls == 0)
 end)
 
-report("Break finish scenarios", 224)
+report("Break finish scenarios", 228)
