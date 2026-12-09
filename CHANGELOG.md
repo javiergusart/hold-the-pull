@@ -7,11 +7,13 @@
 - If WoW hides a food or drink buff when you move, the addon remembers the move and checks again before sending Done. Entering combat or changing a setting preserves the one-second wait after a natural expiry.
 - A biscuit can finish when mana refills and health first reads full. Changing a food or drink setting during a mixed meal keeps both tracked bars in the refill check.
 - Restored time estimates when group chat becomes available or you start a fresh drink. Two separate breaks close together can each play their Hold banner sound.
+- Short breaks now get a Hold even if the only time estimate you enabled belongs to a chat line or banner you turned off.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
 - The wider **Group Chat Line** box gives you more room to edit your custom message.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
 - **Thank Buffers** now tries to thank players who buff you using their full character names, even when you're solo.
-- Turn on **Show Fortitude Icon** in Extras to see Power Word: Fortitude or Prayer of Fortitude on raid-style party frames. It starts off.
+- If a buff lookup fails during combat, Thank Buffers can check the same buff again afterward.
+- Turn on **Show Fortitude Icon** in Extras to see Power Word: Fortitude or Prayer of Fortitude on raid-style party frames. It starts off. The icons refresh when the game makes aura readings available again.
 - A **What's New** window shows the changes the first time you log in with a new version.
 
 ## v1.0.0 — 5 December 2026

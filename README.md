@@ -44,7 +44,7 @@ Type `/htp` or `/holdthepull` to request the addon's registered Settings page. B
 | Chat | **Party Chat Line** | On | Sends the hold line in parties. |
 | Chat | **Raid Chat in Raids** | On | Sends the hold line in raids. |
 | Chat | **Raid Warning When Lead or Assist** | Off | The addon chooses raid warning only in a home raid, when its leader or assistant check and its own warning interval allow it. Otherwise it uses ordinary raid chat when enabled. |
-| Chat | **Group Chat Line** | `Hold the pull, eating/drinking (food/mana break).` | Edits the hold line. Click **Reset** to restore the default. |
+| Chat | **Group Chat Line** | `Hold the pull, eating/drinking (food/mana break).` | Press Enter or leave the field to save. Hover over the row to read your draft. Click **Reset** to restore the default. |
 | Banners | **Send Banner to Group** | On | Sends a banner message to addon users in your home party or raid. |
 | Banners | **Show Banners From Others** | On | Requests a banner for Hold messages that pass the addon's sender checks, when the addon is enabled and the zone setting allows it. |
 | Banners | **Banner Countdown** | On | Includes an available estimate in outgoing banner messages and in the text it supplies for incoming banners. |
@@ -61,7 +61,7 @@ Break announcements stay silent in PvP instances.
 
 Raid warning is used only in a home raid if you enable it and the addon confirms you are a leader or assistant; that Hold then skips the addon banner. With **Only When Grouped** off, solo breaks stay on your client.
 
-Time to full is estimated from health or mana gains and capped by the remaining buff duration. Hold still goes out without a time if the addon cannot calculate one. Turning off both time options skips the wait for an estimate.
+Time to full is estimated from health or mana gains and capped by the remaining buff duration. Hold still goes out without a time if the addon cannot calculate one. If neither the selected chat line nor the outgoing banner can show an estimate, Hold goes out without the sampling wait.
 
 ## When a break ends
 
