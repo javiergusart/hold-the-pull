@@ -9,6 +9,8 @@ local function slashCommand(input)
         access.preview()
     elseif command == "toggle" then
         access.toggle()
+    elseif command == "whatsnew" then
+        addon.whatsNew.show(true)
     else
         strings.localMessage(strings.enUS.slashHelp)
     end

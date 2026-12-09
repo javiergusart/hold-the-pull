@@ -22,7 +22,9 @@ local function session(db, version)
             GetWidth = function() return 360 end, CreateFontString = fontString, SetText = setText,
             SetScript = function(self, script, fn) self[script] = fn end,
             Hide = function(self) self.shown = false end,
+            IsVisible = function(self) return self.shown and not w.uiHidden end,
             Show = function(self)
+                if self.shown then return end
                 self.shown = true
                 if not w.uiHidden and self.OnShow then self:OnShow() end
             end,
@@ -67,6 +69,8 @@ test("a missing save records the installed version without opening a window", fu
     w:event("PLAYER_LOGIN")
     w:event("PLAYER_ENTERING_WORLD", true, false)
     assert(w.created == 0)
+    w.api.SlashCmdList.HTP("whatsnew")
+    assert(#w.windows == 1 and w.windows[1]:IsVisible())
     client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.0"), 0, 1, 0)
 end)
 
@@ -159,4 +163,102 @@ test("leaving the UI hidden keeps the version eligible for the next login", func
     client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.1"), 0, 1, 0)
 end)
 
-report("What's New", 10)
+test("turning automatic notes back on applies to the next unseen version", function()
+    local db = { showWhatsNew = false, lastSeenVersion = "1.0.0" }
+    local w = session(db, "1.1.0")
+    w.load()
+    w:event("PLAYER_LOGIN")
+    assert(w.created == 0 and db.showWhatsNew == false and db.lastSeenVersion == "1.1.0")
+    w:set("showWhatsNew", true)
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    assert(w.created == 0)
+    client.expect(loginCounts(db, "1.1.0", "1.0.0", "1.1.1", "1.1.0"), 0, 0, 1, 0)
+end)
+
+test("manual notes reopen the same window with automatic notes off", function()
+    local w = session({ showWhatsNew = false }, "1.1.0")
+    w.load()
+    w:event("PLAYER_LOGIN")
+    assert(w.created == 0)
+    local slash = w.api.SlashCmdList.HTP
+    slash("  WhatsNew ")
+    assert(#w.windows == 1 and w.windows[1]:IsVisible())
+    slash("whatsnew")
+    w.close:OnClick()
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    assert(not w.windows[1]:IsVisible())
+    slash("whatsnew")
+    assert(#w.windows == 1 and w.windows[1]:IsVisible() and w.db.showWhatsNew == false)
+end)
+
+test("turning off automatic notes cancels a combat-deferred upgrade", function()
+    local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
+    w.load()
+    w.combat = true
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    assert(w.created == 0 and w.db.lastSeenVersion == "1.0.0")
+    w:set("showWhatsNew", false)
+    w:set("showWhatsNew", true)
+    client.setCombat(w, false)
+    assert(w.created == 0 and w.db.lastSeenVersion == "1.1.0")
+    client.expect(loginCounts(w.db, "1.1.0"), 0)
+end)
+
+test("turning off automatic notes cancels a window behind the hidden UI", function()
+    local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
+    w.uiHidden = true
+    w.load()
+    w:event("PLAYER_LOGIN")
+    assert(w.db.lastSeenVersion == "1.0.0")
+    w:set("showWhatsNew", false)
+    w:set("showWhatsNew", true)
+    w:revealUI()
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    assert(#w.windows == 1 and not w.windows[1]:IsVisible() and w.db.lastSeenVersion == "1.1.0")
+    client.expect(loginCounts(w.db, "1.1.0"), 0)
+end)
+
+test("manual requests during combat survive an opt-out and open once afterward", function()
+    local w = session({ enabled = true }, "1.1.0")
+    w.load()
+    w.combat = true
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    local slash = w.api.SlashCmdList.HTP
+    slash("whatsnew")
+    w:set("showWhatsNew", false)
+    slash("whatsnew")
+    assert(w.created == 0)
+    client.setCombat(w, false)
+    assert(#w.windows == 1 and w.windows[1]:IsVisible())
+    w.close:OnClick()
+    w:event("PLAYER_REGEN_ENABLED")
+    assert(#w.windows == 1 and not w.windows[1]:IsVisible())
+end)
+
+test("revealing the UI in combat defers an unseen popup until combat ends", function()
+    local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
+    w.uiHidden = true
+    w.load()
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    w.combat = true
+    w:revealUI()
+    assert(not w.windows[1]:IsVisible() and w.db.lastSeenVersion == "1.0.0")
+    client.setCombat(w, false)
+    assert(w.windows[1]:IsVisible() and w.db.lastSeenVersion == "1.1.0")
+end)
+
+test("manually reading an older version preserves existing history", function()
+    local db = { lastSeenVersion = "1.1.1", seenVersions = { ["1.1.0"] = true } }
+    local w = session(db, "1.1.0")
+    w.load()
+    w:event("PLAYER_LOGIN")
+    assert(w.created == 0)
+    w.api.SlashCmdList.HTP("whatsnew")
+    assert(#w.windows == 1 and w.windows[1]:IsVisible() and db.lastSeenVersion == "1.1.1")
+    client.expect(loginCounts(db, "1.1.1", "1.1.0"), 0, 0)
+end)
+
+report("What's New", 17)

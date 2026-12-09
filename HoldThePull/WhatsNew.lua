@@ -1,5 +1,5 @@
 local addonName, addon = ...
-local pendingVersion
+local installedVersion, pending, window
 
 local changes = table.concat({
     "Fixed an immediate Done at full health or with hidden mana. "
@@ -13,32 +13,46 @@ local changes = table.concat({
     "Turn on the Fortitude icon in Extras to see who has the buff on raid-style party frames. It's off by default.",
 }, "\n\n")
 
+local function rememberVersion()
+    local db = HoldThePullDB
+    if db.seenVersions[installedVersion] then return end
+    db.seenVersions[installedVersion] = true
+    db.lastSeenVersion = installedVersion
+end
+
 local function load(freshInstall)
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
     if type(version) ~= "string" or not version:find("%S") then return end
+    installedVersion = version
     local db = HoldThePullDB
     if type(db.seenVersions) ~= "table" then db.seenVersions = {} end
     if type(db.lastSeenVersion) == "string" then
         db.seenVersions[db.lastSeenVersion] = true
     end
-    if freshInstall then
-        db.seenVersions[version] = true
-        db.lastSeenVersion = version
+    if freshInstall or not db.showWhatsNew then
+        rememberVersion()
     elseif not db.seenVersions[version] then
-        pendingVersion = version
+        pending = "automatic"
     end
 end
 
-local function show()
-    if not pendingVersion or addon.access.inCombat() then return end
-    local version = pendingVersion
+local function skipAutomatic()
+    if not installedVersion then return end
+    rememberVersion()
+    if pending == "automatic" then
+        pending = nil
+        if window then window:Hide() end
+    end
+end
+
+local function createWindow()
     local frame = CreateFrame("Frame", nil, UIParent, "BasicFrameTemplateWithInset")
     frame:Hide()
     frame:SetSize(440, 280)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:EnableMouse(true)
-    frame.TitleText:SetText("What's New in Hold the Pull " .. version)
+    frame.TitleText:SetText("What's New in Hold the Pull " .. installedVersion)
 
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 20, -38)
@@ -61,12 +75,23 @@ local function show()
     close:SetScript("OnClick", function() frame:Hide() end)
 
     frame:SetScript("OnShow", function(self)
-        HoldThePullDB.seenVersions[version] = true
-        HoldThePullDB.lastSeenVersion = version
-        self:SetScript("OnShow", nil)
+        if not pending then return end
+        if addon.access.inCombat() then
+            self:Hide()
+            return
+        end
+        rememberVersion()
+        pending = nil
     end)
-    pendingVersion = nil
-    frame:Show()
+    return frame
 end
 
-addon.whatsNew = { load = load, show = show }
+local function show(manual)
+    if not installedVersion or (window and window:IsVisible()) then return end
+    if manual then pending = "manual" end
+    if not pending or addon.access.inCombat() then return end
+    if not window then window = createWindow() end
+    window:Show()
+end
+
+addon.whatsNew = { load = load, show = show, skipAutomatic = skipAutomatic }
