@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,8 @@ class PackagePreflightTest(unittest.TestCase):
             ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
              "-c", "commit.gpgSign=false", "commit", "-qm", "Fixture"],
             cwd=self.repo, check=True,
+            env={**os.environ, "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z",
+                 "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z"},
         )
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip()
 
@@ -96,12 +99,11 @@ class PackagePreflightTest(unittest.TestCase):
                 self.assertIn("BigWigs Packager", result.stderr)
                 self.assertEqual(result.stdout, "")
 
-    def test_verify_version_counts_toc_entries(self):
-        version = "1.2.3"
+    def package_fixture(self, source_version, packaged_version):
         toc = (
-            b"## Author: javiergusart\n## Version: @project-version@\n"
-            b"\n# Addon files\nCore.lua\nMinimap.lua\n"
-        )
+            f"## Author: javiergusart\n## Version: {source_version}\n"
+            "\n# Addon files\nCore.lua\nMinimap.lua\n"
+        ).encode()
         addon = self.repo / "HoldThePull"
         (addon / "HoldThePull_Camelot.toc").write_bytes(toc)
         payload = {
@@ -115,7 +117,7 @@ class PackagePreflightTest(unittest.TestCase):
         with zipfile.ZipFile(self.archive, "w") as archive:
             for directory in ("HoldThePull/", "HoldThePull/Libs/", "HoldThePull/Media/"):
                 archive.writestr(directory, b"")
-            packaged_toc = toc.replace(b"@project-version@", version.encode())
+            packaged_toc = toc.replace(b"@project-version@", packaged_version.encode())
             archive.writestr("HoldThePull/HoldThePull_Camelot.toc", packaged_toc)
             for name, content in payload.items():
                 path = self.repo / name if name == "LICENSE" else addon / name
@@ -130,22 +132,33 @@ class PackagePreflightTest(unittest.TestCase):
             "    sys.exit(archive.testzip())' \"$2\"\n"
         )
         unzip.chmod(0o755)
+        return self.commit_fixture()
 
-        result = self.preflight(self.commit_fixture(), "--verify-version", version)
-
+    def test_verify_version_counts_toc_entries(self):
+        version = "1.2.3"
+        commit = self.package_fixture("@project-version@", version)
+        result = self.preflight(commit, "--verify-version", version)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
 
-        (addon / "HoldThePull_Camelot.toc").write_bytes(packaged_toc)
-        commit = self.commit_fixture()
-        for build in ("v" + version, commit[:7]):
-            with self.subTest(build=build):
-                result = self.preflight(commit, "--verify-version", build)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(f"TOC version {version},", result.stdout)
-        mismatch = self.preflight(commit, "--verify-version", "v1.2.4")
-        self.assertNotEqual(mismatch.returncode, 0)
-        self.assertIn("TOC version does not match", mismatch.stderr)
+    def test_numeric_toc_version_accepts_matching_tags_and_commit_builds(self):
+        rng = random.Random(0x1FE2263)
+        for prefix_length in (7, rng.randrange(8, 40), 40):
+            major, minor, patch = (rng.randrange(100) for _ in range(3))
+            version = f"{major}.{minor}.{patch}"
+            commit = self.package_fixture(version, version)
+            prefix = commit[:prefix_length]
+            foreign_prefix = ("1" if prefix[0] == "0" else "0") + prefix[1:]
+            for build in ("v" + version, prefix):
+                with self.subTest(version=version, build=build):
+                    result = self.preflight(commit, "--verify-version", build)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn(f"TOC version {version},", result.stdout)
+            for build in (f"v{major}.{minor}.{patch + 1}", foreign_prefix):
+                with self.subTest(version=version, build=build):
+                    result = self.preflight(commit, "--verify-version", build)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("TOC version does not match", result.stderr)
 
 
 if __name__ == "__main__":
