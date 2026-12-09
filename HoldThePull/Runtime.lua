@@ -987,7 +987,8 @@ local function queueSamples(owner, kind, ids, histories)
             local history = histories and histories[id] or {}
             history.sampleUntil = owner.sampleUntil
             history.expiry = entries and entries[id]
-            history.refreshOnMatch = owner.resuming
+            -- A successor can replace the owed Done only if its Drink still qualified on return.
+            history.refreshOnMatch = owner.resuming and not owner.predecessor
             candidates[key] = history
             if key then count = count + 1 end
         end
@@ -1022,6 +1023,8 @@ local function resumeSamples(owner, now, event, setting, confirmedZone, readings
                 if type(sample.expiry) == "number" and now >= sample.expiry
                     and (not sample.refreshOnMatch or (continues and not drinkDeadlines[id])) then
                     continues = false
+                elseif continues and not confirmedZone and kind == "drink" then
+                    sample.expiry = drinkDeadlines[id] or sample.expiry
                 end
                 if continues == nil or (continues and not confirmedZone) then
                     if owner.phase == "watching" then
