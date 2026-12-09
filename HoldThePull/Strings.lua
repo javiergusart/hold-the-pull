@@ -10,12 +10,12 @@ local enUS = {
     timedWarning = "Hold the pull. %s is eating/drinking, ready in about %ds.",
     timedChatSuffix = " (ready in about %ds)",
     fallbackPlayer = "Player",
-    enabled = "HoldThePull enabled.",
-    disabled = "HoldThePull disabled.",
-    slashHelp = "/htp opens Settings. /htp test previews the Hold banner on your screen."
-        .. " /htp toggle switches new alerts on or off without canceling a pending Done."
-        .. " /htp whatsnew opens the update notes."
-        .. " /htp help shows these commands. /holdthepull works the same way.",
+    enabled = "New alerts are on.",
+    disabled = "New alerts are off.",
+    slashHelp = "- /htp opens Settings.\n- /htp test previews the Hold banner on your screen."
+        .. "\n- /htp toggle turns new alerts on or off. A break you already announced can still send its finish."
+        .. "\n- /htp whatsnew opens What's New."
+        .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
     rankedSpell = "%s (%s)",
     manaPercent = "%d%%",
@@ -23,9 +23,9 @@ local enUS = {
     resetMessageTooltip = "Restore the default text for this chat line.",
     preview = "Preview Banner",
     previewButton = "Test",
-    previewTooltip = "Show the banner on your screen with the configured sound.",
-    minimapOpen = "Left-click to open settings.",
-    minimapToggle = "Right-click to toggle alerts.",
+    previewTooltip = "Show a Hold banner on your screen. It plays a sound if Play Sound With Banner is on.",
+    minimapOpen = "Left-click to open Settings.",
+    minimapToggle = "Right-click to turn new alerts on or off.",
     sections = {
         general = "General",
         announcements = "Announcements",
@@ -36,23 +36,25 @@ local enUS = {
         access = "Access",
     },
     options = {
-        enabled = { "Enable HoldThePull", "Enable new Holds, incoming banners and your selected Extras."
-            .. " A break you already announced can still send Done when this is off." },
+        enabled = { "Enable HoldThePull",
+            "Announce new breaks, show groupmates' banners and use the Extras you turned on."
+            .. " Turning this off lets a break you already announced send its finish." },
         showWhatsNew = { "Show What's New",
-            "Show unread notes when it is safe after an upgrade. Use /htp whatsnew to read them on demand." },
-        drinks = { "Announce When Drinking", "Announce drink breaks when your drink buff is recognized." },
-        foods = { "Announce When Eating", "Announce food breaks when your food buff is recognized." },
+            "Show unread notes after an update. You can always ask to read them with /htp whatsnew." },
+        drinks = { "Announce When Drinking", "Tell your group when you start a drink that meets your mana settings." },
+        foods = { "Announce When Eating", "Tell your group when you start eating a food the addon recognizes." },
         ready = { "Announce When Done",
-            "Announce when your break ends. If your last meal buff ends during combat, use the Interrupted line." },
+            "Announce the end of your break. Use Interrupted Chat Line if your last meal buff ends in combat." },
         chatTime = { "Include Time to Full",
-            "Include the estimated wait in the Hold chat line when it fits, up to the time left on the buff." },
+            "Add the estimated wait to your Hold line if it fits, up to the time left on your meal buff." },
         manaPercent = { "Only Announce Below Mana %",
-            "Announce drinks below this mana percentage. Hidden mana can qualify. Set 0% to turn off drink alerts." },
+            "Announce drinks below this mana level. At 0%, drinks stay quiet."
+                .. " Above 0%, a drink can still be announced if WoW hides your mana." },
         needMana = { "Only When Low on a Key Heal",
-            "Only announce a drink if WoW also reports too little power for your selected spell." },
-        heal = { "Key Heal", "Choose a learned spell to use for the mana check." },
-        partyChat = { "Party Chat Line", "Send the group chat line in parties." },
-        raidChat = { "Raid Chat in Raids", "Send the group chat line in raids." },
+            "Announce a drink only if WoW also says you lack the power to cast your Key Heal." },
+        heal = { "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
+        partyChat = { "Party Chat Line", "Send break messages in party chat, or instance chat for an instance party." },
+        raidChat = { "Raid Chat in Raids", "Send break messages in raid chat, or instance chat for an instance raid." },
         raidWarning = { "Raid Warning When Lead or Assist",
             "Use a raid warning for Hold when you lead or assist your regular raid and a warning is available." },
         sendBanner = { "Send Banner to Group",
@@ -60,8 +62,8 @@ local enUS = {
         showBanners = { "Show Banners From Others",
             "Show banners sent by other Hold the Pull users in your regular party or raid." },
         bannerCountdown = { "Banner Countdown",
-            "Include the estimated wait in Hold banners you send or receive. The number is set when Hold is sent." },
-        sound = { "Play Sound With Banner", "Play one sound for each distinct Hold banner." },
+            "Show the estimated wait on Hold banners you send or receive. The time shown stays the same." },
+        sound = { "Play Sound With Banner", "Play a sound when you see a new Hold banner." },
         dungeons = { "Dungeons", "Allow group break alerts in dungeons." },
         raids = { "Raids", "Allow group break alerts in raid instances." },
         openWorld = { "Open World", "Allow group break alerts outside instances." },
@@ -74,10 +76,10 @@ local enUS = {
         showCompartment = { "Show in Addon Compartment",
             "Adds HoldThePull to the list that opens from the numbered button below the minimap's day/night icon."
                 .. " Turning this off takes effect after you reload your UI." },
-        message = { "Group Chat Line", "Edit the line sent when a break starts." },
-        doneMessage = { "Done Chat Line", "Edit the line sent when a break ends outside combat." },
+        message = { "Group Chat Line", "Choose what your group reads when a break starts." },
+        doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Edit the line sent if your last food or drink buff ends in combat." },
+            "Choose what your group reads if your last food or drink buff ends in combat." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
