@@ -142,6 +142,7 @@ local function client(db, change, startup)
         UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
         C_UnitAuras = {
             GetAuraDataByAuraInstanceID = function(unit, id)
+                if id == secret then w.secretInstanceLookup = true end
                 assert(unit == "player" and type(id) == "number")
                 for _, aura in ipairs(w.auras) do
                     if aura ~= secret and aura.auraInstanceID == id then return aura end
