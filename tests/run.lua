@@ -689,13 +689,17 @@ test("a picked heal uses only insufficientPower and an empty selection stays qui
     expect(w.chat, "PARTY " .. hold)
 end)
 
+local zoneCases = { { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
+    { "none", "openWorld", "PARTY" } }
+
 test("the zone toggles control Hold and PvP is always quiet", function()
-    for _, row in ipairs({ { "party", "dungeons" }, { "raid", "raids" }, { "none", "openWorld" } }) do
-        local zone, toggle = unpack(row)
-        local w = new({ [toggle] = false }, function(clientWorld) clientWorld.zone = zone end)
+    for _, row in ipairs(zoneCases) do
+        local zone, toggle, channel = unpack(row)
+        local w = new({ [toggle] = false }, function(world) world.zone, world.group = zone, channel end)
         w:buffs(w:drink())
         expect(w.chat)
         expect(w.markers)
+        expect(w.printed)
     end
     local w = new(nil, function(clientWorld) clientWorld.zone = "pvp" end)
     w:buffs(w:drink())
@@ -703,6 +707,137 @@ test("the zone toggles control Hold and PvP is always quiet", function()
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings)
+end)
+
+for _, row in ipairs(zoneCases) do
+    local zone, toggle, channel = unpack(row)
+    test("zone " .. toggle .. " gates outgoing chat Hold and Done", function()
+        local w = new({ sendBanner = false, chatTime = false }, function(world)
+            world.zone, world.group = zone, channel
+        end)
+        w:buffs(w:drink())
+        expect(w.chat, channel .. " " .. hold)
+        w:nextFrame()
+        w:set(toggle, false)
+        w:buffs()
+        w:advance(10)
+        expect(w.chat, channel .. " " .. hold)
+        w:set(toggle, true)
+        w:nextFrame()
+        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        expect(w.markers)
+        expect(w.printed)
+    end)
+
+    test("zone " .. toggle .. " gates outgoing banners and keeps the matched Done", function()
+        local function location(world) world.zone, world.group = zone, channel end
+        local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, location)
+        local peer = new(nil, location)
+        sender:set(toggle, false)
+        sender:buffs(sender:drink(11))
+        sender:buffs()
+        expect(sender.markers)
+
+        sender:set(toggle, true)
+        sender:buffs(sender:drink(12))
+        local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
+        local start = "D3:" .. id .. ":0"
+        local warning = "Hold the pull. Lin is eating/drinking."
+        peer:receive(start, "Lin")
+        expect(peer.warnings, warning)
+        expect(peer.sounds, 8959)
+
+        sender:nextFrame()
+        sender:set(toggle, false)
+        sender:buffs()
+        sender:advance(10)
+        expect(sender.markers, channel .. " " .. start)
+
+        sender:set(toggle, true)
+        sender:nextFrame()
+        local finish = "F1:" .. id
+        expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
+        peer:receive(finish, "Lin")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings, warning, done)
+        expect(peer.sounds, 8959)
+        expect(sender.chat)
+        expect(sender.printed)
+    end)
+end
+
+test("a queued native Done waits through a disabled destination and reload", function()
+    local function officer(w)
+        w.zone, w.group, w.leader = "raid", "RAID", true
+    end
+    local w = new({ openWorld = false, raidChat = false, raidWarning = true, sendBanner = false }, officer)
+    w:set("raids", false)
+    w:buffs(w:drink(11))
+    w:buffs()
+    expect(w.chat)
+    w:set("raids", true)
+    w:buffs(w:drink())
+    w:advance(1)
+    w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:event("PLAYER_LEAVING_WORLD")
+    w:event("LOADING_SCREEN_ENABLED")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:event("LOADING_SCREEN_DISABLED")
+    w:advance(8)
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:event("PLAYER_LOGOUT")
+
+    w = new(w.api.HoldThePullDB, function(world)
+        officer(world)
+        world.zone, world.reloading, world.serverNow = "none", true, w.serverNow
+    end)
+    expect(w.chat)
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "raid"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:advance(8)
+    expect(w.chat, "RAID_WARNING " .. done)
+    expect(w.markers)
+    expect(w.sounds)
+end)
+
+test("a suspended Done waits for an enabled zone and the party that heard Hold", function()
+    local w = new({ dungeons = false, partyChat = false, bannerCountdown = false })
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(11))
+    local id = assert(w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    local start = "PARTY D3:" .. id .. ":0"
+    w:nextFrame()
+    w.locked = true
+    w:buffs()
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:buffs(w:drink(12))
+    w.locked = false
+    w:buffs()
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.markers, start)
+
+    w:event("GROUP_LEFT", 1, "original")
+    w:event("GROUP_JOINED", 1, "visiting")
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    expect(w.markers, start)
+    w:event("GROUP_LEFT", 1, "original")
+    w:event("GROUP_JOINED", 1, "visiting")
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    expect(w.markers, start)
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    expect(w.markers, start, "PARTY F1:" .. id)
+    w:advance(10)
+    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.chat)
 end)
 
 test("instance group text follows party or raid configuration and sends no addon messages", function()
@@ -857,7 +992,7 @@ for _, phase in ipairs({ "active", "pending" }) do
     end
 end
 
-test("instance party departure survives reload until the original party is confirmed", function()
+test("instance party departure survives reload until its original party returns in an enabled zone", function()
     local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
     w:event("GROUP_JOINED", 2, "A")
     w:buffs(w:drink())
@@ -866,6 +1001,7 @@ test("instance party departure survives reload until the original party is confi
     w.group = nil
     w:event("GROUP_LEFT", 2, "A")
     w:buffs()
+    w:set("dungeons", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(world)
@@ -874,7 +1010,13 @@ test("instance party departure survives reload until the original party is confi
     end)
     w:advance(4)
     expect(w.chat)
+    w:event("GROUP_JOINED", 2, "B")
+    expect(w.chat)
+    w:event("GROUP_LEFT", 2, "B")
     w:event("GROUP_JOINED", 2, "A")
+    expect(w.chat)
+    w:set("dungeons", true)
+    w:advance(4)
     expect(w.chat, "INSTANCE_CHAT " .. done)
 end)
 
@@ -1806,8 +1948,7 @@ test("incoming Hold shows the countdown with sound off", function()
     expect(w.sounds)
 end)
 
-for _, row in ipairs({ { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
-    { "none", "openWorld", "PARTY" } }) do
+for _, row in ipairs(zoneCases) do
     local zone, toggle, channel = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
         local warning = "Hold the pull. Lin is eating/drinking, ready in about 5s."
@@ -1826,16 +1967,39 @@ for _, row in ipairs({ { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAI
             expect(w.sounds, 8959)
 
             w:advance(10)
-            w:set(toggle, false)
             w:receive("D3:a2:5", "Lin")
-            w:advance(10)
+            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
+            w:set(toggle, false)
             w:receive("F1:a2", "Lin")
-            expect(messages, prefix .. warning, prefix .. done)
+            w:advance(10)
+            w:receive("D3:a3:5", "Lin")
+            w:receive("F1:a3", "Lin")
+            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
             expect(unused)
-            expect(w.sounds, 8959)
+            expect(w.sounds, 8959, 8959)
         end
     end)
 end
+
+test("recipient discards a combat-deferred Done on entry to a disabled zone", function()
+    local w = new({ dungeons = false })
+    local warning = "Hold the pull. Lin is eating/drinking."
+    w:receive("D3:a1:0", "Lin")
+    setCombat(w, true)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, warning)
+
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    setCombat(w, false)
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, warning)
+    expect(w.sounds, 8959)
+end)
 
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
@@ -2094,4 +2258,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 157)
+report("Settings and messaging scenarios", 166)

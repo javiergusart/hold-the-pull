@@ -94,7 +94,7 @@ local function suspendFinish(pending)
     savedHomeFinishes[key] = delivery
 end
 
-local function finishDelivery(owner, channel, zone, now)
+local function finishDelivery(owner, channel, zoneEnabled, now)
     if not HoldThePullDB.ready then owner.delivery = nil end
     local delivery = owner.delivery
     if delivery then
@@ -110,11 +110,11 @@ local function finishDelivery(owner, channel, zone, now)
         local returning = channels.pendingReturnHome()
         if returning and (homeFinish(returning) or delivery.previousHome == returning) then return end
         if not channels.inDeliveryHome(delivery) then return end
+        if not zoneEnabled or not channel or not owner.endConfirmed then return end
         if owner.doneAt and now < owner.doneAt then
             waitUntil(owner.doneAt)
             return
         end
-        if not zone or not channel or not owner.endConfirmed then return end
         if delivery.route == "LOCAL" or channel ~= "LOCAL" then
             local sent, result, readyAt = comms.done(delivery, channel)
             if readyAt then
@@ -1320,6 +1320,7 @@ local function observe(event, setting, update)
 
     local now, readings = GetTime(), {}
     local zone, zoneReadable = channels.zone()
+    local zoneEnabled = channels.zoneEnabled(zone)
     local channel = channels.route()
     local rosterChanged
     if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
@@ -1351,7 +1352,7 @@ local function observe(event, setting, update)
                     local home = pending.delivery.home
                     if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
                         and not (state and state.delivery and state.delivery.holdFrame) then
-                        finishDelivery(pending, channel, zone, now)
+                        finishDelivery(pending, channel, zoneEnabled, now)
                         if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
                     end
                 end
@@ -1381,7 +1382,6 @@ local function observe(event, setting, update)
     local zoneChanged = (resuming or checkingSamples) and state.zone and zone and not sameZone
     local homeChanged = delivery and not channels.inDeliveryHome(delivery)
         and not (delivery.home and delivery.needsName)
-    local zoneEnabled = channels.zoneEnabled(zone)
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
     local interrupted = boundary or not db.enabled or unsafe()
@@ -1413,7 +1413,7 @@ local function observe(event, setting, update)
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        finishDelivery(state, channel, zone, now)
+        finishDelivery(state, channel, zoneEnabled, now)
         if state.delivery or state.rearm ~= "clear" then return end
         state, rearmed = nil, true
     end

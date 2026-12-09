@@ -1662,6 +1662,10 @@ test("changing announcement settings while drinking cannot finish an outstanding
         w:set(unpack(setting))
         expect(w.chat, partyHold)
         w:buffs()
+        if setting[1] == "openWorld" then
+            expect(w.chat, partyHold)
+            w:set("openWorld", true)
+        end
         expect(w.chat, partyHold, partyDone)
     end
 end)
