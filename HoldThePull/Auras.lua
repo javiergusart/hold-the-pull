@@ -654,7 +654,7 @@ local function possibleSurvivors(accounted, slots)
     return accounted
 end
 
-local function readDelta(update, observation)
+local function readDelta(update, observation, occupiedIDs)
     if isSecret(update) then return end
     if not update then return true end
     if type(update) ~= "table" then return end
@@ -669,7 +669,11 @@ local function readDelta(update, observation)
         end
     end
     if isSecret(updated) or isSecret(removed) then return end
-    if updated and next(updated) then return true end
+    for _, id in ipairs(updated or {}) do
+        if not validInstanceID(id) then return end
+        -- An unseen update could be a replacement drink. Only the full scan can settle that case.
+        if not occupiedIDs[id] and not observation.ids[id] then return true end
+    end
     local ids = {}
     for _, id in ipairs(removed or {}) do
         if not validInstanceID(id) then return end
@@ -686,7 +690,7 @@ local function scanAuras(now, observedDrinkSpells, update)
         observation)
     if not ok then seen, unclear, slots = {}, true, nil end
     if observation.unrestricted then
-        local parsed, readable = pcall(readDelta, update, observation)
+        local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
     end
     return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
@@ -708,8 +712,9 @@ local function observeEnd(tracked, observation, auraUpdate)
         end
     end
     -- A partial update can introduce a new break while the previous removal is waiting for delivery.
-    if not readable or (auraUpdate and not removed) then tracked.removed = nil end
+    if not readable or observation.missingIdentity or (auraUpdate and not removed) then tracked.removed = nil end
     local ended = removed and remaining == 0 and next(ids) ~= nil and not tracked.anonymous
+        and not observation.missingIdentity
     if ended then tracked.removed = readable end
     if observation.drink or observation.food then
         tracked.removed = nil
