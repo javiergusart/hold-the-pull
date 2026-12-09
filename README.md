@@ -57,7 +57,7 @@ Use **Where It's Active** to choose where breaks can announce while you're group
 
 If you lead or assist a regular raid, you can enable **Raid Warning When Lead or Assist**. When your rank and the five-second warning interval allow it, Hold uses WoW's native raid warning and skips the addon banner. Otherwise it can use the enabled raid chat line or addon banner.
 
-Each distinct addon Hold banner can play the raid-warning sound, even for two breaks close together. A repeat of the currently displayed Hold stays quiet. Banners and previews follow your WoW surname display setting. If WoW's banner display is unavailable, an incoming banner can print in your own chat.
+Each distinct addon Hold banner can play the raid-warning sound, even for two breaks close together. A repeat of the currently displayed Hold stays quiet. If a Hold arrives while you're in combat, your addon skips that banner and its sound. A matching Done for a Hold you saw earlier can still appear silently after combat. Banners and previews follow your WoW surname display setting. If WoW's banner display is unavailable, an incoming banner can print in your own chat.
 
 Done goes to the group that got Hold and prefers ordinary chat. If that chat is off, Done can use the original banner or raid warning. A **Done banner is silent**. It needs **Send Banner to Group** on at the sender and a matching Hold still remembered by the recipient. Entering a zone with alerts off can clear that Hold. A native warning still needs the raid-warning setting, rank and interval. If your party converts to a raid or back, Done needs chat enabled for the new group type.
 
@@ -65,7 +65,7 @@ If your regular group and instance group each got a Hold, each can get its own D
 
 ## Settings and commands
 
-Both `/htp` and `/holdthepull` open Settings and accept the same commands. Opening Settings, previewing the banner, and toggling the addon wait until after combat if needed. Your alert and shortcut preferences carry over when you update from 1.0.0, reload your UI, or log out.
+Both `/htp` and `/holdthepull` open Settings and accept the same commands. Opening Settings, previewing the banner, and toggling the addon wait until after combat if needed. If you enabled solo break messages in 1.0.0, they stop when you update. Your other alert and shortcut preferences carry over from 1.0.0 and persist through UI reloads and logouts.
 
 | Command | What it does |
 | --- | --- |

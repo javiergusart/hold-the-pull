@@ -14,7 +14,7 @@
 - The **Group Chat Line** editor fills the space beside **Reset**. Hover over the row to preview the chat text from your current draft.
 - Settings tooltips now explain when Done is sent, how hidden mana and a 0% cutoff affect drink alerts, and which banners play a sound.
 - Group banners, **Preview Banner**, and `/htp test` now follow your WoW surname display setting.
-- Break announcements stay quiet when you're solo. You can still use addon commands and turn on optional Extras.
+- Break announcements stay quiet when you're solo, even if you enabled solo messages in 1.0.0. You can still use addon commands and turn on optional Extras.
 - Installs from source now show 1.1.0 in WoW's AddOns list.
 - In tests, unrelated buff updates, repeat banners and raid rosters with many active Holds took less time to check.
 
