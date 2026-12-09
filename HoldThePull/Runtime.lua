@@ -912,17 +912,60 @@ local function watcher(zone, channel, now)
     return { phase = "watching", samples = {}, zone = zone, route = channel, sampleUntil = now + sampleWindow }
 end
 
-local function checkEnd(owner, readings, event)
+local function refillObserved(owner, tracked, readings)
+    local baseline = owner.refill or {}
+    owner.refill = baseline
+    local allFull, gained = true, false
+    for _, kind in ipairs(auraKinds) do
+        if tracked[kind] and (kind == "drink" or HoldThePullDB.foods) then
+            local current, maximum, noPool = resource(readings, kind)
+            local sample = baseline[kind]
+            if not sample then
+                sample = { initiallyFull = current and current == maximum and maximum }
+                baseline[kind] = sample
+            end
+            if current and current < maximum then sample.below = maximum
+            elseif not current or sample.below ~= maximum then sample.below = nil end
+            if not noPool then
+                allFull = allFull and current and current == maximum
+                    and (sample.below == maximum or sample.initiallyFull == maximum)
+                gained = gained or (current and current == maximum and sample.below == maximum)
+            end
+        end
+    end
+    return allFull and gained
+end
+
+local function checkEnd(owner, readings, event, now)
     local delivery = owner.delivery
     local tracked = delivery.tracked
-    local ended = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
-    delivery.recheck = delivery.holdFrame and ended or nil
-    if ended and not delivery.holdFrame then owner.auraCleared = true end
-    owner.endConfirmed = ended and owner.auraCleared and (not tracked.food or resource(readings, "food") ~= nil)
-    if owner.endConfirmed and tracked.drink then
-        local mana, _, noManaPool = resource(readings, "drink")
-        owner.endConfirmed = mana ~= nil or (tracked.untyped and noManaPool)
+    local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
+    local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
+    local expired = clearScan and observation.expired and not observation.live
+    if owner.phase == "holding" then
+        if expired or ended then
+            local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
+            if natural and event ~= "SETTINGS" then owner.doneAt = owner.doneAt or now + naturalFinishDelay end
+            if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
+        elseif observation.live then
+            owner.doneAt = nil
+        end
     end
+    local full
+    if owner.phase == "holding" and clearScan and observation.live and not unsafe() then
+        full = refillObserved(owner, tracked, readings)
+    end
+    delivery.recheck = delivery.holdFrame and (ended or full) or nil
+    if ended and not delivery.holdFrame then owner.auraCleared = true end
+    if not delivery.holdFrame and owner.phase == "holding"
+        and (full or (event == "PLAYER_STARTED_MOVING" and (clearScan or ended) and not unsafe())) then
+        owner.signalEnd, owner.doneAt = true, nil
+    end
+    local mana, _, noManaPool
+    if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
+    owner.endConfirmed = owner.signalEnd and (clearScan or ended) or (ended and owner.auraCleared
+        and (not tracked.food or not HoldThePullDB.foods or resource(readings, "food") ~= nil)
+        and (not tracked.drink or mana ~= nil or noManaPool))
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1092,7 +1135,7 @@ local function observe(event, setting, update)
             if active or not db.ready then
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
-                for _, pending in pairs(suspendedFinishes) do checkEnd(pending, readings, event) end
+                for _, pending in pairs(suspendedFinishes) do checkEnd(pending, readings, event, now) end
                 resumeHomeFinish(channel)
             end
         end
@@ -1101,7 +1144,7 @@ local function observe(event, setting, update)
                 previousHome = state.delivery.home
                 state = nil
             else
-                checkEnd(state, readings, event)
+                checkEnd(state, readings, event, now)
             end
         end
     end
@@ -1132,10 +1175,8 @@ local function observe(event, setting, update)
     end
     if state and state.phase == "holding" then
         if state.endConfirmed then
-            local natural = event ~= "SETTINGS" and not (interrupted or routeChanged or homeChanged)
-                and state.expiry and now >= state.expiry - 0.05
-            stop(false, natural and now + naturalFinishDelay or nil)
-            state.rearm = "clear"
+            stop(not state.auraCleared, state.doneAt)
+            if state.auraCleared then state.rearm = "clear" end
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
             return
         else
@@ -1146,7 +1187,8 @@ local function observe(event, setting, update)
     end
     local rearmed
     if state and state.phase == "finished" then
-        if state.endConfirmed or auraGap or (state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
+        if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
+            or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
         if routeChanged or homeChanged or interrupted then state.doneAt = nil end
         finishDelivery(state, channel, zone, now)
         if state.delivery or state.rearm ~= "clear" then return end
@@ -1218,6 +1260,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
     auras.observeEnd(delivery.tracked, observation)
+    refillObserved(state, delivery.tracked, {})
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
@@ -1279,7 +1322,8 @@ local function save()
         and previous.homeFinishes == homeFinishes and previous.afterHome == afterHome
         and previous.laterHomes == laterHomes
         and previous.zone == zone and previous.rearm == rearm
-        and previous.auraCleared == auraCleared and previous.tracked == (delivery and delivery.tracked)
+        and previous.auraCleared == auraCleared and previous.signalEnd == (not watching and state.signalEnd or nil)
+        and previous.tracked == (delivery and delivery.tracked)
         and previous.retiredDrinkZone == retiredZone and previous.retiredDrinkIDs == retiredIDs
         and previous.retiredDrinkSlots == retiredSlots and previous.retiredDrinkVariants == variants
         and previous.retiredDrinkOccupiedIDs == occupied
@@ -1304,7 +1348,7 @@ local function save()
         currentHome = currentHome, departedHome = departedHome,
         finished = finished, zone = zone, homeFinishes = homeFinishes, afterHome = afterHome, laterHomes = laterHomes,
         rearm = rearm, auraCleared = auraCleared, kinds = kinds and { drink = drink, food = food },
-        tracked = delivery and delivery.tracked,
+        tracked = delivery and delivery.tracked, signalEnd = not watching and state.signalEnd or nil,
         pendingDrinkIDs = pending and pending.drink and pendingDrinkIDs(pending.drink) or nil,
         pendingFood = pending and pending.food and true or nil,
         qualifiedDrinkIDs = qualifiedIDs, retiredDrinkZone = retiredZone, retiredDrinkIDs = retiredIDs,
@@ -1680,7 +1724,8 @@ local function restore(reloading)
         doneAt = now + (doneServerAt - serverNow)
     end
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
-        delivery = delivery, doneAt = doneAt, auraCleared = gap or nil }
+        delivery = delivery, doneAt = doneAt, auraCleared = gap or nil,
+        signalEnd = stopped and not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     retiredDrink = restoreRetirement(resume)
@@ -1791,7 +1836,7 @@ local function onEvent(event, unit, detail)
     if event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
         if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
         if state then
-            state.resuming, state.proofRetryUntil = true, nil
+            state.resuming, state.proofRetryUntil, state.refill = true, nil, nil
         end
         return
     elseif event == "PLAYER_ENTERING_WORLD" then

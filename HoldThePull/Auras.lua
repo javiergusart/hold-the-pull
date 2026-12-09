@@ -101,6 +101,7 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         if not kind then return end
         local ok, expired, expires = pcall(readDuration, id, now)
         expired = ok and expired
+        if expired then observation.expired = true else observation.live = true end
         if kind == "drink" then
             local key = knownSpell and spell or 0
             if expired then
@@ -680,6 +681,7 @@ local function readDelta(update, observation, occupiedIDs)
                 readable = false
             else
                 local ok, kind = pcall(classify, aura, observation)
+                if ok and kind then observation.live = true end
                 if not ok or kind == nil then readable = false end
             end
         end
@@ -755,11 +757,11 @@ local function observeEnd(tracked, observation, auraUpdate)
                 ids[id] = spell > 0 and spell or ids[id] or 0
             end
         end
-        return false
+        return false, readable
     end
     -- A slot that became unreadable after the removal can conceal a new Food or Drink.
     local lostVisibility = tracked.removed and (not observation.reachedEnd
-        or (observation.hidden and not allVisible(observation.hidden, tracked.hidden)))
+        or (observation.hidden and (observation.fullUpdate or not allVisible(observation.hidden, tracked.hidden))))
     local uncertainUpdate = auraUpdate and not (readable and (observation.fullUpdate or removed))
     if lostVisibility or observation.missingIdentity or uncertainUpdate then
         if tracked.removed then tracked.anonymous = true end
@@ -772,7 +774,7 @@ local function observeEnd(tracked, observation, auraUpdate)
         end
     end
     tracked.hidden = tracked.removed and observation.reachedEnd and observation.hidden or nil
-    return readable and (complete or tracked.removed)
+    return readable and (complete or tracked.removed), readable
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)
