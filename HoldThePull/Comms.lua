@@ -1,5 +1,6 @@
 local _, addon = ...
 local isSecret, strings, group = addon.isSecret, addon.strings, addon.channels
+local finishMessage = strings.enUS.finishMessage
 
 local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true }
@@ -48,9 +49,9 @@ local function newMarkerID(now, channel, flags, home)
     if origin then
         -- Keep the ID opaque to legacy peers and preserve the custom-text prefix.
         local millis = math.floor(now * 1000 + 0.5) % 4294967296
-        return ("%se%s%08x%06x%03x"):format(flags or "dd", origin, millis, random, sequence % 4096)
+        return ("%se%s%08x%06x%03x"):format(flags, origin, millis, random, sequence % 4096)
     end
-    return (flags or "") .. ("%.0f%06x%08x"):format(now * 1000, random, sequence)
+    return ("%s%.0f%06x%08x"):format(flags, now * 1000, random, sequence)
 end
 
 local function restrictionAllows(check)
@@ -124,7 +125,7 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
     if text then C_ChatInfo.SendChatMessage(message, text) end
     local marker, result
     if banner then
-        local id = newMarkerID(now, channel, text and message == strings.finishMessage and "cd" or "dd", home)
+        local id = newMarkerID(now, channel, text and message == finishMessage and "cd" or "dd", home)
         local sent
         sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
         if sent then marker = id end
@@ -135,7 +136,7 @@ end
 
 local function done(delivery, channel)
     if delivery.route == "LOCAL" then
-        strings.localMessage(strings.finishMessage)
+        strings.localMessage(finishMessage)
         return true
     end
     if not chatAllowed() then return end
@@ -143,7 +144,7 @@ local function done(delivery, channel)
     local paired = delivery.route == channel
     local marker = paired and HoldThePullDB.sendBanner and delivery.marker
     if group.textEnabled(channel) then
-        C_ChatInfo.SendChatMessage(strings.finishMessage, channel)
+        C_ChatInfo.SendChatMessage(finishMessage, channel)
         if marker and holdHasFinishText(marker) then sendMarker(channel, "C1:" .. marker) end
         return true
     end
@@ -151,7 +152,7 @@ local function done(delivery, channel)
         local now = GetTime()
         local readyAt = warningReadyAt(now)
         if readyAt then return nil, nil, readyAt end
-        sendWarning(strings.finishMessage, now)
+        sendWarning(finishMessage, now)
         return true
     end
     if marker then return sendMarker(channel, "F1:" .. marker) end
@@ -326,7 +327,7 @@ local function receive(tag, payload, channel, sender)
         entry.showAfterCombat = true
         return
     elseif enabled then
-        addon.banner.show(strings.finishMessage, true)
+        addon.banner.show(finishMessage, true)
     end
     finishPeerHold(channel, canonical)
 end
@@ -348,7 +349,7 @@ local function refreshRecipients()
                 entries[sender] = nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == knownHome)
                 and not addon.access.inCombat() then
-                addon.banner.show(strings.finishMessage, true)
+                addon.banner.show(finishMessage, true)
                 finishPeerHold(channel, sender)
             end
         end

@@ -20,7 +20,7 @@ local sections = {
         { "partyChat", true },
         { "raidChat", true },
         { "raidWarning", false },
-        { "message", strings.defaultHold },
+        { "message", L.defaultHold },
     },
     { name = L.sections.banners, preview = true,
         { "sendBanner", true },
