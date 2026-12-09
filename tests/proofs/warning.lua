@@ -133,16 +133,9 @@ local function rearm()
     return cases
 end
 
-local function copy(value)
-    if type(value) ~= "table" then return value end
-    local result = {}
-    for key, item in pairs(value) do result[key] = copy(item) end
-    return result
-end
-
 local function reload(w, configure)
     w:event("PLAYER_LOGOUT")
-    return new(copy(w.api.HoldThePullDB), function(loaded)
+    return new(client.copySave(w.api.HoldThePullDB), function(loaded)
         loaded.reloading, loaded.serverNow, loaded.now = true, w.serverNow, 1000
         loaded.group, loaded.leader, loaded.auras, loaded.mana = w.group, w.leader, w.auras, w.mana
         if configure then configure(loaded) end
@@ -303,7 +296,7 @@ local function finishDeadline()
         w:advance(2)
         w:buffs()
         w:event("PLAYER_LOGOUT")
-        w = new(copy(w.api.HoldThePullDB), function(world)
+        w = new(client.copySave(w.api.HoldThePullDB), function(world)
             world.serverNow = w.serverNow
         end, function(world, loaded)
             for event in order:gmatch(".") do

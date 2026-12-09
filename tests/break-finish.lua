@@ -1469,13 +1469,6 @@ local function wholeSecondClock(w)
     w.api.GetServerTime = function() return math.floor(w.serverNow + 0.5) end
 end
 
-local function copySave(value)
-    if type(value) ~= "table" then return value end
-    local copy = {}
-    for key, item in pairs(value) do copy[key] = copySave(item) end
-    return copy
-end
-
 for _, kind in ipairs({ "food", "drink" }) do
     test("turning off new " .. kind .. " alerts leaves both mixed-meal resources required", function()
         for _, reload in ipairs({ false, true }) do
@@ -1486,7 +1479,7 @@ for _, kind in ipairs({ "food", "drink" }) do
             expect(w.chat, hold)
             if reload then
                 w:event("PLAYER_LOGOUT")
-                w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                     world.now, world.serverNow, world.reloading, world.zone = w.now, w.serverNow, true, w.zone
                     world.mana, world.health, world.auras = w.mana, w.health, w.auras
                 end)
@@ -1545,7 +1538,7 @@ for _, restriction in ipairs({ "meal slot", "all auras", "known spell" }) do
                 expect(w.chat, hold)
                 if reload then
                     w:event("PLAYER_LOGOUT")
-                    w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                    w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                         world.reloading, world.zone, world.now, world.serverNow = true, "party", w.now, w.serverNow
                         world.secretIndex, world.aurasSecret = w.secretIndex, w.aurasSecret
                         world.auras, world.secretSpells[430] = { meal }, w.secretSpells[430]
@@ -1608,7 +1601,7 @@ test("a move finishes a hidden renewal only when it follows the last reported up
             expect(w.chat, hold)
             if reload then
                 w:event("PLAYER_LOGOUT")
-                w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                     world.reloading, world.zone, world.now, world.serverNow = true, "party", w.now, w.serverNow
                     world.secretIndex, world.auras = 1, { meal, shield }
                 end)
@@ -1841,7 +1834,7 @@ test("a queued finish earned after a meal update survives its first readable exp
                 expect(w.chat, hold)
                 if reload then
                     w:event("PLAYER_LOGOUT")
-                    w = client.new(copySave(w.api.HoldThePullDB), function(world)
+                    w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                         world.now, world.serverNow, world.reloading, world.locked = w.now, w.serverNow, true, true
                         world.auras, world.mana = { meal }, w.mana
                         readDuration = world.api.C_UnitAuras.GetAuraDuration
@@ -1879,7 +1872,7 @@ end
 
 local function reloadRestricted(w, now)
     w:event("PLAYER_LOGOUT")
-    return client.new(copySave(w.api.HoldThePullDB), function(world)
+    return client.new(client.copySave(w.api.HoldThePullDB), function(world)
         world.now, world.serverNow, world.reloading, world.aurasSecret = now, w.serverNow, true, true
         world.group, world.mana, world.auras = w.group, w.mana, w.auras
         wholeSecondClock(world)

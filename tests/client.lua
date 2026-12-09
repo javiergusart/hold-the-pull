@@ -9,6 +9,13 @@ local function record(list)
     return function(value) list[#list + 1] = value end
 end
 
+local function copySave(value)
+    if type(value) ~= "table" then return value end
+    local result = {}
+    for key, item in pairs(value) do result[key] = copySave(item) end
+    return result
+end
+
 local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
@@ -291,5 +298,6 @@ end
 
 return {
     new = client, assert = scenarioAssert, expect = expect, suite = suite,
+    copySave = copySave,
     secret = secret, hold = hold, done = done,
 }

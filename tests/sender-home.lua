@@ -37,13 +37,6 @@ return function(test, client, immediate, namedHome)
         w.roster.raid2 = w.roster.party1
     end
 
-    local function copy(value)
-        if type(value) ~= "table" then return value end
-        local result = {}
-        for k, v in pairs(value) do result[k] = copy(v) end
-        return result
-    end
-
     local function visit(channel, secondPartner)
         local function player(name, other, db, configure)
             return immediate(db or { partyChat = false, raidChat = false }, function(w)
@@ -101,7 +94,8 @@ return function(test, client, immediate, namedHome)
         w.peer = b
         local function reload(lockedOnLogin)
             w:event("PLAYER_LOGOUT")
-            local fresh = player(healer, secondPartner or partner, copy(w.api.HoldThePullDB), function(reloaded)
+            local saved = client.copySave(w.api.HoldThePullDB)
+            local fresh = player(healer, secondPartner or partner, saved, function(reloaded)
                 reloaded.serverNow, reloaded.reloading, reloaded.locked = w.serverNow, true, lockedOnLogin
             end)
             expect(fresh.chat)

@@ -2,6 +2,7 @@ local client = dofile("tests/client.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
+local copySave = client.copySave
 local hold = "Hold the pull. Lin is eating/drinking."
 
 local function names(w)
@@ -277,13 +278,6 @@ local function taggedBreak(channel, home)
     sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
     return payload, id, assert(sender.markers[2]:match("^" .. channel .. " (F1:%x+)$"))
-end
-
-local function copySave(value)
-    if type(value) ~= "table" then return value end
-    local result = {}
-    for key, item in pairs(value) do result[key] = copySave(item) end
-    return result
 end
 
 local function savedHold(channel, home, queued)
