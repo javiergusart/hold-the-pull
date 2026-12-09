@@ -8,7 +8,7 @@
 
 ### Improved
 - A fresh install records the current version and skips the What's New window.
-- Combat closes the window. Notes count as read after five uninterrupted seconds outside combat or when you close them yourself outside combat.
+- Combat closes the window. Notes count as read after five uninterrupted seconds outside combat or when you click Close on the notes outside combat.
 - The larger What's New window groups highlights under New, Fixed and Extras. You can move it, resize it and close it with Escape. It remembers your size and position.
 - The Group Chat Line editor fills the space beside Reset, and hovering over the row shows your full draft.
 - Settings tooltips now explain when Done is sent, how hidden mana and a 0% cutoff affect drink alerts, and which banners play a sound.
