@@ -14,9 +14,33 @@ local function enabled()
     return db.enabled and db.thankBuffers and channels.zone() ~= nil
 end
 
--- Version 1.0 uses hyphen-delimited keys for saved emote cooldowns.
-local function casterNameKey(name)
-    if channels.validName(name) and not name:find("[%s%-]") then return name:lower() end
+local function nameWithoutRealm(raw)
+    if not channels.validName(raw) then return end
+    local name = raw:match("^(.-)%-[^%s]+$") or raw
+    if not name:find("-", 1, true) then return channels.validName(name) end
+end
+
+local function casterName(source)
+    local ok, raw, surname = pcall(UnitName, source)
+    if not ok or isSecret(surname) then return end
+    local name = nameWithoutRealm(raw)
+    if not name then return end
+    if surname ~= nil and surname ~= "" then
+        surname = nameWithoutRealm(surname)
+        if not surname then return end
+        name = channels.validName(name .. " " .. surname)
+    end
+    return name
+end
+
+-- Version 1.0 stored first-surname, or first-localrealm for a single name.
+local function legacyKey(key)
+    local first, surname = key:match("^(%S+) (.+)$")
+    if first then return first .. "-" .. surname:gsub(" ", "") end
+    local ok, realm = pcall(GetNormalizedRealmName)
+    if ok and not isSecret(realm) and type(realm) == "string" and realm ~= "" then
+        return key .. "-" .. realm:lower()
+    end
 end
 
 local function unitCheck(fn, expected, ...)
@@ -34,23 +58,7 @@ local function caster(aura)
         or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
         or not unitCheck(UnitIsPlayer, true, source) then return end
 
-    local getName = UnitFullName or UnitName
-    if type(getName) ~= "function" then return end
-    local name, realm = getName(source)
-    local key = casterNameKey(name)
-    if not key or isSecret(realm) then return end
-    if realm == nil or realm == "" then
-        local localRealm = GetNormalizedRealmName and GetNormalizedRealmName()
-        if not isSecret(localRealm) and type(localRealm) == "string" and localRealm ~= "" then
-            key = key .. "-" .. localRealm:lower()
-        end
-        return key, name
-    end
-    if type(realm) ~= "string" then return end
-    realm = realm:gsub("%s", "")
-    if realm ~= "" and not realm:find("%c") then
-        return key .. "-" .. realm:lower(), name .. "-" .. realm
-    end
+    return casterName(source)
 end
 
 local function ready(key, now)
@@ -59,10 +67,10 @@ local function ready(key, now)
 end
 
 local function validKey(key)
-    if isSecret(key) or type(key) ~= "string" or #key > 128 then return false end
-    local name, realm = key:match("^([^%s%-%c]+)%-([^%s%c]+)$")
-    if realm then return casterNameKey(name) == name and realm:lower() == realm end
-    return casterNameKey(key) == key
+    if not channels.validName(key) or key ~= key:lower() then return false end
+    if not key:find("-", 1, true) then return true end
+    local first = key:match("^([^%s%-]+)%-[^%s]+$")
+    return channels.validName(first)
 end
 
 local function loadCooldowns()
@@ -157,8 +165,9 @@ local function onAura(updateInfo, inCombat)
     prunePending(now)
     for _, aura in ipairs(added) do
         if #pending >= maxPending then break end
-        local key, name = caster(aura)
-        if key and validKey(key) and ready(key, now) and not alreadyPending(key) then
+        local name = caster(aura)
+        local key = name and name:lower()
+        if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
             pending[#pending + 1] = { key = key, name = name, receivedAt = now }
         end
     end
