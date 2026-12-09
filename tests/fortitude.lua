@@ -186,6 +186,32 @@ test("icons follow the displayed party member through layout and identity change
     check(w.created == 5)
 end)
 
+test("a return to range reconciles the member's last known aura", function()
+    local w = world()
+    w.units.party1.auras = { aura(1243, 42) }
+    w.refresh()
+    check(w:visible(2))
+    w.units.party1.auras = {}
+    w.env.UnitInRange = function() return false, true end
+    w.event("UNIT_AURA", "party1", { isFullUpdate = true })
+    check(w:visible(2))
+    local reads = w.reads
+    w.event("UNIT_IN_RANGE_UPDATE", "party1", false)
+    w.event("UNIT_IN_RANGE_UPDATE", "party1", secret)
+    w.event("UNIT_IN_RANGE_UPDATE", secret, true)
+    check(w:visible(2) and w.reads == reads)
+    w.env.UnitInRange = function() return true, true end
+    w.env.C_Secrets.ShouldAurasBeSecret = function() return true end
+    w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+    check(w:visible(2) and w.reads == reads)
+    w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
+    w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+    check(not w:visible(2))
+    w.units.party1.auras = { aura(21564, 43) }
+    w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+    check(w:visible(2))
+end)
+
 test("an icon inherits visibility from its compact party member and container", function()
     local w = world()
     w.units.party3.auras = { aura(10938, 3) }
@@ -305,4 +331,4 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 11)
+report(("Fortitude scenarios (%d checks)"):format(checks), 12)

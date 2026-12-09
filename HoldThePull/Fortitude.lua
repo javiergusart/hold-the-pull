@@ -169,8 +169,12 @@ end
 
 local function onEvent(event, unit, update)
     if not enabled then return end
-    if event == "UNIT_AURA" then
+    if event == "UNIT_AURA" or event == "UNIT_IN_RANGE_UPDATE" then
         if isSecret(unit) or not partyUnits[unit] then return end
+        if event == "UNIT_IN_RANGE_UPDATE" then
+            if isSecret(update) or update ~= true then return end
+            update = nil
+        end
         for member, icon in pairs(icons) do
             local displayed = member.displayedUnit
             if not isSecret(displayed) and displayed == unit then updateMember(member, icon, update) end
