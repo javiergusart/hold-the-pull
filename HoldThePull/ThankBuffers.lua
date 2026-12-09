@@ -256,13 +256,13 @@ end
 
 local handleAuraByID
 
-local function activeUntil(expiration, now)
-    return type(expiration) == "number" and expiration > now
+local function activeForRecheck(spell, expiration, now)
+    return type(expiration) == "number" and (expiration > now or (expiration == 0 and deliberateAreaCasts[spell]))
 end
 
 local function recheckCaster(id, spell, receivedAt, expiration)
     if not readableID(id) or casterRechecks[id] or not readableID(spell)
-        or not activeUntil(expiration, receivedAt) then return end
+        or not activeForRecheck(spell, expiration, receivedAt) then return end
 
     local function recheck()
         if casterRechecks[id] ~= recheck then return end
@@ -288,16 +288,15 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
 
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     if proximityAuras[spell] or (retrySpell and spell ~= retrySpell) then return end
-    local expiration, hiddenTiming
+    local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
+    local hiddenTiming
     if not hiddenSpell and not deliberateAreaCasts[spell] then
         local duration, hiddenDuration = readAuraField(aura, "duration")
         if duration == 0 then return end
-        local hiddenExpiration
-        expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
         if expiration == 0 then return end
         hiddenTiming = hiddenDuration or hiddenExpiration
     end
-    if retrySpell and not activeUntil(expiration, now) then return end
+    if retrySpell and not activeForRecheck(spell, expiration, now) then return end
 
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end

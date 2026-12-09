@@ -658,6 +658,27 @@ test("an active Blessing can be thanked when its caster becomes readable on the 
     end
 end)
 
+test("Bloodlust, Drums of War and Aura Mastery retry a briefly unreadable caster", function()
+    for _, spell in ipairs({ 1325968, 1259907, 416863 }) do
+        for _, expires in ipairs({ 120, 0, 0.01 }) do
+            local w = world()
+            local aura = timedBuff(nil, spell, 20)
+            aura.expirationTime = expires
+            w.auras = { aura }
+            added(w, aura)
+            expect(w.emotes)
+
+            aura.sourceUnit = "focus"
+            w:nextFrame()
+            if expires == 0.01 then
+                expect(w.emotes)
+            else
+                expect(w.emotes, "THANK Paz Other")
+            end
+        end
+    end
+end)
+
 test("a caster recheck skips buffs removed or expired during the frame and stops after one try", function()
     local outcomes = { "removed", "missing", "expired", "replaced", "disabled", "combat", "unreadable", "late" }
     for _, outcome in ipairs(outcomes) do
@@ -1027,4 +1048,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 57)
+report("Thank Buffers security scenarios", 58)
