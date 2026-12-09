@@ -87,7 +87,7 @@ end
 
 local function casterName(source)
     local ok, raw, surname = pcall(UnitName, source)
-    if not ok or isSecret(surname) then return end
+    if not ok or isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
     if not name then return end
     if surname ~= nil and surname ~= "" then
@@ -108,16 +108,20 @@ local function legacyKey(key)
     end
 end
 
-local function unitCheck(fn, expected, ...)
-    if type(fn) ~= "function" then return false end
+local function unitCheck(fn, ...)
+    if type(fn) ~= "function" then return end
     local ok, result = pcall(fn, ...)
-    return ok and not isSecret(result) and result == expected
+    if ok and not isSecret(result) and type(result) == "boolean" then return result end
 end
 
 local function caster(source)
-    if not unitCheck(UnitIsUnit, false, "player", source)
-        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
-        or not unitCheck(UnitIsPlayer, true, source) then return end
+    local self = unitCheck(UnitIsUnit, "player", source)
+    if self then return end
+    local controlled = unitCheck(UnitIsOwnerOrControllerOfUnit, "player", source)
+    if controlled then return end
+    local player = unitCheck(UnitIsPlayer, source)
+    if player == false then return end
+    if self == nil or controlled == nil or player == nil then return nil, true end
 
     return casterName(source)
 end
@@ -229,14 +233,21 @@ local function handleAura(aura, now, inCombat, id)
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
     local source, hiddenSource = readAuraField(aura, "sourceUnit")
-    if not hiddenSource and (helpful ~= true or type(source) ~= "string" or source == "") then return end
-    if hiddenSource or hiddenSpell or hiddenTiming then
+    if not hiddenSource and (type(source) ~= "string" or source == "") then return end
+    local hiddenAura = hiddenSource or hiddenHelpful or hiddenSpell or hiddenTiming
+    if hiddenAura and not inCombat then return end
+
+    local name, hiddenCaster
+    if not hiddenSource then
+        name, hiddenCaster = caster(source)
+        if not name and not hiddenCaster then return end
+    end
+    if hiddenAura or hiddenCaster then
         if inCombat then defer(id) end
         return
     end
-    local name = caster(source)
-    local key = name and name:lower()
-    if not key or not ready(key, now) or not ready(legacyKey(key), now) then return end
+    local key = name:lower()
+    if not ready(key, now) or not ready(legacyKey(key), now) then return end
     if not inCombat then
         attempt(key, name, now)
     elseif not pendingKeys[key] then
