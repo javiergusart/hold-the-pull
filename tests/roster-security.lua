@@ -276,7 +276,7 @@ local function taggedBreak(channel, home)
     sender:nextFrame()
     sender:buffs()
     expect(sender.markers, channel .. " " .. payload, channel .. " F1:" .. id)
-    return payload, id
+    return payload, id, assert(sender.markers[2]:match("^" .. channel .. " (F1:%x+)$"))
 end
 
 local function copySave(value)
@@ -425,8 +425,43 @@ test("receiver reload saves no character names and consumes the open receipt", f
     peer:receive(finish, "Lin")
     expect(peer.warnings, done)
     peer:event("PLAYER_LOGOUT")
-    assert(peer.api.HoldThePullDB.peerHolds == nil)
+    checkNames(peer.api.HoldThePullDB.peerHolds)
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(finish, "Lin")
+    expect(peer.warnings)
+    expect(peer.sounds)
 end)
+
+for _, channel in ipairs({ "PARTY", "RAID" }) do
+    test(channel .. " receiver reload keeps a finished Hold quiet until its replay window ends", function()
+        local payload, _, finish = taggedBreak(channel, "Party-A")
+        local peer = new(nil, function(w) w.group = channel end)
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:receive(payload, "Lin")
+        peer:advance(5)
+        peer:receive(finish, "Lin")
+        peer:receive(payload, "Lin")
+        expect(peer.warnings, hold, done)
+        expect(peer.sounds, 8959)
+        peer:event("PLAYER_LOGOUT")
+        peer = new(copySave(peer.api.HoldThePullDB), function(w)
+            w.group, w.reloading, w.serverNow = channel, true, peer.serverNow + 2
+        end)
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:receive(finish, "Lin")
+        peer:receive(payload, "Lin")
+        expect(peer.sounds)
+        expect(peer.warnings)
+        peer:advance(8)
+        peer:receive(finish, "Lin")
+        expect(peer.warnings)
+        peer:receive(payload, "Lin")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings, hold, done)
+        expect(peer.sounds, 8959)
+    end)
+end
 
 test("receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
     local sender, first = startTaggedBreak("PARTY", "Party-A")
@@ -772,4 +807,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 63)
+report("Roster security scenarios", 65)
