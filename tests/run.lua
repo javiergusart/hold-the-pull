@@ -89,9 +89,11 @@ test("native settings are in their approved sections with their labels and defau
     assert(compartment:find("below the minimap's day/night icon", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
     local fortitude = settings.findRow(option, "Show Fortitude Icon").tooltip
-    assert(fortitude:find("who already has Fortitude", 1, true)
-        and fortitude:find("Power Word: Fortitude or Prayer of Fortitude", 1, true)
-        and fortitude:find("Requires raid-style party frames.", 1, true))
+    assert(fortitude:find("Power Word: Fortitude or Prayer of Fortitude", 1, true)
+        and fortitude:find("inside the top-right corner", 1, true)
+        and fortitude:find("Blizzard raid-style party frame", 1, true)
+        and fortitude:find("WoW's buff tooltip, with time left when available.", 1, true)
+        and fortitude:find("The icon can stay visible if WoW can't show the tooltip in combat.", 1, true))
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()

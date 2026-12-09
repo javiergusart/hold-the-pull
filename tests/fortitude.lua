@@ -15,23 +15,44 @@ local function aura(spell, id)
 end
 
 local function world()
-    local w = { members = {}, units = {}, icons = {}, created = 0, reads = 0, partyShown = true }
+    local w = { members = {}, units = {}, icons = {}, overlays = {}, created = 0, reads = 0, partyShown = true,
+        positions = 0, tooltipCalls = 0, writes = 0 }
+    function w.newMember(token)
+        return { unit = token, displayedUnit = token, shown = true,
+            IsVisible = function(self) return w.partyShown and self.shown end }
+    end
     for index, token in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        w.members[index] = { displayedUnit = token, shown = true }
+        w.members[index] = w.newMember(token)
         w.units[token] = { guid = "member-" .. index, auras = {} }
     end
     local party = { memberUnitFrames = w.members, petUnitFrames = { { displayedUnit = "partypet1" } } }
-    w.right, w.scale, w.anchors = 500, 1, {}
-    function party.GetRight() return w.right end
-    function party.GetEffectiveScale() return w.scale end
+    function party.IsVisible() return w.partyShown end
     local db = { enabled = true, fortitude = true }
     local game = client.new(db)
     local env = game.api
+    local tooltip = {}
+    function tooltip:SetOwner(owner, anchor)
+        assert(anchor == "ANCHOR_RIGHT")
+        self.owner, self.anchor = owner, anchor
+    end
+    function tooltip:IsOwned(owner) return self.owner == owner end
+    function tooltip:Hide() self.owner, self.unit, self.id = nil, nil, nil end
+    function tooltip:SetUnitBuffByAuraInstanceID(unit, id, filter)
+        assert(filter == "HELPFUL")
+        w.tooltipCalls = w.tooltipCalls + 1
+        for _, data in ipairs(w.units[unit].auras) do
+            if data.auraInstanceID == id then
+                self.unit, self.id = unit, id
+                return true
+            end
+        end
+        return false
+    end
     local partyAPI = {
         CompactPartyFrame = party,
         PartyFrame = { OnAnyEditModeSystemAnchorChanged = function() end },
-        EditModeManagerFrame = { ShouldRaidFrameUseHorizontalRaidGroups = function() return w.horizontal end },
-        UIParent = { GetRight = function() return 1000 end, GetEffectiveScale = function() return 1 end },
+        GameTooltip = tooltip,
+        UIParent = {},
         InCombatLockdown = function() return w.combat end,
         UnitGUID = function(unit) return w.units[unit].guid end,
         UnitIsVisible = function() return true end,
@@ -45,21 +66,23 @@ local function world()
                     if data.spellId == spell then return data end
                 end
             end,
-            GetAuraDataByIndex = function(unit, index, filter)
+            GetBuffDataByIndex = function(unit, index, filter)
                 assert(filter == "HELPFUL")
                 w.reads = w.reads + 1
                 return w.units[unit].auras[index]
             end,
+            GetAuraDataByIndex = env.C_UnitAuras.GetAuraDataByIndex,
         },
     }
     for key, value in pairs(partyAPI) do env[key] = value end
+    function env.UnitBuff() error("legacy aura API") end
+    function env.UnitAura() error("legacy aura API") end
     function env.CompactPartyFrame_Generate() env.CompactPartyFrame = party end
     function env.CompactRaidGroup_UpdateLayout() end
-    function env.CompactUnitFrame_SetUnit(member, unit) member.displayedUnit = unit end
+    function env.CompactUnitFrame_SetUnit(member, unit) member.unit, member.displayedUnit = unit, unit end
     function env.CompactUnitFrame_UpdateUnitEvents() end
     function env.hooksecurefunc(owner, name, hook)
-        assert(not w.combat)
-        if type(owner) == "string" then owner, name, hook = env, owner, name end
+        assert(not w.combat and not w.combatEvent)
         local original = assert(owner[name])
         owner[name] = function(...)
             original(...)
@@ -67,39 +90,64 @@ local function world()
         end
     end
     function env.CreateFrame(kind, name, parent, template)
-        assert(not w.combat and kind == "Frame" and not name and not template)
-        assert(not w.icons[parent])
-        local overlay = {}
-        function overlay.SetPoint(_, point, relativeTo, relativePoint, x, y)
-            assert(not w.combat and relativeTo == parent)
-            w.anchors[parent] = { point, relativePoint, x, y }
+        assert(not w.combat and not w.combatEvent and kind == "Frame" and not name and not template)
+        assert(parent == env.UIParent)
+        local overlay = { parent = parent, clicks = false }
+        function overlay:SetPoint(point, member, relativePoint, x, y)
+            assert(not w.combat and not w.combatEvent and member ~= self.parent)
+            self.anchor = { point, member, relativePoint, x, y }
+            self.member = member
+            w.icons[member] = self
+            w.positions = w.positions + 1
         end
-        function overlay.ClearAllPoints() assert(not w.combat) end
-        function overlay.SetClampedToScreen(_, clamped) assert(not w.combat and clamped) end
+        function overlay:ClearAllPoints()
+            assert(not w.combat and not w.combatEvent)
+            if self.member and w.icons[self.member] == self then w.icons[self.member] = nil end
+            self.anchor = nil
+        end
         function overlay.SetSize(_, width, height) assert(not w.combat and width > 0 and height > 0) end
+        function overlay.SetFrameStrata(_, strata) assert(not w.combat and strata == "MEDIUM") end
+        if w.mouseAPI == "legacy-motion" then
+            function overlay:EnableMouseMotion(value) self.motion = value end
+        elseif w.mouseAPI ~= "none" then
+            function overlay:SetMouseClickEnabled(value) self.clicks = value end
+            function overlay:SetMouseMotionEnabled(value) self.motion = value end
+        end
+        function overlay.EnableMouse() error("mouse clicks would intercept member targeting") end
+        function overlay:SetScript(script, fn) self[script] = fn end
+        function overlay:SetShown(value)
+            w.writes = w.writes + 1
+            self.shown = value
+        end
+        function overlay:Hide() self:SetShown(false) end
         function overlay.CreateTexture()
             assert(not w.combat)
             local icon = {}
             function icon.SetAllPoints(_, relativeTo) assert(not w.combat and relativeTo == overlay) end
             function icon.SetTexture(_, texture) assert(not w.combat and texture) end
-            function icon.SetShown(_, shown) icon.shown = shown end
-            function icon.Hide() icon.shown = false end
-            w.icons[parent] = icon
             return icon
         end
+        w.overlays[#w.overlays + 1] = overlay
         w.created = w.created + 1
         return overlay
     end
-    w.env, w.db, w.refresh = env, db, game.addon.fortitude.refresh
-    function w.event(...) game:event(...) end
-    function w:visible(index)
-        local member = self.members[index]
-        return self.partyShown and member.shown and self.icons[member].shown
+    w.env, w.db, w.game, w.refresh, w.tooltip = env, db, game, game.addon.fortitude.refresh, tooltip
+    function w.event(event, ...)
+        if event == "PLAYER_REGEN_DISABLED" then w.combatEvent = true end
+        if event == "PLAYER_REGEN_ENABLED" then w.combatEvent = false end
+        game:event(event, ...)
+    end
+    function w:icon(index) return self.icons[self.members[index]] end
+    function w:visible(index) local icon = self:icon(index) return icon and icon.shown end
+    function w:tick()
+        for _, icon in ipairs(self.overlays) do
+            if icon.shown then icon:OnUpdate() end
+        end
     end
     return w
 end
 
-test("3756e6a both switches control icons outside the party members' role corners", function()
+test("3756e6a both switches control the overlays without reading auras while disabled", function()
     local random = generator()
     local w = world()
     w.units.party4.auras = { aura(ranks[random(#ranks)], random(1000)) }
@@ -109,50 +157,42 @@ test("3756e6a both switches control icons outside the party members' role corner
     w.db.fortitude = true
     w.refresh()
     check(w.created == 5 and w:visible(5) and not w:visible(1))
-    local point, relativePoint, x, y = unpack(w.anchors[w.members[5]])
-    local beside = point == "LEFT" and relativePoint == "RIGHT" and x >= 0
-    local above = point:find("BOTTOM") and relativePoint:find("TOP") and y >= 0
-    check(beside or above)
     for _, key in ipairs({ "enabled", "fortitude" }) do
         w.db[key] = false
         w.refresh()
         check(not w:visible(5))
+        local reads, writes = w.reads, w.writes
+        w.refresh()
         w.event("UNIT_AURA", "party4", { addedAuras = w.units.party4.auras })
-        check(not w:visible(5))
+        check(not w:visible(5) and w.reads == reads and w.writes == writes)
         w.db[key] = true
         w.refresh()
         check(w:visible(5) and w.created == 5)
     end
 end)
 
-test("8e89d60 Fortitude placement at the screen edge", function()
-    local random = generator()
+test("Fortitude stays inside each current member's top right corner through layout changes", function()
     local w = world()
     w.refresh()
-    local function anchored(point, relativePoint, x, y)
-        for _, member in ipairs(w.members) do
-            local a = w.anchors[member]
-            check(a[1] == point and a[2] == relativePoint and a[3] == x and a[4] == y)
+    local function anchored()
+        for index, member in ipairs(w.members) do
+            local icon = w:icon(index)
+            local a = icon.anchor
+            check(a[1] == "TOPRIGHT" and a[2] == member and a[3] == "TOPRIGHT" and a[4] == -2 and a[5] == -2)
+            check(icon.parent == w.env.UIParent)
         end
     end
-    anchored("LEFT", "RIGHT", 1, 0)
-    w.scale = random(4) / 2
-    w.right = 1000 / w.scale - 13
+    anchored()
     w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
-    anchored("LEFT", "RIGHT", 1, 0)
-    w.right = w.right + random(16) / 16
-    w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
-    anchored("RIGHT", "LEFT", -1, 0)
-    w.horizontal = true
     w.env.CompactRaidGroup_UpdateLayout(w.env.CompactPartyFrame)
-    anchored("BOTTOMRIGHT", "TOPRIGHT", -1, 1)
-    w.combat, w.horizontal = true, false
+    anchored()
+    w.combat = true
     w.env.PartyFrame:OnAnyEditModeSystemAnchorChanged()
-    anchored("BOTTOMRIGHT", "TOPRIGHT", -1, 1)
+    anchored()
     w.combat = false
     w.event("PLAYER_REGEN_ENABLED")
-    anchored("RIGHT", "LEFT", -1, 0)
-    check(w.created == 5)
+    anchored()
+    check(w.created == 5 and w.positions == 5)
 end)
 
 test("9ba04a4 all ranks and aura APIs / 82d36bd confirmed removal while range is unreadable", function()
@@ -193,6 +233,22 @@ test("9ba04a4 all ranks and aura APIs / 82d36bd confirmed removal while range is
             check(not w:visible(slot))
         end
     end
+end)
+
+test("unrelated aura updates leave icon visibility alone", function()
+    local random = generator()
+    local w = world()
+    w.refresh()
+    local buff = aura(ranks[random(#ranks)], random(1000))
+    local writes = w.writes
+    w.event("UNIT_AURA", "party2", { addedAuras = { buff } })
+    check(w:visible(3) and w.writes == writes + 1)
+    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { buff.auraInstanceID + 1 } })
+    check(w:visible(3) and w.writes == writes + 1)
+    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { buff.auraInstanceID } })
+    check(not w:visible(3) and w.writes == writes + 2)
+    w.event("UNIT_AURA", "party2", { removedAuraInstanceIDs = { buff.auraInstanceID } })
+    check(not w:visible(3) and w.writes == writes + 2)
 end)
 
 test("icons follow the displayed party member through layout and identity changes", function()
@@ -281,12 +337,13 @@ test("ea43fa6 a return to range reconciles the member's last known aura", functi
     check(w:visible(2))
 end)
 
-test("an icon inherits visibility from its compact party member and container", function()
+test("hidden compact party members and containers leave no overlay hitbox", function()
     local w = world()
     w.units.party3.auras = { aura(10938, 3) }
     w.refresh()
     check(w:visible(4))
     w.partyShown = false
+    w:tick()
     check(not w:visible(4))
     w.units.party3.auras = {}
     w.event("UNIT_AURA", "party3", { removedAuraInstanceIDs = { 3 } })
@@ -296,6 +353,7 @@ test("an icon inherits visibility from its compact party member and container", 
     w.event("UNIT_AURA", "party3", { addedAuras = { aura(1243, 4) } })
     check(not w:visible(4))
     w.members[4].shown = true
+    w.env.CompactUnitFrame_UpdateUnitEvents(w.members[4])
     check(w:visible(4))
 end)
 
@@ -413,4 +471,215 @@ test("enabling compact party frames out of combat displays the current buff imme
     check(w.created == 5 and w:visible(5))
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 13)
+test("the combat event defers new anchors while the lockdown query still reports false", function()
+    local w = world()
+    w.env.CompactPartyFrame = nil
+    w.db.fortitude = false
+    w.refresh()
+    w.event("PLAYER_REGEN_DISABLED")
+    w.db.fortitude = true
+    w.env.CompactPartyFrame_Generate()
+    w.refresh()
+    w.event("GROUP_ROSTER_UPDATE")
+    check(w.positions == 0 and w.created == 0)
+    w.combat = true
+    w.event("UNIT_AURA", "party2", { isFullUpdate = true })
+    check(w.positions == 0 and w.created == 0)
+    w.combat = false
+    w.units.party2.auras = { aura(1243, 9) }
+    w.event("GROUP_ROSTER_UPDATE")
+    check(w.positions == 0)
+    w.event("PLAYER_REGEN_ENABLED")
+    check(w.positions == 5 and w:visible(3))
+end)
+
+test("replaced frames release their icon and tooltip before layout can rebind", function()
+    local w = world()
+    w.units.party2.auras = { aura(21564, 41) }
+    w.refresh()
+    local oldMember, oldIcon = w.members[3], w:icon(3)
+    oldIcon:OnEnter()
+    check(w.tooltip.owner == oldIcon and w.tooltip.id == 41)
+    w.event("PLAYER_REGEN_DISABLED")
+    w.members[3] = w.newMember("party2")
+    w:tick()
+    check(oldMember.shown and not oldIcon.shown and w.tooltip.owner == nil)
+    w.env.C_Secrets.ShouldAurasBeSecret = function() return true end
+    w.event("GROUP_ROSTER_UPDATE")
+    check(w.positions == 5 and not w:visible(3))
+    w.event("PLAYER_REGEN_ENABLED")
+    check(w.positions == 6 and w.created == 5 and w:visible(3))
+    check(w:icon(3).anchor[2] == w.members[3])
+
+    w.env.CompactPartyFrame = nil
+    w:tick()
+    check(not w:visible(3))
+    w.env.CompactPartyFrame_Generate()
+    check(w:visible(3))
+
+    w.game.group = "RAID"
+    w.event("GROUP_ROSTER_UPDATE")
+    check(not w:visible(3))
+    w.game.group = "PARTY"
+    w.env.CompactRaidGroup_UpdateLayout(w.env.CompactPartyFrame)
+    check(w:visible(3))
+    w.game.group = nil
+    w:tick()
+    check(not w:visible(3))
+end)
+
+test("aura and vehicle changes resolve the active member's token after a slot reorder", function()
+    local w = world()
+    w.units.party1.auras = { aura(10938, 11) }
+    w.units.party3.auras = { aura(21562, 33) }
+    w.refresh()
+    local first, third = w.members[2], w.members[4]
+    first.displayedUnit, first.unit = nil, "party3"
+    third.displayedUnit = "party1"
+    w.event("UNIT_AURA", "party1", { isFullUpdate = true })
+    w:icon(2):OnEnter()
+    check(w.tooltip.unit == "party3" and w.tooltip.id == 33)
+    w:icon(4):OnEnter()
+    check(w.tooltip.unit == "party1" and w.tooltip.id == 11)
+    check(w.positions == 5)
+    third.displayedUnit = "partypet3"
+    w.env.CompactUnitFrame_UpdateUnitEvents(third)
+    check(not w:visible(4) and w.tooltip.owner == nil)
+    third.displayedUnit = "party1"
+    w.env.CompactUnitFrame_UpdateUnitEvents(third)
+    check(w:visible(4))
+    third.displayedUnit = secret
+    w.env.CompactUnitFrame_UpdateUnitEvents(third)
+    check(not w:visible(4))
+end)
+
+test("native hover refreshes the current instance and leaves party clicks enabled underneath", function()
+    local w = world()
+    w.units.party2.auras = { aura(21564, 401002) }
+    w.refresh()
+    local icon = w:icon(3)
+    check(icon.motion and not icon.clicks)
+    icon:OnEnter()
+    check(w.tooltip.owner == icon and w.tooltip.anchor == "ANCHOR_RIGHT")
+    check(w.tooltip.unit == "party2" and w.tooltip.id == 401002 and w.tooltipCalls == 1)
+    w:tick()
+    check(w.tooltipCalls == 2)
+    w.units.party2.auras = { aura(21564, 702011) }
+    w:tick()
+    check(w.tooltip.id == 702011 and w.tooltipCalls == 3)
+    w.units.party2.auras = { aura(10938, 802731) }
+    w.event("UNIT_AURA", "party2", { isFullUpdate = true })
+    check(w.tooltip.id == 802731 and w.tooltipCalls == 4)
+    icon:OnLeave()
+    check(w.tooltip.owner == nil and w:visible(3))
+
+    local other = {}
+    icon:OnEnter()
+    w.tooltip:SetOwner(other, "ANCHOR_RIGHT")
+    local calls = w.tooltipCalls
+    w:tick()
+    icon:OnLeave()
+    w.db.fortitude = false
+    w.refresh()
+    check(w.tooltip.owner == other and w.tooltipCalls == calls and not w:visible(3))
+end)
+
+test("indexed hover uses the matched buff's instance ID and supports motion-only fallback", function()
+    for _, mouseAPI in ipairs({ "legacy-motion", "none" }) do
+        local w = world()
+        w.mouseAPI = mouseAPI
+        w.env.C_UnitAuras.GetUnitAuraBySpellID = nil
+        w.units.party1.auras = { aura(430, 99), aura(1243, 1900927) }
+        w.refresh()
+        local icon = w:icon(2)
+        check(w:visible(2) and not icon.clicks and (icon.motion == true) == (mouseAPI == "legacy-motion"))
+        if icon.motion then
+            icon:OnEnter()
+            check(w.tooltip.unit == "party1" and w.tooltip.id == 1900927)
+        end
+    end
+end)
+
+test("unreadable source lookups and setter failures keep the icon and close only its tooltip", function()
+    local w = world()
+    local data = aura(1243, 99)
+    local apis, predicates = w.env.C_UnitAuras, w.env.C_Secrets
+    w.units.party1.auras = { data }
+    w.refresh()
+    local icon, other = w:icon(2), {}
+    local function assertSourceRejected(api, key, failure)
+        icon:OnEnter()
+        check(w.tooltip.owner == icon)
+        local saved, calls = api[key], w.tooltipCalls
+        api[key] = failure
+        w:tick()
+        check(w.tooltip.owner == nil and w:visible(2) and w.tooltipCalls == calls)
+        w.tooltip:SetOwner(other, "ANCHOR_RIGHT")
+        icon:OnEnter()
+        check(w.tooltip.owner == other and w.tooltipCalls == calls)
+        api[key] = saved
+    end
+    assertSourceRejected(predicates, "ShouldAurasBeSecret", function() return secret end)
+    assertSourceRejected(predicates, "ShouldSpellAuraBeSecret", function() return true end)
+    assertSourceRejected(predicates, "ShouldUnitAuraInstanceBeSecret", function(unit, id)
+        assert(unit == "party1" and id == 99)
+        return secret
+    end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() error("Aura lookup blocked") end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() return secret end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() return aura(secret, 99) end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() return aura(1243, secret) end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() return aura(1243, 0) end)
+    assertSourceRejected(apis, "GetUnitAuraBySpellID", function() return nil end)
+
+    apis.GetUnitAuraBySpellID = nil
+    assertSourceRejected(predicates, "ShouldUnitAuraIndexBeSecret", function() return true end)
+    assertSourceRejected(apis, "GetBuffDataByIndex", function() error("Buff lookup blocked") end)
+    assertSourceRejected(apis, "GetBuffDataByIndex", function() return secret end)
+
+    data.expirationTime, data.duration, data.sourceUnit = secret, secret, secret
+    local setter = w.tooltip.SetUnitBuffByAuraInstanceID
+    for _, fail in ipairs({
+        function() return false end,
+        function() return secret end,
+        function() error("Native tooltip blocked") end,
+        function(self) self:SetOwner(other, "ANCHOR_RIGHT") return false end,
+    }) do
+        icon:OnEnter()
+        check(w.tooltip.owner == icon and w.tooltip.id == 99)
+        w.tooltip.SetUnitBuffByAuraInstanceID = fail
+        w:tick()
+        check(w.tooltip.owner ~= icon and w:visible(2))
+        w.tooltip.SetUnitBuffByAuraInstanceID = setter
+    end
+    w.tooltip.SetUnitBuffByAuraInstanceID = function(self)
+        self:SetOwner(other, "ANCHOR_RIGHT")
+        return false
+    end
+    icon:OnEnter()
+    check(w.tooltip.owner == other)
+end)
+
+test("hover sends only an instance ID from a fresh API lookup", function()
+    local w = world()
+    w.refresh()
+    w.event("UNIT_AURA", "party4", { addedAuras = { aura(1245, 8) } })
+    local icon = w:icon(5)
+    check(w:visible(5))
+    icon:OnEnter()
+    check(w.tooltip.owner == nil and w.tooltipCalls == 0)
+    w.units.party4.auras = { aura(1245, 928181) }
+    icon:OnEnter()
+    check(w.tooltip.owner == icon and w.tooltip.id == 928181 and w.tooltipCalls == 1)
+    w.units.party4.guid = "different-player"
+    w:tick()
+    check(w.tooltip.owner == nil and w.tooltipCalls == 1)
+    w.event("GROUP_ROSTER_UPDATE")
+    check(w:visible(5))
+    w.units.party4.auras = { aura(1245, secret) }
+    w.event("UNIT_AURA", "party4", { isFullUpdate = true })
+    icon:OnEnter()
+    check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
+end)
+
+report(("Fortitude scenarios (%d checks)"):format(checks), 21)

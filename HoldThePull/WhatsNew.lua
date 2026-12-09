@@ -138,10 +138,12 @@ local changes = {
     { "Extras",
         "Find Extras at the bottom of Settings.",
         "Your Thank Buffers choice carries over from 1.0.0.",
-        "Turn on Show Fortitude Icon to see who already has Power Word: Fortitude or Prayer of"
-            .. " Fortitude on Blizzard's raid-style party frames. It starts off.",
-        "The Fortitude icon follows your party layout.",
-        "The Fortitude icon stays clear of role icons.",
+        "Turn on Show Fortitude Icon to see who has Power Word: Fortitude or Prayer of Fortitude."
+            .. " This setting starts off.",
+        "The Fortitude icon appears inside the top-right corner of each buffed player's Blizzard"
+            .. " raid-style party frame.",
+        "Hover over the Fortitude icon to see WoW's buff tooltip, with time left when available."
+            .. " The icon can stay visible if WoW can't show the tooltip in combat.",
         "The Fortitude icon updates when a party member comes back into range.",
         "The Fortitude icon updates when WoW lets the addon see a party member's buffs again.",
         "The icon can clear when Fortitude ends even if WoW can't check the party member's range.",
