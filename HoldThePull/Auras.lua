@@ -73,7 +73,7 @@ local function classify(aura, observation)
         end
     elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
         observation.missingIdentity = true
-    elseif validInstanceID(id) then
+    elseif positiveInteger(id) then
         observation.otherBuffs = observation.otherBuffs or {}
         observation.otherBuffs[id] = true
     end
