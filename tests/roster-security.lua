@@ -461,6 +461,39 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(peer.warnings, hold, done)
         expect(peer.sounds, 8959)
     end)
+
+    test(channel .. " receiver reload preserves the finished Hold interval across server clock ticks", function()
+        local payload, _, finish = taggedBreak(channel, "Party-A")
+        local function clock(w, now)
+            w.group, w.now, w.serverNow = channel, now, 1000000 + now
+            w.api.GetServerTime = function() return math.floor(w.serverNow) end
+        end
+        local function replay(logoutAt, reloadAt)
+            local peer = new(nil, function(w) clock(w, 0) end)
+            peer:event("GROUP_JOINED", 1, "Party-A")
+            peer:receive(payload, "Lin")
+            peer:advance(2.75)
+            peer:receive(finish, "Lin")
+            expect(peer.warnings, hold, done)
+            peer:advance(logoutAt - 2.75)
+            peer:event("PLAYER_LOGOUT")
+            peer = new(copySave(peer.api.HoldThePullDB), function(w)
+                clock(w, reloadAt)
+                w.reloading = true
+            end)
+            peer:event("GROUP_JOINED", 1, "Party-A")
+            peer:advance(12.625 - reloadAt)
+            peer:receive(payload, "Lin")
+            expect(peer.warnings)
+            expect(peer.sounds)
+            peer:advance(0.125)
+            peer:receive(payload, "Lin")
+            expect(peer.warnings, hold)
+            expect(peer.sounds, 8959)
+        end
+        replay(3.875, 4.125)
+        replay(3.125, 3.875)
+    end)
 end
 
 test("receiver reload restores a late sender's finished Hold alongside another sender's open Hold", function()
@@ -886,4 +919,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 68)
+report("Roster security scenarios", 70)

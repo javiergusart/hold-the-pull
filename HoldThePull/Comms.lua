@@ -196,6 +196,18 @@ local function restorePeerHistory(recent, home, route, from, to)
     if history.ready or next(history.ids) then return history end
 end
 
+local function peerServerTime(saved, now)
+    local serverNow = GetServerTime()
+    local savedAt, serverAt = saved.timeAtSave, saved.serverAtSave
+    if not isSecret(savedAt) and type(savedAt) == "number"
+        and not isSecret(serverAt) and type(serverAt) == "number" then
+        local elapsed = now - savedAt
+        -- On the same client clock, a UI reload can cross a whole-second server tick in a fraction of a second.
+        if elapsed >= 0 and math.abs(elapsed - (serverNow - serverAt)) < 1 then return serverAt + elapsed end
+    end
+    return serverNow
+end
+
 local function matchSavedPeers(route, enabled)
     local saved = savedPeers
     if enabled == false or (route and route ~= saved.route) then
@@ -207,7 +219,8 @@ local function matchSavedPeers(route, enabled)
     if not viewer then return end
     local members = group.observeRoster(route)
     if not members then return end
-    local serverNow, now = GetServerTime(), GetTime()
+    local now = GetTime()
+    local serverNow = peerServerTime(saved, now)
     for _, sender in ipairs(members) do
         local key = peerKey(saved.home, viewer, sender)
         local entry = saved.peers[key]
@@ -436,7 +449,10 @@ local function save(enteringWorld)
                 recent = recent }
         end
     end
-    if next(peers) then HoldThePullDB.peerHolds = { home = knownHome, route = route, peers = peers } end
+    if next(peers) then
+        HoldThePullDB.peerHolds = { home = knownHome, route = route, peers = peers,
+            timeAtSave = now, serverAtSave = serverNow }
+    end
 end
 
 local function onEvent(event, ...)
