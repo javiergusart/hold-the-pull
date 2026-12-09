@@ -913,16 +913,20 @@ end
 local function retainRefillSources(samples, tracked, kind)
     local visible = observation.refillIDs[kind]
     local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
-    for id in pairs(samples) do
+    for id, sample in pairs(samples) do
         local original, spell = tracked.ids[id], observation.ids[id]
         local before = tracked.signalExpires and tracked.signalExpires[id]
         local expires = observation.expires and observation.expires[id]
+        local changed = sample.awaitingExpiry or (observation.changed and observation.changed[id])
         if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
+            or (changed and (not before or before == 0 or expires == 0))
             or (before and expires and expires > before + expiryTolerance) then
             samples[id] = nil
+        else
+            sample.awaitingExpiry = changed and not expires or nil
         end
     end
 end
@@ -961,7 +965,11 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
             for id, aura in pairs(sample.auras) do
                 local visible = ids and ids[id]
                 local filled, refilled = refillReading(aura, current, maximum, visible)
-                if visible then ready, gained = ready or filled, gained or refilled end
+                if visible then
+                    if current and current < maximum then aura.awaitingExpiry = nil end
+                    ready = ready or filled
+                    gained = gained or (refilled and not aura.awaitingExpiry)
+                end
             end
             allFull = allFull and (noPool or ready)
         end
@@ -1031,10 +1039,10 @@ local function checkEnd(owner, readings, event, now)
     local allKinds = (observation.drink or not resourceEnabled("drink"))
         and (observation.food or not resourceEnabled("food"))
     local expired = clearScan and observation.expired and not observation.live
-    if owner.phase == "holding" then
+    if owner.phase == "holding" and not owner.signalEnd then
         if expired or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
-            owner.doneAt = owner.doneAt or (natural and event ~= "SETTINGS" and now + naturalFinishDelay or 0)
+            owner.doneAt = owner.doneAt or (natural and now + naturalFinishDelay or 0)
             if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
         elseif observation.live then
             owner.doneAt = nil
@@ -1048,7 +1056,7 @@ local function checkEnd(owner, readings, event, now)
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
-    if not delivery.holdFrame and (owner.phase == "holding" or owner.signalEnd) and (full or moved) then
+    if not delivery.holdFrame and (full or moved) then
         owner.signalEnd, owner.doneAt = true, nil
         if moved then finishUncertain = nil end
     end
@@ -1326,14 +1334,13 @@ local function observe(event, setting, update)
         else
             state.resuming = nil
         end
-    elseif state and boundary then
+    elseif state and state.phase == "watching" and boundary then
         stop(true)
     end
     local rearmed
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        if event == "PLAYER_STARTED_MOVING" and state.endConfirmed then state.doneAt = nil end
         finishDelivery(state, channel, zone, now)
         if state.delivery or state.rearm ~= "clear" then return end
         state, rearmed = nil, true

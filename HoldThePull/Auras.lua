@@ -681,27 +681,37 @@ local function readDelta(update, observation, occupiedIDs)
     end
     if full ~= nil and full ~= false then return end
     local added = update.addedAuras
-    if isSecret(added) then return end
-    if added then
-        local readable = true
+    local readable = not isSecret(added)
+    if readable and added then
         for _, aura in ipairs(added) do
             if isSecret(aura) or type(aura) ~= "table" then
                 readable = false
             else
-                local ok, kind = pcall(classify, aura, observation)
-                if ok and kind then observation.live = true end
+                local ok, kind, _, id = pcall(classify, aura, observation)
+                if ok and kind then
+                    observation.live = true
+                    observation.changed = observation.changed or {}
+                    observation.changed[id] = true
+                end
                 if not ok or kind == nil then readable = false end
             end
         end
-        if not readable then return end
     end
     local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
-    if isSecret(updated) or isSecret(removed) then return end
+    if isSecret(updated) then return end
+    local unseenUpdate = false
     for _, id in ipairs(updated or {}) do
-        if not positiveInteger(id) then return end
-        -- An unseen update could be a replacement drink. Only the full scan can settle that case.
-        if not occupiedIDs[id] and not observation.ids[id] then return true end
+        if positiveInteger(id) then
+            observation.changed = observation.changed or {}
+            observation.changed[id] = true
+            if not occupiedIDs[id] and not observation.ids[id] then unseenUpdate = true end
+        else
+            readable = false
+        end
     end
+    if not readable or isSecret(removed) then return end
+    -- An unseen update could be a replacement drink. Only the full scan can settle that case.
+    if unseenUpdate then return true end
     local ids = {}
     for _, id in ipairs(removed or {}) do
         if not positiveInteger(id) then return end
