@@ -1050,13 +1050,6 @@ local function wholeSecondClock(w)
     w.api.GetServerTime = function() return math.floor(w.serverNow + 0.5) end
 end
 
-local function copySave(value)
-    if type(value) ~= "table" then return value end
-    local copy = {}
-    for key, item in pairs(value) do copy[key] = copySave(item) end
-    return copy
-end
-
 local function restrictAtFour(w)
     w:advance(4 - w.now)
     w.aurasSecret = true
@@ -1066,7 +1059,7 @@ end
 
 local function reloadRestricted(w, now)
     w:event("PLAYER_LOGOUT")
-    return client.new(copySave(w.api.HoldThePullDB), function(world)
+    return client.new(client.copySave(w.api.HoldThePullDB), function(world)
         world.now, world.serverNow, world.reloading, world.aurasSecret = now, w.serverNow, true, true
         world.group, world.mana, world.auras = w.group, w.mana, w.auras
         wholeSecondClock(world)
