@@ -331,7 +331,8 @@ local function displayName(unit, full)
     return name
 end
 
-local function groupSize(raid)
+local function rosterSlots(channel)
+    local raid = channel == "RAID"
     local instance = instanceMembership()
     if instance == nil then return end
     local category = instance and LE_PARTY_CATEGORY_INSTANCE or _G.LE_PARTY_CATEGORY_HOME
@@ -341,35 +342,39 @@ local function groupSize(raid)
         if raid == nil then return end
     end
     if not isSecret(count) and type(count) == "number" and count >= 1 and count <= (raid and 40 or 5)
-        and count % 1 == 0 then return count, instance end
+        and count % 1 == 0 then
+        -- Numbered unit tokens have no category argument. Only the instance count can be trusted in overlap.
+        if instance then return count end
+        return count, raid and "raid" or "party", raid and count or count - 1
+    end
+end
+
+local function slotName(prefix, index)
+    local unit = prefix .. index
+    local name = unitFullName(unit)
+    return name and name:lower(), unit, name
 end
 
 local function observeRoster(channel, previous, viewer)
     if not chatSettings[channel] and channel ~= "INSTANCE_CHAT" then return end
-    local raid = channel == "RAID"
-    local count, instance = groupSize(raid)
+    local count, prefix, slots = rosterSlots(channel)
     if not count then return previous, false end
-    -- The count is category-specific. Skip numbered unit tokens here because they take no category argument.
-    if instance then return { count = count }, not previous or previous.count ~= count end
-    local slots = raid and count or count - 1
-    local prefix = raid and "raid" or "party"
+    if not prefix then return { count = count }, not previous or previous.count ~= count end
     local visible = {}
     local members = { count = count, complete = true }
-    if viewer then members.visible, members.prefix, members.viewer = visible, prefix, viewer:lower() end
     for index = 1, slots do
-        local name = unitFullName(prefix .. index)
-        if name then
-            local key = name:lower()
-            if visible[key] == nil then
-                members[#members + 1] = key
-                visible[key] = index
-                if viewer then visible[index] = name end
-            else
-                visible[key] = false
-            end
+        local key = slotName(prefix, index)
+        if key then
+            local unique = visible[key] == nil
+            if unique then members[#members + 1] = key end
+            visible[key] = unique
         else
             members.complete = false
         end
+    end
+    if viewer then
+        members.viewer, members.visible = viewer:lower(), visible
+        visible[members.viewer] = false
     end
     if previous and previous.count == count then
         -- A missing name confirms a departure only when no unreadable slot can account for it.
@@ -390,12 +395,23 @@ local function senderKey(sender)
     return sender and sender:lower()
 end
 
--- A false result confirms absence. An unreadable roster leaves an existing Hold paired.
-local function rosterMember(key, members)
-    if not members or not members.visible or key == members.viewer then return end
-    local index = members.visible[key]
-    if index then return members.prefix .. index, members.visible[index] end
-    if index == nil and members.complete then return false end
+local function rosterMember(key, channel)
+    local viewer = unitFullName("player")
+    if not viewer or key == viewer:lower() then return end
+    local _, prefix, slots = rosterSlots(channel)
+    if not prefix then return end
+    local unit, fullName, unresolved
+    for index = 1, slots do
+        local candidate, token, name = slotName(prefix, index)
+        if not candidate then
+            unresolved = true
+        elseif candidate == key then
+            if unit then return end
+            unit, fullName = token, name
+        end
+    end
+    if unit then return unit, fullName end
+    if not unresolved then return false end
 end
 
 addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEnabled = textEnabled,

@@ -1,9 +1,9 @@
 local _, addon = ...
 local isSecret, strings, group = addon.isSecret, addon.strings, addon.channels
 local finishMessage = strings.enUS.finishMessage
+local timedLineLimit = strings.chatVisibleBytes - #strings.enUS.timedChatSuffix:format(1)
 
 local prefix = "HoldPull"
-local addonChannels = { PARTY = true, RAID = true }
 local warningGap = 5
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
@@ -62,7 +62,7 @@ local function restrictionAllows(method)
 end
 
 local function markerAllowed(channel)
-    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
+    if not prefixRegistered or isSecret(channel) or not holds[channel] then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
@@ -104,8 +104,8 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
     local db, now = HoldThePullDB, GetTime()
     local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
     if not text and not banner then return nil, nil, readyAt end
-    -- A one-digit estimate is the shortest suffix that can fit the configured line.
-    if sampleUntil and ((text and strings.chatHold(1) ~= strings.chatHold()) or (banner and db.bannerCountdown)) then
+    if sampleUntil and ((banner and db.bannerCountdown)
+        or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
         return nil, nil, math.min(sampleUntil, readyAt or sampleUntil)
     end
     local message = strings.chatHold(seconds)
@@ -281,36 +281,40 @@ local function showPeerHold(route, sender, id, isBreakID, message)
     holds[route][sender] = { id = id, home = knownHome }
 end
 
-local function matchPacket(version, id, entry)
+local function matchPacket(version, id, route, sender)
     if not id then return end
-    if version then return not entry or entry.id ~= id end
+    local entry = holds[route][sender]
+    if version then
+        if entry and entry.id == id then return end
+        local recent = recentPeerHolds[sender]
+        return not recent or not stillRecent(recent.ids[id], GetTime(), route)
+    end
     return entry and entry.id == id and (not entry.home or entry.home == knownHome)
 end
 
 local function receive(tag, payload, channel, sender)
-    if isSecret(tag) or isSecret(payload) or isSecret(channel) or isSecret(sender) then return end
-    if tag ~= prefix or not addonChannels[channel] or type(payload) ~= "string" or #payload > 40 then return end
-    if group.homeRosterRoute() ~= channel then return end
-    local canonical = group.senderKey(sender)
-    if not canonical then return end
+    if isSecret(tag) or tag ~= prefix or isSecret(channel) or not holds[channel] or isSecret(payload)
+        or type(payload) ~= "string" or #payload > 40 then return end
     local version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
     local kind
     if not version then kind, id = payload:match("^([FC])1:(%x+)$") end
-    id = id and #id <= 32 and id:lower()
+    local seconds = tonumber(digits)
+    id = id and #id <= 32 and (not seconds or seconds <= 3600) and id:lower()
     local entries = holds[channel]
     local pending = savedPeers and savedPeers.peers
-    if not pending and not matchPacket(version, id, entries[canonical]) then return end
-    local members = peerRoster(channel)
-    local unit, fullName = group.rosterMember(canonical, members)
+    if not id and not pending then return end
+    local canonical = group.senderKey(sender)
+    if not canonical or (not pending and not matchPacket(version, id, channel, canonical)) then return end
+    if group.homeRosterRoute() ~= channel then return end
+    local unit, fullName = group.rosterMember(canonical, channel)
     if not unit then return end
     if pending then
-        matchSavedPeers(channel, recipientBannersEnabled(), members)
-        if not matchPacket(version, id, entries[canonical]) then return end
+        matchSavedPeers(channel, recipientBannersEnabled(), peerRoster(channel))
+        if not matchPacket(version, id, channel, canonical) then return end
     end
 
     if version then
-        local seconds = tonumber(digits)
-        if seconds > 3600 or not recipientBannersEnabled() then return end
+        if not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
@@ -344,13 +348,13 @@ local function refreshRecipients()
     local pending = savedPeers and savedPeers.peers
     if not pending and not next(holds.PARTY) and not next(holds.RAID) then return end
     local enabled = recipientBannersEnabled()
-    local members = enabled ~= false and addonChannels[route] and peerRoster(route)
+    local members = enabled ~= false and holds[route] and peerRoster(route)
     if pending then matchSavedPeers(route, enabled, members) end
     for channel, entries in pairs(holds) do
         for sender, entry in pairs(entries) do
-            local member
-            if route == channel then member = group.rosterMember(sender, members) end
-            if enabled == false or (route and route ~= channel) or member == false
+            -- An ambiguous or self name is false. Only a missing name in a fully readable roster proves departure.
+            local member = members and members.visible and members.visible[sender]
+            if enabled == false or (route and route ~= channel) or (members and members.complete and member == nil)
                 or (entry.home and knownHome and entry.home ~= knownHome) then
                 entries[sender] = nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == knownHome)
@@ -384,7 +388,7 @@ local function restoreEntry(entry)
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
     if not isSecret(entry.reload) and entry.reload == true and not isSecret(saved) and type(saved) == "table"
-        and group.validHomeID(saved.home) and not isSecret(saved.route) and addonChannels[saved.route]
+        and group.validHomeID(saved.home) and not isSecret(saved.route) and holds[saved.route]
         and not isSecret(saved.peers) and type(saved.peers) == "table" then
         savedPeers = saved
     end
@@ -450,7 +454,7 @@ local function save(enteringWorld)
         local entry = entries[sender]
         local id = entry and entry.home == knownHome and entry.id or nil
         local recent = savePeerHistory(recentPeerHolds[sender], route, now, serverNow)
-        if (id or recent) and group.rosterMember(sender, members) then
+        if (id or recent) and members.visible[sender] then
             peers[peerKey(knownHome, members.viewer, sender)] = {
                 id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
         end

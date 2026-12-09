@@ -120,19 +120,14 @@ local function cleanMessage(text)
     return text:find("%S") and text or enUS.defaultHold
 end
 
-local function holdLine()
-    local message = HoldThePullDB and HoldThePullDB.message
-    if type(message) ~= "string" or message == "" then return enUS.defaultHold end
-    return message
-end
-
 local function warningMessage(name, seconds)
     if seconds then return enUS.timedWarning:format(name, seconds) end
     return enUS.warning:format(name)
 end
 
 local function chatHold(seconds)
-    local message = holdLine()
+    local message = HoldThePullDB and HoldThePullDB.message
+    if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
     if not seconds or not HoldThePullDB.chatTime then return message end
     local withTime = message .. enUS.timedChatSuffix:format(seconds)
     if #withTime > chatVisibleBytes then return message end
