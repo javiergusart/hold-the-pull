@@ -483,6 +483,21 @@ test("a biscuit can finish when one bar first reads full and the other genuinely
     end
 end)
 
+test("revealing two full bars on a biscuit does not count as a refill", function()
+    local w = immediate()
+    w.health, w.mana = client.secret, client.secret
+    w:buffs(w:food(81, 30), w:drink(82, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:power(100)
+    w:heal(100)
+    fullUpdate(w)
+    expect(w.chat, hold)
+    w:power(70)
+    w:power(100)
+    expect(w.chat, hold, done)
+end)
+
 for _, kind in ipairs({ "drink", "food" }) do
     test("unreadable " .. kind .. " resources never prove a refill", function()
         for _, hidden in ipairs({ false, true }) do
@@ -1580,11 +1595,12 @@ test("a name without the original spell ID cannot confirm movement while the mea
 end)
 
 test("a move finishes a hidden renewal only when it follows the last reported update", function()
-    for _, laterUpdate in ipairs({ false, true }) do
+    for _, laterUpdate in ipairs({ false, "named", "restricted", "unreadable IDs", "full scan" }) do
         for _, reload in ipairs({ false, true }) do
             local w = immediate()
             local meal = w:drink(137, 30)
-            w:buffs(meal)
+            local shield = { name = "Shield", spellId = 17, auraInstanceID = 212 }
+            w:buffs(meal, shield)
             w:nextFrame()
             w.secretIndex, meal.expires = 1, 45
             w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 137 } })
@@ -1594,14 +1610,23 @@ test("a move finishes a hidden renewal only when it follows the last reported up
                 w:event("PLAYER_LOGOUT")
                 w = client.new(copySave(w.api.HoldThePullDB), function(world)
                     world.reloading, world.zone, world.now, world.serverNow = true, "party", w.now, w.serverNow
-                    world.secretIndex, world.auras = 1, { meal }
+                    world.secretIndex, world.auras = 1, { meal, shield }
                 end)
             else
                 w.chat = {}
             end
             if laterUpdate then
                 meal.expires = 60
-                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 137 } })
+                w.aurasSecret = laterUpdate == "restricted"
+                if laterUpdate == "full scan" then
+                    fullUpdate(w)
+                else
+                    local updates = laterUpdate == "unreadable IDs" and client.secret or { 137 }
+                    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = updates })
+                end
+                w.aurasSecret = false
+            else
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 212 } })
             end
             expect(w.chat)
             w.secretIndex = nil
@@ -2216,4 +2241,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 101)
+report("Break finish scenarios", 102)
