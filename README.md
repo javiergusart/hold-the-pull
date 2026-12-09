@@ -69,6 +69,8 @@ The addon tracks one Hold per break. Extra food or water during that break is pa
 
 With **Announce When Done** on, the addon can post `Done eating/drinking.` when you start moving, finish refilling the health or mana you needed, or lose your last recognized food or drink buff. A full bar when you sit down doesn't count as a refill. Done always waits until after the Hold frame. If the game hides a reading the addon needs, it checks again when the reading returns or combat ends. Natural buff expiry normally adds one second.
 
+If Hold tracked both health and mana, both bars must be full for a refill to send Done. Turning off new food or drink alerts during the meal keeps that requirement.
+
 If you start drinking again while Done is waiting to go out, the addon holds that message until the new break ends. A group that received Hold can still get its own Done when its original chat or banner route is available.
 
 - Done prefers ordinary chat. If raid chat is off, a Hold that used raid warning can get a raid-warning Done when the setting and rank check still allow it.
