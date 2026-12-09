@@ -114,7 +114,7 @@ local function idleAuras(size, delta)
         if delta then w.auras[size].applications = 1 + i % 2 end
         w:event("UNIT_AURA", "player", delta and update or full)
     end, function(n)
-        assert(reads >= (delta and 1 or n + 1) and #w.chat == 0 and #w.markers == 0)
+        assert(reads == (n + 1) * (size + 1) and #w.chat == 0 and #w.markers == 0)
         return reads .. " indexed reads total"
     end
 end

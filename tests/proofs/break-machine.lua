@@ -39,6 +39,7 @@ local function start()
     w.readRaid = w.api.IsInRaid
     local readAura = w.api.C_UnitAuras.GetAuraDataByIndex
     w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+        if w.aurasSecret then w.secretAuraRead = true end
         assert(not w.aurasSecret, "restricted aura read")
         return readAura(...)
     end
