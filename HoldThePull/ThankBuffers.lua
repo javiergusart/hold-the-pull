@@ -153,23 +153,39 @@ local function drain(now)
     end
 end
 
+local function readableID(id)
+    return not isSecret(id) and type(id) == "number" and id > 0 and id % 1 == 0
+end
+
+local function lookupAura(id)
+    local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+    if type(lookup) ~= "function" or not readableID(id) then return end
+    local ok, aura = pcall(lookup, "player", id)
+    if ok then return aura end
+end
+
+local function queueAura(aura, now)
+    if #pending >= maxPending then return end
+    local name = caster(aura)
+    local key = name and name:lower()
+    if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
+        pending[#pending + 1] = { key = key, name = name, receivedAt = now }
+    end
+end
+
 local function onAura(updateInfo, inCombat)
     if isSecret(updateInfo) or type(updateInfo) ~= "table" or not enabled() then return end
-    local now = GetTime()
-
     local full = updateInfo.isFullUpdate
     if isSecret(full) or full then return end
-    local added = updateInfo.addedAuras
-    if isSecret(added) or type(added) ~= "table" then return end
 
+    local now = GetTime()
     prunePending(now)
-    for _, aura in ipairs(added) do
-        if #pending >= maxPending then break end
-        local name = caster(aura)
-        local key = name and name:lower()
-        if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
-            pending[#pending + 1] = { key = key, name = name, receivedAt = now }
-        end
+    local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
+    if not isSecret(added) and type(added) == "table" then
+        for _, aura in ipairs(added) do queueAura(aura, now) end
+    end
+    if not isSecret(updated) and type(updated) == "table" then
+        for _, id in ipairs(updated) do queueAura(lookupAura(id), now) end
     end
     if not inCombat then drain(now) end
 end
