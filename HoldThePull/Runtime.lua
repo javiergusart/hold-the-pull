@@ -674,7 +674,7 @@ local function resource(readings, kind)
         pair = { power.resource(kind) }
         readings[kind] = pair
     end
-    return pair[1], pair[2]
+    return pair[1], pair[2], pair[3]
 end
 
 local function resourceFull(readings, kind)
@@ -919,9 +919,11 @@ local function checkEnd(owner, readings, event)
     local ended = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     delivery.recheck = delivery.holdFrame and ended or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
-    owner.endConfirmed = ended and owner.auraCleared
-        and (not tracked.drink or resource(readings, "drink") ~= nil)
-        and (not tracked.food or resource(readings, "food") ~= nil)
+    owner.endConfirmed = ended and owner.auraCleared and (not tracked.food or resource(readings, "food") ~= nil)
+    if owner.endConfirmed and tracked.drink then
+        local mana, _, noManaPool = resource(readings, "drink")
+        owner.endConfirmed = mana ~= nil or (tracked.untyped and noManaPool)
+    end
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1569,13 +1571,20 @@ end
 local function restoreTracked(record)
     local tracked, kinds = record.tracked, record.kinds
     if isSecret(tracked) or type(tracked) ~= "table" then
-        if isSecret(kinds) or type(kinds) ~= "table" then return { ids = {}, drink = true, food = true } end
-        return { ids = {}, drink = not isSecret(kinds.drink) and kinds.drink == true,
-            food = not isSecret(kinds.food) and kinds.food == true }
+        local pending = record.pendingDrinkIDs
+        local food = isSecret(record.pendingFood) or record.pendingFood == true
+        local drink = isSecret(pending) or pending == true or readDrinkIDs(pending) ~= nil
+        if not isSecret(kinds) and type(kinds) == "table" then
+            food = food or isSecret(kinds.food) or kinds.food == true
+            drink = drink or isSecret(kinds.drink) or kinds.drink == true
+        end
+        if food or drink then return { ids = {}, food = food, drink = drink } end
+        return { ids = {}, food = true, drink = true, untyped = true }
     end
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
-        anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true }
+        anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
+        untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
     local count = 0
     for id, spell in pairs(tracked.ids) do
@@ -1586,6 +1595,10 @@ local function restoreTracked(record)
             break
         end
         restored.ids[id] = spell
+    end
+    if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
+        and not isSecret(tracked.removed) and tracked.removed == true then
+        restored.removed = true
     end
     return restored
 end

@@ -61,7 +61,7 @@ local function classify(aura, observation)
     if kind then
         observation[kind] = true
         if positiveInteger(id) then
-            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or 0
+            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or observation.ids[id] or 0
         else
             observation.anonymous = true
         end
@@ -654,14 +654,26 @@ local function readDelta(update, observation, occupiedIDs)
     if type(update) ~= "table" then return end
     local full = update.isFullUpdate
     if isSecret(full) then return end
-    if full ~= nil and full ~= false then return full == true end
-    local added, updated, removed = update.addedAuras, update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
+    if full == true then
+        observation.fullUpdate = true
+        return true
+    end
+    if full ~= nil and full ~= false then return end
+    local added = update.addedAuras
     if isSecret(added) then return end
     if added then
+        local readable = true
         for _, aura in ipairs(added) do
-            if isSecret(aura) or type(aura) ~= "table" or classify(aura, observation) == nil then return end
+            if isSecret(aura) or type(aura) ~= "table" then
+                readable = false
+            else
+                local ok, kind = pcall(classify, aura, observation)
+                if not ok or kind == nil then readable = false end
+            end
         end
+        if not readable then return end
     end
+    local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
     if isSecret(updated) or isSecret(removed) then return end
     for _, id in ipairs(updated or {}) do
         if not positiveInteger(id) then return end
@@ -692,46 +704,51 @@ end
 
 local function observeEnd(tracked, observation, auraUpdate)
     if not observation.unrestricted then
-        tracked.removed = nil
+        if auraUpdate then tracked.removed = nil end
         return
     end
     local ids = tracked.ids
     local complete = observation.complete and not observation.missingIdentity
-    local readable, removed, remaining = true, observation.removed, 0
-    for id, spell in pairs(ids) do
-        if not (removed and removed[id]) then remaining = remaining + 1 end
+    local readable = true
+    for _, spell in pairs(ids) do
         if spell > 0 then
             local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
             if not ok or isSecret(restricted) or restricted ~= false then readable = false end
         end
     end
-    -- A partial update can introduce a new break while the previous removal is waiting for delivery.
-    if not readable or observation.missingIdentity or (auraUpdate and not removed) then tracked.removed = nil end
-    local ended = removed and remaining == 0 and next(ids) ~= nil and not tracked.anonymous
-        and not observation.missingIdentity
-    if ended then tracked.removed = readable end
+    local removed = readable and not observation.missingIdentity and observation.removed
     if observation.drink or observation.food then
         tracked.removed = nil
         tracked.drink = tracked.drink or observation.drink
         tracked.food = tracked.food or observation.food
-        if complete and readable then
-            tracked.ids, tracked.anonymous = observation.ids, observation.anonymous
-        else
-            tracked.anonymous = tracked.anonymous or observation.anonymous
-            for id in pairs(removed or {}) do ids[id] = nil end
-            for id, spell in pairs(observation.ids) do
-                if not ids[id] then remaining = remaining + 1 end
-                if remaining > 255 then
-                    tracked.anonymous = true
-                    break
-                end
-                ids[id] = spell
+        local replace = complete and readable
+        tracked.anonymous = observation.anonymous == true or (not replace and tracked.anonymous == true)
+        local count = 0
+        for id in pairs(ids) do
+            if not observation.ids[id] and (replace or (removed and removed[id])) then
+                ids[id] = nil
+            else
+                count = count + 1
+            end
+        end
+        for id, spell in pairs(observation.ids) do
+            if not ids[id] and count >= 255 then
+                tracked.anonymous = true
+            else
+                if not ids[id] then count = count + 1 end
+                ids[id] = spell > 0 and spell or ids[id] or 0
             end
         end
         return false
     end
-    if not ended then
-        for id in pairs(removed or {}) do ids[id] = nil end
+    if observation.missingIdentity or (auraUpdate and (not readable or not (observation.fullUpdate or removed))) then
+        tracked.removed = nil
+    elseif removed then
+        if next(ids) and not tracked.anonymous and allVisible(ids, removed) then
+            tracked.removed = true
+        else
+            for id in pairs(removed) do ids[id] = nil end
+        end
     end
     return readable and (complete or tracked.removed)
 end

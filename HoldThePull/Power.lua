@@ -19,6 +19,7 @@ local function readResource(kind)
         local mana = Enum and Enum.PowerType and Enum.PowerType.Mana
         if mana == nil or not UnitPower or not UnitPowerMax then return end
         current, maximum = UnitPower("player", mana), UnitPowerMax("player", mana)
+        if not isSecret(maximum) and maximum == 0 then return nil, nil, true end
     else
         if not UnitHealth or not UnitHealthMax then return end
         current, maximum = UnitHealth("player", false), UnitHealthMax("player")
@@ -30,8 +31,8 @@ local function readResource(kind)
 end
 
 local function resource(kind)
-    local ok, current, maximum = pcall(readResource, kind)
-    if ok then return current, maximum end
+    local ok, current, maximum, noManaPool = pcall(readResource, kind)
+    if ok then return current, maximum, noManaPool end
 end
 
 local function productRemainder(value, factor, rounded)

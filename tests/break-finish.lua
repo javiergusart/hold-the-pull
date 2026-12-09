@@ -270,4 +270,110 @@ test("a readable shield update preserves a matching removal in the same event", 
     expect(w.chat, hold, done)
 end)
 
-report("Break finish scenarios", 9)
+test("a named Drink keeps its known spell when the next spell ID is unreadable", function()
+    for _, source in ipairs({ "scan", "added" }) do
+        for _, hidden in ipairs({ false, true }) do
+            for _, finish in ipairs({ "remove", "full" }) do
+                local w = immediate()
+                w:buffs(w:drink(81, 30))
+                expect(w.chat, hold)
+                w:nextFrame()
+                local named = w:drink(81, 30)
+                named.spellId = hidden and client.secret or nil
+                if source == "scan" then
+                    -- The index is readable even when a field in its record is secret.
+                    w.api.C_Secrets.ShouldUnitAuraIndexBeSecret = function() return false end
+                    w.api.C_UnitAuras.GetAuraDataByIndex = function(_, index) return w.auras[index] end
+                    w:buffs(named)
+                else
+                    w.secretIndex = 1
+                    w:event("UNIT_AURA", "player", { addedAuras = { named } })
+                end
+                w.secretIndex, w.auras, w.secretSpells[430] = nil, {}, true
+                if finish == "remove" then removed(w, 81) else fullUpdate(w) end
+                w:power(100)
+                expect(w.chat, hold)
+                w.secretSpells[430] = false
+                fullUpdate(w)
+                expect(w.chat, hold, done)
+            end
+        end
+    end
+end)
+
+test("a readable added Drink after an unreadable addition cancels the old Done", function()
+    local unreadable = setmetatable({}, { __index = function() error("unreadable aura field") end })
+    for _, scan in ipairs({ "partial", "throws" }) do
+        for _, first in ipairs({ client.secret, { spellId = client.secret }, unreadable }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            expect(w.chat, hold)
+            w:nextFrame()
+            w:power(client.secret)
+            w.auras = {}
+            removed(w, 81)
+            expect(w.chat, hold)
+
+            local getAura = w.api.C_UnitAuras.GetAuraDataByIndex
+            if scan == "partial" then
+                w.secretIndex = 1
+            else
+                w.api.C_UnitAuras.GetAuraDataByIndex = function() error("scan unavailable") end
+            end
+            local nextDrink = w:drink(82, 30)
+            w.auras = { nextDrink }
+            w:event("UNIT_AURA", "player", { addedAuras = { first, nextDrink } })
+            w.api.C_UnitAuras.GetAuraDataByIndex, w.secretIndex, w.auras = getAura, nil, {}
+            w:power(25)
+            expect(w.chat, hold)
+            w:buffs(nextDrink)
+            expect(w.chat, hold, hold)
+            w:nextFrame()
+            w:buffs()
+            expect(w.chat, hold, hold, done)
+        end
+    end
+end)
+
+test("a confirmed removal survives a full update while Done waits for mana", function()
+    for _, hasRemoval in ipairs({ true, false }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        expect(w.chat, hold)
+        w:nextFrame()
+        w:power(client.secret)
+        w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }, 1
+        if hasRemoval then removed(w, 81) end
+        fullUpdate(w)
+        expect(w.chat, hold)
+        w:power(25)
+        if hasRemoval then expect(w.chat, hold, done) else expect(w.chat, hold) end
+        w.secretIndex = nil
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("an unreadable change prevents a partial scan from confirming removal", function()
+    for _, changed in ipairs({ { addedAuras = { client.secret } }, { updatedAuraInstanceIDs = { 82 } } }) do
+        changed.removedAuraInstanceIDs = { 81 }
+        for _, alreadyRemoved in ipairs({ false, true }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            expect(w.chat, hold)
+            w:nextFrame()
+            w:power(client.secret)
+            w.auras, w.secretIndex = { client.secret }, 1
+            if alreadyRemoved then removed(w, 81) end
+            w:event("UNIT_AURA", "player", changed)
+            fullUpdate(w)
+            w:power(25)
+            expect(w.chat, hold)
+            w.secretIndex = nil
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 13)
