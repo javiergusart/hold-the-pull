@@ -1,3 +1,4 @@
+-- luacheck: read globals C_Timer.After UNKNOWNOBJECT
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
@@ -68,11 +69,12 @@ local deliberateAreaCasts = {
     [416863] = true, -- Aura Mastery
 }
 
-local cooldown, combatThankAge, maxDeferredIDs = 300, 30, 12
+local cooldown, combatThankAge, maxDeferredIDs, maxRecheckAge = 300, 30, 12, 1
 -- A saved server tick may precede the actual attempt by nearly a second.
 local restoredCooldown = cooldown + 1
 local combatThanks, combatCasters = {}, {}
 local deferredIDs = {}
+local casterRechecks = {}
 local cooldownUntil, serverAttempts = {}, {}
 local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
 local legacyServerExpiry = 0
@@ -99,7 +101,8 @@ local function combatUnitCheck(fn, ...)
     if ok then return value end
 end
 
-local function caster(source, check)
+local function caster(source, inCombat)
+    local check = inCombat and combatUnitCheck or unitCheck
     local self = check(UnitIsUnit, "player", source)
     if self then return end
     local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
@@ -111,7 +114,10 @@ local function caster(source, check)
     local raw, surname = UnitName(source)
     if isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
-    if not name then return end
+    if not name then
+        local placeholder = UNKNOWNOBJECT
+        return nil, not inCombat and (raw == nil or (not isSecret(placeholder) and raw == placeholder))
+    end
     if surname ~= nil and surname ~= "" then
         surname = nameWithoutRealm(surname)
         if not surname then return end
@@ -248,7 +254,29 @@ local function readAuraField(aura, field)
     return value, false
 end
 
-local function handleAura(aura, now, inCombat, id)
+local handleAuraByID
+
+local function activeUntil(expiration, now)
+    return type(expiration) == "number" and expiration > now
+end
+
+local function recheckCaster(id, spell, receivedAt, expiration)
+    if not readableID(id) or casterRechecks[id] or not readableID(spell)
+        or not activeUntil(expiration, receivedAt) then return end
+
+    local function recheck()
+        if casterRechecks[id] ~= recheck then return end
+        casterRechecks[id] = nil
+        local now = GetTime()
+        if now - receivedAt <= maxRecheckAge and enabled() and not addon.access.inCombat() then
+            handleAuraByID(id, now, false, spell)
+        end
+    end
+    casterRechecks[id] = recheck
+    C_Timer.After(0, recheck)
+end
+
+local function handleAura(aura, now, inCombat, id, retrySpell)
     if isSecret(aura) then
         if inCombat then defer(id) end
         return
@@ -259,32 +287,41 @@ local function handleAura(aura, now, inCombat, id)
     if deferredIndex(id) then return end
 
     local spell, hiddenSpell = readAuraField(aura, "spellId")
-    if proximityAuras[spell] then return end
-    local hiddenTiming
+    if proximityAuras[spell] or (retrySpell and spell ~= retrySpell) then return end
+    local expiration, hiddenTiming
     if not hiddenSpell and not deliberateAreaCasts[spell] then
         local duration, hiddenDuration = readAuraField(aura, "duration")
         if duration == 0 then return end
-        local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
+        local hiddenExpiration
+        expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
         if expiration == 0 then return end
         hiddenTiming = hiddenDuration or hiddenExpiration
     end
+    if retrySpell and not activeUntil(expiration, now) then return end
 
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
     local source, hiddenSource = readAuraField(aura, "sourceUnit")
-    if not hiddenSource and (type(source) ~= "string" or source == "") then return end
-    local hiddenAura = hiddenSource or hiddenHelpful or hiddenSpell or hiddenTiming
+    local hiddenAura = hiddenHelpful or hiddenSpell or hiddenTiming
     if hiddenAura and not inCombat then return end
+    if not hiddenSource and (type(source) ~= "string" or source == "") then
+        if inCombat or source ~= nil then return end
+        hiddenSource = true
+    end
 
     local name, hiddenCaster
     if not hiddenSource then
         local ok
-        ok, name, hiddenCaster = pcall(caster, source, inCombat and combatUnitCheck or unitCheck)
+        ok, name, hiddenCaster = pcall(caster, source, inCombat)
         hiddenCaster = not ok or hiddenCaster
         if not name and not hiddenCaster then return end
     end
-    if hiddenAura or hiddenCaster then
-        if inCombat then defer(id) end
+    if hiddenAura or hiddenSource or hiddenCaster then
+        if inCombat then
+            defer(id)
+        elseif not retrySpell then
+            recheckCaster(id, spell, now, expiration)
+        end
         return
     end
     local key = name:lower()
@@ -297,13 +334,13 @@ local function handleAura(aura, now, inCombat, id)
     end
 end
 
-local function handleAuraByID(id, now, inCombat)
+function handleAuraByID(id, now, inCombat, retrySpell)
     if not readableID(id) then return end
     local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
     if type(lookup) ~= "function" then return end
     local ok, aura = pcall(lookup, "player", id)
     if ok then
-        handleAura(aura, now, inCombat, id)
+        handleAura(aura, now, inCombat, id, retrySpell)
     elseif inCombat then
         defer(id)
     end
@@ -324,9 +361,11 @@ local function onAura(updateInfo, inCombat)
     if #combatThanks > 0 then
         if inCombat then pruneCombatThanks(now) else finishCombatThanks(now) end
     end
-    for _, id in items(deferredIDs[1] and updateInfo.removedAuraInstanceIDs) do
+    local hasTrackedIDs = deferredIDs[1] or next(casterRechecks)
+    for _, id in items(hasTrackedIDs and updateInfo.removedAuraInstanceIDs) do
         local index = deferredIndex(id)
         if index then table.remove(deferredIDs, index) end
+        if readableID(id) then casterRechecks[id] = nil end
     end
     for _, aura in items(updateInfo.addedAuras) do handleAura(aura, now, inCombat) end
     for _, id in items(updateInfo.updatedAuraInstanceIDs) do handleAuraByID(id, now, inCombat) end

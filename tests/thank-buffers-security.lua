@@ -594,6 +594,100 @@ test("separate aura events thank three casters in the same frame", function()
     expect(times, 17, 17, 17)
 end)
 
+test("Retribution Aura leaves the paladin eligible for a later Blessing of Wisdom refresh", function()
+    for _, gaps in ipairs({ { 44.428 }, { 121.886, 68.653, 221.773, 25.327, 4.828 } }) do
+        local w = world()
+        local times = recordAttemptTimes(w)
+        local retribution = buff("focus", 7294, 10)
+        retribution.duration, retribution.expirationTime = 0, 0
+        added(w, retribution)
+        local mageAt
+        if #gaps > 1 then
+            for i = 1, #gaps - 2 do
+                w:advance(gaps[i])
+                added(w, retribution)
+            end
+            w:advance(gaps[#gaps - 1])
+            mageAt = w.now
+            local intellect = timedBuff("target", 1460, 20)
+            intellect.duration, intellect.expirationTime = 3600, mageAt + 3600
+            w.auras = { intellect }
+            updated(w, 20)
+            expect(w.emotes, "THANK Lin")
+        end
+        w:advance(gaps[#gaps])
+        local wisdom = timedBuff("focus", 19742, 30)
+        wisdom.duration, wisdom.expirationTime = 3600, w.now + 3600
+        w.auras = { wisdom }
+        updated(w, 30)
+        if #gaps > 1 then
+            expect(w.emotes, "THANK Lin", "THANK Paz Other")
+            expect(times, mageAt, w.now)
+        else
+            expect(w.emotes, "THANK Paz Other")
+            expect(times, w.now)
+        end
+    end
+end)
+
+test("an active Blessing can be thanked when its caster becomes readable on the next frame", function()
+    for _, delivery in ipairs({ "added", "updated" }) do
+        for _, missing in ipairs({ "source", "secret source", "name", "placeholder", "secret surname" }) do
+            local w = world()
+            local times = recordAttemptTimes(w)
+            local intellect = timedBuff("target", 1460, 10)
+            local wisdom = timedBuff("focus", 19742, 20)
+            w.auras = { intellect, wisdom }
+            added(w, intellect)
+            if missing == "source" then wisdom.sourceUnit = nil end
+            if missing == "secret source" then wisdom.sourceUnit = client.secret end
+            if missing == "name" then w.roster.focus = nil end
+            if missing == "placeholder" then w.roster.focus = { w.api.UNKNOWNOBJECT } end
+            if missing == "secret surname" then w.roster.focus = { "Paz", client.secret } end
+            if delivery == "added" then added(w, wisdom) else updated(w, 20) end
+            expect(w.emotes, "THANK Lin")
+
+            w.auras[2], w.roster.focus = timedBuff("focus", 19742, 20), { "Paz", "Other" }
+            w:nextFrame()
+            expect(w.emotes, "THANK Lin", "THANK Paz Other")
+            expect(times, 0, w.now)
+            updated(w, 20)
+            w:nextFrame()
+            expect(w.emotes, "THANK Lin", "THANK Paz Other")
+        end
+    end
+end)
+
+test("a caster recheck skips buffs removed or expired during the frame and stops after one try", function()
+    local outcomes = { "removed", "missing", "expired", "replaced", "disabled", "combat", "unreadable", "late" }
+    for _, outcome in ipairs(outcomes) do
+        local w = world()
+        if outcome == "late" then
+            local after = w.api.C_Timer.After
+            w.api.C_Timer.After = function(delay, callback) after(delay == 0 and 2 or delay, callback) end
+        end
+        local aura = timedBuff(nil, 19742, 20)
+        w.auras = { aura }
+        added(w, aura)
+        expect(w.emotes)
+
+        if outcome == "removed" then w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 20 } }) end
+        if outcome == "missing" then w.auras = {} end
+        if outcome == "expired" then aura.expirationTime = 0.01 end
+        if outcome == "replaced" then aura.spellId = 20217 end
+        if outcome == "disabled" then w:set("thankBuffers", false) end
+        if outcome == "combat" then combat(w, true) end
+        if outcome ~= "unreadable" then aura.sourceUnit = "focus" end
+        w:nextFrame()
+        expect(w.emotes)
+
+        aura.sourceUnit = "focus"
+        if outcome == "combat" then combat(w, false) end
+        w:advance(2)
+        expect(w.emotes)
+    end
+end)
+
 test("immediate aura attempts recheck both switches and PvP eligibility", function()
     for _, blocked in ipairs({ "enabled", "thankBuffers", "arena", "pvp" }) do
         local w = world()
@@ -933,4 +1027,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 54)
+report("Thank Buffers security scenarios", 57)

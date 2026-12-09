@@ -4965,4 +4965,117 @@ test("Hold chat resumes on the first half-second check after silent zone recover
     assert(#w.markers == 1 and w.blockedCalls == 0)
 end)
 
-report("Drink and food scenarios", 607)
+for _, transition in ipairs({ "hidden Food", "unknown zone with Food", "unknown zone with Drink" }) do
+    test("Hold keeps its original deadline through " .. transition, function()
+        local w = new()
+        local kind = transition == "unknown zone with Drink" and "drink" or "food"
+        local gain, value = kind == "drink" and w.power or w.heal, kind == "drink" and 25 or 40
+        if kind == "food" then w.health = value end
+        w:buffs(w[kind](w, 77, 30))
+        w:advance(0.375)
+        if transition == "hidden Food" then w.aurasSecret = true else w.zone = secret end
+        w:event("UNIT_AURA", "player")
+        w:advance(0.375)
+        w.aurasSecret, w.zone = false, "none"
+        w:event("UNIT_AURA", "player")
+        w:advance(0.25)
+        expect(w.chat, partyHold)
+        expect(w.chatTimes, 1)
+        w:advance(0.375)
+        gain(w, value + 5)
+        w:advance(0.25)
+        gain(w, value + 10)
+        w:advance(0.5)
+        expect(w.chat, partyHold)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$") and w.blockedCalls == 0)
+    end)
+end
+
+for _, transition in ipairs({ "same audience", "same roster", "replaced audience", "late chat unlock",
+    "new Drink", "new Drink spell", "discontinuous clock" }) do
+    test("Hold after a watcher reload with " .. transition, function()
+        local w = new()
+        local named = transition ~= "same roster"
+        if named then w:event("GROUP_JOINED", 1, "original") end
+        w:buffs(w:drink(77, 30))
+        w:advance(0.75)
+        expect(w.chat)
+        w:event("PLAYER_LOGOUT")
+        local replaced, locked = transition == "replaced audience", transition == "late chat unlock"
+        local newID, newSpell = transition == "new Drink", transition == "new Drink spell"
+        local now = transition == "discontinuous clock" and 0 or 1.25
+        local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
+            world.now, world.serverNow, world.reloading = now, 1000001.25, true
+            world.locked = locked
+            world.auras = { world:drink(newID and 78 or 77, now + 28.75) }
+            if newSpell then world.auras[1].spellId = 431 end
+        end, function(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            if named then world:event("GROUP_JOINED", 1, replaced and "replacement" or "original") end
+            world:event("GROUP_ROSTER_UPDATE")
+            world:event("PLAYER_ENTERING_WORLD", false, true)
+        end)
+        if replaced or newID or newSpell or locked then expect(reloaded.chat) else expect(reloaded.chat, partyHold) end
+        reloaded:advance(0.125)
+        reloaded:power(30)
+        reloaded:advance(0.25)
+        reloaded:power(35)
+        if locked then
+            expect(reloaded.chat)
+            reloaded.locked = false
+            reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        reloaded:advance(1)
+        if replaced then
+            expect(reloaded.chat)
+            expect(reloaded.markers)
+            reloaded:buffs()
+            reloaded:buffs(reloaded:drink(78, 30))
+            reloaded:advance(1)
+            expect(reloaded.chat, partyHold)
+        elseif newID or newSpell then
+            expect(reloaded.chat, partyHold .. " (ready in about 3s)")
+            expect(reloaded.chatTimes, now + 0.375)
+        else
+            expect(reloaded.chat, partyHold)
+            expect(reloaded.chatTimes, locked and now + 0.375 or now)
+            assert(#reloaded.markers == 1 and reloaded.markers[1]:match("^PARTY D3:%x+:0$"))
+        end
+        assert(reloaded.blockedCalls == 0)
+    end)
+end
+
+for _, kind in ipairs({ "drink", "food" }) do
+    for _, recover in ipairs({ false, true }) do
+        local name = ("Hold sampling for %s after a contrary reading, recovery %s"):format(kind, tostring(recover))
+        test(name, function()
+            local w = new()
+            local gain, field = kind == "drink" and w.power or w.heal, kind == "drink" and "mana" or "health"
+            local initial = w[field]
+            w:buffs(w[kind](w, 77, 30))
+            w:advance(0.25)
+            gain(w, initial + 5)
+            w:advance(0.25)
+            w[field] = initial + 15
+            w:event("UNIT_AURA", "player", { isFullUpdate = true })
+            w:advance(recover and 0.125 or 0.25)
+            gain(w, initial + 10)
+            expect(w.chat)
+            if recover then
+                w:advance(0.0625)
+                gain(w, initial + 13)
+                w:advance(0.25)
+                gain(w, initial + 15)
+                expect(w.chat, partyHold .. (kind == "drink" and " (ready in about 8s)" or " (ready in about 1s)"))
+            else
+                w:advance(0.25)
+                expect(w.chat, partyHold)
+            end
+            expect(w.chatTimes, recover and 0.9375 or 1)
+            assert(w.blockedCalls == 0)
+        end)
+    end
+end
+
+report("Drink and food scenarios", 621)
