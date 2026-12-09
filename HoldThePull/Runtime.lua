@@ -1061,8 +1061,11 @@ local function activeRefill(owner)
 end
 
 local function watchRefill(owner, now)
-    if owner.refillCheck or not activeRefill(owner) or (owner.expiry and now >= owner.expiry) then return end
-    local at = math.min(now + refillCheckInterval, owner.expiry or math.huge)
+    if owner.refillCheck or not activeRefill(owner) then return end
+    -- An unreadable update to this meal can extend it past its last known expiry.
+    local expiry = not owner.delivery.tracked.pendingUpdates and owner.expiry
+    if expiry and now >= expiry then return end
+    local at = math.min(now + refillCheckInterval, expiry or math.huge)
     owner.refillCheck = true
     C_Timer.After(at - now, function()
         owner.refillCheck = nil
