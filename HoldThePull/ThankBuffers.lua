@@ -6,6 +6,7 @@ local cooldown, attemptInterval = 300, 2
 local maxPending, maxPendingAge = 12, 30
 local maxSavedCooldowns = cooldown / attemptInterval
 local pending, nextAttemptAt = {}, 0
+local deferredIDs = {}
 local lastAttempt, serverAttempts = {}, {}
 local drainScheduled
 
@@ -14,38 +15,48 @@ local function enabled()
     return db.enabled and db.thankBuffers and channels.zone() ~= nil
 end
 
--- Version 1.0 uses hyphen-delimited keys for saved emote cooldowns.
-local function casterNameKey(name)
-    if channels.validName(name) and not name:find("[%s%-]") then return name:lower() end
+local function nameWithoutRealm(raw)
+    if not channels.validName(raw) then return end
+    local name = raw:match("^(.-)%-[^%s]+$") or raw
+    if not name:find("-", 1, true) then return channels.validName(name) end
 end
 
-local function caster(aura)
-    if isSecret(aura) or type(aura) ~= "table" then return end
-    local helpful, source, own = aura.isHelpful, aura.sourceUnit, aura.isFromPlayerOrPlayerPet
-    if isSecret(helpful) or helpful ~= true or isSecret(own) or own or isSecret(source)
-        or type(source) ~= "string" or source == "" then return end
-    local selfCast = UnitIsUnit("player", source)
-    if isSecret(selfCast) or selfCast or type(UnitIsPlayer) ~= "function" then return end
-    local ok, isPlayer = pcall(UnitIsPlayer, source)
-    if not ok or isSecret(isPlayer) or isPlayer ~= true then return end
+local function casterName(source)
+    local ok, raw, surname = pcall(UnitName, source)
+    if not ok or isSecret(surname) then return end
+    local name = nameWithoutRealm(raw)
+    if not name then return end
+    if surname ~= nil and surname ~= "" then
+        surname = nameWithoutRealm(surname)
+        if not surname then return end
+        name = channels.validName(name .. " " .. surname)
+    end
+    return name
+end
 
-    local getName = UnitFullName or UnitName
-    if type(getName) ~= "function" then return end
-    local name, realm = getName(source)
-    local key = casterNameKey(name)
-    if not key or isSecret(realm) then return end
-    if realm == nil or realm == "" then
-        local localRealm = GetNormalizedRealmName and GetNormalizedRealmName()
-        if not isSecret(localRealm) and type(localRealm) == "string" and localRealm ~= "" then
-            key = key .. "-" .. localRealm:lower()
-        end
-        return key, name
+-- Version 1.0 stored first-surname, or first-localrealm for a single name.
+local function legacyKey(key)
+    local first, surname = key:match("^(%S+) (.+)$")
+    if first then return first .. "-" .. surname:gsub(" ", "") end
+    local ok, realm = pcall(GetNormalizedRealmName)
+    if ok and not isSecret(realm) and type(realm) == "string" and realm ~= "" then
+        return key .. "-" .. realm:lower()
     end
-    if type(realm) ~= "string" then return end
-    realm = realm:gsub("%s", "")
-    if realm ~= "" and not realm:find("%c") then
-        return key .. "-" .. realm:lower(), name .. "-" .. realm
-    end
+end
+
+local function unitCheck(fn, expected, ...)
+    if type(fn) ~= "function" then return false end
+    local ok, result = pcall(fn, ...)
+    return ok and not isSecret(result) and result == expected
+end
+
+local function caster(source)
+    if type(source) ~= "string" or source == "" then return end
+    if not unitCheck(UnitIsUnit, false, "player", source)
+        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
+        or not unitCheck(UnitIsPlayer, true, source) then return end
+
+    return casterName(source)
 end
 
 local function ready(key, now)
@@ -54,10 +65,10 @@ local function ready(key, now)
 end
 
 local function validKey(key)
-    if isSecret(key) or type(key) ~= "string" or #key > 128 then return false end
-    local name, realm = key:match("^([^%s%-%c]+)%-([^%s%c]+)$")
-    if realm then return casterNameKey(name) == name and realm:lower() == realm end
-    return casterNameKey(key) == key
+    if not channels.validName(key) or key ~= key:lower() then return false end
+    if not key:find("-", 1, true) then return true end
+    local first = key:match("^([^%s%-]+)%-[^%s]+$")
+    return channels.validName(first)
 end
 
 local function loadCooldowns()
@@ -140,28 +151,82 @@ local function drain(now)
     end
 end
 
+local function readableID(id)
+    return not isSecret(id) and type(id) == "number" and id > 0 and id % 1 == 0
+end
+
+local function lookupAura(id)
+    local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
+    if type(lookup) ~= "function" then return end
+    local ok, aura = pcall(lookup, "player", id)
+    if ok then return aura end
+end
+
+local function setDeferred(id, keep)
+    if not readableID(id) then return end
+    for i, stored in ipairs(deferredIDs) do
+        if stored == id then
+            if not keep then table.remove(deferredIDs, i) end
+            return
+        end
+    end
+    if keep and #deferredIDs < maxPending then deferredIDs[#deferredIDs + 1] = id end
+end
+
+local function queueAura(aura, now, id)
+    if isSecret(aura) then
+        setDeferred(id, true)
+        return
+    end
+    if type(aura) ~= "table" then return end
+    if id == nil then id = aura.auraInstanceID end
+    local source, helpful = aura.sourceUnit, aura.isHelpful
+    if isSecret(source) then
+        setDeferred(id, isSecret(helpful) or helpful == true)
+        return
+    end
+    setDeferred(id, false)
+    if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
+    local name = caster(source)
+    local key = name and name:lower()
+    if key and ready(key, now) and ready(legacyKey(key), now) and not alreadyPending(key) then
+        pending[#pending + 1] = { key = key, name = name, receivedAt = now }
+    end
+end
+
 local function onAura(updateInfo, inCombat)
     if isSecret(updateInfo) or type(updateInfo) ~= "table" or not enabled() then return end
-    local now = GetTime()
-
     local full = updateInfo.isFullUpdate
     if isSecret(full) or full then return end
-    local added = updateInfo.addedAuras
-    if isSecret(added) or type(added) ~= "table" then return end
 
+    local now = GetTime()
     prunePending(now)
-    for _, aura in ipairs(added) do
-        if #pending >= maxPending then break end
-        local key, name = caster(aura)
-        if key and validKey(key) and ready(key, now) and not alreadyPending(key) then
-            pending[#pending + 1] = { key = key, name = name, receivedAt = now }
+    local removed = updateInfo.removedAuraInstanceIDs
+    if not isSecret(removed) and type(removed) == "table" then
+        for _, id in ipairs(removed) do setDeferred(id, false) end
+    end
+    local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
+    if not isSecret(added) and type(added) == "table" then
+        for _, aura in ipairs(added) do queueAura(aura, now) end
+    end
+    if not isSecret(updated) and type(updated) == "table" then
+        for _, id in ipairs(updated) do
+            if readableID(id) then queueAura(lookupAura(id), now, id) end
         end
     end
     if not inCombat then drain(now) end
 end
 
 local function afterCombat()
-    drain(GetTime())
+    if addon.access.inCombat() then return end
+    local now = GetTime()
+    prunePending(now)
+    local ids = deferredIDs
+    deferredIDs = {}
+    if enabled() then
+        for _, id in ipairs(ids) do queueAura(lookupAura(id), now, id) end
+    end
+    drain(now)
 end
 
 addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, afterCombat = afterCombat }

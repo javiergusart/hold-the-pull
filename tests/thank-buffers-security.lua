@@ -1,7 +1,8 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite()
+local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local expect = client.expect
+local unavailableAPIs = { false, function() error("restricted") end, function() return client.secret end }
 
 local function world(db, change)
     return client.new(db or { thankBuffers = true }, function(w)
@@ -12,8 +13,9 @@ local function world(db, change)
     end)
 end
 
-local function buff(unit, spellId)
-    return { isHelpful = true, sourceUnit = unit, spellId = spellId }
+local function buff(unit, spellId, id)
+    return { isHelpful = true, sourceUnit = unit, spellId = spellId, auraInstanceID = id,
+        isFromPlayerOrPlayerPet = true }
 end
 
 local function added(w, ...)
@@ -49,6 +51,19 @@ test("a failed player check still lets the drink break run", function()
     expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
+test("an unavailable identity check cannot authorize a thank", function()
+    for _, api in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+        for _, unavailable in ipairs(unavailableAPIs) do
+            local w = world(nil, function(clientWorld) clientWorld.api[api] = unavailable or nil end)
+            added(w, buff("target"))
+            expect(w.emotes)
+        end
+    end
+    local w = world()
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin")
+end)
+
 test("unavailable caster names skip the thank and still announce the drink", function()
     local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
         grouped.group = "PARTY"
@@ -69,6 +84,94 @@ test("a solo player thanks the same caster once for two different buffs", functi
     expect(w.emotes, "THANK Lin")
 end)
 
+test("regen resolves the secret source of an added or updated aura by instance ID", function()
+    for _, event in ipairs({ "added", "updated" }) do
+        local touchedSecret = false
+        local w = world(nil, function(clientWorld)
+            for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+                local read = clientWorld.api[name]
+                clientWorld.api[name] = function(...)
+                    local first, second = ...
+                    if first == client.secret or second == client.secret then touchedSecret = true end
+                    return read(...)
+                end
+            end
+        end)
+        combat(w, true)
+        local hidden = buff(client.secret, 1243, 74)
+        hidden.isHelpful = client.secret
+        w.auras = { hidden }
+        if event == "added" then
+            added(w, hidden)
+        else
+            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+        end
+        expect(w.emotes)
+        assert(not touchedSecret)
+        w:advance(60)
+        w.auras = { buff("target", 1243, 91), buff("focus", 1243, 74) }
+        combat(w, false)
+        expect(w.emotes, "THANK Paz Other")
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+        added(w, w.auras[2])
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("a mixed aura update processes both casters and shares their cooldowns", function()
+    local w = world()
+    local lin, paz = buff("target", 1243, 10), buff("focus", 1243, 20)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { lin }, updatedAuraInstanceIDs = { 10, 20 } })
+    assert(#w.emotes == 1)
+    w:advance(2)
+    local attempts = { unpack(w.emotes) }
+    table.sort(attempts)
+    expect(attempts, "THANK Lin", "THANK Paz Other")
+    w:event("UNIT_AURA", "player", { addedAuras = { paz }, updatedAuraInstanceIDs = { 10 } })
+    w:advance(2)
+    assert(#w.emotes == 2)
+end)
+
+test("regen skips nil sources, missing instances and sources that resolve to the player", function()
+    local w = world()
+    combat(w, true)
+    added(w, buff(nil, 1243, 10), buff(client.secret, 1243, 11), buff(client.secret, 1243, 12),
+        buff(client.secret, 1243, client.secret))
+    w.selfUnits.focus = true
+    w.auras = { buff("target", 1243, 10), buff("focus", 1243, 12) }
+    combat(w, false)
+    w:advance(2)
+    expect(w.emotes)
+    assert(not w.secretInstanceLookup)
+    added(w, w.auras[1])
+    expect(w.emotes, "THANK Lin")
+end)
+
+test("an unavailable instance lookup skips updated IDs and still handles added auras", function()
+    for _, unavailable in ipairs(unavailableAPIs) do
+        local w = world(nil, function(clientWorld)
+            clientWorld.api.C_UnitAuras.GetAuraDataByAuraInstanceID = unavailable or nil
+        end)
+        w.auras = { buff("target", 1243, 74) }
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+        expect(w.emotes)
+        added(w, buff("focus"))
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("UnitName targets preserve surnames and strip synthetic realm suffixes", function()
+    for _, fields in ipairs({ { "Lin", "Vale" }, { "Lin Vale" }, { "Lin Vale", "" }, { "Lin Vale-TestRealm" } }) do
+        local w = world()
+        w.roster.target = fields
+        w.api.UnitFullName = function() return "Different", "Name" end
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
 test("combat-queued thanks begin both cooldowns at the attempt even when the API returns false", function()
     local w = world()
     w.emoteResult = false
@@ -84,14 +187,13 @@ test("combat-queued thanks begin both cooldowns at the attempt even when the API
     w:advance(1)
     expect(w.emotes, "THANK Lin")
     w:advance(1)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
-    w.roster.target = { "Lin", "MoonGuard" }
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(297)
     added(w, buff("target"), buff("focus"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(1)
     added(w, buff("target"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other", "THANK Lin-MoonGuard")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other", "THANK Lin")
 end)
 
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
@@ -103,10 +205,10 @@ test("expired combat entries neither delay fresher casters nor start a cooldown"
     expect(w.emotes)
     w:advance(6)
     combat(w, false)
-    expect(w.emotes, "THANK Paz-Other")
+    expect(w.emotes, "THANK Paz Other")
     added(w, buff("target"))
     w:advance(2)
-    expect(w.emotes, "THANK Paz-Other", "THANK Lin")
+    expect(w.emotes, "THANK Paz Other", "THANK Lin")
 end)
 
 test("Thank Buffers honors enable and PvP settings even outside groups and with break zones off", function()
@@ -121,7 +223,7 @@ test("Thank Buffers honors enable and PvP settings even outside groups and with 
         expect(w.emotes)
         if setting then w:set(blocked, true) else w.zone = "none" end
         added(w, buff("focus"))
-        expect(w.emotes, "THANK Paz-Other")
+        expect(w.emotes, "THANK Paz Other")
     end
 end)
 
@@ -137,9 +239,9 @@ test("combat end shares the immediate window and the timer pauses for renewed co
     w:advance(1)
     expect(w.emotes, "THANK Lin")
     combat(w, false)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
     w:advance(2)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("paced attempts recheck both switches and PvP eligibility", function()
@@ -154,7 +256,7 @@ test("paced attempts recheck both switches and PvP eligibility", function()
         w:advance(2)
         expect(w.emotes, "THANK Lin")
         added(w, buff("focus"))
-        expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+        expect(w.emotes, "THANK Lin", "THANK Paz Other")
     end
 end)
 
@@ -210,14 +312,15 @@ test("queued buffs age out while pacing and repeats keep their original arrival 
     w:advance(2)
     expect(w.emotes, "THANK Lin")
     added(w, buff("focus"))
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("reload retains failed caster attempts but starts with an empty queue and pacing window", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
+    w.roster.target = { "Lin", "Vale" }
     w.emoteResult = false
     added(w, buff("target"), buff("focus"))
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
     w:event("PLAYER_LOGOUT")
 
     local reloadServerNow = w.serverNow + 1
@@ -228,7 +331,7 @@ test("reload retains failed caster attempts but starts with an empty queue and p
     end)
     w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
     expect(w.emotes)
-    w.roster.target = { "Lin", "MoonGuard" }
+    w.roster.target = { "Lin Vale" }
     added(w, buff("target"), buff("party1"))
     expect(w.emotes, "THANK Tao")
     w:advance(298)
@@ -236,7 +339,7 @@ test("reload retains failed caster attempts but starts with an empty queue and p
     expect(w.emotes, "THANK Tao")
     w:advance(1)
     added(w, buff("target"))
-    expect(w.emotes, "THANK Tao", "THANK Lin-MoonGuard")
+    expect(w.emotes, "THANK Tao", "THANK Lin Vale")
 end)
 
 test("reload discards malformed, expired, and future cooldowns", function()
@@ -259,7 +362,7 @@ test("reload discards malformed, expired, and future cooldowns", function()
     added(w, buff("party1"), buff("target"), buff("focus"))
     expect(w.emotes, "THANK Lin")
     w:advance(2)
-    expect(w.emotes, "THANK Lin", "THANK Paz-Other")
+    expect(w.emotes, "THANK Lin", "THANK Paz Other")
 end)
 
 test("untagged caster stamps cannot restore a cooldown even if they match server time", function()
@@ -268,6 +371,23 @@ test("untagged caster stamps cannot restore a cooldown even if they match server
     assert(db.thankBufferCooldowns == nil)
     added(w, buff("target"))
     expect(w.emotes, "THANK Lin")
+end)
+
+test("a legacy surname cooldown applies only to the matching full name until expiry", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
+    w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
+    added(w, buff("target"), buff("focus"))
+    expect(w.emotes, "THANK Lin West")
+    w:advance(2)
+    w.roster.focus = { "Lin" }
+    added(w, buff("focus"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(295)
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(1)
+    added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin", "THANK Lin Vale")
 end)
 
 test("the saved cooldown map stays bounded through a sustained stream and an oversized reload", function()
@@ -297,4 +417,4 @@ test("the saved cooldown map stays bounded through a sustained stream and an ove
     expect(reloaded.emotes)
 end)
 
-report("Thank Buffers security scenarios", 15)
+report("Thank Buffers security scenarios", 22)

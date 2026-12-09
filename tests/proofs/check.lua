@@ -1140,19 +1140,24 @@ end)
 local function addedBuff(w, index)
     local token = "buffCaster" .. index
     w.playerUnits[token] = true
-    w.roster[token] = { "Caster" .. index, "Realm" }
-    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = false }
+    w.roster[token] = { "Caster" .. index, "Vale" }
+    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index }
 end
 
 prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
-    cases({ unreadable, unreadable, booleans }, function(helpful, own, player)
+    local sources = { "self", "controlled player", "other player", "NPC" }
+    cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
         local w = client.new({ thankBuffers = true })
         local buff = addedBuff(w, 1)
-        buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), value(own)
-        w.playerUnits[buff.sourceUnit] = player
-        w:event("UNIT_AURA", "player", { addedAuras = { buff } })
-        local eligible = helpful == true and (own == absent or own == false) and player
-        check(#w.emotes == (eligible and 1 or 0))
+        buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), source ~= "NPC"
+        w.playerUnits[buff.sourceUnit] = source ~= "NPC"
+        w.selfUnits[buff.sourceUnit] = source == "self"
+        w.controlledUnits[buff.sourceUnit] = source == "controlled player"
+        w.auras = { buff }
+        local delta = event == "added" and { addedAuras = { buff } } or { updatedAuraInstanceIDs = { 1 } }
+        w:event("UNIT_AURA", "player", delta)
+        local eligible = helpful == true and source == "other player"
+        check(#w.emotes == (eligible and 1 or 0), event .. " / " .. source)
     end)
     cases({ { 1, 12, 13 }, { 0, 29, 30, 31 } }, function(count, age)
         local w = client.new({ thankBuffers = true })
@@ -1168,7 +1173,7 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         w:event("PLAYER_REGEN_ENABLED")
         for index = 1, math.min(count, 12) do
             if index > 1 then w:advance(2) end
-            if age + (index - 1) * 2 <= 30 then check(w.emotes[index] == ("THANK Caster%d-Realm"):format(index)) end
+            if age + (index - 1) * 2 <= 30 then check(w.emotes[index] == ("THANK Caster%d Vale"):format(index)) end
         end
         local expected = age > 30 and 0 or math.min(count, 12, math.floor((30 - age) / 2) + 1)
         check(#w.emotes == expected)
