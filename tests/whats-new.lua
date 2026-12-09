@@ -58,8 +58,20 @@ local function loginCounts(db, ...)
 end
 
 local assert = client.assert
-test("a fresh install waits for startup and shows the version and player changes", function()
-    local w = session({}, "1.1.0")
+test("a missing save records the installed version without opening a window", function()
+    local w = session(nil, "1.1.0")
+    assert(w.api.HoldThePullDB == nil)
+    w.load()
+    local db = w.api.HoldThePullDB
+    assert(db.lastSeenVersion == "1.1.0" and db.seenVersions["1.1.0"])
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    assert(w.created == 0)
+    client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.0"), 0, 1, 0)
+end)
+
+test("a 1.0.0 save without version fields sees the upgrade at login", function()
+    local w = session({ enabled = true, manaPercent = 45, minimap = { hide = true } }, "1.1.0")
     w.addon.whatsNew.show()
     assert(w.created == 0)
     w.load()
@@ -74,7 +86,7 @@ test("a fresh install waits for startup and shows the version and player changes
 end)
 
 test("closing the popup keeps it closed through later events and a reload", function()
-    local w = session({}, "1.1.0")
+    local w = session({ enabled = true }, "1.1.0")
     w.load()
     w:event("PLAYER_LOGIN")
     w.close:OnClick()
@@ -127,7 +139,7 @@ end)
 
 test("repeat logins and downgrades skip versions already displayed", function()
     local db = {}
-    client.expect(loginCounts(db, "1.1.0", "1.1.0", "1.1.1", "1.1.0"), 1, 0, 1, 0)
+    client.expect(loginCounts(db, "1.1.0", "1.1.0", "1.1.1", "1.1.0"), 0, 0, 1, 0)
     assert(db.lastSeenVersion == "1.1.1")
 end)
 
@@ -147,4 +159,4 @@ test("leaving the UI hidden keeps the version eligible for the next login", func
     client.expect(loginCounts(db, "1.1.0", "1.1.1", "1.1.1"), 0, 1, 0)
 end)
 
-report("What's New", 9)
+report("What's New", 10)

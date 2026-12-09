@@ -116,9 +116,10 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
 end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
+    local freshInstall = type(HoldThePullDB) ~= "table" or next(HoldThePullDB) == nil
     settings.load()
     addon.fortitude.refresh()
-    addon.whatsNew.load()
+    addon.whatsNew.load(freshInstall)
     runtime.initialize()
     slash.register()
     frame:RegisterEvent("PLAYER_LOGIN")

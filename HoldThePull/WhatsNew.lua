@@ -13,7 +13,7 @@ local changes = table.concat({
     "Turn on the Fortitude icon in Extras to see who has the buff on raid-style party frames. It's off by default.",
 }, "\n\n")
 
-local function load()
+local function load(freshInstall)
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
     if type(version) ~= "string" or not version:find("%S") then return end
     local db = HoldThePullDB
@@ -21,7 +21,10 @@ local function load()
     if type(db.lastSeenVersion) == "string" then
         db.seenVersions[db.lastSeenVersion] = true
     end
-    if not db.seenVersions[version] then
+    if freshInstall then
+        db.seenVersions[version] = true
+        db.lastSeenVersion = version
+    elseif not db.seenVersions[version] then
         pendingVersion = version
     end
 end
