@@ -469,4 +469,38 @@ test("a newly hidden aura slot invalidates an earlier drink removal", function()
     end
 end)
 
-report("Break finish scenarios", 17)
+test("a duplicate removal after visibility loss preserves the spell secrecy check", function()
+    for _, scenario in ipairs({ { 81 }, { 81, 82 }, { 82, 81 } }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 73 }
+        local drink = w:drink(scenario[1], 30)
+        drink.spellId = scenario[1] == 81 and 430 or 431
+        if scenario[2] then
+            local second = w:drink(scenario[2], 30)
+            second.spellId = scenario[2] == 81 and 430 or 431
+            w:buffs(drink, second, shield)
+        else
+            w:buffs(drink, shield)
+        end
+        expect(w.chat, hold)
+        w:nextFrame()
+        w:power(client.secret)
+        w.auras, w.secretIndex = { shield }, 1
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = scenario })
+        w.auras, w.secretIndex = { shield, w:drink(83, 30) }, 2
+        fullUpdate(w)
+        removed(w, scenario[1])
+        w.secretSpells[drink.spellId] = true
+        w:power(25)
+        w.secretIndex = nil
+        w:buffs(shield)
+        expect(w.chat, hold)
+        w.secretSpells[drink.spellId] = false
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 18)

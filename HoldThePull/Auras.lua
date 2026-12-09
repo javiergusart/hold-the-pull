@@ -724,7 +724,9 @@ local function observeEnd(tracked, observation, auraUpdate)
             if not ok or isSecret(restricted) or restricted ~= false then readable = false end
         end
     end
-    local removed = readable and not observation.missingIdentity and observation.removed
+    -- Unidentified auras require a scan. Keep the known spells for its secrecy checks.
+    local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
+        and observation.removed
     if observation.drink or observation.food then
         tracked.removed, tracked.hidden = nil, nil
         tracked.drink = tracked.drink or observation.drink
@@ -757,7 +759,7 @@ local function observeEnd(tracked, observation, auraUpdate)
         if tracked.removed then tracked.anonymous = true end
         tracked.removed = nil
     elseif removed and not tracked.removed then
-        if next(ids) and not tracked.anonymous and allVisible(ids, removed) then
+        if next(ids) and allVisible(ids, removed) then
             tracked.removed = true
         else
             for id in pairs(removed) do ids[id] = nil end
