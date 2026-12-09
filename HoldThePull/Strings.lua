@@ -68,7 +68,8 @@ local enUS = {
         raids = { "Raids", "Allow group break alerts in raid instances." },
         openWorld = { "Open World", "Allow group break alerts outside instances." },
         thankBuffers = { "Thank Buffers",
-            "Try /thank when another player buffs you, even while solo. Skips battlegrounds and arenas." },
+            "Try /thank when another player casts a buff on you, even while solo."
+                .. " Skips nearby auras, totem buffs, battlegrounds and arenas." },
         fortitude = { "Show Fortitude Icon",
             "See who has Power Word: Fortitude or Prayer of Fortitude. This setting starts off."
                 .. " The icon appears inside the top-right corner of each buffed player's Blizzard"
