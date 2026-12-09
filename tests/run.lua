@@ -719,9 +719,10 @@ for _, phase in ipairs({ "active", "pending" }) do
             if roster ~= "home after unnamed Hold" then w:event("GROUP_JOINED", 2, "A") end
             w:buffs(w:drink(1, 30))
             expect(w.chat, first)
+            w:nextFrame()
             if phase == "pending" then
                 w.locked = true
-                w:power(100)
+                w:buffs()
             end
             w.group = roster ~= "solo" and "PARTY" or nil
             if roster == "home on health update" then w:event("UNIT_HEALTH", "player")
@@ -744,9 +745,10 @@ for _, phase in ipairs({ "active", "pending" }) do
                 w:event("GROUP_JOINED", 2, "A")
                 w:buffs(w:drink(1, 30))
                 expect(w.chat, "INSTANCE_CHAT " .. hold)
+                w:nextFrame()
                 if phase == "pending" then
                     w.locked = true
-                    w:power(100)
+                    w:buffs()
                 end
                 w.group = nil
                 w:event("GROUP_LEFT", 2, "A")
@@ -781,9 +783,10 @@ for _, phase in ipairs({ "active", "pending" }) do
         w:event("GROUP_JOINED", 2, "A")
         w:buffs(w:drink(1, 30))
         expect(w.chat, first)
+        w:nextFrame()
         if phase == "pending" then
             w.locked = true
-            w:power(100)
+            w:buffs()
         end
         w.group = nil
         w:event("GROUP_LEFT", 2, "A")
@@ -798,7 +801,8 @@ for _, phase in ipairs({ "active", "pending" }) do
         w:buffs(w:drink(2, 30))
         w:event("GROUP_LEFT", 2, "A")
         expect(w.chat, first, first)
-        w:power(100)
+        w:nextFrame()
+        w:buffs()
         expect(w.chat, first, first, last)
     end)
 
@@ -813,6 +817,7 @@ for _, phase in ipairs({ "active", "pending" }) do
             expect(w.chat, "INSTANCE_CHAT " .. hold)
             if phase == "pending" then
                 w.locked = true
+                w:nextFrame()
                 w:buffs()
             end
             w:event("PLAYER_LOGOUT")
@@ -827,7 +832,7 @@ for _, phase in ipairs({ "active", "pending" }) do
                 world:event("PLAYER_ENTERING_WORLD", false, true)
             end)
             if phase == "active" then expect(w.chat) end
-            w:power(100)
+            w:nextFrame()
             w:buffs()
             w:advance(30)
             if party == "A" then expect(w.chat, "INSTANCE_CHAT " .. done) else expect(w.chat) end
@@ -840,6 +845,7 @@ test("instance party departure survives reload until the original party is confi
     w:event("GROUP_JOINED", 2, "A")
     w:buffs(w:drink())
     expect(w.chat, "INSTANCE_CHAT " .. hold)
+    w:nextFrame()
     w.group = nil
     w:event("GROUP_LEFT", 2, "A")
     w:buffs()
@@ -876,13 +882,14 @@ end
 for _, home in ipairs({ "PARTY", "RAID" }) do
     for _, startup in ipairs({ "live", "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
         for _, first in ipairs({ "UNIT_AURA", "UNIT_POWER_UPDATE" }) do
-            test(("instance Hold with named home Done (%s, %s, %s)"):format(home, startup, first), function()
+            test(("instance drink cancels the named home Done (%s, %s, %s)"):format(home, startup, first), function()
                 local db = { chatTime = false, bannerCountdown = false, sendBanner = false }
                 local w = new(db, function(world) world.group = home end)
                 w:event("GROUP_JOINED", 1, "Home-A")
                 w:buffs(w:drink(1, 30))
                 local expected = { home .. " " .. hold }
                 expect(w.chat, unpack(expected))
+                w:nextFrame()
 
                 w.group, w.zone = "INSTANCE_CHAT", "party"
                 w:event("GROUP_ROSTER_UPDATE")
@@ -914,16 +921,15 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
                 end
                 expected[#expected + 1] = "INSTANCE_CHAT " .. hold
                 expect(w.chat, unpack(expected))
-                w:power(100)
+                w:nextFrame()
+                w:buffs()
                 expected[#expected + 1] = "INSTANCE_CHAT " .. done
                 expect(w.chat, unpack(expected))
 
-                w:buffs()
                 w.group, w.zone = home, "none"
                 w:event("GROUP_JOINED", 1, "Home-A")
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(4)
-                expected[#expected + 1] = home .. " " .. done
                 expect(w.chat, unpack(expected))
                 expect(w.markers)
                 assert(w.blockedCalls == 0)
@@ -938,20 +944,22 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         { suffix = " after unlock in overlap", overlap = true, locked = true },
         { suffix = " after unlock outside overlap", locked = true },
     }) do
-        test(home .. " home Done before the instance drink finishes" .. returnPath.suffix, function()
+        test(home .. " return keeps the superseded home Done silent" .. returnPath.suffix, function()
             local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, function(world)
                 world.group = home
             end)
-            local homeHold, homeDone = home .. " " .. hold, home .. " " .. done
+            local homeHold = home .. " " .. hold
             local instanceHold, instanceDone = "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink(1, 30))
+            w:nextFrame()
             w.group, w.zone = "INSTANCE_CHAT", "party"
             if not returnPath.overlap then w:event("GROUP_JOINED", 2, "Instance-A") end
             w:event("GROUP_ROSTER_UPDATE")
             w:buffs()
             w:buffs(w:drink(2, 30))
             expect(w.chat, homeHold, instanceHold)
+            w:nextFrame()
 
             if returnPath.overlap then
                 local isInGroup = w.api.IsInGroup
@@ -968,33 +976,32 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
-            expect(w.chat, homeHold, instanceHold, homeDone)
-            w:power(100)
+            expect(w.chat, homeHold, instanceHold)
             w:buffs()
             w:advance(30)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone)
+            expect(w.chat, homeHold, instanceHold)
 
             w.group, w.zone = "INSTANCE_CHAT", "party"
             if not returnPath.overlap then w:event("GROUP_JOINED", 2, "Instance-A") end
             w:event("GROUP_ROSTER_UPDATE")
             if returnPath.locked then
-                expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+                expect(w.chat, homeHold, instanceHold, instanceDone)
             end
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+            expect(w.chat, homeHold, instanceHold, instanceDone)
             assert(w.blockedCalls == 0)
         end)
     end
 
-    test(home .. " instance Hold with named home Done before the roster event", function()
+    test(home .. " instance drink before the roster event cancels the named home Done", function()
         local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, function(world)
             world.group = home
         end)
         w:event("GROUP_JOINED", 1, "Home-A")
         w:buffs(w:drink(1, 30))
         w.locked = true
-        w:power(100)
+        w:nextFrame()
         w:buffs()
         local expected = { home .. " " .. hold }
         expect(w.chat, unpack(expected))
@@ -1004,16 +1011,15 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         w:buffs(w:drink(2, 30))
         expected[#expected + 1] = "INSTANCE_CHAT " .. hold
         expect(w.chat, unpack(expected))
+        w:nextFrame()
         w:event("GROUP_ROSTER_UPDATE")
-        w:power(100)
+        w:buffs()
         expected[#expected + 1] = "INSTANCE_CHAT " .. done
         expect(w.chat, unpack(expected))
 
-        w:buffs()
         w.group, w.zone = home, "none"
         w:event("GROUP_JOINED", 1, "Home-A")
         w:event("GROUP_ROSTER_UPDATE")
-        expected[#expected + 1] = home .. " " .. done
         expect(w.chat, unpack(expected))
         assert(w.blockedCalls == 0)
     end)
@@ -1114,7 +1120,7 @@ test("native Hold gets one Done after the warning cooldown when raid chat is off
     expect(w.sounds)
 end)
 
-test("a successor with only native warnings waits for its Hold deadline", function()
+test("a new drink cancels the queued native Done and uses the next warning slot for Hold", function()
     local w = new({ raidChat = false, raidWarning = true, sendBanner = false }, function(clientWorld)
         clientWorld.group, clientWorld.assist = "RAID", true
     end)
@@ -1124,15 +1130,15 @@ test("a successor with only native warnings waits for its Hold deadline", functi
     w:buffs()
     w:advance(1)
     w:buffs(w:drink(7))
-    w:advance(3)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    w:advance(4.75)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    w:advance(2.75)
+    expect(w.chat, "RAID_WARNING " .. hold)
     w:advance(0.25)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done, "RAID_WARNING " .. hold)
-    w:power(100)
-    w:advance(5)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold)
+    w:advance(4.75)
+    w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold)
+    w:advance(0.25)
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
     expect(w.markers)
 end)
 
@@ -1220,6 +1226,7 @@ test("legacy warning timestamps expire on upgrade while proven native delivery r
         reloaded.group, reloaded.leader = "RAID", true
         reloaded.now, reloaded.serverNow, reloaded.reloading = 1000, 1000, true
     end)
+    w:nextFrame()
     expect(w.chat, "RAID_WARNING " .. done)
     assert(db.lastRaidWarningAt == nil and db.alertDedup == nil)
 end)
@@ -1884,9 +1891,9 @@ local function receiveCombatDone(channel)
     sender:advance(10)
     peer.combat = true
     peer:event("PLAYER_REGEN_DISABLED")
+    sender:buffs()
     sender.combat = true
     sender:event("PLAYER_REGEN_DISABLED")
-    sender:buffs()
     local finish = "F1:" .. id
     expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
     expect(sender.chat)
