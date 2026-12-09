@@ -1,6 +1,6 @@
 local addonName, addon = ...
 local settings, slash = addon.settings, addon.slash
-local runtime, comms = addon.runtime, addon.comms
+local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
@@ -22,9 +22,6 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, ...)
-    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
-        addon.whatsNew.show()
-    end
     if event == "PLAYER_LOGIN" then
         settings.finishMigration()
     elseif event == "PLAYER_LOGOUT" then
@@ -70,12 +67,16 @@ local function enterWorld(recheck)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
 end
 
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED" }) do
+    frame:RegisterEvent(event)
+end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 addon.registerOptionalEvent(frame, "UNIT_IN_RANGE_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    whatsNew.onEvent(event)
     addon.fortitude.onEvent(event, arg1, ...)
     if event == "UNIT_IN_RANGE_UPDATE" then return end
     if startup then
@@ -118,10 +119,9 @@ end)
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
     local freshInstall = settings.load()
     addon.fortitude.refresh()
-    addon.whatsNew.load(freshInstall)
+    whatsNew.load(freshInstall)
     runtime.initialize()
     slash.register()
-    frame:RegisterEvent("PLAYER_LOGIN")
     frame:RegisterEvent("PLAYER_LOGOUT")
     comms.registerEvents(frame)
     runtime.registerEvents(frame)

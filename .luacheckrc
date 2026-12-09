@@ -14,7 +14,10 @@ files["HoldThePull/Fortitude.lua"].read_globals = {
     "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetAuraDataByIndex",
 }
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions" }
-files["HoldThePull/WhatsNew.lua"].read_globals = { "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "CLOSE" }
+files["HoldThePull/WhatsNew.lua"].read_globals = {
+    "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
+    "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
+}
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
     "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",

@@ -10,7 +10,7 @@ local function slashCommand(input)
     elseif command == "toggle" then
         access.toggle()
     elseif command == "whatsnew" then
-        addon.whatsNew.show(true)
+        addon.whatsNew.show()
     else
         strings.localMessage(strings.enUS.slashHelp)
     end
