@@ -418,7 +418,7 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEn
     senderInstance = function() return senderInstanceID end,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
     raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
-    rosterMember = rosterMember, displayName = displayName,
+    rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
     homeBreakAvailable = homeBreakAvailable, admitDelivery = admitDelivery,
     homeHistory = function() return senderHomeID or restoredHomeID, lastDepartedHomeID end,

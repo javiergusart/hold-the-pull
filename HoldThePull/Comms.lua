@@ -165,8 +165,8 @@ local function recipientBannersEnabled()
 end
 
 -- SavedVariables are account-wide. Keep only open receipts, without character names.
-local function peerKey(home, sender)
-    return fingerprint(home .. "\0" .. sender)
+local function peerKey(home, viewer, sender)
+    return fingerprint(home .. "\0" .. viewer:lower() .. "\0" .. sender)
 end
 
 local function matchSavedPeers(route, enabled)
@@ -176,10 +176,12 @@ local function matchSavedPeers(route, enabled)
         return
     end
     if route ~= saved.route then return end
+    local viewer = group.unitFullName("player")
+    if not viewer then return end
     local members = group.observeRoster(route)
     if not members then return end
     for _, sender in ipairs(members) do
-        local key = peerKey(saved.home, sender)
+        local key = peerKey(saved.home, viewer, sender)
         local entry = saved.peers[key]
         if not isSecret(entry) and type(entry) == "table" and validId(entry.id) then
             holds[route][sender] = { id = entry.id, home = saved.home,
@@ -360,10 +362,12 @@ local function save()
     HoldThePullDB.peerHolds = nil
     local route = group.homeRosterRoute()
     if not knownHome or not holds[route] or recipientBannersEnabled() == false then return end
+    local viewer = group.unitFullName("player")
+    if not viewer then return end
     local peers = {}
     for sender, entry in pairs(holds[route]) do
         if entry.home == knownHome and group.rosterMember(sender, route) then
-            peers[peerKey(knownHome, sender)] = { id = entry.id, showAfterCombat = entry.showAfterCombat }
+            peers[peerKey(knownHome, viewer, sender)] = { id = entry.id, showAfterCombat = entry.showAfterCombat }
         end
     end
     if next(peers) then HoldThePullDB.peerHolds = { home = knownHome, route = route, peers = peers } end
