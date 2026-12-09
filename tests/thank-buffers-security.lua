@@ -253,12 +253,80 @@ local function expectRecoverableField(field, throws, event)
 end
 
 test("regen resolves secret or throwing fields of added and updated auras by instance ID", function()
-    for _, field in ipairs({ "spellId", "duration", "expirationTime", "sourceUnit" }) do
+    for _, field in ipairs({ "spellId", "duration", "expirationTime", "sourceUnit", "isHelpful" }) do
         for _, event in ipairs({ "added", "updated" }) do
             expectRecoverableField(field, false, event)
             expectRecoverableField(field, true, event)
         end
     end
+end)
+
+test("regen rechecks instance 77 when a known caster's identity was restricted", function()
+    local restrictions = {
+        { "UnitName", function() return client.secret end, "THANK Lin" },
+        { "UnitName", function() return "Lin", client.secret end, "THANK Lin Vale" },
+        { "UnitName", function() error("restricted name") end, "THANK Lin" },
+        { "UnitIsUnit", unavailableAPIs[3], "THANK Lin" },
+        { "UnitIsOwnerOrControllerOfUnit", unavailableAPIs[3], "THANK Lin" },
+        { "UnitIsPlayer", unavailableAPIs[3], "THANK Lin" },
+        { "UnitIsPlayer", unavailableAPIs[2], "THANK Lin" },
+    }
+    for _, restriction in ipairs(restrictions) do
+        for _, outcome in ipairs({ "recovered", "removed", "missing", "unreadable", "passive" }) do
+            local w = world()
+            w.roster.party1 = restriction[3] == "THANK Lin Vale" and { "Lin", "Vale" } or { "Lin" }
+            w.playerUnits.party1 = true
+            local api, unavailable = restriction[1], restriction[2]
+            local readable = w.api[api]
+            local aura = timedBuff("party1", 1243, 77)
+            w.auras = { aura }
+            combat(w, true)
+            w.api[api] = unavailable
+            added(w, aura)
+            updated(w, 77)
+            expect(w.emotes)
+
+            if outcome ~= "unreadable" then w.api[api] = readable end
+            if outcome == "removed" then w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 77 } }) end
+            if outcome == "missing" then w.auras = {} end
+            if outcome == "passive" then aura.duration = 0 end
+            local reads = {}
+            local lookup = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+            w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+                reads[#reads + 1] = id
+                return lookup(unit, id)
+            end
+            combat(w, false)
+            if outcome == "recovered" then expect(w.emotes, restriction[3]) else expect(w.emotes) end
+            if outcome == "removed" then expect(reads) else expect(reads, 77) end
+            w.api[api] = readable
+            combat(w, false)
+            if outcome == "recovered" then expect(w.emotes, restriction[3]) else expect(w.emotes) end
+        end
+    end
+end)
+
+test("definitely ineligible combat sources leave no instance to recheck", function()
+    local w = world()
+    local selfCheck = w.api.UnitIsUnit
+    w.api.UnitIsUnit = function(player, source)
+        if source == "pet" or source == "totem" then return client.secret end
+        return selfCheck(player, source)
+    end
+    w.playerUnits.pet = true
+    combat(w, true)
+    local rejected = {}
+    for id, source in ipairs({ "player", "pet", "npc", "totem", "" }) do
+        rejected[id] = restrictField(timedBuff(source, 1243, id), "isHelpful", false)
+    end
+    rejected[6] = restrictField(timedBuff(nil, 1243, 6), "isHelpful", true)
+    added(w, unpack(rejected))
+    w.api.UnitIsUnit = selfCheck
+    for id = 1, #rejected do w.auras[id] = timedBuff("target", 1243, id) end
+    combat(w, false)
+    expect(w.emotes)
+    added(w, w.auras[1])
+    expect(w.emotes, "THANK Lin")
 end)
 
 for _, delivery in ipairs({
@@ -670,16 +738,53 @@ test("reload retains failed caster attempts and discards unattempted combat entr
     expect(w.emotes, "THANK Tao", "THANK Paz Other")
     w:advance(1)
     added(w, buff("target"))
+    expect(w.emotes, "THANK Tao", "THANK Paz Other")
+    w:advance(1)
+    added(w, buff("target"))
     expect(w.emotes, "THANK Tao", "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("reload waits for a full five minutes across floored server ticks", function()
+    local function floorServerTime(w)
+        w.api.GetServerTime = function() return math.floor(w.serverNow) end
+    end
+    local first = world(nil, function(w)
+        w.now, w.serverNow = 1000, 1000000.90
+        floorServerTime(w)
+    end)
+    added(first, buff("target"))
+    expect(first.emotes, "THANK Lin")
+    local db = first.api.HoldThePullDB
+    assert(db.thankBufferServerCooldowns.lin == 1000000)
+
+    for _, savedKey in ipairs({ "lin", "lin-moonguard" }) do
+        for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
+            local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
+                [savedKey] = db.thankBufferServerCooldowns.lin,
+            } }, function(w)
+                w.now, w.serverNow, w.reloading = 50000, reloadAt, true
+                floorServerTime(w)
+            end)
+            reloaded:advance(math.max(0, 1000300 - reloadAt))
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes)
+            reloaded:advance(1000300.99 - reloaded.serverNow)
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes)
+            reloaded:advance(1000301 - reloaded.serverNow)
+            added(reloaded, buff("target"))
+            expect(reloaded.emotes, "THANK Lin")
+        end
+    end
 end)
 
 test("reload discards malformed, expired, and future cooldowns", function()
     local w = world({
         thankBuffers = true,
         thankBufferServerCooldowns = {
-            ["tao-moonguard"] = 998, ["paz-other"] = 700, ["lin-moonguard"] = 1001,
+            ["tao-moonguard"] = 998, ["paz-other"] = 699, ["lin-moonguard"] = 1001,
             ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
-            ["string"] = "999", ["hidden"] = client.secret, [client.secret] = 999,
+            ["string"] = "999", ["fractional"] = 999.5, ["hidden"] = client.secret, [client.secret] = 999,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
             [string.rep("a", 129)] = 999,
         },
@@ -741,6 +846,9 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     expect(w.emotes, "THANK Lin West", "THANK Lin")
     w:advance(1)
     added(w, buff("target"))
+    expect(w.emotes, "THANK Lin West", "THANK Lin")
+    w:advance(1)
+    added(w, buff("target"))
     expect(w.emotes, "THANK Lin West", "THANK Lin", "THANK Lin Vale")
 end)
 
@@ -771,6 +879,9 @@ test("a crowd of 175 casters can be thanked at once and keeps all its cooldowns 
     added(reloaded, unpack(auras))
     expect(reloaded.emotes)
     added(reloaded, buff("target"))
+    expect(reloaded.emotes, "THANK Lin")
+    reloaded:advance(1)
+    added(reloaded, auras[175])
     expect(reloaded.emotes, "THANK Lin")
     reloaded:advance(1)
     added(reloaded, auras[175])
@@ -815,8 +926,11 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     expect(reloaded.emotes)
     reloaded:advance(300)
     added(reloaded, buff("target"))
+    expect(reloaded.emotes)
+    reloaded:advance(1)
+    added(reloaded, buff("target"))
     expect(reloaded.emotes, "THANK Recent175")
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 51)
+report("Thank Buffers security scenarios", 54)

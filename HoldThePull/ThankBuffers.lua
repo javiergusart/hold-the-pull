@@ -69,10 +69,13 @@ local deliberateAreaCasts = {
 }
 
 local cooldown, combatThankAge, maxDeferredIDs = 300, 30, 12
+-- A saved server tick may precede the actual attempt by nearly a second.
+local restoredCooldown = cooldown + 1
 local combatThanks, combatCasters = {}, {}
 local deferredIDs = {}
 local cooldownUntil, serverAttempts = {}, {}
-local nextCooldownExpiry, legacyCooldownUntil = math.huge, 0
+local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
+local legacyServerExpiry = 0
 
 local function enabled()
     local db = HoldThePullDB
@@ -85,18 +88,28 @@ local function nameWithoutRealm(raw)
     return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
-local function unitCheck(fn, expected, ...)
-    if type(fn) ~= "function" then return false end
+local function unitCheck(fn, ...)
+    if type(fn) ~= "function" then return end
     local value = fn(...)
-    return not isSecret(value) and value == expected
+    if not isSecret(value) and type(value) == "boolean" then return value end
 end
 
-local function caster(source)
-    if not unitCheck(UnitIsUnit, false, "player", source)
-        or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
-        or not unitCheck(UnitIsPlayer, true, source) then return end
+local function combatUnitCheck(fn, ...)
+    local ok, value = pcall(unitCheck, fn, ...)
+    if ok then return value end
+end
+
+local function caster(source, check)
+    local self = check(UnitIsUnit, "player", source)
+    if self then return end
+    local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
+    if controlled then return end
+    local player = check(UnitIsPlayer, source)
+    if player == false then return end
+    if self == nil or controlled == nil or player == nil then return nil, true end
+
     local raw, surname = UnitName(source)
-    if isSecret(surname) then return end
+    if isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
     if not name then return end
     if surname ~= nil and surname ~= "" then
@@ -119,7 +132,20 @@ end
 
 local function ready(key, now)
     local expires = cooldownUntil[key]
-    return not expires or now >= expires
+    if expires then return now >= expires end
+    local at = serverAttempts[key]
+    return not at or GetServerTime() >= at + restoredCooldown
+end
+
+local function legacyReady(key)
+    if legacyServerExpiry == 0 then return true end
+    local serverNow = GetServerTime()
+    if serverNow >= legacyServerExpiry then
+        legacyServerExpiry = 0
+        return true
+    end
+    local at = serverAttempts[legacyKey(key)]
+    return not at or serverNow >= at + restoredCooldown
 end
 
 local function validKey(key)
@@ -129,24 +155,20 @@ local function validKey(key)
     return channels.validName(first)
 end
 
-local function rememberCooldown(key, expires, serverAt)
-    cooldownUntil[key], serverAttempts[key] = expires, serverAt
-    nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
-end
-
 local function loadCooldowns()
     local db = HoldThePullDB
     local saved = db.thankBufferServerCooldowns
     db.thankBufferCooldowns = nil
     if not isSecret(saved) and type(saved) == "table" then
-        local now, serverNow = GetTime(), GetServerTime()
+        local serverNow = GetServerTime()
         for key, at in pairs(saved) do
             if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
-                and serverNow - at < cooldown and validKey(key) then
-                local expires = now + (cooldown - (serverNow - at))
-                rememberCooldown(key, expires, at)
+                and at % 1 == 0 and serverNow < at + restoredCooldown and validKey(key) then
+                local expires = at + restoredCooldown
+                serverAttempts[key] = at
+                nextServerExpiry = math.min(nextServerExpiry, expires)
                 if key:find("-", 1, true) then
-                    legacyCooldownUntil = math.max(legacyCooldownUntil, expires)
+                    legacyServerExpiry = math.max(legacyServerExpiry, expires)
                 end
             end
         end
@@ -154,21 +176,27 @@ local function loadCooldowns()
     db.thankBufferServerCooldowns = next(serverAttempts) and serverAttempts or nil
 end
 
-local function pruneCooldowns(now)
-    nextCooldownExpiry = math.huge
-    for key, expires in pairs(cooldownUntil) do
-        if now >= expires then
-            cooldownUntil[key] = nil
-            serverAttempts[key] = nil
-        else
+local function pruneCooldowns(now, serverNow)
+    nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
+    for key, at in pairs(serverAttempts) do
+        local expires = cooldownUntil[key]
+        local serverExpiry = at + restoredCooldown
+        if (expires and now >= expires) or (not expires and serverNow >= serverExpiry) then
+            cooldownUntil[key], serverAttempts[key] = nil, nil
+        elseif expires then
             nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
+        else
+            nextServerExpiry = math.min(nextServerExpiry, serverExpiry)
         end
     end
 end
 
 local function thank(key, name, now)
-    if now >= nextCooldownExpiry then pruneCooldowns(now) end
-    rememberCooldown(key, now + cooldown, GetServerTime())
+    local serverNow = GetServerTime()
+    if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
+    local expires = now + cooldown
+    cooldownUntil[key], serverAttempts[key] = expires, serverNow
+    nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
     pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
@@ -244,14 +272,23 @@ local function handleAura(aura, now, inCombat, id)
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
     local source, hiddenSource = readAuraField(aura, "sourceUnit")
-    if not hiddenSource and (helpful ~= true or type(source) ~= "string" or source == "") then return end
-    if hiddenSource or hiddenSpell or hiddenTiming then
+    if not hiddenSource and (type(source) ~= "string" or source == "") then return end
+    local hiddenAura = hiddenSource or hiddenHelpful or hiddenSpell or hiddenTiming
+    if hiddenAura and not inCombat then return end
+
+    local name, hiddenCaster
+    if not hiddenSource then
+        local ok
+        ok, name, hiddenCaster = pcall(caster, source, inCombat and combatUnitCheck or unitCheck)
+        hiddenCaster = not ok or hiddenCaster
+        if not name and not hiddenCaster then return end
+    end
+    if hiddenAura or hiddenCaster then
         if inCombat then defer(id) end
         return
     end
-    local ok, name = pcall(caster, source)
-    local key = ok and name and name:lower()
-    if not key or not ready(key, now) or (now < legacyCooldownUntil and not ready(legacyKey(key), now)) then return end
+    local key = name:lower()
+    if not ready(key, now) or not legacyReady(key) then return end
     if not inCombat then
         thank(key, name, now)
     elseif not combatCasters[key] then
