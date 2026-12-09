@@ -417,4 +417,23 @@ test("an added name with no spell preserves a new spell read in the same scan", 
     expect(w.chat, hold, done)
 end)
 
-report("Break finish scenarios", 15)
+test("a repeated removal keeps both confirmed spells subject to secrecy", function()
+    local w = immediate()
+    local first, second = w:drink(81, 30), w:drink(82, 30)
+    second.spellId = 431
+    w:buffs(first, second)
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:power(client.secret)
+    w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 83 } }, 1
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81, 82 } })
+    removed(w, 81)
+    w.secretSpells[430] = true
+    w:power(25)
+    expect(w.chat, hold)
+    w.secretSpells[430] = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 16)
