@@ -255,6 +255,145 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     assert(w.option.settings.drinks:GetValue())
 end)
 
+-- Captured on PLAYER_LOGOUT after editing Settings and dragging the minimap button in v1.0.0 (a8832e6).
+local v100Save = {
+    bannerCountdown = false,
+    chatTime = false,
+    drinks = true,
+    dungeons = false,
+    enabled = true,
+    foods = false,
+    heal = 2061,
+    manaPercent = 35,
+    message = "Give the healer a moment for mana.",
+    minimap = {
+        hide = true,
+        minimapPos = 90,
+    },
+    needMana = true,
+    onlyGrouped = false,
+    openWorld = true,
+    partyChat = true,
+    raidChat = false,
+    raidWarning = true,
+    raids = false,
+    ready = true,
+    sendBanner = false,
+    showBanners = false,
+    showCompartment = false,
+    sound = false,
+    thankBuffers = true,
+}
+
+local function expectUpgradedSettings(w, showMinimap, showCompartment)
+    local db, options = w.api.HoldThePullDB, w.option.settings
+    for key, value in pairs(v100Save) do
+        if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" then
+            assert(options[key]:GetValue() == value, key)
+        end
+    end
+    assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
+    for _, row in ipairs(w.option.rows) do
+        assert(settings.rowName(row) ~= "Only When Grouped")
+    end
+    assert(options.minimap:GetValue() == showMinimap)
+    assert(options.showCompartment:GetValue() == showCompartment)
+    assert(db.minimap.minimapPos == v100Save.minimap.minimapPos)
+    local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+    assert(icon:IsShown() == showMinimap)
+    local compartment = w.api.AddonCompartmentFrame
+    assert(compartment:IsShown() == showCompartment)
+    if showCompartment then
+        assert(#compartment.registeredAddons == 1 and compartment.registeredAddons[1].text == "HoldThePull")
+    else
+        assert(#compartment.registeredAddons == 0)
+    end
+end
+
+local function expectUpgradeChatEditors(w, doneText, interruptedText)
+    w.api.SlashCmdList.HTP("")
+    expect(w.openedCategories, w.option.id)
+    for label, text in pairs({
+        ["Group Chat Line"] = v100Save.message,
+        ["Done Chat Line"] = doneText,
+        ["Interrupted Chat Line"] = interruptedText,
+    }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+        assert(row.Editor:GetText() == text, label)
+    end
+end
+
+local function reloadUpgrade(w)
+    w:event("PLAYER_LOGOUT")
+    return new(client.copySave(w.api.HoldThePullDB), function(world)
+        world.reloading, world.insufficient = true, true
+    end)
+end
+
+test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
+    local w = new(client.copySave(v100Save), function(world)
+        world.group, world.insufficient = nil, true
+    end)
+    local function checkSettings(world)
+        expectUpgradedSettings(world, false, false)
+        expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
+        assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
+        assert(settings.findRow(world.option, "Show Fortitude Icon").kind == "checkbox")
+        assert(world.option.settings.showWhatsNew:GetValue() == true)
+        assert(world.option.settings.fortitude:GetValue() == false)
+    end
+
+    checkSettings(w)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat)
+    expect(w.printed)
+
+    w = reloadUpgrade(w)
+    checkSettings(w)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. v100Save.message, "PARTY " .. done)
+end)
+
+test("v1.0.0 upgrade keeps edited controls and chat lines across reload", function()
+    local w = new(client.copySave(v100Save))
+    local doneText, interruptedText = "Ready for the next pull.", "Back in combat."
+    for label, text in pairs({ ["Done Chat Line"] = doneText, ["Interrupted Chat Line"] = interruptedText }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+        row.Editor:SetFocus()
+        row.Editor:TypeText(text)
+        row.Editor:ClearFocus()
+    end
+    w:set("showWhatsNew", false)
+    w:set("fortitude", true)
+    w:set("minimap", true)
+
+    w = reloadUpgrade(w)
+    expectUpgradedSettings(w, true, false)
+    w:set("minimap", false)
+    w:set("showCompartment", true)
+
+    w = reloadUpgrade(w)
+    expectUpgradedSettings(w, false, true)
+    expectUpgradeChatEditors(w, doneText, interruptedText)
+    assert(w.option.settings.showWhatsNew:GetValue() == false)
+    assert(w.option.settings.fortitude:GetValue() == true)
+
+    w:buffs(w:drink(1, 30))
+    w:nextFrame()
+    w:buffs()
+    w:advance(6)
+    w:buffs(w:drink(2, 30))
+    w:nextFrame()
+    setCombat(w, true)
+    w:buffs()
+    expect(w.chat, "PARTY " .. v100Save.message, "PARTY " .. doneText,
+        "PARTY " .. v100Save.message, "PARTY " .. interruptedText)
+end)
+
 test("all three chat editors clean, preview and reset only their own line", function()
     local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
     local lines = {
@@ -2105,4 +2244,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 161)
+report("Settings and messaging scenarios", 163)
