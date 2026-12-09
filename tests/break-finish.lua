@@ -2771,4 +2771,177 @@ test("native Done chat only waits for the existing raid warning cooldown", funct
     assert(w.blockedCalls == 0)
 end)
 
-report("Break finish scenarios", 141)
+test("SEATED a full resource finishes without a final unit event", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, expires in ipairs({ false, 30 }) do
+            local w = immediate()
+            local field, api = "mana", "UnitPower"
+            if kind == "food" then field, api = "health", "UnitHealth" end
+            local read, reads = w.api[api], 0
+            w.api[api] = function(...)
+                reads = reads + 1
+                return read(...)
+            end
+            w:advance(1)
+            client.assert(reads == 0)
+            w:buffs(w[kind](w, 81, expires or nil))
+            w:advance(0.125)
+            expect(w.chat, hold)
+            local filledAt = w.now
+            w[field] = 100
+            w:advance(1)
+            expect(w.chat, hold, done)
+            client.assert(w.chatTimes[2] >= filledAt and w.chatTimes[2] <= filledAt + 1)
+            local finishedReads = reads
+            w[field] = 75
+            w:advance(2)
+            client.assert(reads == finishedReads and w.blockedCalls == 0)
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+test("SEATED registered unit gain events finish promptly on and after the Hold frame", function()
+    for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_HEALTH" }) do
+        for _, sameFrame in ipairs({ true, false }) do
+            local w = immediate()
+            local food = event == "UNIT_HEALTH"
+            w:buffs(food and w:food(81, 30) or w:drink(81, 30))
+            if not sameFrame then w:advance(0.125) end
+            if food then w:heal(100) else w:power(100, event) end
+            if sameFrame then
+                expect(w.chat, hold)
+                w:nextFrame()
+            end
+            expect(w.chat, hold, done)
+            expect(w.chatTimes, 0, sameFrame and 1 / 60 or 0.125)
+            w:advance(1)
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+test("SEATED a refill which triggers an estimated Hold also finishes it", function()
+    for _, mixed in ipairs({ false, true }) do
+        local w = party()
+        local food = w:food(81, 30)
+        if mixed then w:buffs(food, w:drink(82, 30)) else w:buffs(food) end
+        expect(w.chat)
+        w:advance(0.25)
+        if mixed then w.mana = 100 end
+        w:heal(100)
+        expect(w.chat, hold)
+        w:advance(1)
+        expect(w.chat, hold, done)
+        client.assert(w.chatTimes[2] > w.chatTimes[1] and w.chatTimes[2] <= 1.25)
+    end
+end)
+
+test("SEATED a full Food bar and an unobserved renewal cannot use a prior refill", function()
+    for _, change in ipairs({ "starts full", "duration", "instance", "unreadable resource" }) do
+        local w = immediate()
+        if change == "starts full" then w.health = 100 end
+        local food = w:food(81, 30)
+        w:buffs(food)
+        w:advance(0.125)
+        if change == "duration" then food.expires = 45 end
+        if change == "instance" then w.auras = { w:food(82, 45) } end
+        if change == "unreadable resource" then
+            w.health = client.secret
+            w:advance(1)
+        end
+        w.health = 100
+        w:advance(1)
+        expect(w.chat, hold)
+        w.health = 50
+        w:advance(0.75)
+        local filledAt = w.now
+        w.health = 100
+        w:advance(1)
+        expect(w.chat, hold, done)
+        client.assert(w.chatTimes[2] <= filledAt + 1)
+    end
+end)
+
+test("SEATED a maximum change with old or new API values is not a refill", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, stale in ipairs({ false, true }) do
+            local w = immediate()
+            local field, maximum, event = "mana", "manaMax", "UNIT_MAXPOWER"
+            if kind == "food" then field, maximum, event = "health", "healthMax", "UNIT_MAXHEALTH" end
+            w:buffs(w[kind](w, 81, 30))
+            w:advance(0.125)
+            if not stale then w[maximum] = w[field] end
+            w:event(event, "player", "MANA")
+            if stale then w[maximum] = w[field] end
+            w:advance(1)
+            expect(w.chat, hold)
+            w[field] = w[maximum] - 1
+            w:advance(0.75)
+            local filledAt = w.now
+            w[field] = w[maximum]
+            w:advance(1)
+            expect(w.chat, hold, done)
+            client.assert(w.chatTimes[2] <= filledAt + 1)
+        end
+    end
+end)
+
+test("SEATED a mixed refill waits for both bars and a hidden companion", function()
+    for _, hidden in ipairs({ false, true }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        w:advance(0.125)
+        if hidden then w.secretIndex = 2 end
+        w.mana = 100
+        w:advance(0.75)
+        expect(w.chat, hold)
+        w.health = 100
+        if hidden then
+            w:advance(0.75)
+            expect(w.chat, hold)
+            w.secretIndex = nil
+        end
+        local readableAt = w.now
+        w:advance(1)
+        expect(w.chat, hold, done)
+        client.assert(w.chatTimes[2] <= readableAt + 1)
+    end
+end)
+
+test("SEATED combat gains do not finish a meal after combat", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:advance(0.125)
+    client.setCombat(w, true)
+    w.mana = 100
+    w:advance(1)
+    client.setCombat(w, false)
+    w:advance(1)
+    expect(w.chat, hold)
+    w.mana = 40
+    w:advance(0.75)
+    local filledAt = w.now
+    w.mana = 100
+    w:advance(1)
+    expect(w.chat, hold, done)
+    client.assert(w.chatTimes[2] <= filledAt + 1)
+end)
+
+test("SEATED a refill under chat lockdown finishes when chat unlocks", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:advance(0.125)
+    w.locked, w.mana = true, 100
+    w:advance(1)
+    expect(w.chat, hold)
+    local unlockedAt = w.now
+    unlock(w)
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, unlockedAt)
+    w:advance(1)
+    expect(w.chat, hold, done)
+    client.assert(w.blockedCalls == 0)
+end)
+
+report("Break finish scenarios", 149)
