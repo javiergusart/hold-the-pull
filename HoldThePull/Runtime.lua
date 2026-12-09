@@ -5,6 +5,7 @@ local thankBuffers = addon.thankBuffers
 
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
+local expiryTolerance = 0.001
 local sampleWindow, sampleRetryInterval = 2.5, 0.5
 local maxDrinkIDs = 255
 local unnamedHome = "departed"
@@ -946,7 +947,7 @@ local function checkEnd(owner, readings, event, now)
             local expires = observation.expires and observation.expires[id]
             if not expires then finishUncertain = true end
             if not original or (original > 0 and spell > 0 and spell ~= original)
-                or (expires and (not before or expires > before + 0.001)) then replacement = true end
+                or (expires and (not before or expires > before + expiryTolerance)) then replacement = true end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
@@ -1752,7 +1753,8 @@ local function restoreTracked(record)
                 restored.signalExpires[id], allTimed = 0, false
             else
                 local rebased = deadline + (offset - clockOffset)
-                restored.signalExpires[id] = rebased
+                -- Even a deadline before this clock started must stay distinct from the saved untimed zero.
+                restored.signalExpires[id] = rebased > 0 and rebased or expiryTolerance
                 expiry = math.max(expiry or rebased, rebased)
             end
         end
