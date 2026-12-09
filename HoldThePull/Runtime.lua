@@ -1110,7 +1110,8 @@ local function checkEnd(owner, readings, event, now)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
-    if not delivery.holdFrame and (full or (moved and (visible or ended))) then
+    local observedMove = moved and (ended or (visible and auras.allVisible(tracked.ids, observation.ids)))
+    if not delivery.holdFrame and (full or observedMove) then
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now

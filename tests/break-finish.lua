@@ -1635,6 +1635,26 @@ test("a different meal spell with a hidden instance ID cancels earlier movement"
     expect(w.chat, hold, done)
 end)
 
+test("seeing the companion on movement leaves the hidden meal's renewal unresolved", function()
+    for _, renewed in ipairs({ false, true }) do
+        local w = immediate()
+        local drink, food = w:drink(137, 30), w:food(138, 45)
+        w:buffs(drink, food)
+        w:nextFrame()
+        w.secretIndex = 1
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        if renewed then drink.expires = 31 end
+        fullUpdate(w)
+        if renewed then
+            expect(w.chat, hold)
+            w:event("PLAYER_STARTED_MOVING")
+        end
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("movement with a hidden meal finishes for the original group after a route change", function()
     local w = immediate()
     w:event("GROUP_JOINED", 1, "original")
@@ -2139,4 +2159,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 98)
+report("Break finish scenarios", 99)
