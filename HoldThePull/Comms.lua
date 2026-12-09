@@ -106,13 +106,14 @@ local function doneText()
     return HoldThePullDB.doneMessage or finishMessage
 end
 
-local function hold(channel, seconds, markerAttempted, sampleUntil)
+local function hold(channel, seconds, markerAttempted, estimateDeadline)
     local db, now = HoldThePullDB, GetTime()
     local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
     if not text and not banner then return nil, nil, readyAt end
     -- A one-digit estimate is the shortest suffix that can fit the configured line.
-    if sampleUntil and ((text and strings.chatHold(1) ~= strings.chatHold()) or (banner and db.bannerCountdown)) then
-        return nil, nil, math.min(sampleUntil, readyAt or sampleUntil)
+    if estimateDeadline and ((text and strings.chatHold(1) ~= strings.chatHold())
+        or (banner and db.bannerCountdown)) then
+        return nil, nil, math.min(estimateDeadline, readyAt or estimateDeadline)
     end
     local message = strings.chatHold(seconds)
     if not chatAllowed() then return end
