@@ -67,7 +67,7 @@ Time to full is estimated from health or mana gains and capped by the remaining 
 
 The addon tracks one Hold per break. Extra food or water during that break is part of it. After a gap with no recognized buff, the next eligible buff can start a new Hold. On `/reload`, it rechecks its readings and uses saved state so it does not repeat Hold.
 
-With **Announce When Done** on, it posts Done on an eligible route when you move, fill the tracked resources, or lose the last recognized buff. It waits one second when the buff looks like it expired naturally. Combat, unreadable values, and group changes can also end the break.
+With **Announce When Done** on, the addon waits until it can confirm your food or drink buff has ended before posting Done. If combat hides your buffs, it checks again when combat ends. Starting another drink keeps the break open.
 
 - Done prefers ordinary chat. If raid chat is off, a Hold that used raid warning can get a raid-warning Done when the setting and rank check still allow it.
 - If ordinary chat is off, **Send Banner to Group** can send a matching Done banner on the original route. Recipients need a version that supports that Done message. After a party or raid conversion, Done needs chat enabled in the new group.

@@ -2,6 +2,7 @@
 
 ## v1.1.0
 
+- Fixed Hold the Pull sometimes saying “Done eating/drinking” right after you sat down.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
 - The wider **Group Chat Line** box gives you more room to edit your custom message.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
