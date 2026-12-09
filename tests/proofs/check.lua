@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 1050, S2 = 18176,
     P1 = 48640, P2 = 242,
     E1 = 411,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2464, C5 = 444,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 99,
@@ -493,7 +493,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, "B")
         w.group = origin
         w:event("GROUP_JOINED", 1, "A")
-        check(#w.chat == before, "the instance break canceled the pending home Done")
+        check(#w.chat == before + 1 and w.chat[#w.chat] == origin .. " " .. client.done)
     end)
     for _, replacement in ipairs(routes) do
         local w = client.new({ chatTime = false, bannerCountdown = false },
@@ -628,8 +628,9 @@ prove("C4 pending Done stays with its observed home", function(check)
             check(#delivered == 0)
         end
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local first = assert(delivered[1])
         local prefix = markerOnly and route .. " F1:" or route .. " "
+        local doneA = prefix .. (markerOnly and assert(first:match("D3:(%x+):%d+$")) or client.done)
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -682,7 +683,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         end
         w.group = route
         w:event("GROUP_JOINED", 1, "A")
-        check(#delivered == beforeDone, "a return cannot revive the first break after its replacement")
+        check(#delivered == beforeDone + 1 and delivered[#delivered] == doneA)
     end)
     cases({ routes, booleans, booleans }, function(route, markerOnly, leaveBeforeName)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
@@ -693,7 +694,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             return route .. " " .. client.done
         end
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local doneA = doneFor(delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -707,7 +708,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, "B")
         w.group, w.mana = route, 25
         w:buffs(w:drink(3))
-        check(#delivered == 4, "the superseded finish cannot block the third Hold")
+        check(#delivered == 3)
         if leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
         w:event("GROUP_JOINED", 1, "C")
         if not leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
@@ -718,7 +719,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, "C")
         w.group = route
         w:event("GROUP_JOINED", 1, "A")
-        check(#delivered == 5, "only the two later groups received their finishes")
+        check(#delivered == 6 and delivered[6] == doneA)
     end)
     cases({ routes, booleans, booleans, booleans, arrivals }, function(route, markerOnly, explicitlyLeftB, solo, stale)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
@@ -731,7 +732,8 @@ prove("C4 pending Done stays with its observed home", function(check)
             w:event("GROUP_JOINED", 1, home)
         end
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local doneA = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
+            or route .. " " .. client.done
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -739,7 +741,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         enter("B")
         w:buffs(w:drink(2))
         check(#delivered == 2)
-        assert(delivered[2])
+        local doneB = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
+            or route .. " " .. client.done
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -754,7 +757,9 @@ prove("C4 pending Done stays with its observed home", function(check)
         w.group = nil
         w:event("GROUP_LEFT", 1, "C")
         enter(stale)
-        check(#delivered == before, "the newest break canceled both older finishes")
+        check(#delivered == before, "the active replacement keeps the old finish pending")
+        endBreak(w)
+        check(#delivered == before + 1 and delivered[#delivered] == (stale == "A" and doneA or doneB))
     end)
     cases({ routes, booleans, booleans }, function(route, markerOnly, finishC)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
@@ -765,7 +770,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             return route .. " " .. client.done
         end
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local doneA = doneFor(delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -791,7 +796,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, finishC and "C" or "D")
         w.group = route
         w:event("GROUP_JOINED", 1, "A")
-        check(#delivered == beforeReturn, "the current break superseded the old Done")
+        if not finishC then endBreak(w) end
+        check(#delivered == beforeReturn + 1 and delivered[#delivered] == doneA)
     end)
     cases({ routes, booleans }, function(route, markerOnly)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
@@ -799,7 +805,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         local delivered = markerOnly and w.markers or w.chat
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local doneB = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
+            or route .. " " .. client.done
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -815,14 +822,14 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
-        check(#delivered == 2, "returning to the original group cannot revive its canceled finish")
+        check(#delivered == 3 and delivered[3] == doneB, "unnamed finish cannot block confirmed return")
         w:event("GROUP_LEFT", 1, "C")
-        check(#delivered == 2, "naming the later group keeps its finish pending")
+        check(#delivered == 3, "naming the older finish preserves the current route")
         w.group = nil
         w:event("GROUP_LEFT", 1, "B")
         w.group = route
         w:event("GROUP_JOINED", 1, "C")
-        check(#delivered == 3 and delivered[3] == doneC, "the later group receives its own finish")
+        check(#delivered == 4 and delivered[4] == doneC, "the previously unnamed finish survives the return")
     end)
     local returnReloads = { "none", "confirm current", "leave confirms", "two reloads" }
     cases({ routes, booleans, booleans, booleans, returnReloads }, function(route, markerOnly, named, soloFirst, reload)
@@ -835,7 +842,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         end
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
-        assert(delivered[1])
+        local doneA = doneFor(delivered[1])
         w.locked = true
         endBreak(w)
         w.group = nil
@@ -864,10 +871,10 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         check(#delivered == beforeReturn, "an early join alone cannot finish a previous home")
         w:event("GROUP_LEFT", 1, "B")
-        check(#delivered == beforeReturn, "returning directly does not deliver the canceled finish")
+        check(#delivered == beforeReturn + 1 and delivered[#delivered] == doneA, "first corroborated direct return")
         w:event("GROUP_LEFT", 1, "A")
         w:event("GROUP_JOINED", 1, "B")
-        check(#delivered == beforeReturn + 1 and delivered[#delivered] == doneB)
+        check(#delivered == beforeReturn + 2 and delivered[#delivered] == doneB)
     end)
     cases({ routes, booleans }, function(route, markerOnly)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
