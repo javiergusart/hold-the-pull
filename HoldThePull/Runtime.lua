@@ -8,7 +8,7 @@ local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
 local expiryTolerance = 0.001
 local holdTimeLimit = 1
-local sampleProofWindow, sampleRetryInterval = 2.5, 0.5
+local sampleProofWindow, sampleProofHorizon, sampleRetryInterval = 2.5, 5, 0.5
 local maxDrinkIDs = 255
 local unnamedHome = "departed"
 local auraKinds = { "drink", "food" }
@@ -58,12 +58,12 @@ end
 
 
 local function waitForSampleProof(owner, now, holdUntil)
-    local checkAt = holdUntil + (sampleProofWindow - holdTimeLimit)
-    if now < checkAt then
-        waitUntil(checkAt)
+    if now < holdUntil then
+        waitUntil(holdUntil)
         return
     end
-    owner.proofRetryUntil = owner.proofRetryUntil or now + sampleProofWindow
+    owner.proofRetryUntil = owner.proofRetryUntil
+        or math.max(now + sampleProofWindow, holdUntil + (sampleProofHorizon - holdTimeLimit))
     if now < owner.proofRetryUntil then
         waitUntil(math.min(now + sampleRetryInterval, owner.proofRetryUntil))
     end
