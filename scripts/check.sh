@@ -37,7 +37,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=32
+    expected_files=33
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -60,7 +60,7 @@ run_suites() {
 }
 
 run_proofs() {
-    for proof in tests/proofs/warning.lua tests/proofs/check.lua; do
+    for proof in tests/proofs/warning.lua tests/proofs/check.lua tests/proofs/break-machine.lua; do
         require_nonempty_file "$proof"
         "$1" "$proof"
     done
