@@ -230,14 +230,15 @@ function updateMember(member, icon, unit, update, assignmentOnly)
         local previous = known[guid]
         local ok, spell, id, expires = pcall(readUpdate, unit, update, previous)
         if ok then
-            if expires and previous and previous.spell == spell and previous.expires == expires then
-                id = id or previous.id
+            if not id and expires and previous and previous.spell == spell and previous.expires == expires then
+                id = previous.id
             end
             if spell and (not previous or previous.spell ~= spell or previous.id ~= id
                 or previous.expires ~= expires) then
                 local observation = { spell = spell, id = id, expires = expires }
                 known[guid] = observation
                 if expires then scheduleExpiry(guid, observation) end
+            -- Keep an elapsed deadline in case a later read obscures it on the same aura.
             elseif spell == false and not (previous and expired(previous.expires)) then
                 known[guid] = false
             end
