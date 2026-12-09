@@ -10,7 +10,7 @@ local expectedChecks = {
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 99,
+    T1 = 146,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1140,7 +1140,7 @@ local function addedBuff(w, index)
     return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index }
 end
 
-prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
+prove("T1 Thank Buffers filters buffs and tracks each caster's cooldown across combat", function(check)
     local sources = { "self", "controlled player", "other player", "NPC" }
     cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
         local w = client.new({ thankBuffers = true })
@@ -1167,11 +1167,10 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         check(#w.emotes == 0)
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        for index = 1, math.min(count, 12) do
-            if index > 1 then w:advance(2) end
-            if age + (index - 1) * 2 <= 30 then check(w.emotes[index] == ("THANK Caster%d Vale"):format(index)) end
+        local expected = age > 30 and 0 or count
+        for index = 1, expected do
+            check(w.emotes[index] == ("THANK Caster%d Vale"):format(index))
         end
-        local expected = age > 30 and 0 or math.min(count, 12, math.floor((30 - age) / 2) + 1)
         check(#w.emotes == expected)
     end)
     for _, age in ipairs({ 0, 1, 2, 299, 300, 301 }) do
@@ -1185,9 +1184,10 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         w:event("UNIT_AURA", "player", { addedAuras = { buff } })
         w:advance(age)
         w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == (age < 2 and 1 or 2))
+        local expected = age >= 300 and 3 or 2
+        check(attempts == expected)
         w:advance(2)
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == expected)
     end
 end)
 
