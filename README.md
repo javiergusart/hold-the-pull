@@ -30,7 +30,7 @@ Another bite or drink during the same break still counts as one break. A new bre
 
 With **Announce When Done** on, a break you announced can send a finish to the same group. The setting starts on under **Announcements**.
 
-Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. If WoW temporarily hides part of your meal, Done can wait until the addon can tell the break ended. A refill also counts when a bar actually fills during the break. If a biscuit is refilling both bars, both must be full and at least one must have risen during that break. A fresh drink needs its own refill.
+Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. If WoW temporarily hides part of your meal, Done can wait until the addon can tell the break ended. You can stay seated. Done can go out when drink fills your mana or food fills your health. If a biscuit is refilling both bars, both must be full and at least one must have risen during that break. A fresh drink needs its own refill.
 
 When your last food or drink buff runs out on its own, Done normally waits one second. A drink can wait longer if WoW keeps your mana reading private. Starting another drink while Done is waiting can postpone the message until the break ends.
 
@@ -175,6 +175,8 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - Drinking while WoW hid your mana could send Done early. After the buff ends, Done can wait for a readable mana bar.
 - Losing one food or drink buff could send Done early when WoW hid another. The addon now checks the rest of the meal.
 - A biscuit could count as a refill without a gain. When it tracks both bars, both must be full and at least one must have risen for a refill to count.
+- Done could stay quiet after your bars filled. The addon now checks for a refill while you’re still sitting.
+- A quick refill just before Hold could go unreported. Done can now follow Hold when the same meal filled your bars.
 - Turning off new food or drink alerts mid-biscuit could drop a bar from its refill check. An announced meal keeps tracking the bars it started with.
 - A drop in maximum health or mana could look like a refill. Only an actual gain counts.
 - Moving while WoW hid a meal buff could send Done too soon. Done now waits until the addon can confirm it was the same meal.
