@@ -8,6 +8,7 @@
 - A biscuit can finish when mana refills and health first reads full. Changing a food or drink setting during a mixed meal keeps both tracked bars in the refill check.
 - Restored time estimates when group chat becomes available or you start a fresh drink. Two separate breaks close together can each play their Hold banner sound.
 - Short breaks now get a Hold even if the only time estimate you enabled belongs to a chat line or banner you turned off.
+- A party or raid member who saw a Hold banner can receive its silent Done after a UI reload when the addon recognizes the original group and sender.
 - Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
 - The wider **Group Chat Line** box gives you more room to edit your custom message.
 - **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
