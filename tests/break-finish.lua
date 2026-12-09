@@ -1125,4 +1125,57 @@ test("a hidden companion in a mixed break must be accounted for before sending a
     end
 end)
 
-report("Break finish scenarios", 53)
+test("a queued finish waits for the identity of a newly hidden addition", function()
+    for _, kind in ipairs({ "drink", "food", "shield" }) do
+        for _, removeOriginal in ipairs({ false, true }) do
+            local w = immediate()
+            local original = w:drink(81, 30)
+            w:buffs(original)
+            w:advance(2)
+            w.locked = true
+            w:event("PLAYER_STARTED_MOVING")
+            local added = kind == "shield" and { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                or w[kind](w, 82, 60)
+            w.auras, w.secretIndex = { original, added }, 2
+            w:event("UNIT_AURA", "player", { addedAuras = { client.secret } })
+            if removeOriginal then
+                w.auras, w.secretIndex = { added }, 1
+                removed(w, 81)
+            end
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat, hold)
+            w.secretIndex = nil
+            fullUpdate(w)
+            if kind == "shield" then expect(w.chat, hold, done) else expect(w.chat, hold) end
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+test("a queued finish compares the last readable expiry when duration is hidden at the signal", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, after in ipairs({ 45, 60 }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            w:advance(2)
+            w:buffs(w:drink(81, 45))
+            w.locked = true
+            local readDuration = w.api.C_UnitAuras.GetAuraDuration
+            w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+            if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+            w:buffs(w:drink(81, after))
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat, hold)
+            w.api.C_UnitAuras.GetAuraDuration = readDuration
+            fullUpdate(w)
+            if after == 45 then expect(w.chat, hold, done) else expect(w.chat, hold) end
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 55)
