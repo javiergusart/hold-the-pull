@@ -99,6 +99,10 @@ local function holdOutputs(channel, markerAttempted, now)
     return text, banner, readyAt
 end
 
+local function doneText()
+    return HoldThePullDB.doneMessage or finishMessage
+end
+
 local function hold(channel, seconds, markerAttempted, sampleUntil)
     local db, now = HoldThePullDB, GetTime()
     local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
@@ -117,7 +121,8 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
     if text then C_ChatInfo.SendChatMessage(message, text) end
     local marker, result
     if banner then
-        local id = newMarkerID(now, channel, text and message == finishMessage and "cd" or "dd", home)
+        local overlapsDone = text and (message == finishMessage or message == doneText())
+        local id = newMarkerID(now, channel, overlapsDone and "cd" or "dd", home)
         local sent
         sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
         if sent then marker = id end
@@ -126,13 +131,26 @@ local function hold(channel, seconds, markerAttempted, sampleUntil)
     return nil, result, readyAt
 end
 
+local function interrupt(delivery, channel, paired)
+    if not delivery.chatSent and group.textEnabled(channel) then
+        C_ChatInfo.SendChatMessage(HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage, channel)
+        delivery.chatSent = true
+    end
+    if paired and delivery.marker then
+        if HoldThePullDB.sendBanner then return sendMarker(channel, "I1:" .. delivery.marker) end
+        return
+    end
+    return delivery.chatSent
+end
+
 local function done(delivery, channel)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
+    if delivery.interrupted then return interrupt(delivery, channel, paired) end
     local marker = paired and HoldThePullDB.sendBanner and delivery.marker
     if group.textEnabled(channel) then
-        C_ChatInfo.SendChatMessage(finishMessage, channel)
+        C_ChatInfo.SendChatMessage(doneText(), channel)
         if marker and holdHasFinishText(marker) then sendMarker(channel, "C1:" .. marker) end
         return true
     end
@@ -140,7 +158,7 @@ local function done(delivery, channel)
         local now = GetTime()
         local readyAt = warningReadyAt(now)
         if readyAt then return nil, nil, readyAt end
-        sendWarning(finishMessage, now)
+        sendWarning(doneText(), now)
         return true
     end
     if marker then return sendMarker(channel, "F1:" .. marker) end
@@ -288,7 +306,7 @@ local function receive(tag, payload, channel, sender)
         or type(payload) ~= "string" or #payload > 40 then return end
     local version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
     local kind
-    if not version then kind, id = payload:match("^([FC])1:(%x+)$") end
+    if not version then kind, id = payload:match("^([FCI])1:(%x+)$") end
     local seconds = tonumber(digits)
     id = id and #id <= 32 and (not seconds or seconds <= 3600) and id:lower()
     local entries = holds[channel]
@@ -318,8 +336,8 @@ local function receive(tag, payload, channel, sender)
     end
 
     local entry = entries[canonical]
-    if kind == "C" then
-        if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
+    if kind ~= "F" then
+        if kind == "I" or holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
         return
     end
     local enabled = recipientBannersEnabled()

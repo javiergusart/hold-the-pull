@@ -124,12 +124,16 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
     end
 end
 
-local function unsafe()
+local function playerCombat()
+    if inCombat then return true end
     local combat = UnitAffectingCombat("player")
+    if not isSecret(combat) and type(combat) == "boolean" then return combat end
+end
+
+local function unsafe(combat)
     local dead = UnitIsDead("player")
     local ghost = UnitIsGhost("player")
-    return inCombat or isSecret(combat) or combat ~= false
-        or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+    return combat ~= false or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
 end
 
 local function observeResource(sample, kind, now, event, current, maximum)
@@ -1060,13 +1064,30 @@ local function observeMealChanges(tracked)
     return newIdentity, refreshed, uncertain
 end
 
-local function checkEnd(owner, readings, event, now)
+local function confirmInterruption(owner)
     local delivery = owner.delivery
+    delivery.interrupted = true
+    delivery.recheck = delivery.holdFrame
+    owner.endConfirmed = not delivery.holdFrame
+    owner.auraCleared = owner.endConfirmed or nil
+    owner.doneAt = nil
+end
+
+local function checkEnd(owner, readings, event, now, combat, canInterrupt)
+    local delivery = owner.delivery
+    if delivery.interrupted then
+        confirmInterruption(owner)
+        return
+    end
+    -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
+    if combat ~= false then owner.refill = nil end
+    if event == "PLAYER_REGEN_DISABLED" or combat == nil then return end
     local tracked = delivery.tracked
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and not unsafe()
+    local safe = not unsafe(combat)
+    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and safe
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
@@ -1080,6 +1101,11 @@ local function checkEnd(owner, readings, event, now)
     local expiryClockOffset = not owner.signalEnd and (tracked.clockOffset or GetServerTime() - now)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
+    if combat and ended and canInterrupt and owner.phase == "holding" and not owner.auraCleared
+        and not owner.doneAt then
+        if event ~= "PLAYER_ENTERING_WORLD" then confirmInterruption(owner) end
+        return
+    end
     if owner.signalEnd and observation.live
         and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
         finishUncertain = true
@@ -1090,7 +1116,7 @@ local function checkEnd(owner, readings, event, now)
         and (observation.food or not needsResource(tracked, "food"))
     local expired = clearScan and observation.expired and not observation.live
     if owner.phase == "holding" and not owner.signalEnd then
-        if expired or ended then
+        if (expired and not combat) or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
             owner.doneAt = owner.doneAt or (natural and now + naturalFinishDelay or 0)
             if expired and owner.doneAt and owner.doneAt > now then waitUntil(owner.doneAt) end
@@ -1099,8 +1125,8 @@ local function checkEnd(owner, readings, event, now)
         end
     end
     local full
-    if owner.phase == "holding" or owner.signalEnd then
-        local sources = visible and not unsafe() and observation.refillIDs or nil
+    if not combat and (owner.phase == "holding" or owner.signalEnd) then
+        local sources = visible and safe and observation.refillIDs or nil
         full = refillObserved(owner, tracked, readings, sources) and (clearScan or allKinds)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
@@ -1278,15 +1304,15 @@ local function localDeadline(at, monotonicAt)
     end
 end
 
-local function observeDeferred(pending, readings, event, now)
+local function observeDeferred(pending, readings, event, now, combat)
     local delivery = pending.delivery
     local previousDeadline = pending.doneAt
-    if pending.auraCleared and (observation.drink or observation.food) then
+    if not delivery.interrupted and pending.auraCleared and (observation.drink or observation.food) then
         delivery.tracked = { ids = {} }
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
         pending.expiry = nil
     end
-    checkEnd(pending, readings, event, now)
+    checkEnd(pending, readings, event, now, combat)
     delivery.tracked.breakExpiry = pending.expiry or false
     delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
     if previousDeadline ~= pending.doneAt then
@@ -1322,7 +1348,7 @@ local function observe(event, setting, update)
     if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
-    local now, readings = GetTime(), {}
+    local now, readings, combat = GetTime(), {}, playerCombat()
     local zone, zoneReadable = channels.zone()
     local zoneEnabled = channels.zoneEnabled(zone)
     if state and state.phase == "watching" and channel and not boundary then
@@ -1347,7 +1373,7 @@ local function observe(event, setting, update)
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
                 for key, pending in pairs(suspendedFinishes) do
-                    observeDeferred(pending, readings, event, now)
+                    observeDeferred(pending, readings, event, now, combat)
                     local home = pending.delivery.home
                     if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
                         and not (state and state.delivery and state.delivery.holdFrame) then
@@ -1364,11 +1390,11 @@ local function observe(event, setting, update)
                 if db.ready then
                     local pending = { delivery = state.delivery, zone = state.zone, auraCleared = true }
                     suspendFinish(pending)
-                    observeDeferred(pending, readings, event, now)
+                    observeDeferred(pending, readings, event, now, combat)
                 end
                 state = nil
             else
-                checkEnd(state, readings, event, now)
+                checkEnd(state, readings, event, now, combat, true)
             end
         end
     end
@@ -1383,7 +1409,7 @@ local function observe(event, setting, update)
         and not (delivery.home and delivery.needsName)
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
-    local interrupted = boundary or not db.enabled or unsafe()
+    local interrupted = boundary or not db.enabled or unsafe(combat)
         or zoneBlocked or channel == "LOCAL"
     if (resuming or checkingSamples) and state.phase == "watching" and not boundary then
         if interrupted or zoneChanged then
@@ -1518,6 +1544,7 @@ local function save()
     local route = delivery and delivery.route
     local marker = delivery and delivery.marker
     local native = delivery and delivery.native
+    local interrupted, chatSent = delivery and delivery.interrupted, delivery and delivery.chatSent
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
     local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
@@ -1543,6 +1570,7 @@ local function save()
     local observedSpells = retiredDrink and drinkSpellObservations
     if previous and previous.finished == finished and previous.route == route and previous.marker == marker
         and previous.native == native and previous.home == home and previous.away == away
+        and previous.interrupted == interrupted and previous.chatSent == chatSent
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1568,6 +1596,7 @@ local function save()
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
+        interrupted = interrupted, chatSent = chatSent,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -1933,6 +1962,10 @@ local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
     local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
+    if not isSecret(resume.interrupted) and resume.interrupted == true then
+        delivery.interrupted = true
+        if not isSecret(resume.chatSent) and resume.chatSent == true then delivery.chatSent = true end
+    end
     if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
