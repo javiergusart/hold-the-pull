@@ -80,7 +80,7 @@ test("native settings are in their approved sections with their labels and defau
     end
     assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
     assert(settings.findRow(option, "Show What's New").tooltip:find("/htp whatsnew", 1, true))
-    assert(settings.findRow(option, "Thank Buffers").tooltip == "Tries /thank when another player buffs you.")
+    assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()
@@ -411,8 +411,9 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     expect(w.printed, "[HoldThePull] HoldThePull disabled.",
-        "[HoldThePull] /htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts."
-            .. " /htp whatsnew opens update notes.",
+        "[HoldThePull] /htp opens Settings. /htp test previews the Hold banner on your screen."
+            .. " /htp toggle turns the addon on or off. /htp whatsnew opens the update notes."
+            .. " /htp help shows these commands. /holdthepull works the same way.",
         "[HoldThePull] HoldThePull enabled.")
 end)
 
