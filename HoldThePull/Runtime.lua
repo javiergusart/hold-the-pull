@@ -801,6 +801,7 @@ local function sampleResources(owner, kind, aura, now, event, current, maximum)
     for id in pairs(histories) do
         if not ids[id] then histories[id] = nil end
     end
+    local continuing = next(histories) ~= nil
     for id in pairs(ids) do
         local history = histories[id]
         if history then
@@ -813,7 +814,7 @@ local function sampleResources(owner, kind, aura, now, event, current, maximum)
     end
     if best then current, maximum = best.current, best.maximum end
     sample.current, sample.maximum, sample.rate = current, maximum, best and best.rate
-    return sample
+    return sample, continuing
 end
 
 local function retireDrink(qualified, zone)
@@ -850,6 +851,7 @@ local function recovery(breakState, now, event, setting, readings)
     local db = HoldThePullDB
     local samples = breakState.samples
     local expiry, unknownExpiry, allFull, unknown, fresh = 0, false, true, false, true
+    local continuing = false
     for _, kind in ipairs(auraKinds) do
         local aura, sample = seen[kind], samples[kind]
         local obscured = kind == "drink" and (ambiguousRetirement or (unclear and breakState.qualifiedDrink))
@@ -880,7 +882,9 @@ local function recovery(breakState, now, event, setting, readings)
             if aura then scanAuras(now) end
         end
         if aura and db[kind .. "s"] and eligible then
-            sample = sampleResources(breakState, kind, aura, now, event, current, maximum)
+            local sameAura
+            sample, sameAura = sampleResources(breakState, kind, aura, now, event, current, maximum)
+            continuing = continuing or sameAura
             samples[kind] = sample
             allFull = allFull and current and current == maximum
             unknown = unknown or current == nil
@@ -904,12 +908,13 @@ local function recovery(breakState, now, event, setting, readings)
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous then
         breakState.expiry = not unknownExpiry and expiry or nil
+        if not continuing then breakState.sampleUntil = nil end
     end
     return allFull, unknown, fresh
 end
 
-local function watcher(zone, channel, now)
-    return { phase = "watching", samples = {}, zone = zone, route = channel, sampleUntil = now + sampleWindow }
+local function watcher(zone, channel)
+    return { phase = "watching", samples = {}, zone = zone, route = channel }
 end
 
 local function refillObserved(owner, tracked, readings)
@@ -1203,7 +1208,7 @@ local function observe(event, setting, update)
     if not next(seen) and not state then return end
 
     if not state then
-        state = watcher(zone, channel, now)
+        state = watcher(zone, channel)
         state.previousHome = previousHome
     end
     if state.phase == "watching" and not state.route then return end
