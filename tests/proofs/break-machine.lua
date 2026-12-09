@@ -184,3 +184,79 @@ assert(#states == 72 and transitions == 621 and histories == 731, "B1-B4 search 
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
+
+-- Which persisted receipts authorize one finish after a UI reload? A fresh login
+-- expires even a valid receipt. Ordinary chat is disabled in the marker-only cases.
+local formats = {
+    { "legacy active", { phase = "active", channel = "PARTY" }, "text", done },
+    { "legacy route change", { phase = "route-changed", channel = "PARTY" }, "text", done },
+    { "legacy observing", { phase = "observing", channel = "PARTY" }, "text" },
+    { "legacy foreign", { phase = "active", channel = "PARTY" }, "foreign" },
+    { "legacy marker", { phase = "observing", channel = "PARTY", markerOnly = "ab" }, "marker", "PARTY F1:ab" },
+    { "unmatched marker", { phase = "observing", channel = "PARTY", markerOnly = "cd" }, "marker" },
+    { "current", nil, "text", done, { route = "PARTY", finished = false } },
+    { "current marker", nil, "marker", "PARTY F1:cd", { route = "PARTY", marker = "cd", finished = false } },
+    { "corrupt current before valid legacy", { phase = "active", channel = "PARTY" }, "text", nil, false },
+}
+local function boot(db, reload, locked)
+    local w = client.new(db, function(world)
+        world.reloading, world.locked = reload, locked
+        world.api.C_Spell.GetSpellInfo = function(spell)
+            if spell == "Flash Heal" then return { spellID = 2061 } end
+        end
+    end)
+    assert(db.heal == 2061 and db.manaPercent == 60 and db.food == nil and db.foodCounts == nil)
+    assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
+    assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
+        and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
+    return w
+end
+
+local function migration(row, reload, first, second)
+    local label, legacy, mode, receipt, current = unpack(row, 1, 5)
+    local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
+        midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
+        midDrinkBannerChannels = { PARTY = mode == "marker" }, partyChat = mode ~= "marker",
+        heal = " Flash Heal ", food = 1, foodCounts = 2, manaPercent = 59,
+        minimap = { hide = true, minimapPos = 42, showInCompartment = false },
+        retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
+    local locked, pending = true, reload and receipt
+    local w = boot(db, reload, locked)
+    assert(#w.chat == 0 and #w.markers == 0)
+    local trace = { label, reload and "reload" or "login" }
+    for _, action in ipairs({ first, second, "unlock" }) do
+        local previous = #w.chat + #w.markers
+        trace[#trace + 1] = action
+        if action == "unlock" then
+            locked, w.locked = false, false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        else
+            w:event("PLAYER_LOGOUT")
+            if action == "login" then pending = nil end
+            w = boot(client.copySave(w.api.HoldThePullDB), action == "reload", locked)
+            previous = 0
+        end
+        local output = not locked and pending
+        local lines = mode == "marker" and w.markers or w.chat
+        assert(#w.chat + #w.markers == previous + (output and 1 or 0)
+            and (not output or lines[#lines] == output), "B5 " .. table.concat(trace, " > "))
+        if output then pending = nil end
+    end
+    assert(not pending)
+end
+
+local sessions = { "unlock", "reload", "login" }
+local migrated = 0
+for _, row in ipairs(formats) do
+    for _, reload in ipairs({ false, true }) do
+        for _, first in ipairs(sessions) do
+            for _, second in ipairs(sessions) do
+                migration(row, reload, first, second)
+                migrated = migrated + 1
+            end
+        end
+    end
+end
+assert(migrated == 162, "B5 migration coverage changed")
+print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
+    #formats, migrated))
