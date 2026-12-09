@@ -71,8 +71,8 @@ local deliberateAreaCasts = {
 local cooldown, combatThankAge, maxDeferredIDs = 300, 30, 12
 local combatThanks, combatCasters = {}, {}
 local deferredIDs = {}
-local lastAttempt, serverAttempts = {}, {}
-local nextCooldownExpiry, lastLegacyAttempt = math.huge, nil
+local cooldownUntil, serverAttempts = {}, {}
+local nextCooldownExpiry, legacyCooldownUntil = math.huge, 0
 
 local function enabled()
     local db = HoldThePullDB
@@ -117,8 +117,9 @@ local function legacyKey(key)
     end
 end
 
-local function expired(at, now)
-    return not at or now - at >= cooldown
+local function ready(key, now)
+    local expires = cooldownUntil[key]
+    return not expires or now >= expires
 end
 
 local function validKey(key)
@@ -126,6 +127,11 @@ local function validKey(key)
     if not key:find("-", 1, true) then return true end
     local first = key:match("^([^%s%-]+)%-[^%s]+$")
     return channels.validName(first)
+end
+
+local function rememberCooldown(key, expires, serverAt)
+    cooldownUntil[key], serverAttempts[key] = expires, serverAt
+    nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
 end
 
 local function loadCooldowns()
@@ -137,11 +143,10 @@ local function loadCooldowns()
         for key, at in pairs(saved) do
             if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
                 and serverNow - at < cooldown and validKey(key) then
-                local attemptAt = now - (serverNow - at)
-                lastAttempt[key], serverAttempts[key] = attemptAt, at
-                nextCooldownExpiry = math.min(nextCooldownExpiry, attemptAt + cooldown)
+                local expires = now + (cooldown - (serverNow - at))
+                rememberCooldown(key, expires, at)
                 if key:find("-", 1, true) then
-                    lastLegacyAttempt = math.max(lastLegacyAttempt or -math.huge, attemptAt)
+                    legacyCooldownUntil = math.max(legacyCooldownUntil, expires)
                 end
             end
         end
@@ -151,20 +156,19 @@ end
 
 local function pruneCooldowns(now)
     nextCooldownExpiry = math.huge
-    for key, at in pairs(lastAttempt) do
-        if expired(at, now) then
-            lastAttempt[key] = nil
+    for key, expires in pairs(cooldownUntil) do
+        if now >= expires then
+            cooldownUntil[key] = nil
             serverAttempts[key] = nil
         else
-            nextCooldownExpiry = math.min(nextCooldownExpiry, at + cooldown)
+            nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
         end
     end
 end
 
 local function thank(key, name, now)
     if now >= nextCooldownExpiry then pruneCooldowns(now) end
-    lastAttempt[key], serverAttempts[key] = now, GetServerTime()
-    nextCooldownExpiry = math.min(nextCooldownExpiry, now + cooldown)
+    rememberCooldown(key, now + cooldown, GetServerTime())
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
     pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
@@ -187,7 +191,9 @@ local function finishCombatThanks(now)
     local thanks = combatThanks
     combatThanks, combatCasters = {}, {}
     for _, entry in ipairs(thanks) do
-        if now - entry.receivedAt <= combatThankAge then thank(entry.key, entry.name, now) end
+        if now - entry.receivedAt <= combatThankAge and ready(entry.key, now) then
+            thank(entry.key, entry.name, now)
+        end
     end
 end
 
@@ -245,8 +251,7 @@ local function handleAura(aura, now, inCombat, id)
     end
     local ok, name = pcall(caster, source)
     local key = ok and name and name:lower()
-    if not key or not expired(lastAttempt[key], now)
-        or (not expired(lastLegacyAttempt, now) and not expired(lastAttempt[legacyKey(key)], now)) then return end
+    if not key or not ready(key, now) or (now < legacyCooldownUntil and not ready(legacyKey(key), now)) then return end
     if not inCombat then
         thank(key, name, now)
     elseif not combatCasters[key] then
