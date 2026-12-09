@@ -4915,6 +4915,18 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     expect(reloaded.chat)
     reloaded:power(25)
     expect(reloaded.chat, partyDone)
+
+    local concealed = new(copySave(w.api.HoldThePullDB), function(world)
+        world.reloading, world.auras, world.secretIndex = true, { w.auras[1], secret }, 1
+    end)
+    expect(concealed.chat)
+    concealed:power(25)
+    expect(concealed.chat)
+    concealed.secretIndex = nil
+    concealed:buffs(concealed:drink(74))
+    expect(concealed.chat, partyHold)
+    clearAurasNextFrame(concealed)
+    expect(concealed.chat, partyHold, partyDone)
 end)
 
 report("Drink and food scenarios", 576)

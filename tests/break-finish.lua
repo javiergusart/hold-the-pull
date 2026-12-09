@@ -436,4 +436,37 @@ test("a repeated removal keeps both confirmed spells subject to secrecy", functi
     expect(w.chat, hold, done)
 end)
 
-report("Break finish scenarios", 16)
+test("a newly hidden aura slot invalidates an earlier drink removal", function()
+    for _, keepFirstHidden in ipairs({ true, false }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 73 }
+        w:buffs(w:drink(81, 30), shield)
+        w:nextFrame()
+        w:power(client.secret)
+        w.auras, w.secretIndex = { shield }, 1
+        removed(w, 81)
+        expect(w.chat, hold)
+
+        local replacement = w:drink(82, 30)
+        w.auras = { shield, replacement }
+        w.secretIndex = keepFirstHidden and 1 or nil
+        local indexSecret = w.api.C_Secrets.ShouldUnitAuraIndexBeSecret
+        w.api.C_Secrets.ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
+            return index == 2 or indexSecret(unit, index, filter)
+        end
+        fullUpdate(w)
+        w:power(25)
+        removed(w, 81)
+        expect(w.chat, hold)
+
+        w.secretIndex = nil
+        w.api.C_Secrets.ShouldUnitAuraIndexBeSecret = indexSecret
+        fullUpdate(w)
+        expect(w.chat, hold, hold)
+        w:nextFrame()
+        w:buffs(shield)
+        expect(w.chat, hold, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 17)
