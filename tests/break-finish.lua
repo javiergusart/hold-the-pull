@@ -84,6 +84,37 @@ for _, kind in ipairs({ "drink", "food" }) do
     end)
 end
 
+for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed duration" }) do
+    test("revealing a " .. change .. " after mana reached full", function()
+        local w = immediate()
+        local original = w:drink(81, 30)
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        w:buffs(original, shield)
+        expect(w.chat, hold)
+        w:nextFrame()
+        w.secretIndex = 2
+        w:power(100)
+        expect(w.chat, hold)
+
+        local drink = w:drink(change == "new instance" and 83 or 81, change == "refreshed duration" and 60 or 30)
+        if change == "new spell" then drink.spellId = 431 end
+        w.secretIndex = 1
+        w:buffs(drink, shield)
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        if change ~= "same drink" then
+            expect(w.chat, hold)
+            w:power(70)
+            expect(w.chat, hold)
+            w:power(100)
+        end
+        expect(w.chat, hold, done)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
 test("a mixed meal needs both resources to refill while seated", function()
     for _, manaFirst in ipairs({ true, false }) do
         local w = immediate()
@@ -1299,4 +1330,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 59)
+report("Break finish scenarios", 63)
