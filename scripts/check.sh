@@ -37,7 +37,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=35
+    expected_files=36
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
