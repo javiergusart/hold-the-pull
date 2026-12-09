@@ -188,6 +188,8 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - Short breaks could miss Hold while waiting for an estimate nobody would see. Hold can now go out as soon as the break qualifies.
 - An available raid warning could wait for an estimate meant for a banner. The warning now goes out without that wait.
 - A replacement drink could miss its estimate when the previous drink's time ran out. The new drink gets its own time to measure.
+- Hold could wait twice for an estimate after a UI reload or a brief gap in what WoW showed. When the addon recognizes the same break, it keeps the original deadline.
+- Hold could give a time even after your health or mana dropped. It now waits for fresh gains before giving an estimate.
 - A drink that qualified before loading could miss its timed Hold if it refreshed before WoW showed your zone. That Hold can now go out.
 - A new drink after loading could use the previous drink's mana. Its own readings now decide whether to announce and what wait to show.
 - Groupmates with surnames could miss banners. The addon now matches full names, including players who share a first name.
@@ -214,6 +216,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - Reloading your UI could let Thank Buffers try again a little early. It now keeps the full five-minute wait.
 - Thank Buffers uses the caster's full name for /thank, so players who share a first name stay separate.
 - Thank Buffers checks refreshed buffs as well as newly applied buffs.
+- Thank Buffers could miss a buff outside combat if the caster's name wasn't ready yet. It now checks the same buff once more.
 - Thank Buffers can try again after combat if WoW hid the caster and the buff is still active.
 - Thank Buffers can try again after combat if WoW blocked a buff check and the buff is still active.
 
