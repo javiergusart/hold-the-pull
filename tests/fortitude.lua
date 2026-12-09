@@ -10,8 +10,8 @@ local function check(condition)
     checks = checks + 1
 end
 
-local function aura(spell, id)
-    return { spellId = spell, auraInstanceID = id }
+local function aura(spell, id, expires)
+    return { spellId = spell, auraInstanceID = id, expirationTime = expires }
 end
 
 local function world()
@@ -241,6 +241,181 @@ test("9ba04a4 all ranks and aura APIs / 82d36bd confirmed removal while range is
             check(not w:visible(slot))
         end
     end
+end)
+
+test("a timed buff disappears at its absolute expiry without an aura event or hover", function()
+    for _, lookup in ipairs({ "direct", "indexed" }) do
+        local w = world()
+        if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+        w.game:advance(70)
+        w.units.party1.auras = { aura(1243, 42, 100) }
+        w.refresh()
+        local reads = w.reads
+        w.game:advance(29.75)
+        w:tick()
+        check(w:visible(2) and w.reads == reads)
+        w.units.party1.auras = {}
+        w.game:advance(0.25)
+        check(not w:visible(2) and w.reads > reads)
+    end
+end)
+
+test("an eventless renewal keeps the icon until the refreshed deadline", function()
+    local w = world()
+    w.units.party1.auras = { aura(1243, 42, 100) }
+    w.refresh()
+    w.game:advance(99)
+    w.units.party1.auras = { aura(1243, 42, 120) }
+    w.game:advance(1)
+    check(w:visible(2))
+    local reads = w.reads
+    w.game:advance(19.75)
+    w:tick()
+    check(w:visible(2) and w.reads == reads)
+    w.game:advance(0.25)
+    check(not w:visible(2) and w.reads > reads)
+    w.event("UNIT_AURA", "party1", { isFullUpdate = true })
+    check(not w:visible(2))
+end)
+
+test("an expired row cannot mask a live replacement rank", function()
+    for _, lookup in ipairs({ "direct", "indexed" }) do
+        local w = world()
+        if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+        local stale = aura(1243, 42, 100)
+        w.units.party1.auras = { stale }
+        w.refresh()
+        w.game:advance(99)
+        w.units.party1.auras = { stale, aura(21564, 43, 120) }
+        w.game:advance(1)
+        check(w:visible(2))
+        w:icon(2):OnEnter()
+        check(w.tooltip.unit == "party1" and w.tooltip.id == 43)
+        w:icon(2):OnLeave()
+        w.game:advance(19.75)
+        check(w:visible(2))
+        w.game:advance(0.25)
+        check(not w:visible(2))
+    end
+end)
+
+test("a known deadline still clears the icon when the recheck is unreadable", function()
+    for _, failure in ipairs({ "restricted", "out of range", "secret fields", "missing time", "error" }) do
+        local w = world()
+        local buff = aura(1243, 42, 100)
+        w.units.party1.auras = { buff }
+        w.refresh()
+        w.game:advance(99)
+        local lookup = w.env.C_UnitAuras.GetUnitAuraBySpellID
+        if failure == "restricted" then
+            w.env.C_Secrets.ShouldAurasBeSecret = function() return true end
+        elseif failure == "out of range" then
+            w.units.party1.auras = {}
+            w.env.UnitInRange = function(unit) return unit ~= "party1", true end
+            w.event("UNIT_IN_RANGE_UPDATE", "party1", false)
+        elseif failure == "secret fields" then
+            buff.expirationTime, buff.auraInstanceID = secret, secret
+        elseif failure == "missing time" then
+            buff.expirationTime = nil
+        else
+            w.env.C_UnitAuras.GetUnitAuraBySpellID = function() error("aura unavailable") end
+        end
+        w.event("UNIT_AURA", "party1", { isFullUpdate = true })
+        check(w:visible(2))
+        w.game:advance(1)
+        check(not w:visible(2))
+        w.env.C_Secrets.ShouldAurasBeSecret = function() return false end
+        w.env.UnitInRange = function() return true, true end
+        w.env.C_UnitAuras.GetUnitAuraBySpellID = lookup
+        w.units.party1.auras = { aura(1243, 42, secret) }
+        w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+        check(not w:visible(2))
+        w.units.party1.auras = { aura(1243, 42, 120) }
+        w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+        check(w:visible(2))
+    end
+end)
+
+test("a confirmed aura without a readable deadline stays visible", function()
+    local w = world()
+    w.units.player.auras = { aura(1243, 41) }
+    w.units.party1.auras = { aura(1244, 42, 0) }
+    w.units.party2.auras = { aura(1245, 43, secret) }
+    w.units.party3.auras = { aura(2791, 44, math.huge) }
+    w.units.party4.auras = { aura(10937, 45, 100) }
+    w.refresh()
+    w.units.party4.auras = { aura(10937, secret, secret) }
+    w.event("UNIT_AURA", "party4", { isFullUpdate = true })
+    w:icon(5):OnEnter()
+    check(w:visible(5) and w.tooltipCalls == 0)
+    w.units.party4.auras = { aura(10937, 46, secret) }
+    w.game:advance(200)
+    for i = 1, 5 do check(w:visible(i)) end
+    local reads = w.reads
+    w.game:advance(200)
+    check(w:visible(5) and w.reads == reads)
+end)
+
+test("expiry follows the current GUID after a slot swap or a token is reused", function()
+    local w = world()
+    w.units.party1.auras = { aura(1243, 42, 100) }
+    w.units.party2.auras = { aura(1244, 43, 120) }
+    w.refresh()
+    w.game:advance(99)
+    w.members[2].displayedUnit, w.members[3].displayedUnit = "party2", "party1"
+    w.units.party1.auras = {}
+    w.game:advance(1)
+    check(w:visible(2) and not w:visible(3))
+    w.units.party2.guid, w.units.party2.auras = "replacement", { aura(1244, 43, 140) }
+    w.game:advance(20)
+    check(w:visible(2) and not w:visible(3))
+    w.game:advance(20)
+    check(not w:visible(2) and w.positions == 5)
+end)
+
+test("timed deltas and option toggles reconcile without moving combat anchors", function()
+    local w = world()
+    w.refresh()
+    w.combat = true
+    w.event("PLAYER_REGEN_DISABLED")
+    local buff = aura(1243, 42, 100)
+    w.units.party1.auras = { buff }
+    w.event("UNIT_AURA", "party1", { addedAuras = { buff } })
+    check(w:visible(2) and w.positions == 5)
+    w.db.fortitude = false
+    w.refresh()
+    local reads = w.reads
+    w.game:advance(100)
+    check(not w:visible(2) and w.positions == 5 and w.reads == reads)
+    w.db.fortitude = true
+    w.refresh()
+    check(not w:visible(2))
+    buff.expirationTime = 120
+    w.event("UNIT_AURA", "party1", { addedAuras = { buff } })
+    w.game:advance(19.75)
+    check(w:visible(2) and w.positions == 5)
+    w.game:advance(0.25)
+    check(not w:visible(2) and w.positions == 5)
+    w.combat = false
+    w.event("PLAYER_REGEN_ENABLED")
+    check(not w:visible(2) and w.positions == 5 and w.created == 5)
+end)
+
+test("an updated expiry changes visibility only when the buff expires", function()
+    local w = world()
+    w.units.party1.auras = { aura(1243, 42, 100) }
+    w.refresh()
+    w.game:advance(99)
+    local writes = w.writes
+    w.units.party1.auras = { aura(1243, 42, 120) }
+    w.event("UNIT_AURA", "party1", { updatedAuraInstanceIDs = { 42 } })
+    local reads = w.reads
+    w.game:advance(1)
+    check(w:visible(2) and w.writes == writes and w.reads == reads)
+    w.game:advance(20)
+    check(not w:visible(2) and w.writes == writes + 1)
+    w.event("UNIT_AURA", "party1", { isFullUpdate = true })
+    check(not w:visible(2) and w.writes == writes + 1)
 end)
 
 test("unrelated aura updates leave icon visibility alone", function()
@@ -690,4 +865,4 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 21)
+report(("Fortitude scenarios (%d checks)"):format(checks), 29)

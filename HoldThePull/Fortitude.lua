@@ -15,35 +15,48 @@ local function restricted(predicate, ...)
     return isSecret(result) or result ~= false
 end
 
--- A matching spell and optional instance ID, false for a different spell, or nil if unreadable.
-local function match(aura, expectedSpell)
+local function expired(expires)
+    return expires and expires <= GetTime()
+end
+
+-- A live spell with optional instance ID and expiry, false for no match, or nil if unreadable.
+local function match(aura, expectedSpell, previous, secretSpell)
     if isSecret(aura) or type(aura) ~= "table" then return end
     local spell = aura.spellId
     if isSecret(spell) or type(spell) ~= "number" then return end
-    if not spells[spell] or (expectedSpell and spell ~= expectedSpell) then return false end
+    if expectedSpell and spell ~= expectedSpell then return end
+    if not spells[spell] then return false end
+    if secretSpell and restricted(secretSpell, spell) then return end
     local id = aura.auraInstanceID
-    if not isSecret(id) and type(id) == "number" and id > 0 and id < math.huge then return spell, id end
-    return spell
+    if isSecret(id) or type(id) ~= "number" or not (id > 0 and id < math.huge) then id = nil end
+    local expires = aura.expirationTime
+    if isSecret(expires) or type(expires) ~= "number" or not (expires > 0 and expires < math.huge) then
+        expires = nil
+        if previous and previous.spell == spell and (not id or not previous.id or id == previous.id) then
+            expires = previous.expires
+        end
+    end
+    if expired(expires) then return false end
+    return spell, id, expires
 end
 
-local function findSpellAura(unit, spell, bySpell, secretSpell)
+local function findSpellAura(unit, spell, bySpell, secretSpell, previous)
     if secretSpell and restricted(secretSpell, spell) then return end
     local aura = bySpell(unit, spell)
     if not isSecret(aura) and aura == nil then return false end
-    local found, id = match(aura, spell)
-    if found then return found, id end
+    return match(aura, spell, previous)
 end
 
-local function findAura(unit, expectedSpell)
+local function findAura(unit, expectedSpell, previous)
     if not C_UnitAuras then return end
     local bySpell = C_UnitAuras.GetUnitAuraBySpellID
     local secretSpell = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
     local uncertain = false
     if bySpell then
-        if expectedSpell then return findSpellAura(unit, expectedSpell, bySpell, secretSpell) end
+        if expectedSpell then return findSpellAura(unit, expectedSpell, bySpell, secretSpell, previous) end
         for spell in pairs(spells) do
-            local found, id = findSpellAura(unit, spell, bySpell, secretSpell)
-            if found then return found, id end
+            local found, id, expires = findSpellAura(unit, spell, bySpell, secretSpell, previous)
+            if found then return found, id, expires end
             if found == nil then uncertain = true end
         end
     elseif C_UnitAuras.GetBuffDataByIndex then
@@ -54,8 +67,8 @@ local function findAura(unit, expectedSpell)
             else
                 local aura = C_UnitAuras.GetBuffDataByIndex(unit, index, helpful)
                 if not isSecret(aura) and aura == nil then break end
-                local found, id = match(aura, expectedSpell)
-                if found and (not secretSpell or not restricted(secretSpell, found)) then return found, id end
+                local found, id, expires = match(aura, expectedSpell, previous, secretSpell)
+                if found then return found, id, expires end
                 if found ~= false then uncertain = true end
             end
             if index == 255 then uncertain = true end
@@ -66,9 +79,9 @@ local function findAura(unit, expectedSpell)
     if not uncertain then return false end
 end
 
-local function scan(unit, knownInstanceRemoved)
-    local spell, id = findAura(unit)
-    if spell ~= false then return spell, id end
+local function scan(unit, previous, knownInstanceRemoved)
+    local spell, id, expires = findAura(unit, nil, previous)
+    if spell ~= false then return spell, id, expires end
     -- A missing result is also possible for an invisible or distant party member.
     if unit ~= "player" and not knownInstanceRemoved then
         local visible, connected = UnitIsVisible(unit), UnitIsConnected(unit)
@@ -81,15 +94,15 @@ end
 
 local function readUpdate(unit, update, previous)
     if restricted(C_Secrets and C_Secrets.ShouldAurasBeSecret) or isSecret(update) then return end
-    if not update then return scan(unit) end
+    if not update then return scan(unit, previous) end
     local full = update.isFullUpdate
     if isSecret(full) then return end
-    if full then return scan(unit) end
+    if full then return scan(unit, previous) end
     local added = update.addedAuras
     if not isSecret(added) and added then
         for _, aura in ipairs(added) do
-            local spell, id = match(aura)
-            if spell then return spell, id end
+            local spell, id, expires = match(aura, nil, previous)
+            if spell then return spell, id, expires end
         end
     end
     local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
@@ -97,11 +110,11 @@ local function readUpdate(unit, update, previous)
         for _, id in ipairs(removed) do
             if not isSecret(id) and (not previous.id or previous.id == id) then
                 -- A different Fortitude rank or caster can still cover this member.
-                return scan(unit, previous.id ~= nil and previous.id == id)
+                return scan(unit, previous, previous.id ~= nil and previous.id == id)
             end
         end
     end
-    if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit) end
+    if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit, previous) end
 end
 
 local function memberUnit(member)
@@ -166,7 +179,7 @@ local function tooltipInstance(icon)
     if not icon.shown or not observation or not contains(partyMembers(), icon.member) or not memberVisible(icon.member)
         or memberUnit(icon.member) ~= icon.unit or memberGUID(icon.unit) ~= icon.guid
         or restricted(C_Secrets and C_Secrets.ShouldAurasBeSecret) then return end
-    local _, id = findAura(icon.unit, observation.spell)
+    local _, id = findAura(icon.unit, observation.spell, observation)
     if id and not restricted(C_Secrets and C_Secrets.ShouldUnitAuraInstanceBeSecret, icon.unit, id) then return id end
 end
 
@@ -188,21 +201,53 @@ local function updateTooltip(icon, entering)
     closeTooltip(frame)
 end
 
-local function updateMember(member, icon, unit, update, assignmentOnly)
+local updateMember
+local function scheduleExpiry(guid, observation)
+    local function recheck()
+        if known[guid] ~= observation then return end
+        local remaining = observation.expires - GetTime()
+        if remaining > 0 then
+            C_Timer.After(remaining, recheck)
+            return
+        end
+        local members = partyMembers()
+        for member, icon in pairs(icons) do
+            if contains(members, member) then
+                local unit = memberUnit(member)
+                if icon.guid == guid or memberGUID(unit) == guid then updateMember(member, icon, unit) end
+            elseif icon.guid == guid then
+                setShown(icon, false)
+            end
+        end
+    end
+    C_Timer.After(math.max(0, observation.expires - GetTime()), recheck)
+end
+
+function updateMember(member, icon, unit, update, assignmentOnly)
     local guid = memberGUID(unit)
     local changed = unit ~= icon.unit or guid ~= icon.guid
     if guid and (changed or not assignmentOnly) then
-        local ok, spell, id = pcall(readUpdate, unit, update, known[guid])
-        if ok and spell ~= nil then
-            local previous = known[guid]
-            if not spell or not previous or previous.spell ~= spell or previous.id ~= id then
-                known[guid] = spell and { spell = spell, id = id }
+        local previous = known[guid]
+        local ok, spell, id, expires = pcall(readUpdate, unit, update, previous)
+        if ok then
+            if not id and expires and previous and previous.spell == spell and previous.expires == expires then
+                id = previous.id
+            end
+            if spell and (not previous or previous.spell ~= spell or previous.id ~= id
+                or previous.expires ~= expires) then
+                local observation = { spell = spell, id = id, expires = expires }
+                known[guid] = observation
+                if expires then scheduleExpiry(guid, observation) end
+            -- Keep an elapsed deadline in case a later read obscures it on the same aura.
+            elseif spell == false and not (previous and expired(previous.expires)) then
+                known[guid] = false
             end
         end
     end
     if changed then closeTooltip(icon.frame) end
     icon.guid, icon.unit = guid, unit
-    setShown(icon, guid ~= nil and not not known[guid] and memberVisible(member))
+    local observation = guid and known[guid]
+    setShown(icon, not not observation and not expired(observation.expires) and memberVisible(member))
     if icon.shown then updateTooltip(icon, false) end
 end
 
