@@ -59,18 +59,24 @@ end)
 
 test("a full update with no change keeps the visible drink", function()
     local w = immediate()
-    w:buffs(w:drink(81, 30))
+    local drink = w:drink(81, 30)
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 998 }
+    local fortitude = { spellId = 1243, name = "Power Word: Fortitude", auraInstanceID = 999 }
+    w:buffs(drink, shield, fortitude)
     expect(w.chat, hold)
     w:nextFrame()
     fullUpdate(w)
-    removed(w, 999)
     expect(w.chat, hold)
     w:power(100)
     w:event("PLAYER_STARTED_MOVING")
     fullUpdate(w)
     expect(w.chat, hold)
 
-    w.auras = {}
+    w.secretIndex = 1
+    w.auras = { drink, shield }
+    removed(w, 999)
+    expect(w.chat, hold)
+    w.auras = { shield }
     removed(w, 81)
     expect(w.chat, hold, done)
     removed(w, 81)
