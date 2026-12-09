@@ -921,6 +921,114 @@ local function nativeWarnings(w)
     return frame
 end
 
+for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
+    local origin, destination = unpack(transition)
+    local toggled = origin == destination
+    local change = toggled and "disabling group banners" or ("converting " .. origin .. " to " .. destination)
+    test("interruption clears the original native Hold after " .. change, function()
+        for _, chatEnabled in ipairs({ false, true }) do
+            local sender, start, id = startTaggedBreak(origin, "Party-A")
+            local peer = new(nil, function(w) w.group = origin end)
+            local frame = nativeWarnings(peer)
+            peer:event("GROUP_JOINED", 1, "Party-A")
+            peer:receive(start, "Lin", origin)
+            peer:receive("D3:a1:0", "Paz Other", origin)
+            local original, other = frame.slots[1], frame.slots[2]
+            local native = frame:add()
+            local otherHold = "Hold the pull. Paz Other is eating/drinking."
+            assert(not original.hidden and not other.hidden and not native.hidden)
+
+            sender:nextFrame()
+            if toggled then
+                sender:set("sendBanner", false)
+            else
+                sender.group, peer.group = destination, destination
+                peer:event("GROUP_ROSTER_UPDATE")
+                sender:event("GROUP_ROSTER_UPDATE")
+            end
+            local chatSetting = destination == "PARTY" and "partyChat" or "raidChat"
+            sender:set(chatSetting, chatEnabled)
+            client.setCombat(sender, true)
+            client.setCombat(peer, true)
+            if chatEnabled then sender.addonRestricted = true end
+            sender:buffs()
+            if chatEnabled then
+                expect(sender.markers, origin .. " " .. start)
+                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+                sender.addonRestricted = false
+                sender:event("ADDON_RESTRICTION_STATE_CHANGED")
+            end
+            local clear = "I1:" .. id
+            if sender.markers[2] == destination .. " " .. clear then
+                peer:receive(clear, "Paz Other", destination)
+                peer:receive("I1:a1", "Lin", destination)
+                assert(not original.hidden and not other.hidden and not native.hidden)
+                peer:receive(clear, "Lin", destination)
+            end
+            assert(original.hidden, "the original native Hold is still visible")
+            assert(not other.hidden and not native.hidden)
+            expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
+
+            peer:receive(clear, "Lin", destination)
+            peer:receive("F1:" .. id, "Lin", destination)
+            client.setCombat(peer, false)
+            peer:receive(start, "Lin", destination)
+            client.setCombat(sender, false)
+            sender:set("sendBanner", true)
+            sender.group = origin
+            sender:event("GROUP_ROSTER_UPDATE")
+            sender:event("ADDON_RESTRICTION_STATE_CHANGED")
+            sender:advance(6)
+            expect(peer.warnings, hold, otherHold)
+            expect(peer.sounds, 8959, 8959)
+            expect(peer.printed)
+            expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
+            if chatEnabled then
+                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+            else
+                expect(sender.chat)
+            end
+            assert(sender.blockedCalls == 0)
+
+            peer:event("PLAYER_LOGOUT")
+            local reloaded = new(copySave(peer.api.HoldThePullDB), function(w)
+                w.group, w.reloading = destination, true
+            end)
+            reloaded:event("GROUP_JOINED", 1, "Party-A")
+            reloaded:receive(start, "Lin", destination)
+            reloaded:receive("F1:" .. id, "Lin", destination)
+            expect(reloaded.warnings)
+            expect(reloaded.sounds)
+        end
+    end)
+end
+
+test("a replacement home cannot clear the original native Hold after conversion", function()
+    local sender, start, id = startTaggedBreak("PARTY", "Party-A")
+    local peer = new()
+    local frame = nativeWarnings(peer)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:receive(start, "Lin")
+    local original = frame.slots[1]
+    local native = frame:add()
+
+    peer.group, sender.group = "RAID", "RAID"
+    peer:event("GROUP_ROSTER_UPDATE")
+    sender:event("GROUP_ROSTER_UPDATE")
+    peer:event("GROUP_JOINED", 1, "Party-B")
+    local _, replacement = startTaggedBreak("RAID", "Party-B")
+    peer:receive(replacement, "Lin")
+    sender:nextFrame()
+    client.setCombat(sender, true)
+    sender:buffs()
+    local clear = assert(sender.markers[2]):match("^RAID (I1:%x+)$")
+    assert(clear == "I1:" .. id)
+    peer:receive(clear, "Lin")
+    assert(not original.hidden and not frame.slots[3].hidden and not native.hidden)
+    expect(peer.warnings, hold, hold)
+    expect(peer.sounds, 8959, 8959)
+end)
+
 test("interruption hides just the matching player's native Hold", function()
     local w = new()
     local frame = nativeWarnings(w)
@@ -981,4 +1089,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 73)
+report("Roster security scenarios", 77)
