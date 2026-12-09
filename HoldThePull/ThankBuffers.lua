@@ -1,15 +1,78 @@
--- luacheck: read globals C_Timer.After
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
 
-local cooldown, attemptInterval = 300, 2
-local maxPending, maxPendingAge = 12, 30
-local maxSavedCooldowns = cooldown / attemptInterval
-local pending, nextAttemptAt = {}, 0
+-- Proximity auras from Forever 1.60.1.71346.
+local proximityAuras = {
+    [13159] = true, -- Aspect of the Pack
+    [20043] = true, [20190] = true, -- Aspect of the Wild
+    [1319260] = true, -- Aura of Zeal
+    [23033] = true, [23036] = true, [23574] = true, [23576] = true, -- Battle Standard
+    [427086] = true, [427087] = true, [427088] = true, [427116] = true, [427117] = true, -- Battlefield Genius
+    [427118] = true, [427119] = true, [427120] = true, [427121] = true,
+    [426811] = true, -- Battlefield Inspiration
+    [427089] = true, [427090] = true, [427091] = true, -- Battlemaster Supreme
+    [1292142] = true, -- Benevolence
+    [1302375] = true, -- Blessed
+    [6307] = true, [7804] = true, [7805] = true, [11766] = true, [11767] = true, -- Blood Pact
+    [19746] = true, -- Concentration Aura
+    [414760] = true, -- Corrupted Lightning Shield Totem
+    [414730] = true, -- Corrupted Windfury Totem
+    [465] = true, [643] = true, [1032] = true, [8258] = true, [10290] = true, -- Devotion Aura
+    [10291] = true, [10292] = true, [10293] = true, [17232] = true, [1233344] = true,
+    [8263] = true, -- Elemental Protection Totem Aura
+    [8185] = true, [10534] = true, [10535] = true, -- Fire Resistance
+    [19891] = true, [19899] = true, [19900] = true, -- Fire Resistance Aura
+    [8230] = true, [8250] = true, [10521] = true, [15036] = true, -- Flametongue Totem
+    [25801] = true, -- Frenzy Aura
+    [8182] = true, [10476] = true, [10477] = true, -- Frost Resistance
+    [19888] = true, [19897] = true, [19898] = true, -- Frost Resistance Aura
+    [8836] = true, [10626] = true, [25360] = true, -- Grace of Air
+    [8178] = true, -- Grounding Totem
+    [13589] = true, -- Haste Aura
+    [443464] = true, -- Healing Blossom
+    [5672] = true, [6371] = true, [6372] = true, [10460] = true, [10461] = true, -- Healing Stream
+    [1231903] = true, -- Last Standard
+    [24932] = true, -- Leader of the Pack
+    [5677] = true, [10491] = true, [10493] = true, [10494] = true, [24853] = true, -- Mana Spring
+    [16191] = true, [17355] = true, [17360] = true, [1325257] = true, -- Mana Tide
+    [23759] = true, [23760] = true, [23761] = true, [23762] = true, -- Master Demonologist
+    [24907] = true, -- Moonkin Aura
+    [10596] = true, [10598] = true, [10599] = true, -- Nature Resistance
+    [19726] = true, -- Resistance Aura
+    [7294] = true, [8990] = true, [10298] = true, [10299] = true, [10300] = true, -- Retribution Aura
+    [10301] = true, [13008] = true, [420998] = true, [449669] = true,
+    [20218] = true, -- Sanctity Aura
+    [19876] = true, [19895] = true, [19896] = true, -- Shadow Resistance Aura
+    [25228] = true, -- Soul Link
+    [24529] = true, [1310725] = true, -- Spirit Bond
+    [8072] = true, [8156] = true, [8157] = true, [10403] = true, [10404] = true, -- Stoneskin
+    [10405] = true,
+    [8076] = true, [8162] = true, [8163] = true, [10441] = true, [25362] = true, -- Strength of Earth
+    [7966] = true, [8148] = true, [1288548] = true, -- Thorns Aura
+    [77747] = true, -- Totemic Wrath
+    [25909] = true, -- Tranquil Air
+    [740] = true, [8918] = true, [9862] = true, [9863] = true, [21791] = true, -- Tranquility
+    [25817] = true, [1324542] = true,
+    [439745] = true, -- Tree of Life
+    [19506] = true, [20905] = true, [20906] = true, [1299346] = true, [1299348] = true, -- Trueshot Aura
+    [1310897] = true, -- Voice of Truth
+    [407975] = true, -- Wild Strikes
+    [8515] = true, [10609] = true, [10612] = true, -- Windfury Totem
+    [15108] = true, [15109] = true, [15110] = true, -- Windwall
+}
+
+local deliberateAreaCasts = {
+    [1325968] = true, -- Bloodlust
+    [1259907] = true, -- Drums of War
+    [416863] = true, -- Aura Mastery
+}
+
+local cooldown, combatThankAge, maxDeferredIDs = 300, 30, 12
+local combatThanks, combatCasters = {}, {}
 local deferredIDs = {}
 local lastAttempt, serverAttempts = {}, {}
-local drainScheduled, lastLegacyAttempt
+local nextCooldownExpiry, lastLegacyAttempt = math.huge, nil
 
 local function enabled()
     local db = HoldThePullDB
@@ -29,7 +92,7 @@ local function unitCheck(fn, expected, ...)
 end
 
 local function caster(source)
-    if type(source) ~= "string" or source == "" or not unitCheck(UnitIsUnit, false, "player", source)
+    if not unitCheck(UnitIsUnit, false, "player", source)
         or not unitCheck(UnitIsOwnerOrControllerOfUnit, false, "player", source)
         or not unitCheck(UnitIsPlayer, true, source) then return end
     local raw, surname = UnitName(source)
@@ -71,76 +134,60 @@ local function loadCooldowns()
     db.thankBufferCooldowns = nil
     if not isSecret(saved) and type(saved) == "table" then
         local now, serverNow = GetTime(), GetServerTime()
-        local inspected = 0
         for key, at in pairs(saved) do
             if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
                 and serverNow - at < cooldown and validKey(key) then
-                lastAttempt[key] = now - (serverNow - at)
-                serverAttempts[key] = at
+                local attemptAt = now - (serverNow - at)
+                lastAttempt[key], serverAttempts[key] = attemptAt, at
+                nextCooldownExpiry = math.min(nextCooldownExpiry, attemptAt + cooldown)
                 if key:find("-", 1, true) then
-                    lastLegacyAttempt = math.max(lastLegacyAttempt or -math.huge, lastAttempt[key])
+                    lastLegacyAttempt = math.max(lastLegacyAttempt or -math.huge, attemptAt)
                 end
             end
-            inspected = inspected + 1
-            if inspected >= maxSavedCooldowns then break end
         end
     end
     db.thankBufferServerCooldowns = next(serverAttempts) and serverAttempts or nil
 end
 
 local function pruneCooldowns(now)
-    local count = 0
+    nextCooldownExpiry = math.huge
     for key, at in pairs(lastAttempt) do
         if expired(at, now) then
             lastAttempt[key] = nil
             serverAttempts[key] = nil
         else
-            count = count + 1
+            nextCooldownExpiry = math.min(nextCooldownExpiry, at + cooldown)
         end
     end
-    return count
 end
 
-local function prunePending(now)
-    while pending[1] and now - pending[1].receivedAt > maxPendingAge do
-        table.remove(pending, 1)
-    end
+local function thank(key, name, now)
+    if now >= nextCooldownExpiry then pruneCooldowns(now) end
+    lastAttempt[key], serverAttempts[key] = now, GetServerTime()
+    nextCooldownExpiry = math.min(nextCooldownExpiry, now + cooldown)
+    HoldThePullDB.thankBufferServerCooldowns = serverAttempts
+    pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
 
-local function alreadyPending(key)
-    for _, entry in ipairs(pending) do
-        if entry.key == key then return true end
+local function pruneCombatThanks(now)
+    local first = 1
+    while combatThanks[first] and now - combatThanks[first].receivedAt > combatThankAge do
+        combatCasters[combatThanks[first].key] = nil
+        first = first + 1
     end
-    return false
+    if first == 1 then return end
+    local remaining = {}
+    for index = first, #combatThanks do
+        remaining[#remaining + 1] = combatThanks[index]
+    end
+    combatThanks = remaining
 end
 
-local function drain(now)
-    if #pending == 0 then return end
-    if not enabled() then
-        pending = {}
-        return
-    end
-    if addon.access.inCombat() then return end
-
-    if now >= nextAttemptAt then
-        if pruneCooldowns(now) >= maxSavedCooldowns then
-            pending = {}
-            return
-        end
-        local entry = table.remove(pending, 1)
-        nextAttemptAt = now + attemptInterval
-        lastAttempt[entry.key], serverAttempts[entry.key] = now, GetServerTime()
-        HoldThePullDB.thankBufferServerCooldowns = serverAttempts
-        pcall(C_ChatInfo.PerformEmote, "THANK", entry.name)
-    end
-    if #pending > 0 and not drainScheduled then
-        drainScheduled = true
-        C_Timer.After(nextAttemptAt - now, function()
-            drainScheduled = nil
-            local at = GetTime()
-            prunePending(at)
-            drain(at)
-        end)
+local function finishCombatThanks(now)
+    local thanks = combatThanks
+    combatThanks, combatCasters = {}, {}
+    for _, entry in ipairs(thanks) do
+        if now - entry.receivedAt <= combatThankAge then thank(entry.key, entry.name, now) end
     end
 end
 
@@ -152,41 +199,69 @@ local function deferredIndex(id)
 end
 
 local function defer(id)
-    if #deferredIDs < maxPending and readableID(id) and not deferredIndex(id) then
+    if #deferredIDs < maxDeferredIDs and readableID(id) and not deferredIndex(id) then
         deferredIDs[#deferredIDs + 1] = id
     end
 end
 
-local function queueAura(aura, now, id)
+local function auraField(aura, field)
+    return aura[field]
+end
+
+local function readAuraField(aura, field)
+    local ok, value = pcall(auraField, aura, field)
+    if not ok or isSecret(value) then return nil, true end
+    return value, false
+end
+
+local function handleAura(aura, now, inCombat, id)
     if isSecret(aura) then
-        defer(id)
+        if inCombat then defer(id) end
         return
     end
     if type(aura) ~= "table" then return end
-    if id == nil then id = aura.auraInstanceID end
+    if id == nil then id = readAuraField(aura, "auraInstanceID") end
     -- Once deferred, only a removal or the post-combat lookup settles this instance.
     if deferredIndex(id) then return end
-    local source, helpful = aura.sourceUnit, aura.isHelpful
-    if isSecret(source) then
-        if isSecret(helpful) or helpful == true then defer(id) end
+
+    local spell, hiddenSpell = readAuraField(aura, "spellId")
+    if proximityAuras[spell] then return end
+    local hiddenTiming
+    if not hiddenSpell and not deliberateAreaCasts[spell] then
+        local duration, hiddenDuration = readAuraField(aura, "duration")
+        if duration == 0 then return end
+        local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
+        if expiration == 0 then return end
+        hiddenTiming = hiddenDuration or hiddenExpiration
+    end
+
+    local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
+    if not hiddenHelpful and helpful ~= true then return end
+    local source, hiddenSource = readAuraField(aura, "sourceUnit")
+    if not hiddenSource and (helpful ~= true or type(source) ~= "string" or source == "") then return end
+    if hiddenSource or hiddenSpell or hiddenTiming then
+        if inCombat then defer(id) end
         return
     end
-    if isSecret(helpful) or helpful ~= true or #pending >= maxPending then return end
     local ok, name = pcall(caster, source)
     local key = ok and name and name:lower()
-    if key and expired(lastAttempt[key], now) and not alreadyPending(key)
-        and (expired(lastLegacyAttempt, now) or expired(lastAttempt[legacyKey(key)], now)) then
-        pending[#pending + 1] = { key = key, name = name, receivedAt = now }
+    if not key or not expired(lastAttempt[key], now)
+        or (not expired(lastLegacyAttempt, now) and not expired(lastAttempt[legacyKey(key)], now)) then return end
+    if not inCombat then
+        thank(key, name, now)
+    elseif not combatCasters[key] then
+        combatCasters[key] = true
+        combatThanks[#combatThanks + 1] = { key = key, name = name, receivedAt = now }
     end
 end
 
-local function queueAuraByID(id, now, inCombat)
+local function handleAuraByID(id, now, inCombat)
     if not readableID(id) then return end
     local lookup = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
     if type(lookup) ~= "function" then return end
     local ok, aura = pcall(lookup, "player", id)
     if ok then
-        queueAura(aura, now, id)
+        handleAura(aura, now, inCombat, id)
     elseif inCombat then
         defer(id)
     end
@@ -203,26 +278,29 @@ local function onAura(updateInfo, inCombat)
     if isSecret(full) or full then return end
 
     local now = GetTime()
-    prunePending(now)
+    inCombat = inCombat or addon.access.inCombat()
+    if #combatThanks > 0 then
+        if inCombat then pruneCombatThanks(now) else finishCombatThanks(now) end
+    end
     for _, id in items(deferredIDs[1] and updateInfo.removedAuraInstanceIDs) do
         local index = deferredIndex(id)
         if index then table.remove(deferredIDs, index) end
     end
-    for _, aura in items(updateInfo.addedAuras) do queueAura(aura, now) end
-    for _, id in items(updateInfo.updatedAuraInstanceIDs) do queueAuraByID(id, now, inCombat) end
-    if not inCombat then drain(now) end
+    for _, aura in items(updateInfo.addedAuras) do handleAura(aura, now, inCombat) end
+    for _, id in items(updateInfo.updatedAuraInstanceIDs) do handleAuraByID(id, now, inCombat) end
 end
 
 local function afterCombat()
-    if (#pending == 0 and #deferredIDs == 0) or addon.access.inCombat() then return end
+    if (#combatThanks == 0 and #deferredIDs == 0) or addon.access.inCombat() then return end
     local now = GetTime()
-    prunePending(now)
     local ids = deferredIDs
     deferredIDs = {}
     if enabled() then
-        for _, id in ipairs(ids) do queueAuraByID(id, now, false) end
+        if #combatThanks > 0 then finishCombatThanks(now) end
+        for _, id in ipairs(ids) do handleAuraByID(id, now, false) end
+    else
+        combatThanks, combatCasters = {}, {}
     end
-    drain(now)
 end
 
 addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, afterCombat = afterCombat }

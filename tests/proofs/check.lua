@@ -10,7 +10,7 @@ local expectedChecks = {
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 99,
+    T1 = 330,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1104,7 +1104,7 @@ local function addedBuff(w, index)
     return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index }
 end
 
-prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
+prove("T1 Thank Buffers filters auras and thanks each eligible caster as soon as combat permits", function(check)
     local sources = { "self", "controlled player", "other player", "NPC" }
     cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
         local w = client.new({ thankBuffers = true })
@@ -1119,7 +1119,44 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         local eligible = helpful == true and source == "other player"
         check(#w.emotes == (eligible and 1 or 0), event .. " / " .. source)
     end)
-    cases({ { 1, 12, 13 }, { 0, 29, 30, 31 } }, function(count, age)
+    local auraKinds = {
+        { spell = 465, duration = 120, expiration = 120 },
+        { spell = 1999999, duration = 0, expiration = 120 },
+        { spell = 1999999, duration = 120, expiration = 0 },
+        { spell = 1999999, duration = 120, expiration = 120, eligible = true },
+        { spell = 416863, duration = 0, expiration = 0, eligible = true },
+        { spell = secret, duration = 120, expiration = 120 },
+        { spell = 1243, duration = secret, expiration = 120 },
+        { spell = 1243, duration = 120, expiration = secret },
+    }
+    cases({ auraKinds, { "added", "updated" } }, function(aura, event)
+        local w = client.new({ thankBuffers = true })
+        local buff = addedBuff(w, 1)
+        buff.spellId, buff.duration, buff.expirationTime = aura.spell, aura.duration, aura.expiration
+        w.auras = { buff }
+        local delta = event == "added" and { addedAuras = { buff } } or { updatedAuraInstanceIDs = { 1 } }
+        w:event("UNIT_AURA", "player", delta)
+        local expected = aura.eligible and "THANK Caster1 Vale" or ""
+        check(table.concat(w.emotes) == expected, event .. " / spell " .. tostring(aura.spell))
+    end)
+    local casterCounts = { 1, 12, 13, 40 }
+    cases({ casterCounts, { "one event", "same-frame events" } }, function(count, mode)
+        local w = client.new({ thankBuffers = true })
+        local buffs, expected = {}, {}
+        for index = 1, count do
+            buffs[index] = addedBuff(w, index)
+            expected[index] = ("THANK Caster%d Vale"):format(index)
+            if mode == "same-frame events" then w:event("UNIT_AURA", "player", { addedAuras = { buffs[index] } }) end
+        end
+        if mode == "one event" then w:event("UNIT_AURA", "player", { addedAuras = buffs }) end
+        local attempts = table.concat(expected, "|")
+        check(table.concat(w.emotes, "|") == attempts)
+        w:event("UNIT_AURA", "player", { addedAuras = buffs })
+        check(table.concat(w.emotes, "|") == attempts)
+        w:advance(30)
+        check(table.concat(w.emotes, "|") == attempts)
+    end)
+    cases({ casterCounts, { 0, 29, 30, 31 } }, function(count, age)
         local w = client.new({ thankBuffers = true })
         local buffs = {}
         for index = 1, count do buffs[index] = addedBuff(w, index) end
@@ -1131,11 +1168,13 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         check(#w.emotes == 0)
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        for index = 1, math.min(count, 12) do
-            if index > 1 then w:advance(2) end
-            if age + (index - 1) * 2 <= 30 then check(w.emotes[index] == ("THANK Caster%d Vale"):format(index)) end
+        local expected = age > 30 and 0 or count
+        for index = 1, expected do
+            check(w.emotes[index] == ("THANK Caster%d Vale"):format(index))
         end
-        local expected = age > 30 and 0 or math.min(count, 12, math.floor((30 - age) / 2) + 1)
+        check(#w.emotes == expected)
+        w:event("PLAYER_REGEN_ENABLED")
+        w:advance(30)
         check(#w.emotes == expected)
     end)
     for _, age in ipairs({ 0, 1, 2, 299, 300, 301 }) do
@@ -1149,7 +1188,7 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         w:event("UNIT_AURA", "player", { addedAuras = { buff } })
         w:advance(age)
         w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == (age < 2 and 1 or 2))
+        check(attempts == (age >= 300 and 3 or 2))
         w:advance(2)
         check(attempts == (age >= 300 and 3 or 2))
     end
