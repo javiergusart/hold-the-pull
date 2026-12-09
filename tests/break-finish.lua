@@ -1046,4 +1046,83 @@ test("a whole-second server clock preserves the fraction of expiry grace left on
     end
 end)
 
-report("Break finish scenarios", 50)
+test("a queued finish waits for a readable duration before accepting the same aura again", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, renew in ipairs({ false, true }) do
+            for _, reload in ipairs({ false, true }) do
+                local w = immediate()
+                w:buffs(w:drink(81, 30))
+                w:advance(2)
+                w.locked = true
+                if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+                expect(w.chat, hold)
+                local expires = renew and 60 or 30
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                w:buffs(w:drink(81, expires))
+                if reload then
+                    w:event("PLAYER_LOGOUT")
+                    w = client.new(w.api.HoldThePullDB, function(world)
+                        world.reloading, world.now, world.serverNow, world.locked = true, w.now, w.serverNow, true
+                        world.mana, world.auras = w.mana, { world:drink(81, expires) }
+                        readDuration = world.api.C_UnitAuras.GetAuraDuration
+                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                    end)
+                end
+                w.locked = false
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                if reload then expect(w.chat) else expect(w.chat, hold) end
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                fullUpdate(w)
+                if renew then
+                    if reload then expect(w.chat) else expect(w.chat, hold) end
+                elseif reload then expect(w.chat, done)
+                else expect(w.chat, hold, done) end
+                w:buffs()
+                if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+            end
+        end
+    end
+end)
+
+test("an independent move or confirmed removal can end a drink while its duration is unreadable", function()
+    for _, ending in ipairs({ "movement", "removal" }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+        w:buffs(w:drink(81, 60))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        if ending == "movement" then w:event("PLAYER_STARTED_MOVING") else w:buffs() end
+        expect(w.chat, hold, done)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a hidden companion in a mixed break must be accounted for before sending a queued finish", function()
+    for _, renewal in ipairs({ false, true }) do
+        local w = immediate()
+        local drink = w:drink(81, 30)
+        w:buffs(drink, w:food(82, 30))
+        w:advance(2)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        w.secretIndex = 2
+        w:buffs(drink, w:food(82, renewal and 60 or 30))
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
+        if renewal then expect(w.chat, hold) else expect(w.chat, hold, done) end
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 53)
