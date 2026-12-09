@@ -221,17 +221,18 @@ local function createIcon()
     local icon = { frame = frame, shown = false }
     frame:SetSize(12, 12)
     frame:SetFrameStrata("MEDIUM")
-    if frame.SetMouseClickEnabled and frame.SetMouseMotionEnabled then
-        frame:SetMouseClickEnabled(false)
-        frame:SetMouseMotionEnabled(true)
-    elseif frame.EnableMouseMotion then
-        frame:EnableMouseMotion(true)
-    end
     local texture = frame:CreateTexture(nil, "OVERLAY")
     texture:SetAllPoints(frame)
     texture:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
-    frame:SetScript("OnEnter", function() updateTooltip(icon, true) end)
-    frame:SetScript("OnLeave", closeTooltip)
+    local setClicks = frame.SetMouseClickEnabled or frame.EnableMouse
+    local setMotion = frame.SetMouseMotionEnabled or frame.EnableMouseMotion
+    if setClicks and setMotion then
+        frame:SetScript("OnEnter", function() updateTooltip(icon, true) end)
+        frame:SetScript("OnLeave", closeTooltip)
+        -- Installing hover scripts can enable clicks. Keep targeting on the party frame.
+        setClicks(frame, false)
+        setMotion(frame, true)
+    end
     frame:SetScript("OnUpdate", function()
         local member = icon.member
         if not contains(partyMembers(), member) or not memberVisible(member) then
