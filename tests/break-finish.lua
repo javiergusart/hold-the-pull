@@ -1210,7 +1210,7 @@ end)
 
 test("a hidden companion first seen on reload can outlast the original drink", function()
     for _, signal in ipairs({ "movement", "refill" }) do
-        for _, kind in ipairs({ "food", "drink", "shield" }) do
+        for _, kind in ipairs({ "food", "drink", "shield", "unknown name" }) do
             local w = immediate()
             w:buffs(w:drink(81, 30))
             w:advance(2)
@@ -1221,8 +1221,12 @@ test("a hidden companion first seen on reload can outlast the original drink", f
             w = client.new(w.api.HoldThePullDB, function(world)
                 world.reloading, world.locked, world.secretIndex = true, true, 2
                 world.now, world.serverNow, world.mana = w.now, w.serverNow, w.mana
-                local added = kind == "shield" and { name = "Shield", spellId = 17, auraInstanceID = 82 }
-                    or world[kind](world, 82, 60)
+                local added
+                if kind == "unknown name" then
+                    added = { spellId = 90001, auraInstanceID = 82, expires = 60 }
+                    world.secretIndex = nil
+                elseif kind == "shield" then added = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                else added = world[kind](world, 82, 60) end
                 world.auras = { world:drink(81, 30), added }
             end)
             w.auras, w.secretIndex = { w.auras[2] }, 1
@@ -1231,6 +1235,7 @@ test("a hidden companion first seen on reload can outlast the original drink", f
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             expect(w.chat)
             w.secretIndex = nil
+            if kind == "unknown name" then w.auras[1].name = "Drink" end
             fullUpdate(w)
             if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
             w:buffs()

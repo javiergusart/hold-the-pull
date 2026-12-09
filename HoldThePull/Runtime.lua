@@ -953,7 +953,8 @@ local function checkEnd(owner, readings, event, now)
             owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
         end
     end
-    if (owner.signalEnd or observation.live) and not observation.complete and not observation.removed then
+    if (owner.signalEnd or observation.live)
+        and (observation.missingIdentity or (not observation.complete and not observation.removed)) then
         -- A partial scan can hide a second drink, including on the first scan after reload.
         tracked.anonymous = true
     end
