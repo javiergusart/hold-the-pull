@@ -939,11 +939,15 @@ local function checkEnd(owner, readings, event, now)
         local replacement = observation.anonymous and not tracked.anonymous
         for id, spell in pairs(observation.ids) do
             local original = tracked.ids[id]
-            if not original or (original > 0 and spell > 0 and spell ~= original) then replacement = true end
+            local before = tracked.signalExpires and tracked.signalExpires[id]
+            local expires = observation.expires and observation.expires[id]
+            if not original or (original > 0 and spell > 0 and spell ~= original)
+                or (before and expires and expires > before + 0.001) then replacement = true end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
             owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
+            tracked.signalExpires, tracked.clockOffset = nil, nil
         end
     end
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
@@ -969,6 +973,9 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     if not delivery.holdFrame and owner.phase == "holding"
         and (full or (event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe())) then
+        if not owner.signalEnd and observation.expires then
+            tracked.signalExpires, tracked.clockOffset = observation.expires, GetServerTime() - now
+        end
         owner.signalEnd, owner.doneAt = true, nil
     end
     local mana, _, noManaPool
@@ -1674,6 +1681,20 @@ local function restoreTracked(record)
             break
         end
         restored.ids[id] = spell
+    end
+    local offset, deadlines = tracked.clockOffset, tracked.signalExpires
+    if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
+        and not isSecret(deadlines) and type(deadlines) == "table" then
+        local clockOffset = GetServerTime() - GetTime()
+        -- Server time is rounded to seconds. Keep the original clock if only its rounding changed.
+        if math.abs(clockOffset - offset) < 1 then clockOffset = offset end
+        restored.signalExpires, restored.clockOffset = {}, clockOffset
+        for id in pairs(restored.ids) do
+            local deadline = deadlines[id]
+            if not isSecret(deadline) and type(deadline) == "number" and deadline > 0 and deadline < math.huge then
+                restored.signalExpires[id] = deadline + (offset - clockOffset)
+            end
+        end
     end
     if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
         and not isSecret(tracked.removed) and tracked.removed == true then

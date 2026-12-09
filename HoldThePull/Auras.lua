@@ -105,6 +105,10 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         if not kind then return end
         local ok, expired, expires = pcall(readDuration, id, now)
         expired = ok and expired
+        if expires then
+            observation.expires = observation.expires or {}
+            observation.expires[id] = expires
+        end
         if expired then observation.expired = true else observation.live = true end
         if kind == "drink" then
             local key = knownSpell and spell or 0
