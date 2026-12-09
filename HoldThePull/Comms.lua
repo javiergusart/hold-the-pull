@@ -278,7 +278,8 @@ local function showPeerHold(route, sender, id, isBreakID, previous, message)
         end
         if count >= maxRecentPeerHolds then return end
     end
-    if not addon.banner.show(message) then return end
+    local shown, banner = addon.banner.show(message, false, true)
+    if not shown then return end
     for key, history in pairs(recentPeerHolds) do
         if now >= history.expires then recentPeerHolds[key] = nil end
     end
@@ -288,7 +289,7 @@ local function showPeerHold(route, sender, id, isBreakID, previous, message)
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= knownHome }
     end
-    return true
+    holds[route][sender] = { id = id, home = knownHome, banner = banner }
 end
 
 local function receive(tag, payload, channel, sender)
@@ -316,9 +317,7 @@ local function receive(tag, payload, channel, sender)
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
         local message = strings.warningMessage(name, seconds)
-        if showPeerHold(channel, canonical, id, isBreakID, entries[canonical], message) then
-            entries[canonical] = { id = id, home = knownHome }
-        end
+        showPeerHold(channel, canonical, id, isBreakID, entries[canonical], message)
         return
     end
 
@@ -327,8 +326,12 @@ local function receive(tag, payload, channel, sender)
     if not entry or not finishID or finishID:lower() ~= entry.id or (entry.home and entry.home ~= knownHome) then
         return
     end
-    if kind ~= "F" then
-        if kind == "I" or holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
+    if kind == "I" then
+        addon.banner.hide(entry.banner)
+        finishPeerHold(channel, canonical)
+        return
+    elseif kind == "C" then
+        if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
         return
     end
     local enabled = recipientBannersEnabled()

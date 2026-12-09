@@ -901,4 +901,84 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Roster security scenarios", 69)
+local function nativeWarnings(w)
+    local frame = { messageCounter = 0, slots = {} }
+    function frame:GetSortedMessages() return self.slots end
+    function frame:add(slot)
+        if not slot then
+            slot = { Hide = function(target) target.hidden = true end }
+            self.slots[#self.slots + 1] = slot
+        end
+        self.messageCounter = self.messageCounter + 1
+        slot.messageOrder, slot.hidden = self.messageCounter, false
+        return slot
+    end
+    w.api.RaidWarningFrame = frame
+    w.api.RaidWarningUtil.AddMessage = function(message)
+        frame:add()
+        w.warnings[#w.warnings + 1] = message
+    end
+    return frame
+end
+
+test("interruption hides just the matching player's native Hold", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    local other = frame:add()
+    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1:0", "Paz Other")
+    local lin, paz = frame.slots[2], frame.slots[3]
+    w:receive("I1:a2", "Lin")
+    w:receive("I1:a1", "Mira")
+    assert(not lin.hidden and not paz.hidden and not other.hidden)
+    w:receive("I1:a1", "Lin")
+    w:receive("F1:a1", "Lin")
+    assert(lin.hidden and not paz.hidden and not other.hidden)
+    expect(w.warnings, hold, "Hold the pull. Paz Other is eating/drinking.")
+    expect(w.sounds, 8959, 8959)
+end)
+
+test("interruption hides a Hold and cancels its queued Done during combat", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    w:receive("D3:a1:0", "Lin")
+    client.setCombat(w, true)
+    w:receive("F1:a1", "Lin")
+    assert(not frame.slots[1].hidden)
+    w:receive("I1:a1", "Lin")
+    assert(frame.slots[1].hidden)
+    client.setCombat(w, false)
+    expect(w.warnings, hold)
+    expect(w.sounds, 8959)
+end)
+
+test("interruption leaves a newer native warning in a reused Hold slot", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    w:receive("D3:a1:0", "Lin")
+    local slot = frame.slots[1]
+    frame:add(slot)
+    w:receive("I1:a1", "Lin")
+    w:receive("F1:a1", "Lin")
+    assert(not slot.hidden)
+    expect(w.warnings, hold)
+    expect(w.sounds, 8959)
+end)
+
+test("interruption ignores native slots when AddMessage does not identify exactly one warning", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    local add = w.api.RaidWarningUtil.AddMessage
+    w.api.RaidWarningUtil.AddMessage = function(message)
+        add(message)
+        frame:add()
+    end
+    w:receive("D3:a1:0", "Lin")
+    w:receive("I1:a1", "Lin")
+    w:receive("F1:a1", "Lin")
+    assert(not frame.slots[1].hidden and not frame.slots[2].hidden)
+    expect(w.warnings, hold)
+    expect(w.sounds, 8959)
+end)
+
+report("Roster security scenarios", 73)
