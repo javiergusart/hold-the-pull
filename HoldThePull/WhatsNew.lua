@@ -104,11 +104,17 @@ local function createWindow()
         label:SetWordWrap(true)
         label:SetText(text)
         rows[#rows + 1] = { label = label, inset = inset, gap = gap }
+        return label
     end
+    local noteFont, noteInset = "GameFontHighlightMedium", 16
     for sectionIndex, section in ipairs(changes) do
         addRow(section[1], "GameFontNormalLarge", 0, sectionIndex == 1 and 0 or 17)
         for index = 2, #section do
-            addRow(section[index], "GameFontHighlightMedium", 16, 7)
+            local label = addRow(section[index], noteFont, noteInset, 7)
+            local marker = content:CreateFontString(nil, "OVERLAY", noteFont)
+            marker:SetJustifyH("LEFT")
+            marker:SetPoint("TOPLEFT", label, "TOPLEFT", -noteInset, 0)
+            marker:SetText("- ")
         end
     end
 
