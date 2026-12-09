@@ -65,10 +65,13 @@ local enUS = {
         openWorld = { "Open World", "Allow group break alerts outside instances." },
         thankBuffers = { "Thank Buffers",
             "Try /thank when another player buffs you, even while solo. Skips battlegrounds and arenas." },
-        fortitude = { "Show Fortitude Icon", "Show an icon on raid-style party frames while Fortitude is active." },
+        fortitude = { "Show Fortitude Icon",
+            "See who already has Fortitude. A small icon appears beside party members when the addon detects"
+                .. " Power Word: Fortitude or Prayer of Fortitude. Requires raid-style party frames." },
         minimap = { "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
         showCompartment = { "Show in Addon Compartment",
-            "Turn this off to disable the shortcut. An existing entry stays visible until you reload the UI." },
+            "Adds HoldThePull to the list that opens from the numbered button below the minimap's day/night icon."
+                .. " Turning this off takes effect after you reload your UI." },
         message = { "Group Chat Line", "Edit the line sent when a break starts." },
     },
 }

@@ -81,6 +81,13 @@ test("native settings are in their approved sections with their labels and defau
     assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
     assert(settings.findRow(option, "Show What's New").tooltip:find("/htp whatsnew", 1, true))
     assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
+    local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
+    assert(compartment:find("below the minimap's day/night icon", 1, true)
+        and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+    local fortitude = settings.findRow(option, "Show Fortitude Icon").tooltip
+    assert(fortitude:find("who already has Fortitude", 1, true)
+        and fortitude:find("Power Word: Fortitude or Prayer of Fortitude", 1, true)
+        and fortitude:find("Requires raid-style party frames.", 1, true))
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()
