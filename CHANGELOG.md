@@ -98,6 +98,7 @@
 - The Fortitude icon appears inside the top-right corner of each buffed player's Blizzard raid-style party frame.
 - Hover over the Fortitude icon to see WoW's buff tooltip, with time left when available. The icon can stay visible if WoW can't show the tooltip in combat.
 - The Fortitude icon updates when a party member comes back into range.
+- The Fortitude icon could stay on a party member after the buff ran out. It now rechecks at the end of the buff when WoW shows its time left.
 - The Fortitude icon updates when WoW lets the addon see a party member's buffs again.
 - The icon can clear when Fortitude ends even if WoW can't check the party member's range.
 - Thank Buffers can now thank groupmates whose buffs it used to mistake for your own.
