@@ -209,6 +209,80 @@ test("disabled food with unreadable health cannot strand a drink", function()
     end
 end)
 
+test("an early removal on the Hold frame stays early when checked on the next frame", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 0.06))
+    w:advance(0.005)
+    w:buffs()
+    expect(w.chat, hold)
+    w:nextFrame()
+    expect(w.chat, hold, done)
+end)
+
+test("mana becoming readable after expiry cannot turn an early removal into a natural end", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 5))
+    w:advance(2)
+    w:power(client.secret)
+    w:buffs()
+    w:advance(5)
+    expect(w.chat, hold)
+    w:power(25)
+    expect(w.chat, hold, done)
+end)
+
+test("a natural removal starts its one-second grace while mana is still unreadable", function()
+    for _, delay in ipairs({ 0.5, 2 }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 5))
+        w:advance(4)
+        w:power(client.secret)
+        w:advance(1)
+        w:buffs()
+        w:advance(delay)
+        expect(w.chat, hold)
+        w:power(25)
+        if delay < 1 then
+            w:advance(0.49)
+            expect(w.chat, hold)
+            w:advance(0.02)
+        end
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("removing a listed buff after its verified expiry does not restart the grace period", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        local w = immediate()
+        w:buffs(w[kind](w, 81, 5))
+        w:advance(5)
+        fullUpdate(w)
+        w:advance(0.5)
+        expect(w.chat, hold)
+        w:advance(1.5)
+        w:buffs()
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a predicted deadline alone cannot finish a listed drink with unreadable duration", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 5))
+    w:nextFrame()
+    w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+    w:advance(7)
+    fullUpdate(w)
+    w:advance(2)
+    expect(w.chat, hold)
+    w:buffs()
+    w:advance(1)
+    expect(w.chat, hold, done)
+end)
+
 test("starting a drink in combat waits for an unrestricted observation", function()
     local w = immediate()
     w.combat, w.aurasSecret = true, true
@@ -727,4 +801,4 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 32)
+report("Break finish scenarios", 37)
