@@ -70,8 +70,11 @@ local enUS = {
         thankBuffers = { "Thank Buffers",
             "Try /thank when another player buffs you, even while solo. Skips battlegrounds and arenas." },
         fortitude = { "Show Fortitude Icon",
-            "See who already has Fortitude. A small icon appears beside party members when the addon detects"
-                .. " Power Word: Fortitude or Prayer of Fortitude. Requires raid-style party frames." },
+            "See who has Power Word: Fortitude or Prayer of Fortitude. This setting starts off."
+                .. " The icon appears inside the top-right corner of each buffed player's Blizzard"
+                .. " raid-style party frame."
+                .. " Hover over the icon to see WoW's buff tooltip, with time left when available."
+                .. " The icon can stay visible if WoW can't show the tooltip in combat." },
         minimap = { "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
         showCompartment = { "Show in Addon Compartment",
             "Adds HoldThePull to the list that opens from the numbered button below the minimap's day/night icon."
