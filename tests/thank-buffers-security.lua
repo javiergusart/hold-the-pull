@@ -18,8 +18,18 @@ local function buff(unit, spellId, id)
         isFromPlayerOrPlayerPet = true }
 end
 
+local function timedBuff(unit, spellId, id)
+    local aura = buff(unit, spellId, id)
+    aura.duration, aura.expirationTime = 120, 120
+    return aura
+end
+
 local function added(w, ...)
     w:event("UNIT_AURA", "player", { addedAuras = { ... } })
+end
+
+local function updated(w, ...)
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { ... } })
 end
 
 local combat = client.setCombat
@@ -54,12 +64,61 @@ local function expectRejectedPlayerCheck(checkPlayer)
     expect(w.emotes, "THANK Lin")
 end
 
-test("only a readable true player result permits a thank", function()
+test("only a readable true player result permits a thank and the drink break still runs", function()
     expectRejectedPlayerCheck(function() return false end)
+    expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
-test("a failed player check still lets the drink break run", function()
-    expectRejectedPlayerCheck(function() error("simulated player check failure") end)
+test("proximity auras skip before reading source or timing", function()
+    local spells = {
+        465, 643, 740, 1032, 5672, 5677, 6307, 6371, 6372,
+        7294, 7804, 7805, 7966, 8072, 8076, 8148, 8156, 8157,
+        8162, 8163, 8178, 8182, 8185, 8230, 8250, 8258, 8263,
+        8515, 8836, 8918, 8990, 9862, 9863, 10290, 10291, 10292,
+        10293, 10298, 10299, 10300, 10301, 10403, 10404, 10405, 10441,
+        10460, 10461, 10476, 10477, 10491, 10493, 10494, 10521, 10534,
+        10535, 10596, 10598, 10599, 10609, 10612, 10626, 11766, 11767,
+        13008, 13159, 13589, 15036, 15108, 15109, 15110, 16191, 17232,
+        17355, 17360, 19506, 19726, 19746, 19876, 19888, 19891, 19895,
+        19896, 19897, 19898, 19899, 19900, 20043, 20190, 20218, 20905,
+        20906, 21791, 23033, 23036, 23574, 23576, 23759, 23760, 23761,
+        23762, 24529, 24853, 24907, 24932, 25228, 25360, 25362, 25801,
+        25817, 25909, 77747, 407975, 414730, 414760, 420998, 426811, 427086,
+        427087, 427088, 427089, 427090, 427091, 427116, 427117, 427118, 427119,
+        427120, 427121, 439745, 443464, 449669, 1231903, 1233344, 1288548, 1292142,
+        1299346, 1299348, 1302375, 1310725, 1310897, 1319260, 1324542, 1325257,
+    }
+    local w = world()
+    local reads = 0
+    local fields = { sourceUnit = "target", duration = 120, expirationTime = 120 }
+    local fallback = { __index = function(_, field)
+        local value = fields[field]
+        if value ~= nil then reads = reads + 1 end
+        return value
+    end }
+    for index, spell in ipairs(spells) do
+        local aura = setmetatable(buff(nil, spell, index), fallback)
+        w.auras = { aura }
+        added(w, aura)
+        assert(#w.emotes == 0, ("added proximity spell %d produced %s"):format(spell, w.emotes[1] or ""))
+        updated(w, index)
+        assert(#w.emotes == 0, ("updated proximity spell %d produced %s"):format(spell, w.emotes[1] or ""))
+    end
+    assert(reads == 0)
+
+    local aura = buff("target", 1999999, 1)
+    w.auras = { aura }
+    aura.duration, aura.expirationTime = 0, 120
+    added(w, aura)
+    updated(w, 1)
+    expect(w.emotes)
+    aura.duration, aura.expirationTime = 120, 0
+    added(w, aura)
+    updated(w, 1)
+    expect(w.emotes)
+    aura.expirationTime = 120
+    updated(w, 1)
+    expect(w.emotes, "THANK Lin")
 end)
 
 test("an unavailable identity check cannot authorize a thank", function()
@@ -86,47 +145,100 @@ test("unavailable caster names skip the thank and still announce the drink", fun
     expect(w.chat, "PARTY " .. client.hold)
 end)
 
-test("a solo player thanks the same caster once for two different buffs", function()
-    local w = world({ thankBuffers = true, openWorld = false })
-    added(w, buff("target", 17))
-    expect(w.emotes, "THANK Lin")
-    w:advance(3)
-    added(w, buff("target", 1243))
-    expect(w.emotes, "THANK Lin")
+test("solo and grouped players thank eligible timed buff casters once", function()
+    local spells = {
+        1243, 1126, 19740, 19742, 20217, 6673, 469, -- Fortitude, Mark, Blessings, and Shouts
+        1325968, 1259907, 416863, -- Bloodlust, Drums of War, and Aura Mastery
+    }
+    for _, spell in ipairs(spells) do
+        for _, grouped in ipairs({ false, true }) do
+            local w = world({ thankBuffers = true, openWorld = false }, function(clientWorld)
+                if grouped then clientWorld.group = "PARTY" end
+            end)
+            local aura = timedBuff("target", spell, 1)
+            aura.isFromPlayerOrPlayerPet = false
+            w.auras = { aura }
+            if grouped then updated(w, 1) else added(w, aura) end
+            expect(w.emotes, "THANK Lin")
+            w:advance(3)
+            added(w, buff("target", 17))
+            expect(w.emotes, "THANK Lin")
+        end
+    end
+
+    for _, spell in ipairs({ 1325968, 1259907, 416863 }) do
+        local w = world()
+        w.roster.totem = { "Totem" }
+        local aura = buff("target", spell, 1)
+        aura.duration, aura.expirationTime = 0, 0
+        w.auras = { aura }
+        aura.isHelpful = false
+        added(w, aura)
+        updated(w, 1)
+        expect(w.emotes)
+        aura.isHelpful, aura.sourceUnit = true, "totem"
+        added(w, aura)
+        updated(w, 1)
+        expect(w.emotes)
+        aura.sourceUnit = "target"
+        added(w, aura)
+        expect(w.emotes, "THANK Lin")
+    end
 end)
 
-test("regen resolves the secret source of an added or updated aura by instance ID", function()
-    for _, event in ipairs({ "added", "updated" }) do
-        local touchedSecret = false
-        local w = world(nil, function(clientWorld)
-            for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
-                local read = clientWorld.api[name]
-                clientWorld.api[name] = function(...)
-                    local first, second = ...
-                    if first == client.secret or second == client.secret then touchedSecret = true end
-                    return read(...)
-                end
+local function restrictField(aura, field, throws)
+    if not throws then
+        aura[field] = client.secret
+        return aura
+    end
+    aura[field] = nil
+    return setmetatable(aura, { __index = function(_, key)
+        if key == field then error("restricted aura field") end
+    end })
+end
+
+local function expectRecoverableField(field, throws, event)
+    local touchedSecret = false
+    local w = world(nil, function(clientWorld)
+        for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+            local read = clientWorld.api[name]
+            clientWorld.api[name] = function(...)
+                local first, second = ...
+                if first == client.secret or second == client.secret then touchedSecret = true end
+                return read(...)
             end
-        end)
-        combat(w, true)
-        local hidden = buff(client.secret, 1243, 74)
-        hidden.isHelpful = client.secret
-        w.auras = { hidden }
-        if event == "added" then
-            added(w, hidden)
-        else
-            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
         end
-        expect(w.emotes)
-        assert(not touchedSecret)
-        w:advance(60)
-        w.auras = { buff("target", 1243, 91), buff("focus", 1243, 74) }
-        combat(w, false)
-        expect(w.emotes, "THANK Paz Other")
-        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
-        added(w, w.auras[2])
-        w:advance(2)
-        expect(w.emotes, "THANK Paz Other")
+    end)
+    local function observe(id)
+        local aura = restrictField(timedBuff("target", 1243, id), field, throws)
+        if field == "sourceUnit" then aura.isHelpful = client.secret end
+        w.auras = { aura }
+        if event == "added" then added(w, aura) else updated(w, id) end
+    end
+
+    observe(91)
+    expect(w.emotes)
+    combat(w, true)
+    observe(74)
+    expect(w.emotes)
+    w:advance(60)
+    w.auras = { timedBuff("target", 1243, 91), timedBuff("focus", 1243, 74) }
+    combat(w, false)
+    expect(w.emotes, "THANK Paz Other")
+    updated(w, 74)
+    added(w, w.auras[2])
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+    expect(w.printed)
+    assert(not touchedSecret)
+end
+
+test("regen resolves secret or throwing fields of added and updated auras by instance ID", function()
+    for _, field in ipairs({ "spellId", "duration", "expirationTime", "sourceUnit" }) do
+        for _, event in ipairs({ "added", "updated" }) do
+            expectRecoverableField(field, false, event)
+            expectRecoverableField(field, true, event)
+        end
     end
 end)
 
@@ -145,18 +257,30 @@ test("a mixed aura update processes both casters and shares their cooldowns", fu
     assert(#w.emotes == 2)
 end)
 
-test("a deferred aura that becomes readable during combat is still checked on regen", function()
-    for _, stillHelpful in ipairs({ true, false }) do
+test("regen checks deferred auras again for cast eligibility", function()
+    for _, sample in ipairs({
+        { spell = 1243, expected = "THANK Paz Other" },
+        { spell = 1243, helpful = false },
+        { spell = 1243, source = "totem" },
+        { spell = 465 },
+        { spell = 8258 },
+        { spell = 1999999, duration = 0 },
+        { spell = 1999999, expirationTime = 0 },
+        { spell = client.secret },
+        { spell = 416863, duration = 0, expirationTime = 0, expected = "THANK Paz Other" },
+    }) do
         local w = world()
+        w.roster.totem = { "Totem" }
         combat(w, true)
         added(w, buff(client.secret, 1243, 74))
-        local aura = buff("focus", 1243, 74)
+        local aura = timedBuff("focus", 1243, 74)
         w.auras = { aura }
-        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 74 } })
+        updated(w, 74)
         w:advance(60)
-        aura.isHelpful = stillHelpful
+        aura.spellId, aura.isHelpful, aura.sourceUnit = sample.spell, sample.helpful ~= false, sample.source or "focus"
+        aura.duration, aura.expirationTime = sample.duration or 120, sample.expirationTime or 120
         combat(w, false)
-        if stillHelpful then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
+        if sample.expected then expect(w.emotes, sample.expected) else expect(w.emotes) end
     end
 end)
 
