@@ -16,23 +16,22 @@ local function clearAurasNextFrame(w)
     w:buffs()
 end
 
-test("a default solo drink is quiet and a configured solo break prints both lines", function()
+test("solo meals stay quiet with default settings or an old Only When Grouped value", function()
     local solo = function(w) w.group = nil end
-    local w = immediate(nil, solo)
-    w:buffs(w:drink())
-    w:power(100)
-    expect(w.printed)
-    expect(w.chat)
-    expect(w.markers)
-
-    w = immediate({ onlyGrouped = false }, solo)
-    w:buffs(w:drink())
-    expect(w.printed, "[HoldThePull] " .. hold)
-    w:nextFrame()
-    w:power(100)
-    expect(w.printed, "[HoldThePull] " .. hold, "[HoldThePull] " .. done)
-    expect(w.chat)
-    expect(w.markers)
+    for _, db in ipairs({ {}, { onlyGrouped = true }, { onlyGrouped = false } }) do
+        local w = immediate(db, solo)
+        w:buffs(w:drink(), w:food())
+        w:nextFrame()
+        w:power(100)
+        w:heal(100)
+        w:buffs()
+        expect(w.printed)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings)
+        expect(w.sounds)
+        assert(db.onlyGrouped == nil and w.option.settings.onlyGrouped == nil)
+    end
 end)
 
 test("a drink below the mana threshold finishes once when mana fills", function()
@@ -941,7 +940,7 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
         { finished = true, route = "INSTANCE_CHAT", marker = "abcd" },
         { finished = true, route = "LOCAL", marker = "abcd" },
     }) do
-        local w = immediate({ resumeBreak = resume, onlyGrouped = false }, function(reloaded)
+        local w = immediate({ resumeBreak = resume }, function(reloaded)
             reloaded.group, reloaded.reloading = resume.route == "RAID" and "RAID" or "PARTY", true
         end)
         expect(w.chat)
@@ -1324,7 +1323,7 @@ test("conversion retains late text after aura loss and reload before a fresh bre
 end)
 
 test("leaving group retains Done across reload until the departed home is known", function()
-    local w = immediate({ onlyGrouped = false })
+    local w = immediate()
     w:buffs(w:drink())
     w.group = nil
     w:event("GROUP_ROSTER_UPDATE")
@@ -1471,25 +1470,70 @@ for _, format in ipairs({ "legacy", "current" }) do
     end)
 end
 
-test("local and instance Holds saved by the addon resume without repeating", function()
-    for _, route in ipairs({ "LOCAL", "INSTANCE_CHAT" }) do
-        local group = route ~= "LOCAL" and route or nil
-        local output = group and "chat" or "printed"
-        local prefix = group and group .. " " or "[HoldThePull] "
-        local w = immediate({ onlyGrouped = false }, function(clientWorld) clientWorld.group = group end)
-        w:buffs(w:drink(1, 30))
-        expect(w[output], prefix .. hold)
-        w:event("PLAYER_LOGOUT")
+test("an instance Hold saved by the addon resumes without repeating", function()
+    local w = immediate(nil, function(world) world.group = "INSTANCE_CHAT" end)
+    w:buffs(w:drink(1, 30))
+    expect(w.chat, "INSTANCE_CHAT " .. hold)
+    w:event("PLAYER_LOGOUT")
 
-        w = immediate(w.api.HoldThePullDB, function(reloaded)
-            reloaded.group, reloaded.reloading, reloaded.auras = group, true, { reloaded:drink(1, 30) }
+    w = immediate(w.api.HoldThePullDB, function(world)
+        world.group, world.reloading, world.auras = "INSTANCE_CHAT", true, { world:drink(1, 30) }
+    end)
+    expect(w.chat)
+    w:nextFrame()
+    w:power(100)
+    expect(w.chat, "INSTANCE_CHAT " .. done)
+    expect(w.markers)
+end)
+
+test("reload retires active, finished, deferred and imported solo deliveries", function()
+    local records = {
+        { resumeBreak = { route = "LOCAL", finished = false, zone = "openWorld", kinds = { drink = true } } },
+        { resumeBreak = { route = "LOCAL", finished = true, auraCleared = true, doneAt = 1 } },
+        { resumeBreak = { finished = true, rearm = "clear",
+            deferredFinishes = { ["local"] = { route = "LOCAL", zone = "openWorld", auraCleared = true } } } },
+        { midBreak = { phase = "active", channel = "LOCAL" }, midDrinkChannels = { LOCAL = true } },
+    }
+    for _, db in ipairs(records) do
+        db.onlyGrouped = false
+        local w = immediate(db, function(world)
+            world.group, world.reloading = nil, true
+            if db.resumeBreak and db.resumeBreak.finished == false then world.auras = { world:drink() } end
         end)
-        expect(w[output])
         w:nextFrame()
         w:power(100)
-        expect(w[output], prefix .. done)
+        w:buffs()
+        w:advance(10)
+        w:event("PLAYER_LOGOUT")
+        expect(w.printed)
+        expect(w.chat)
         expect(w.markers)
+        assert(db.onlyGrouped == nil and db.resumeBreak == nil and db.midBreak == nil)
+        w.group, w.mana = "PARTY", 25
+        w:event("GROUP_JOINED", 1, "original")
+        w:buffs(w:drink(12))
+        expect(w.chat, partyHold)
     end
+end)
+
+test("removing a saved solo delivery keeps the original party's pending finish", function()
+    local db = { onlyGrouped = false, partyChat = false, resumeBreak = {
+        route = "LOCAL", finished = false, zone = "openWorld", currentHome = "original",
+        deferredFinishes = { ["home:original"] = {
+            route = "PARTY", home = "original", marker = "abcd", zone = "openWorld", auraCleared = true,
+        } },
+    } }
+    local w = immediate(db, function(world) world.group, world.reloading = nil, true end)
+    w:advance(10)
+    expect(w.printed)
+    w.group = "PARTY"
+    w:event("GROUP_JOINED", 1, "visiting")
+    expect(w.markers)
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    expect(w.markers, "PARTY F1:abcd")
+    expect(w.chat)
+    expect(w.printed)
 end)
 
 test("a marker-only Hold saved by the addon resumes with its original ID", function()
@@ -1662,6 +1706,10 @@ test("changing announcement settings while drinking cannot finish an outstanding
         w:set(unpack(setting))
         expect(w.chat, partyHold)
         w:buffs()
+        if setting[1] == "openWorld" then
+            expect(w.chat, partyHold)
+            w:set("openWorld", true)
+        end
         expect(w.chat, partyHold, partyDone)
     end
 end)
@@ -4820,7 +4868,7 @@ end)
 for _, case in ipairs({
     { name = "party text", group = "PARTY", settings = { sendBanner = false, chatTime = false } },
     { name = "instance text", group = "INSTANCE_CHAT", settings = { chatTime = false } },
-    { name = "solo text", settings = { onlyGrouped = false, chatTime = false } },
+    { name = "raid text", group = "RAID", settings = { sendBanner = false, chatTime = false } },
     { name = "native warning", group = "RAID", settings = { raidWarning = true, chatTime = false } },
     { name = "party text with a restricted banner", group = "PARTY",
         configure = function(w) w.addonRestricted = true end, settings = { chatTime = false } },
@@ -4836,15 +4884,14 @@ for _, case in ipairs({
             world.group, world.leader = case.group, true
             if case.configure then case.configure(world) end
         end)
-        local output = case.group and w.chat or w.printed
-        local prefix = case.group or "[HoldThePull]"
-        local first = (case.settings.raidWarning and "RAID_WARNING" or prefix) .. " " .. (case.settings.message or hold)
+        local startRoute = case.settings.raidWarning and "RAID_WARNING" or case.group
+        local first = startRoute .. " " .. (case.settings.message or hold)
         w:buffs(w:drink(1, 60))
-        expect(output, first)
+        expect(w.chat, first)
         w:advance(1)
         w:buffs()
         w:advance(3)
-        expect(output, first, prefix .. " " .. done)
+        expect(w.chat, first, case.group .. " " .. done)
         expect(w.markers)
         assert(w.blockedCalls == 0)
     end)
@@ -4866,21 +4913,21 @@ test("a short drink sends paired banners when only disabled chat requests an ETA
 end)
 
 for _, case in ipairs({
-    { name = "solo text", prefix = "[HoldThePull]" },
+    { name = "raid text", group = "RAID", prefix = "RAID" },
     { name = "instance text", group = "INSTANCE_CHAT", prefix = "INSTANCE_CHAT" },
     { name = "native warning", group = "RAID", prefix = "RAID_WARNING" },
 }) do
     test(case.name .. " with chat ETA enabled waits for measured gains", function()
-        local w = new({ raidWarning = true, raidChat = false, onlyGrouped = false, bannerCountdown = false },
+        local w = new({ raidWarning = case.prefix == "RAID_WARNING", raidChat = case.prefix == "RAID",
+            sendBanner = false, bannerCountdown = false },
             function(world) world.group, world.leader = case.group, true end)
-        local output = case.group and w.chat or w.printed
         w:buffs(w:drink(1, 60))
         w:advance(0.5)
         w:power(30)
-        expect(output)
+        expect(w.chat)
         w:advance(1)
         w:power(35)
-        expect(output, case.prefix .. " " .. hold .. " (ready in about 13s)")
+        expect(w.chat, case.prefix .. " " .. hold .. " (ready in about 13s)")
         expect(w.markers)
     end)
 end
@@ -5167,4 +5214,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 600)
+report("Drink and food scenarios", 602)

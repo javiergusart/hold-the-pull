@@ -20,13 +20,13 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     end
     expect(iconTextures, "Interface\\AddOns\\HoldThePull\\Media\\icon")
     assert(body:match("\n## SavedVariables: HoldThePullDB\n") and not body:match("|c%x%x%x%x%x%x%x%x"))
-    assert(not body:find("AddonCompartmentFunc", 1, true))
+    assert(not body:lower():find("addoncompartmentfunc", 1, true))
 end)
 
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
-        { "enabled", "Enable HoldThePull", true }, { "onlyGrouped", "Only When Grouped", true },
+        { "enabled", "Enable HoldThePull", true },
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "chatTime", "Include Time to Full", true },
@@ -46,7 +46,7 @@ test("native settings are in their approved sections with their labels and defau
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
     end
     expect(names,
-        "[General]", "Enable HoldThePull", "Only When Grouped", "Show What's New",
+        "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
         "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
@@ -80,7 +80,14 @@ test("native settings are in their approved sections with their labels and defau
     end
     assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
     assert(settings.findRow(option, "Show What's New").tooltip:find("/htp whatsnew", 1, true))
-    assert(settings.findRow(option, "Thank Buffers").tooltip == "Tries /thank when another player buffs you.")
+    assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
+    local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
+    assert(compartment:find("below the minimap's day/night icon", 1, true)
+        and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+    local fortitude = settings.findRow(option, "Show Fortitude Icon").tooltip
+    assert(fortitude:find("who already has Fortitude", 1, true)
+        and fortitude:find("Power Word: Fortitude or Prayer of Fortitude", 1, true)
+        and fortitude:find("Requires raid-style party frames.", 1, true))
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()
@@ -228,20 +235,20 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
     w:set("manaPercent", 45)
-    w:set("onlyGrouped", false)
+    w:set("drinks", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
     row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
-    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.onlyGrouped:GetValue())
+    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == hold)
     w.option.settings.manaPercent:SetValueToDefault()
-    w.option.settings.onlyGrouped:SetValueToDefault()
+    w.option.settings.drinks:SetValueToDefault()
     assert(w.option.settings.manaPercent:GetValue() == 60)
-    assert(w.option.settings.onlyGrouped:GetValue())
+    assert(w.option.settings.drinks:GetValue())
 end)
 
 test("stray bars preserve adjacent text in the saved and outgoing chat line", function()
@@ -348,9 +355,10 @@ test("combat UI preserves an active chat draft when the setting changes", functi
     assert(editor:GetText() == "Wait for the healer." and editor.textWrites == writes + 1)
 end)
 
-test("slash and Settings previews show local banners in the player's raid-warning color", function()
+test("solo slash and Settings previews use the raid-warning color with Open World off", function()
     local red, green, blue = 0.13, 0.42, 0.88
-    local w = new(nil, function(world)
+    local w = new({ openWorld = false }, function(world)
+        world.group = nil
         world.api.ChatTypeInfo = { RAID_WARNING = { r = red, g = green, b = blue } }
         world.api.RaidWarningUtil.AddMessage = function(message, color)
             expect({ color.r, color.g, color.b }, red, green, blue)
@@ -386,59 +394,61 @@ test("local slash commands, minimap button, and one compartment entry", function
     icon:GetScript("OnEnter")(icon)
     assert(minimap.tooltip.lines[1] == "HoldThePull")
     icon:GetScript("OnLeave")(icon)
-    local row = {}
-    entry.funcOnEnter(row)
-    assert(minimap.tooltip:IsOwned(row) and minimap.tooltip.lines[1] == "HoldThePull")
-    entry.funcOnLeave(row)
-    assert(not minimap.tooltip:IsShown())
     w:set("minimap", false)
     assert(not icon:IsShown() and #entries == 1)
     w:set("minimap", true)
     assert(icon:IsShown() and #entries == 1)
     w:set("showCompartment", false)
-    assert(#entries == 1 and icon:IsShown())
-    entry.func(nil, { buttonName = "LeftButton" })
-    entry.func(nil, { buttonName = "RightButton" })
-    expect(w.openedCategories, w.option.id)
-    assert(w.option.settings.enabled:GetValue() == true)
+    assert(api.AddonCompartmentFrame:IsShown() and #entries == 1 and icon:IsShown())
+    local row, description, menu = {}, {}, {}
+    entry.funcOnEnter(row, description)
+    assert(minimap.tooltip:IsOwned(row) and minimap.tooltip:IsShown() and minimap.tooltip.lines[1] == "HoldThePull")
+    entry.funcOnLeave({}, description)
+    assert(minimap.tooltip:IsShown())
+    entry.funcOnLeave(row, description)
+    assert(not minimap.tooltip:IsShown())
+    entry.func(nil, { buttonName = "LeftButton" }, menu)
+    entry.func(nil, { buttonName = "RightButton" }, menu)
+    expect(w.openedCategories, w.option.id, w.option.id)
+    assert(w.option.settings.enabled:GetValue() == false)
     w:set("showCompartment", true)
     w:set("showCompartment", true)
     assert(#entries == 1 and entries[1] == entry)
-    entry.func(nil, { buttonName = "LeftButton" })
-    expect(w.openedCategories, w.option.id, w.option.id)
-    slash("toggle")
-    assert(w.option.settings.enabled:GetValue() == false)
+    entry.func(nil, { buttonName = "LeftButton" }, menu)
+    expect(w.openedCategories, w.option.id, w.option.id, w.option.id)
     slash("help")
     slash("toggle")
+    assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] HoldThePull disabled.",
-        "[HoldThePull] /htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts."
-            .. " /htp whatsnew opens update notes.",
+        "[HoldThePull] /htp opens Settings. /htp test previews the Hold banner on your screen."
+            .. " /htp toggle turns the addon on or off. /htp whatsnew opens the update notes."
+            .. " /htp help shows these commands. /holdthepull works the same way.",
         "[HoldThePull] HoldThePull enabled.")
 end)
 
-test("missing or disabled compartment leaves the minimap button available", function()
-    for _, frameState in ipairs({ "missing", "hidden", "still shown" }) do
+test("compartment registration and the minimap button are independent of native visibility", function()
+    for _, frameState in ipairs({ "missing", "hidden", "test build" }) do
         local compartment
+        local missing = frameState == "missing"
         local w = new(nil, nil, function(world, loaded)
             compartment = world.api.AddonCompartmentFrame
-            if frameState == "missing" then
+            if missing then
                 world.api.AddonCompartmentFrame = nil
             else
-                world.api.C_GameRules.IsGameRuleActive = function(rule)
-                    assert(rule == world.api.Enum.GameRule.UserAddonsDisabled)
-                    return true
-                end
-                if frameState == "still shown" then compartment:Show() else compartment:UpdateDisplay() end
+                compartment.userAddonsDisabled = true
+                compartment.isTestBuild = frameState == "test build"
             end
             loaded()
         end)
         assert(w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull"):IsShown())
-        assert(#compartment.registeredAddons == 0)
+        local entries = compartment.registeredAddons
+        local entry = entries[1]
+        assert(#entries == (missing and 0 or 1) and compartment:IsShown() == (frameState == "test build"))
         w.api.AddonCompartmentFrame = compartment
-        w.api.C_GameRules.IsGameRuleActive = function() return false end
+        compartment.userAddonsDisabled = false
         compartment:UpdateDisplay()
         w.addon.minimap.refresh()
-        assert(compartment:IsShown() and #compartment.registeredAddons == 1)
+        assert(compartment:IsShown() and #entries == 1 and (missing or entries[1] == entry))
     end
 end)
 
@@ -447,6 +457,9 @@ test("an enabled empty compartment accepts its first entry after login", functio
         local w = new({ showCompartment = inCombat }, function(world) world.combat = inCombat end)
         local compartment = w.api.AddonCompartmentFrame
         assert(not compartment:IsShown() and #compartment.registeredAddons == 0)
+        w.api.AddonCompartmentFrame = {
+            RegisterAddon = function(_, entry) compartment:RegisterAddon(entry) end,
+        }
         if inCombat then setCombat(w, false) else w:set("showCompartment", true) end
         assert(compartment:IsShown() and #compartment.registeredAddons == 1)
     end
@@ -531,11 +544,16 @@ test("selected Key Heal, minimap position and shortcut visibility persist after 
     w:set("showCompartment", false)
     w:event("PLAYER_LOGOUT")
 
-    w = start(w.api.HoldThePullDB)
+    w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     assert(w.option.settings.heal:GetValue() == 2061)
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
-    assert(icon:IsShown() and #w.api.AddonCompartmentFrame.registeredAddons == 0)
+    local compartment = w.api.AddonCompartmentFrame
+    assert(icon:IsShown() and not compartment:IsShown() and #compartment.registeredAddons == 0)
+
+    w:event("PLAYER_LOGOUT")
+    w = start(w.api.HoldThePullDB)
+    assert(w.option.settings.showCompartment:GetValue() == false and not w.api.AddonCompartmentFrame:IsShown())
 end)
 
 test("combat UI defers startup registration and runs queued slash actions once", function()
@@ -672,13 +690,17 @@ test("a picked heal uses only insufficientPower and an empty selection stays qui
     expect(w.chat, "PARTY " .. hold)
 end)
 
+local zoneCases = { { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
+    { "none", "openWorld", "PARTY" } }
+
 test("the zone toggles control Hold and PvP is always quiet", function()
-    for _, row in ipairs({ { "party", "dungeons" }, { "raid", "raids" }, { "none", "openWorld" } }) do
-        local zone, toggle = unpack(row)
-        local w = new({ [toggle] = false }, function(clientWorld) clientWorld.zone = zone end)
+    for _, row in ipairs(zoneCases) do
+        local zone, toggle, channel = unpack(row)
+        local w = new({ [toggle] = false }, function(world) world.zone, world.group = zone, channel end)
         w:buffs(w:drink())
         expect(w.chat)
         expect(w.markers)
+        expect(w.printed)
     end
     local w = new(nil, function(clientWorld) clientWorld.zone = "pvp" end)
     w:buffs(w:drink())
@@ -686,6 +708,137 @@ test("the zone toggles control Hold and PvP is always quiet", function()
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings)
+end)
+
+for _, row in ipairs(zoneCases) do
+    local zone, toggle, channel = unpack(row)
+    test("zone " .. toggle .. " gates outgoing chat Hold and Done", function()
+        local w = new({ sendBanner = false, chatTime = false }, function(world)
+            world.zone, world.group = zone, channel
+        end)
+        w:buffs(w:drink())
+        expect(w.chat, channel .. " " .. hold)
+        w:nextFrame()
+        w:set(toggle, false)
+        w:buffs()
+        w:advance(10)
+        expect(w.chat, channel .. " " .. hold)
+        w:set(toggle, true)
+        w:nextFrame()
+        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        expect(w.markers)
+        expect(w.printed)
+    end)
+
+    test("zone " .. toggle .. " gates outgoing banners and keeps the matched Done", function()
+        local function location(world) world.zone, world.group = zone, channel end
+        local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, location)
+        local peer = new(nil, location)
+        sender:set(toggle, false)
+        sender:buffs(sender:drink(11))
+        sender:buffs()
+        expect(sender.markers)
+
+        sender:set(toggle, true)
+        sender:buffs(sender:drink(12))
+        local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
+        local start = "D3:" .. id .. ":0"
+        local warning = "Hold the pull. Lin is eating/drinking."
+        peer:receive(start, "Lin")
+        expect(peer.warnings, warning)
+        expect(peer.sounds, 8959)
+
+        sender:nextFrame()
+        sender:set(toggle, false)
+        sender:buffs()
+        sender:advance(10)
+        expect(sender.markers, channel .. " " .. start)
+
+        sender:set(toggle, true)
+        sender:nextFrame()
+        local finish = "F1:" .. id
+        expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
+        peer:receive(finish, "Lin")
+        peer:receive(finish, "Lin")
+        expect(peer.warnings, warning, done)
+        expect(peer.sounds, 8959)
+        expect(sender.chat)
+        expect(sender.printed)
+    end)
+end
+
+test("a queued native Done waits through a disabled destination and reload", function()
+    local function officer(w)
+        w.zone, w.group, w.leader = "raid", "RAID", true
+    end
+    local w = new({ openWorld = false, raidChat = false, raidWarning = true, sendBanner = false }, officer)
+    w:set("raids", false)
+    w:buffs(w:drink(11))
+    w:buffs()
+    expect(w.chat)
+    w:set("raids", true)
+    w:buffs(w:drink())
+    w:advance(1)
+    w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:event("PLAYER_LEAVING_WORLD")
+    w:event("LOADING_SCREEN_ENABLED")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:event("LOADING_SCREEN_DISABLED")
+    w:advance(8)
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:event("PLAYER_LOGOUT")
+
+    w = new(w.api.HoldThePullDB, function(world)
+        officer(world)
+        world.zone, world.reloading, world.serverNow = "none", true, w.serverNow
+    end)
+    expect(w.chat)
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "raid"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:advance(8)
+    expect(w.chat, "RAID_WARNING " .. done)
+    expect(w.markers)
+    expect(w.sounds)
+end)
+
+test("a suspended Done waits for an enabled zone and the party that heard Hold", function()
+    local w = new({ dungeons = false, partyChat = false, bannerCountdown = false })
+    w:event("GROUP_JOINED", 1, "original")
+    w:buffs(w:drink(11))
+    local id = assert(w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    local start = "PARTY D3:" .. id .. ":0"
+    w:nextFrame()
+    w.locked = true
+    w:buffs()
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:buffs(w:drink(12))
+    w.locked = false
+    w:buffs()
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.markers, start)
+
+    w:event("GROUP_LEFT", 1, "original")
+    w:event("GROUP_JOINED", 1, "visiting")
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    expect(w.markers, start)
+    w:event("GROUP_LEFT", 1, "original")
+    w:event("GROUP_JOINED", 1, "visiting")
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    expect(w.markers, start)
+    w:event("GROUP_LEFT", 1, "visiting")
+    w:event("GROUP_JOINED", 1, "original")
+    expect(w.markers, start, "PARTY F1:" .. id)
+    w:advance(10)
+    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.chat)
 end)
 
 test("instance group text follows party or raid configuration and sends no addon messages", function()
@@ -840,7 +993,7 @@ for _, phase in ipairs({ "active", "pending" }) do
     end
 end
 
-test("instance party departure survives reload until the original party is confirmed", function()
+test("instance party departure survives reload until its original party returns in an enabled zone", function()
     local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
     w:event("GROUP_JOINED", 2, "A")
     w:buffs(w:drink())
@@ -849,6 +1002,7 @@ test("instance party departure survives reload until the original party is confi
     w.group = nil
     w:event("GROUP_LEFT", 2, "A")
     w:buffs()
+    w:set("dungeons", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(world)
@@ -857,7 +1011,13 @@ test("instance party departure survives reload until the original party is confi
     end)
     w:advance(4)
     expect(w.chat)
+    w:event("GROUP_JOINED", 2, "B")
+    expect(w.chat)
+    w:event("GROUP_LEFT", 2, "B")
     w:event("GROUP_JOINED", 2, "A")
+    expect(w.chat)
+    w:set("dungeons", true)
+    w:advance(4)
     expect(w.chat, "INSTANCE_CHAT " .. done)
 end)
 
@@ -1080,7 +1240,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
 end
 
 local function categoryClient(home, instance)
-    return new({ onlyGrouped = false }, function(w)
+    return new(nil, function(w)
         w.group = home or (instance and "INSTANCE_CHAT")
         local groups = { [1] = home, [2] = instance }
         w.api.IsInGroup = function(category) return groups[category or 1] ~= nil end
@@ -1789,8 +1949,7 @@ test("incoming Hold shows the countdown with sound off", function()
     expect(w.sounds)
 end)
 
-for _, row in ipairs({ { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
-    { "none", "openWorld", "PARTY" } }) do
+for _, row in ipairs(zoneCases) do
     local zone, toggle, channel = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
         local warning = "Hold the pull. Lin is eating/drinking, ready in about 5s."
@@ -1809,16 +1968,39 @@ for _, row in ipairs({ { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAI
             expect(w.sounds, 8959)
 
             w:advance(10)
-            w:set(toggle, false)
             w:receive("D3:a2:5", "Lin")
-            w:advance(10)
+            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
+            w:set(toggle, false)
             w:receive("F1:a2", "Lin")
-            expect(messages, prefix .. warning, prefix .. done)
+            w:advance(10)
+            w:receive("D3:a3:5", "Lin")
+            w:receive("F1:a3", "Lin")
+            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
             expect(unused)
-            expect(w.sounds, 8959)
+            expect(w.sounds, 8959, 8959)
         end
     end)
 end
+
+test("recipient discards a combat-deferred Done on entry to a disabled zone", function()
+    local w = new({ dungeons = false })
+    local warning = "Hold the pull. Lin is eating/drinking."
+    w:receive("D3:a1:0", "Lin")
+    setCombat(w, true)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, warning)
+
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    setCombat(w, false)
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, warning)
+    expect(w.sounds, 8959)
+end)
 
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
@@ -2077,4 +2259,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 157)
+report("Settings and messaging scenarios", 166)

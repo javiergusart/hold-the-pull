@@ -42,13 +42,10 @@ return function(env)
     env.Minimap:SetSize(200, 200)
     env.Minimap.HookScript = noop
     env.GetCursorPosition = function() return 100, 200 end
-    env.Enum.GameRule = { UserAddonsDisabled = 1 }
-    env.C_GameRules = { IsGameRuleActive = function() return false end }
     local compartment = widget(env.Minimap)
     compartment.registeredAddons = {}
     function compartment:UpdateDisplay()
-        self.shown = #self.registeredAddons > 0
-            and not env.C_GameRules.IsGameRuleActive(env.Enum.GameRule.UserAddonsDisabled)
+        self.shown = #self.registeredAddons > 0 and (self.isTestBuild or not self.userAddonsDisabled)
     end
     function compartment:RegisterAddon(entry)
         self.registeredAddons[#self.registeredAddons + 1] = entry

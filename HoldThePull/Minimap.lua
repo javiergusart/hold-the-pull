@@ -1,4 +1,4 @@
--- luacheck: read globals AddonCompartmentFrame C_GameRules.IsGameRuleActive Enum.GameRule.UserAddonsDisabled
+-- luacheck: read globals AddonCompartmentFrame
 local addonName, addon = ...
 local access, L = addon.access, addon.strings.enUS
 local broker = LibStub("LibDataBroker-1.1")
@@ -111,22 +111,14 @@ local function refresh()
         icon:Show(addonName)
     end
     local compartment = AddonCompartmentFrame
-    if compartmentRegistered or not HoldThePullDB.showCompartment or not compartment
-        or C_GameRules.IsGameRuleActive(Enum.GameRule.UserAddonsDisabled) then
-        return
-    end
-    -- Allow registration with an empty list even when the compartment reports hidden.
-    if not compartment:IsShown() and (not compartment.registeredAddons or #compartment.registeredAddons ~= 0) then
-        return
-    end
+    if compartmentRegistered or not HoldThePullDB.showCompartment or not compartment then return end
     compartment:RegisterAddon({
         text = addonName,
         icon = media .. "compartment-icon",
         func = function(_, input)
-            if HoldThePullDB.showCompartment then click(nil, input.buttonName) end
+            click(nil, input.buttonName)
         end,
         funcOnEnter = function(frame)
-            if not HoldThePullDB.showCompartment then return end
             local tip = icon.tooltip
             tip:SetOwner(frame, "ANCHOR_LEFT")
             tooltip(tip)
