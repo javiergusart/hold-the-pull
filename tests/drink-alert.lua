@@ -5008,4 +5008,35 @@ test("a Drink refreshed before expiry keeps its initial sampling deadline", func
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
 
-report("Drink and food scenarios", 581)
+for _, delay in ipairs({ 0.5, 1 }) do
+    local beforeExpiry = delay == 0.5
+    local when = beforeExpiry and "before" or "after"
+    test("a successor above the cutoff returns " .. when .. " its observed expiry", function()
+        local w = new()
+        w:buffs(w:drink(1))
+        w:advance(0.25)
+        w.locked = true
+        w:buffs()
+        w:advance(0.75)
+        w:buffs(w:drink(2, 2))
+        w:advance(0.25)
+        w:power(60)
+        w:event("LOADING_SCREEN_ENABLED")
+        w:advance(delay)
+        w.auras, w.locked = { w:drink(2, 40) }, false
+        w:event("LOADING_SCREEN_DISABLED")
+        w:advance(0.5)
+        w:power(61)
+        w:advance(3)
+        if beforeExpiry then
+            assert(w.chat[#w.chat] == partyHold .. " (ready in about 37s)")
+            assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:37$"))
+        else
+            w:buffs()
+            expect(w.chat, partyHold, partyDone)
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+        end
+    end)
+end
+
+report("Drink and food scenarios", 583)
