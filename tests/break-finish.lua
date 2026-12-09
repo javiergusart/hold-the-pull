@@ -2300,4 +2300,249 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 104)
+local interrupted = "Break interrupted, back in the fight."
+
+for _, kind in ipairs({ "drink", "food" }) do
+    test("combat preserves a live " .. kind .. " through a full resource reading", function()
+        local w = immediate()
+        local refill = kind == "drink" and w.power or w.heal
+        w:buffs(w[kind](w, 81, 30))
+        w:nextFrame()
+
+        client.setCombat(w, true)
+        expect(w.chat, hold)
+        w:event("PLAYER_STARTED_MOVING")
+        refill(w, 100)
+        fullUpdate(w)
+        w:advance(2)
+        expect(w.chat, hold)
+        refill(w, 25)
+        client.setCombat(w, false)
+        expect(w.chat, hold)
+
+        refill(w, 100)
+        expect(w.chat, hold, done)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
+for _, evidence in ipairs({ "readable scan", "tracked removal", "after a secret scan", "first seen after combat" }) do
+    test("combat break loss by " .. evidence, function()
+        local w = immediate()
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        client.setCombat(w, true)
+        expect(w.chat, hold)
+
+        if evidence == "readable scan" then
+            w:buffs()
+        elseif evidence == "tracked removal" then
+            w.auras = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }
+            w.secretIndex, w.mana = 1, client.secret
+            removed(w, 81)
+        else
+            w.aurasSecret = true
+            w:buffs()
+            expect(w.chat, hold)
+            w.aurasSecret = false
+            if evidence == "after a secret scan" then fullUpdate(w) end
+        end
+
+        local finish = evidence == "first seen after combat" and done or "PARTY " .. interrupted
+        if evidence == "first seen after combat" then expect(w.chat, hold) else expect(w.chat, hold, finish) end
+        client.setCombat(w, false)
+        fullUpdate(w)
+        expect(w.chat, hold, finish)
+    end)
+end
+
+test("losing one meal aura in combat leaves the companion break active", function()
+    local w = immediate()
+    local food = w:food(82, 30)
+    w:buffs(w:drink(81, 30), food)
+    w:nextFrame()
+    client.setCombat(w, true)
+    w:buffs(food)
+    expect(w.chat, hold)
+    client.setCombat(w, false)
+    expect(w.chat, hold)
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
+for _, action in ipairs({ "stand", "move", "cancel" }) do
+    test("early " .. action .. " out of combat sends Done below full resources", function()
+        local w = immediate()
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        w:nextFrame()
+        expect(w.chat, hold)
+        if action == "move" then
+            w:event("PLAYER_STARTED_MOVING")
+        elseif action == "stand" then
+            w:buffs()
+        else
+            w.auras = {}
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81, 82 } })
+        end
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end)
+end
+
+for _, inCombat in ipairs({ false, true }) do
+    local setting = inCombat and "interruptedMessage" or "doneMessage"
+    test("saved " .. setting .. " reaches the group chat", function()
+        local message = inCombat and "Back to the fight." or "Ready to pull."
+        local w = party({ chatTime = false, bannerCountdown = false, [setting] = message })
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        if inCombat then client.setCombat(w, true) end
+        w:buffs()
+        expect(w.chat, hold, "PARTY " .. message)
+    end)
+end
+
+for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
+    test("combat break loss uses the allowed " .. route .. " chat route", function()
+        for _, chatEnabled in ipairs(route == "RAID" and { false, true } or { true }) do
+            local w = client.new({ chatTime = false, bannerCountdown = false, raidWarning = true,
+                partyChat = chatEnabled, raidChat = chatEnabled, sendBanner = false }, function(world)
+                world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
+            end)
+            w:buffs(w:drink(81, 30))
+            local first = (route == "RAID" and "RAID_WARNING" or route) .. " " .. client.hold
+            expect(w.chat, first)
+            w:advance(6)
+            client.setCombat(w, true)
+            w:buffs()
+            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
+            else expect(w.chat, first) end
+            client.setCombat(w, false)
+            w:advance(6)
+            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
+            else expect(w.chat, first) end
+            expect(w.markers)
+        end
+    end)
+end
+
+test("combat break loss clears only the matching peer receipt without a banner or sound", function()
+    for _, matches in ipairs({ false, true }) do
+        local sender = party({ chatTime = false, bannerCountdown = false, partyChat = false })
+        local peer = client.new({ chatTime = false, bannerCountdown = false }, function(w)
+            w.zone = "party"
+            w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+        end)
+        sender:event("GROUP_JOINED", 1, "Party-A")
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        sender:buffs(sender:drink(81, 30))
+        local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
+        assert(start)
+        local warning = "Hold the pull. Mira is eating/drinking."
+        peer:receive(start, "Mira")
+        expect(peer.warnings, warning)
+
+        sender:nextFrame()
+        client.setCombat(sender, true)
+        sender:buffs()
+        local clear = "I1:" .. id
+        expect(sender.markers, "PARTY " .. start, "PARTY " .. clear)
+        expect(sender.chat)
+        client.setCombat(peer, true)
+        peer:receive("F1:" .. id, "Mira")
+        peer:receive(clear, "Paz Other")
+        peer:receive("I1:abc", "Mira")
+        peer:receive(clear, "Mira", "RAID")
+        if matches then
+            peer:receive(clear, "Mira")
+            peer:receive(clear, "Mira")
+        end
+        client.setCombat(peer, false)
+        peer:receive("F1:" .. id, "Mira")
+        peer:receive(start, "Mira")
+        if matches then expect(peer.warnings, warning) else expect(peer.warnings, warning, client.done) end
+        expect(peer.sounds, 8959)
+        expect(peer.printed)
+    end
+end)
+
+for _, chatLocked in ipairs({ false, true }) do
+    local restricted = chatLocked and "chat and the silent clear" or "the silent clear"
+    test("combat break loss sends chat once when " .. restricted .. " must wait through reload", function()
+        local w = immediate()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:buffs(w:drink(81, 30))
+        local start, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
+        assert(start)
+        w:nextFrame()
+        w.locked, w.addonRestricted = chatLocked, true
+        client.setCombat(w, true)
+        w:buffs()
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if chatLocked then expect(w.chat, hold) else expect(w.chat, hold, "PARTY " .. interrupted) end
+        expect(w.markers, "PARTY " .. start)
+        assert(w.blockedCalls == 0)
+        w:event("PLAYER_LOGOUT")
+
+        local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+            world.reloading, world.addonRestricted, world.combat = true, true, true
+            world.locked, world.zone, world.serverNow = chatLocked, "party", w.serverNow
+        end, function(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            world:event("GROUP_JOINED", 1, "Party-A")
+            world:event("GROUP_ROSTER_UPDATE")
+            world:event("PLAYER_ENTERING_WORLD", false, true)
+        end)
+        expect(reloaded.chat)
+        expect(reloaded.markers)
+        reloaded.locked, reloaded.addonRestricted = false, false
+        reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(reloaded.markers, "PARTY I1:" .. id)
+        if chatLocked then expect(reloaded.chat, "PARTY " .. interrupted) else expect(reloaded.chat) end
+        client.setCombat(reloaded, false)
+        reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(reloaded.markers, "PARTY I1:" .. id)
+        if chatLocked then expect(reloaded.chat, "PARTY " .. interrupted) else expect(reloaded.chat) end
+        assert(reloaded.blockedCalls == 0)
+    end)
+end
+
+test("combat break loss never announces to a replacement group", function()
+    local w = immediate()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:buffs(w:drink(81, 30))
+    local start = assert(w.markers[1])
+    w:nextFrame()
+    client.setCombat(w, true)
+    w.group = nil
+    w:event("GROUP_LEFT", 1, "Party-A")
+    w.group = "PARTY"
+    w:event("GROUP_JOINED", 1, "Party-B")
+    w:buffs()
+    client.setCombat(w, false)
+    fullUpdate(w)
+    expect(w.chat, hold)
+    expect(w.markers, start)
+end)
+
+test("death and regen do not finish an already interrupted break again", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    client.setCombat(w, true)
+    w:buffs()
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    local clear = assert(w.markers[2])
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    client.setCombat(w, false)
+    w.dead = false
+    fullUpdate(w)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    expect(w.markers, w.markers[1], clear)
+end)
+
+report("Break finish scenarios", 123)
