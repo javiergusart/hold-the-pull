@@ -116,15 +116,21 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
             observeAura(seen, kind, id, expires)
         end
     end
+    local function markHidden(index)
+        slots.hidden = (slots.hidden or 0) + 1
+        observation.hidden = observation.hidden or {}
+        observation.hidden[index] = true
+    end
     for index = 1, 255 do
         local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
         if isSecret(hidden) or hidden ~= false then
-            slots.hidden = (slots.hidden or 0) + 1
+            markHidden(index)
         else
             local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
             if isSecret(aura) or (aura and readAura(aura)) then
-                slots.hidden = (slots.hidden or 0) + 1
+                markHidden(index)
             elseif not aura then
+                observation.reachedEnd = true
                 return seen, slots.hidden ~= nil, slots
             end
         end
@@ -710,7 +716,9 @@ end
 
 local function observeEnd(tracked, observation, auraUpdate)
     if not observation.unrestricted then
-        if auraUpdate then tracked.removed = nil end
+        if auraUpdate and tracked.removed then
+            tracked.anonymous, tracked.removed, tracked.hidden = true, nil, nil
+        end
         return
     end
     local ids = tracked.ids
@@ -724,7 +732,7 @@ local function observeEnd(tracked, observation, auraUpdate)
     end
     local removed = readable and not observation.missingIdentity and observation.removed
     if observation.drink or observation.food then
-        tracked.removed = nil
+        tracked.removed, tracked.hidden = nil, nil
         tracked.drink = tracked.drink or observation.drink
         tracked.food = tracked.food or observation.food
         local replace = complete and readable
@@ -747,7 +755,12 @@ local function observeEnd(tracked, observation, auraUpdate)
         end
         return false
     end
-    if observation.missingIdentity or (auraUpdate and (not readable or not (observation.fullUpdate or removed))) then
+    -- A slot that became unreadable after the removal can conceal a new Food or Drink.
+    local lostVisibility = tracked.removed and (not observation.reachedEnd
+        or (observation.hidden and not allVisible(observation.hidden, tracked.hidden)))
+    local uncertainUpdate = auraUpdate and not (readable and (observation.fullUpdate or removed))
+    if lostVisibility or observation.missingIdentity or uncertainUpdate then
+        if tracked.removed then tracked.anonymous = true end
         tracked.removed = nil
     elseif removed and not tracked.removed then
         if next(ids) and not tracked.anonymous and allVisible(ids, removed) then
@@ -756,6 +769,7 @@ local function observeEnd(tracked, observation, auraUpdate)
             for id in pairs(removed) do ids[id] = nil end
         end
     end
+    tracked.hidden = tracked.removed and observation.reachedEnd and observation.hidden or nil
     return readable and (complete or tracked.removed)
 end
 

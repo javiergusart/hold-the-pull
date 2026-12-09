@@ -1598,6 +1598,8 @@ local function restoreTracked(record)
     if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
         and not isSecret(tracked.removed) and tracked.removed == true then
         restored.removed = true
+        local hidden = readDrinkIDs(tracked.hidden)
+        restored.hidden = hidden and hidden.ids
     end
     return restored
 end
