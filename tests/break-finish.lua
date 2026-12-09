@@ -243,6 +243,52 @@ test("a queued finish cannot use a timed meal's refill after it becomes untimed"
     end
 end)
 
+for _, kind in ipairs({ "drink", "food" }) do
+    test("a fresh finish after a hidden " .. kind .. " update closes the original Hold", function()
+        local settings = { "hidden meal slot", "start toggle off" }
+        if kind == "drink" then settings[#settings + 1] = "zero mana threshold" end
+        for _, setting in ipairs(settings) do
+            local signals = { "none", "movement" }
+            if setting == "hidden meal slot" then signals[#signals + 1] = "refill" end
+            for _, signal in ipairs(signals) do
+                local w = immediate()
+                local refill = kind == "drink" and w.power or w.heal
+                local meal = w[kind](w, 137, 30)
+                w:buffs(meal)
+                w:advance(0.25)
+                w.locked = true
+                refill(w, 100)
+                expect(w.chat, hold)
+
+                if setting == "start toggle off" then w:set(kind .. "s", false)
+                elseif setting == "zero mana threshold" then w:set("manaPercent", 0) end
+                w:advance(0.25)
+                if setting == "hidden meal slot" then w.secretIndex = 1 end
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                meal.expires = 30.5
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 137 } })
+                w:advance(0.125)
+                w.secretIndex = nil
+                refill(w, 74)
+                w:advance(0.125)
+                if signal == "movement" then w:event("PLAYER_STARTED_MOVING")
+                elseif signal == "refill" then refill(w, 100) end
+                expect(w.chat, hold)
+
+                w:advance(0.125)
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                w.locked = false
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                if signal == "none" then expect(w.chat, hold) else expect(w.chat, hold, done) end
+                fullUpdate(w)
+                w:buffs()
+                expect(w.chat, hold, done)
+            end
+        end
+    end)
+end
+
 test("a mixed meal needs both resources to refill while seated", function()
     for _, manaFirst in ipairs({ true, false }) do
         local w = immediate()
@@ -1852,4 +1898,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 83)
+report("Break finish scenarios", 85)
