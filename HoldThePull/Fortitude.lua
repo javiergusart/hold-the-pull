@@ -114,19 +114,47 @@ local function assignmentChanged(member)
     if enabled and icon then updateMember(member, icon, nil, true) end
 end
 
+local iconSize = 12
+
+local function iconAnchor(party)
+    local editor = EditModeManagerFrame
+    local horizontal = editor and editor.ShouldRaidFrameUseHorizontalRaidGroups
+        and editor:ShouldRaidFrameUseHorizontalRaidGroups(party.groupType)
+    if not isSecret(horizontal) and horizontal == true then
+        -- The horizontal row reserves 14 units above its members for the party title.
+        return "BOTTOMRIGHT", "TOPRIGHT", -1, 1
+    end
+    local right, screen = party:GetRight(), UIParent and UIParent:GetRight()
+    if not isSecret(right) and type(right) == "number" and not isSecret(screen) and type(screen) == "number"
+        and (right + iconSize + 1) * party:GetEffectiveScale() > screen * UIParent:GetEffectiveScale() then
+        return "RIGHT", "LEFT", -1, 0
+    end
+    return "LEFT", "RIGHT", 1, 0
+end
+
 local function prepare()
-    local members = CompactPartyFrame and CompactPartyFrame.memberUnitFrames
+    local party = CompactPartyFrame
+    local members = party and party.memberUnitFrames
     if not members then return end
+    local ok, point, relativePoint, x, y = pcall(iconAnchor, party)
+    if not ok then return end
     for _, member in ipairs(members) do
-        if not icons[member] then
+        local icon = icons[member]
+        if not icon then
             local overlay = CreateFrame("Frame", nil, member)
-            overlay:SetPoint("BOTTOMLEFT", member, "TOPRIGHT", 1, 1)
-            overlay:SetSize(12, 12)
+            overlay:SetSize(iconSize, iconSize)
+            overlay:SetClampedToScreen(true)
             local texture = overlay:CreateTexture(nil, "OVERLAY")
             texture:SetAllPoints(overlay)
             texture:SetTexture("Interface\\Icons\\Spell_Holy_WordFortitude")
             texture:Hide()
-            icons[member] = { texture = texture }
+            icon = { overlay = overlay, texture = texture }
+            icons[member] = icon
+        end
+        if icon.point ~= point then
+            icon.overlay:ClearAllPoints()
+            icon.overlay:SetPoint(point, member, relativePoint, x, y)
+            icon.point = point
         end
     end
 end
@@ -136,9 +164,14 @@ local function partyGenerated()
     if enabled then refresh() end
 end
 
-local function hook(name, callback)
-    if not hooks[name] and type(_G[name]) == "function" and hooksecurefunc then
-        hooksecurefunc(name, callback)
+local function layoutChanged(group)
+    if group == CompactPartyFrame then partyGenerated() end
+end
+
+local function hook(name, callback, owner)
+    local target = owner or _G
+    if not hooks[name] and type(target[name]) == "function" and hooksecurefunc then
+        hooksecurefunc(target, name, callback)
         hooks[name] = true
     end
 end
@@ -152,6 +185,8 @@ function refresh()
             hook("CompactUnitFrame_SetUnit", assignmentChanged)
             hook("CompactUnitFrame_UpdateUnitEvents", assignmentChanged)
             hook("CompactPartyFrame_Generate", partyGenerated)
+            hook("CompactRaidGroup_UpdateLayout", layoutChanged)
+            if PartyFrame then hook("OnAnyEditModeSystemAnchorChanged", partyGenerated, PartyFrame) end
             prepare()
         end
     end
