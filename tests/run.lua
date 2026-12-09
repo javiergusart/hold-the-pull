@@ -2072,4 +2072,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 155)
+report("Settings and messaging scenarios", 157)
