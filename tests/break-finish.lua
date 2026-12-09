@@ -195,6 +195,21 @@ test("plain water waits for readable mana after the aura is gone", function()
     w:nextFrame()
     w:power(100)
     expect(w.chat, hold, done)
+
+    w = immediate()
+    w:buffs(w:drink(81, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:power(client.secret)
+    w.auras = { { spellId = 17, name = "Power Word: Shield", auraInstanceID = 91 } }
+    w.secretIndex = 1
+    removed(w, 81)
+    expect(w.chat, hold)
+    w:power(25)
+    w:nextFrame()
+    expect(w.chat, hold, done)
+    fullUpdate(w)
+    expect(w.chat, hold, done)
 end)
 
 report("Break finish scenarios", 7)
