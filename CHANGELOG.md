@@ -2,20 +2,47 @@
 
 ## v1.1.0
 
-- Fixed an immediate Done when you sat down at full health or drank with unreadable mana. Moving, finishing your refill, or losing the last food or drink buff can end the alert. If plain water ends while mana is hidden, the addon checks again when mana becomes readable.
-- A new drink keeps a waiting Done quiet until the break ends. The original group can still receive its finish message. A refreshed drink cannot use the previous drink's refill.
-- If WoW hides a food or drink buff when you move, the addon remembers the move and checks again before sending Done. Entering combat or changing a setting preserves the one-second wait after a natural expiry.
-- A biscuit can finish when mana refills and health first reads full. Changing a food or drink setting during a mixed meal keeps both tracked bars in the refill check.
-- Restored time estimates when group chat becomes available or you start a fresh drink. Two separate breaks close together can each play their Hold banner sound.
-- Short breaks now get a Hold even if the only time estimate you enabled belongs to a chat line or banner you turned off.
-- When the addon recognizes the original group and sender after a UI reload, a party or raid member can receive the silent Done for a Hold they saw. If Done already appeared, a repeat of that Hold stays quiet during the ten-second replay window.
-- Group banners now recognize characters with surnames. Banners and `/htp test` follow your WoW surname display setting.
-- The wider **Group Chat Line** box gives you more room to edit your custom message. Hover over it to read the full draft.
-- **Extras** is now at the bottom of Settings. Your **Thank Buffers** setting carries over.
-- **Thank Buffers** now tries to thank players who buff you using their full character names, even when you're solo.
-- If a buff lookup fails during combat, Thank Buffers can check the same buff again afterward.
-- Turn on **Show Fortitude Icon** in Extras to see Power Word: Fortitude or Prayer of Fortitude on raid-style party frames. It starts off. The icons refresh when the game makes aura readings available again.
-- A **What's New** window shows the changes the first time you log in with a new version.
+### New
+- A What's New window opens once per version across your characters and waits until after combat to appear.
+- Turn off Show What's New in General to stop automatic update notes. You can still read them with /htp whatsnew.
+
+### Improved
+- A fresh install records the current version and skips the What's New window.
+- The Group Chat Line editor fills the space beside Reset, and hovering over the row shows your full draft.
+- Settings tooltips now explain when Done is sent, how hidden mana and a 0% cutoff affect drink alerts, and which banners play a sound.
+- Group banners, Preview Banner and /htp test now follow your WoW surname display setting.
+- Installs from source now show 1.1.0 in WoW's AddOns list.
+
+### Fixed
+- Hold banners now recognize groupmates with surnames, including two players who share a first name.
+- An unreadable name in the group no longer hides a banner from another member the addon can identify.
+- Sitting down to eat at full health no longer posts Done alongside Hold.
+- Hidden mana no longer ends a drink early, and if plain water runs out while mana is hidden, Done can wait for a readable mana value.
+- When WoW hides a buff that might still be part of your meal, Done can wait for a clearer reading.
+- A refill ends a biscuit break that tracks both bars only when both are full and at least one actually refilled, even if you turn off new food or drink alerts mid-meal.
+- Combat, death, loading screens and changes to your group or alert settings no longer end an announced break on their own.
+- Moving while WoW hides your meal buff now counts once the addon can confirm it was still the same meal.
+- A refreshed or replacement drink no longer gets credit for a refill that belonged to the previous drink.
+- Starting another drink while Done is waiting no longer tells the group you're finished in the middle of the new break.
+- A naturally expired buff keeps its one-second wait for Done across combat, a settings change, a party-to-raid conversion or a UI reload.
+- If your regular group and instance group each received a Hold, each can now get its own Done when you return to that group.
+- A short break no longer goes unannounced while the addon waits for an estimate that your chat line or banner cannot show.
+- A raid warning that becomes available no longer has to wait for a fallback banner's countdown estimate.
+- When one drink runs out while the addon is estimating, its replacement now gets time to measure its own refill.
+- A drink that qualified before a loading screen can still send its timed Hold if it refreshes before WoW identifies the zone.
+- Two breaks close together from the same player can now each show a Hold banner and play its sound.
+- After you reload, you can now see the silent Done for an earlier Hold banner if the addon recognizes the group and sender before Done arrives.
+- Repeats of a finished Hold stay quiet for ten seconds after Done, even if the break was long or you reload in the same group.
+
+### Extras
+These are optional settings outside the main Hold and Done job.
+- New: Turn on Show Fortitude Icon in Extras to mark players with Power Word: Fortitude or Prayer of Fortitude on Blizzard's raid-style party frames.
+- New: The Fortitude icon starts off, follows your party layout and updates when a member comes back into range or their buffs become readable again.
+- Improved: Extras is now at the bottom of Settings and keeps your Thank Buffers preference.
+- Fixed: Thank Buffers now tries to thank groupmates whose buffs it used to mistake for your own.
+- Fixed: Thank Buffers now uses the caster's full character name for /thank, keeping players who share a first name separate.
+- Fixed: Thank Buffers now checks refreshed buffs it used to miss.
+- Fixed: If combat hides who buffed you, Thank Buffers can now check again after combat while the buff is still active.
 
 ## v1.0.0 — 5 December 2026
 
