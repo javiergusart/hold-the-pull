@@ -420,7 +420,7 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEn
     raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
     rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
-    homeBreakAvailable = homeBreakAvailable, admitDelivery = admitDelivery,
+    admitDelivery = admitDelivery,
     homeHistory = function() return senderHomeID or restoredHomeID, lastDepartedHomeID end,
     restoreHomeHistory = restoreHomeHistory,
     pendingReturnHome = function() return returnHomeID end,
