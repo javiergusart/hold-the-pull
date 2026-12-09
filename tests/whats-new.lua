@@ -83,8 +83,10 @@ test("a 1.0.0 save without version fields sees the upgrade at login", function()
     w:event("PLAYER_LOGIN")
     assert(#w.windows == 1 and w.windows[1].shown and w.db.lastSeenVersion == "1.1.0")
     local text = table.concat(w.text, "\n")
-    for _, change in ipairs({ "1.1.0", "surnames", "thank players", "/htp test", "Group Chat Line",
-        "Extras", "Thank Buffers", "Fortitude", "raid-style party frames", "off by default" }) do
+    for _, change in ipairs({ "What's New in Hold the Pull 1.1.0", "full health", "hidden mana", "distinct Hold",
+        "reload your UI", "matching silent Done", "Show What's New", "/htp whatsnew", "\n\nExtras\n\n",
+        "Thank Buffers", "mistook a groupmate's buff for your own", "caster's full name", "Show Fortitude Icon",
+        "raid-style party frames" }) do
         assert(text:find(change, 1, true), change)
     end
 end)
