@@ -53,15 +53,15 @@ Combat, death, a loading screen, or a change of group or settings won't end a me
 | Solo | Hold and Done stay quiet. You can still use the commands and turn on optional Extras. |
 | PvP instance | Break alerts stay silent. |
 
-Use **Where It's Active** to choose where breaks can announce while you're grouped. **Open World**, **Dungeons**, and **Raids** start on. In each enabled zone, Hold uses the chat, raid warning, or banner your group type and settings allow.
+Use **Where It's Active** to choose where breaks can announce while you're grouped. **Open World**, **Dungeons**, and **Raids** start on. In each enabled zone, Hold uses the chat, raid warning, or banner your group type and settings allow. Your zone settings also control incoming addon banners. Other players’ group chat and native raid warnings follow WoW’s own settings.
 
 If you lead or assist a regular raid, you can enable **Raid Warning When Lead or Assist**. When your rank and the five-second warning interval allow it, Hold uses WoW's native raid warning and skips the addon banner. Otherwise it can use the enabled raid chat line or addon banner.
 
 Each distinct addon Hold banner can play the raid-warning sound, even for two breaks close together. A repeat of the currently displayed Hold stays quiet. Banners and previews follow your WoW surname display setting. If WoW's banner display is unavailable, an incoming banner can print in your own chat.
 
-Done goes to the group that got Hold and prefers ordinary chat. If that chat is off, Done can use the original banner or raid warning. A matching **Done banner is silent** and needs **Send Banner to Group** on. A native warning still needs the raid-warning setting, rank and interval. If your party converts to a raid or back, Done needs chat enabled for the new group type.
+Done goes to the group that got Hold and prefers ordinary chat. If that chat is off, Done can use the original banner or raid warning. A **Done banner is silent**. It needs **Send Banner to Group** on at the sender and a matching Hold still remembered by the recipient. Entering a zone with alerts off can clear that Hold. A native warning still needs the raid-warning setting, rank and interval. If your party converts to a raid or back, Done needs chat enabled for the new group type.
 
-If your regular group and instance group each got a Hold, each can get its own Done when you return. After `/reload`, you can still see a matching Done banner if the addon recognizes the original group and sender before Done arrives. A repeat of that finished Hold stays quiet for ten seconds after Done.
+If your regular group and instance group each got a Hold, each can get its own Done when you return. After `/reload`, you can still see a matching Done banner if the addon recognizes the original group and sender before Done arrives. Once your addon matches Done to that Hold, it ignores repeats of the same Hold for ten seconds.
 
 ## Settings and commands
 
@@ -71,12 +71,12 @@ Both `/htp` and `/holdthepull` open Settings and accept the same commands. Openi
 | --- | --- |
 | `/htp help` | Prints command help in your chat. |
 | `/htp test` | Runs **Preview Banner**, using your banner sound setting. |
-| `/htp toggle` | Switches **Enable HoldThePull** on or off. |
+| `/htp toggle` | Switches **Enable HoldThePull** on or off. A break already announced can still send Done. |
 | `/htp whatsnew` | Opens the notes for the installed version. |
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| General | **Enable HoldThePull** | On | Sends new break alerts and shows banners from other players. |
+| General | **Enable HoldThePull** | On | Enables new Holds, incoming banners and your selected Extras. Turning it off lets an already announced break finish. |
 | General | **Show What's New** | On | Opens unread update notes automatically once the conditions above are met. |
 | Announcements | **Announce When Drinking** | On | Sends Hold for a qualifying drink. |
 | Announcements | **Announce When Eating** | On | Sends Hold for recognized food. |
