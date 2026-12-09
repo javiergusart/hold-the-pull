@@ -19,6 +19,77 @@ local function removed(w, id)
     w:event("UNIT_AURA", "player", { isFullUpdate = false, removedAuraInstanceIDs = { id } })
 end
 
+test("moving after the Hold frame finishes even with the drink still visible", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, done)
+    fullUpdate(w)
+    w:advance(3)
+    w:power(30)
+    w:event("PLAYER_STARTED_MOVING")
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
+for _, kind in ipairs({ "drink", "food" }) do
+    test("refilling " .. kind .. " while seated sends one Done", function()
+        local w = immediate()
+        w:buffs(w[kind](w, 81, 30))
+        expect(w.chat, hold)
+        w:nextFrame()
+        local refill = kind == "drink" and w.power or w.heal
+        refill(w, 90)
+        expect(w.chat, hold)
+        refill(w, 100)
+        expect(w.chat, hold, done)
+        -- The same buff is still visible when the resource falls below its start threshold again.
+        refill(w, 25)
+        fullUpdate(w)
+        w:advance(3)
+        refill(w, 100)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
+test("a mixed meal needs both resources to refill while seated", function()
+    for _, manaFirst in ipairs({ true, false }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        expect(w.chat, hold)
+        w:nextFrame()
+        local first, last = w.power, w.heal
+        if not manaFirst then first, last = last, first end
+        first(w, 100)
+        fullUpdate(w)
+        expect(w.chat, hold)
+        last(w, 100)
+        expect(w.chat, hold, done)
+        fullUpdate(w)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("a food buff at full health needs a later injury and refill", function()
+    local w = immediate()
+    w.health = 100
+    w:buffs(w:food(82, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:heal(100)
+    fullUpdate(w)
+    w:advance(3)
+    expect(w.chat, hold)
+    w:heal(80)
+    expect(w.chat, hold)
+    w:heal(100)
+    expect(w.chat, hold, done)
+end)
+
 test("starting a drink in combat waits for an unrestricted observation", function()
     local w = immediate()
     w.combat, w.aurasSecret = true, true
@@ -67,8 +138,7 @@ test("a full update with no change keeps the visible drink", function()
     w:nextFrame()
     fullUpdate(w)
     expect(w.chat, hold)
-    w:power(100)
-    w:event("PLAYER_STARTED_MOVING")
+    w:power(40)
     fullUpdate(w)
     expect(w.chat, hold)
 
@@ -291,7 +361,7 @@ test("a named Drink keeps its known spell when the next spell ID is unreadable",
                 end
                 w.secretIndex, w.auras, w.secretSpells[430] = nil, {}, true
                 if finish == "remove" then removed(w, 81) else fullUpdate(w) end
-                w:power(100)
+                w:power(40)
                 expect(w.chat, hold)
                 w.secretSpells[430] = false
                 fullUpdate(w)
@@ -503,4 +573,4 @@ test("a duplicate removal after visibility loss preserves the spell secrecy chec
     end
 end)
 
-report("Break finish scenarios", 18)
+report("Break finish scenarios", 23)
