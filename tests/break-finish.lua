@@ -289,6 +289,32 @@ for _, kind in ipairs({ "drink", "food" }) do
     end)
 end
 
+test("a queued Done compares a refresh with the most recent readable expiry", function()
+    for _, lastExpiry in ipairs({ 20, 25 }) do
+        local w = immediate()
+        local drink = w:drink(137, 30)
+        w:buffs(drink)
+        w:nextFrame()
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        drink.expires = 20
+        fullUpdate(w)
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.chat, hold)
+        drink.expires = lastExpiry
+        fullUpdate(w)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if lastExpiry == 25 then
+            expect(w.chat, hold)
+            w:event("PLAYER_STARTED_MOVING")
+        end
+        expect(w.chat, hold, done)
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("a mixed meal needs both resources to refill while seated", function()
     for _, manaFirst in ipairs({ true, false }) do
         local w = immediate()
@@ -1898,4 +1924,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 85)
+report("Break finish scenarios", 86)
