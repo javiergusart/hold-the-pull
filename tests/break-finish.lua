@@ -1,10 +1,23 @@
 local client = dofile("tests/client.lua")
-local test, report = client.suite(arg and arg[1])
+local register, report = client.suite(arg and arg[1])
+local generator = dofile("tests/generator.lua")
+local seed = os.getenv("HTP_TEST_SEED") or 1729
+local nextSeed, draw = generator(seed), nil
 local expect = client.expect
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 
+local function test(name, run)
+    local caseSeed = nextSeed(2147483646)
+    register(("%s [seed %s, case %d]"):format(name, seed, caseSeed), function()
+        draw = generator(caseSeed)
+        run()
+    end)
+end
+
 local function party(settings)
-    return client.new(settings, function(w) w.zone = "party" end)
+    return client.new(settings, function(w)
+        w.zone, w.mana, w.health = "party", draw(55), 60 + draw(39)
+    end)
 end
 
 local function immediate()
@@ -12,76 +25,13 @@ local function immediate()
 end
 
 local function fullUpdate(w)
-    w:event("UNIT_AURA", "player", { isFullUpdate = true })
+    for _ = 1, draw(3) do w:event("UNIT_AURA", "player", { isFullUpdate = true }) end
 end
 
 local function removed(w, id)
-    w:event("UNIT_AURA", "player", { isFullUpdate = false, removedAuraInstanceIDs = { id } })
-end
-
-test("moving after the Hold frame finishes even with the drink still visible", function()
-    local w = immediate()
-    w:buffs(w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
-    w:event("PLAYER_STARTED_MOVING")
-    expect(w.chat, hold, done)
-    fullUpdate(w)
-    w:advance(3)
-    w:power(30)
-    w:event("PLAYER_STARTED_MOVING")
-    w:buffs()
-    expect(w.chat, hold, done)
-end)
-
-test("movement on the Hold frame is ignored and a later move can finish with unreadable mana", function()
-    local w = immediate()
-    w.mana = client.secret
-    w:buffs(w:drink(81, 30))
-    w:event("PLAYER_STARTED_MOVING")
-    expect(w.chat, hold)
-    w:nextFrame()
-    fullUpdate(w)
-    expect(w.chat, hold)
-    w:event("PLAYER_STARTED_MOVING")
-    expect(w.chat, hold, done)
-end)
-
-test("a refill on the Hold frame is checked against the next frame's reading", function()
-    for _, staysFull in ipairs({ true, false }) do
-        local w = immediate()
-        w:buffs(w:drink(81, 30))
-        w:power(100)
-        expect(w.chat, hold)
-        if not staysFull then w:power(40) end
-        w:nextFrame()
-        if not staysFull then
-            expect(w.chat, hold)
-            w:power(100)
-        end
-        expect(w.chat, hold, done)
+    for _ = 1, draw(3) do
+        w:event("UNIT_AURA", "player", { isFullUpdate = false, removedAuraInstanceIDs = { id } })
     end
-end)
-
-for _, kind in ipairs({ "drink", "food" }) do
-    test("refilling " .. kind .. " while seated sends one Done", function()
-        local w = immediate()
-        w:buffs(w[kind](w, 81, 30))
-        expect(w.chat, hold)
-        w:nextFrame()
-        local refill = kind == "drink" and w.power or w.heal
-        refill(w, 90)
-        expect(w.chat, hold)
-        refill(w, 100)
-        expect(w.chat, hold, done)
-        -- The same buff is still visible when the resource falls below its start threshold again.
-        refill(w, 25)
-        fullUpdate(w)
-        w:advance(3)
-        refill(w, 100)
-        w:buffs()
-        expect(w.chat, hold, done)
-    end)
 end
 
 for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed duration" }) do
@@ -318,25 +268,6 @@ test("a queued Done compares a refresh with the most recent readable expiry", fu
     end
 end)
 
-test("a mixed meal needs both resources to refill while seated", function()
-    for _, manaFirst in ipairs({ true, false }) do
-        local w = immediate()
-        w:buffs(w:drink(81, 30), w:food(82, 30))
-        expect(w.chat, hold)
-        w:nextFrame()
-        local first, last = w.power, w.heal
-        if not manaFirst then first, last = last, first end
-        first(w, 100)
-        fullUpdate(w)
-        expect(w.chat, hold)
-        last(w, 100)
-        expect(w.chat, hold, done)
-        fullUpdate(w)
-        w:buffs()
-        expect(w.chat, hold, done)
-    end
-end)
-
 test("a full companion can finish with the continuing aura that refilled", function()
     for _, kind in ipairs({ "drink", "food" }) do
         local w = immediate()
@@ -460,40 +391,6 @@ test("a mixed meal at full health and 75 percent mana finishes when mana really 
     w:power(75)
     fullUpdate(w)
     expect(w.chat, hold)
-    w:power(100)
-    expect(w.chat, hold, done)
-end)
-
-test("a biscuit can finish when one bar first reads full and the other genuinely refills", function()
-    for _, hiddenBar in ipairs({ "health", "mana" }) do
-        local w = immediate()
-        local food, drink = w:food(81, 30), w:drink(82, 30)
-        food.spellId, drink.spellId = 25695, 25696
-        w[hiddenBar] = client.secret
-        w:buffs(food, drink)
-        w:nextFrame()
-        local reveal, refill = w.heal, w.power
-        if hiddenBar == "mana" then reveal, refill = w.power, w.heal end
-        reveal(w, 100)
-        expect(w.chat, hold)
-        refill(w, 100)
-        expect(w.chat, hold, done)
-        fullUpdate(w)
-        expect(w.chat, hold, done)
-    end
-end)
-
-test("revealing two full bars on a biscuit does not count as a refill", function()
-    local w = immediate()
-    w.health, w.mana = client.secret, client.secret
-    w:buffs(w:food(81, 30), w:drink(82, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
-    w:power(100)
-    w:heal(100)
-    fullUpdate(w)
-    expect(w.chat, hold)
-    w:power(70)
     w:power(100)
     expect(w.chat, hold, done)
 end)
@@ -1170,25 +1067,6 @@ test("an added name with no spell preserves a new spell read in the same scan", 
     expect(w.chat, hold, done)
 end)
 
-test("a repeated removal keeps both confirmed spells subject to secrecy", function()
-    local w = immediate()
-    local first, second = w:drink(81, 30), w:drink(82, 30)
-    second.spellId = 431
-    w:buffs(first, second)
-    expect(w.chat, hold)
-    w:nextFrame()
-    w:power(client.secret)
-    w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 83 } }, 1
-    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81, 82 } })
-    removed(w, 81)
-    w.secretSpells[430] = true
-    w:power(25)
-    expect(w.chat, hold)
-    w.secretSpells[430] = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, hold, done)
-end)
-
 test("a newly hidden aura slot invalidates an earlier drink removal", function()
     for _, keepFirstHidden in ipairs({ true, false }) do
         local w = immediate()
@@ -1219,40 +1097,6 @@ test("a newly hidden aura slot invalidates an earlier drink removal", function()
         w:nextFrame()
         w:buffs(shield)
         expect(w.chat, hold, hold, done)
-    end
-end)
-
-test("a duplicate removal after visibility loss preserves the spell secrecy check", function()
-    for _, scenario in ipairs({ { 81 }, { 81, 82 }, { 82, 81 } }) do
-        local w = immediate()
-        local shield = { spellId = 17, name = "Shield", auraInstanceID = 73 }
-        local drink = w:drink(scenario[1], 30)
-        drink.spellId = scenario[1] == 81 and 430 or 431
-        if scenario[2] then
-            local second = w:drink(scenario[2], 30)
-            second.spellId = scenario[2] == 81 and 430 or 431
-            w:buffs(drink, second, shield)
-        else
-            w:buffs(drink, shield)
-        end
-        expect(w.chat, hold)
-        w:nextFrame()
-        w:power(client.secret)
-        w.auras, w.secretIndex = { shield }, 1
-        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = scenario })
-        w.auras, w.secretIndex = { shield, w:drink(83, 30) }, 2
-        fullUpdate(w)
-        removed(w, scenario[1])
-        w.secretSpells[drink.spellId] = true
-        w:power(25)
-        w.secretIndex = nil
-        w:buffs(shield)
-        expect(w.chat, hold)
-        w.secretSpells[drink.spellId] = false
-        fullUpdate(w)
-        expect(w.chat, hold, done)
-        fullUpdate(w)
-        expect(w.chat, hold, done)
     end
 end)
 
@@ -1333,22 +1177,6 @@ test("a known replacement spell stays protected when its aura instance ID is hid
         fullUpdate(w)
         if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
     end
-end)
-
-test("converting a party to a raid preserves the natural expiry deadline", function()
-    local w = immediate()
-    w:event("GROUP_JOINED", 1, "original")
-    w:buffs(w:drink(81, 5))
-    w:advance(5)
-    w:buffs()
-    w:advance(0.1)
-    w.group = "RAID"
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, hold)
-    w:advance(0.89)
-    expect(w.chat, hold)
-    w:advance(0.02)
-    expect(w.chat, hold, "RAID " .. client.done)
 end)
 
 test("a same-instance refresh cancels a blocked finish live and after reload", function()
@@ -2126,35 +1954,6 @@ test("a hidden companion in a mixed break must be accounted for before sending a
     end
 end)
 
-test("a queued finish waits for the identity of a newly hidden addition", function()
-    for _, kind in ipairs({ "drink", "food", "shield" }) do
-        for _, removeOriginal in ipairs({ false, true }) do
-            local w = immediate()
-            local original = w:drink(81, 30)
-            w:buffs(original)
-            w:advance(2)
-            w.locked = true
-            w:event("PLAYER_STARTED_MOVING")
-            local added = kind == "shield" and { name = "Shield", spellId = 17, auraInstanceID = 82 }
-                or w[kind](w, 82, 60)
-            w.auras, w.secretIndex = { original, added }, 2
-            w:event("UNIT_AURA", "player", { addedAuras = { client.secret } })
-            if removeOriginal then
-                w.auras, w.secretIndex = { added }, 1
-                removed(w, 81)
-            end
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat, hold)
-            w.secretIndex = nil
-            fullUpdate(w)
-            if kind == "shield" then expect(w.chat, hold, done) else expect(w.chat, hold) end
-            w:buffs()
-            expect(w.chat, hold, done)
-        end
-    end
-end)
-
 test("a queued finish compares the last readable expiry when duration is hidden at the signal", function()
     for _, signal in ipairs({ "movement", "refill" }) do
         for _, after in ipairs({ 45, 60 }) do
@@ -2205,43 +2004,6 @@ test("adding Food retains a continuing Drink's expiry for the next finish", func
             else expect(w.chat, hold) end
             w:buffs()
             expect(w.chat, hold, done)
-        end
-    end
-end)
-
-test("a hidden companion first seen on reload can outlast the original drink", function()
-    for _, signal in ipairs({ "movement", "refill" }) do
-        for _, kind in ipairs({ "food", "drink", "shield", "unknown name" }) do
-            local w = immediate()
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w.locked = true
-            if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
-            expect(w.chat, hold)
-            w:event("PLAYER_LOGOUT")
-            w = client.new(w.api.HoldThePullDB, function(world)
-                world.reloading, world.locked, world.secretIndex = true, true, 2
-                world.now, world.serverNow, world.mana = w.now, w.serverNow, w.mana
-                local added
-                if kind == "unknown name" then
-                    added = { spellId = 90001, auraInstanceID = 82, expires = 60 }
-                    world.secretIndex = nil
-                elseif kind == "shield" then added = { name = "Shield", spellId = 17, auraInstanceID = 82 }
-                else added = world[kind](world, 82, 60) end
-                world.auras = { world:drink(81, 30), added }
-            end)
-            w.auras, w.secretIndex = { w.auras[2] }, 1
-            removed(w, 81)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat)
-            w.secretIndex = nil
-            if kind == "unknown name" then w.auras[1].name = "Drink" end
-            fullUpdate(w)
-            if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
-            w:buffs()
-            fullUpdate(w)
-            expect(w.chat, done)
         end
     end
 end)
@@ -2300,4 +2062,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 104)
+report("Break finish scenarios", 91)

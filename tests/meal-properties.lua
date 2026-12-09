@@ -175,4 +175,155 @@ property("MEAL-ETA", 96, function(i, draw)
     expect(w.markers, ("PARTY D3:%s:%d"):format(marker, bannerETA and seconds or 0))
 end)
 
-report("Meal properties", 237)
+-- One grace period starts at the first verified natural loss. A blocked send,
+-- another observation, a party conversion or a reload cannot restart that clock.
+property("MEAL-GRACE", 96, function(i, draw)
+    local deferred = i % 2 == 0
+    local boundary = ({ "combat", "settings", "raid", "reload" })[math.floor((i - 1) / 2) % 4 + 1]
+    local frame = 1 / 64
+    local natural = math.floor((i - 1) / 8) % 2 == 0
+    local expires = 5 + draw(20) / 4
+    local w = immediate(function(world)
+        world.api.GetServerTime = function() return math.floor(world.serverNow + 0.5) end
+    end)
+    w:event("GROUP_JOINED", 1, "original")
+    local id = draw(100000)
+    if deferred then
+        w:buffs(w:drink(id, 60))
+        w:nextFrame()
+        w.locked = true
+        w:buffs()
+        w:power(60 + draw(39))
+    end
+    w:buffs(w:drink(id + 1, expires))
+    w.locked = false
+    w:advance(expires - w.now - (natural and 0 or 1))
+    w:buffs()
+    if not natural then
+        expect(w.chat, hold, done)
+        update(w)
+        w:advance(2)
+        expect(w.chat, hold, done)
+        return
+    end
+    expect(w.chat, hold)
+    local elapsed = draw(48) * frame
+    w:advance(elapsed)
+    local channel = "PARTY"
+    if boundary == "raid" then
+        w.group, channel = "RAID", "RAID"
+        w:event("GROUP_ROSTER_UPDATE")
+    elseif boundary == "combat" then
+        w.locked, w.aurasSecret = true, true
+        client.setCombat(w, true)
+        move(w)
+        w.locked, w.aurasSecret = false, false
+        client.setCombat(w, false)
+    elseif boundary == "settings" then
+        w:set("sound", false)
+    else
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
+            fresh.reloading, fresh.now, fresh.serverNow = true, w.now, w.serverNow
+            fresh.api.GetServerTime = function() return math.floor(fresh.serverNow + 0.5) end
+        end)
+        w:event("GROUP_JOINED", 1, "original")
+        expect(w.chat)
+    end
+    local prior = boundary == "reload" and {} or { hold }
+    w:advance(1 - elapsed - frame)
+    update(w)
+    expect(w.chat, unpack(prior))
+    w:advance(frame)
+    prior[#prior + 1] = channel .. " " .. client.done
+    expect(w.chat, unpack(prior))
+    w:buffs()
+    w:advance(2)
+    expect(w.chat, unpack(prior))
+end)
+
+-- A hidden or unknown second aura can still belong to the meal. Only a verified
+-- unrelated buff releases the queued Done before the second aura disappears.
+property("MEAL-COMPANION", 64, function(i, draw)
+    local kind = ({ "food", "drink", "unknown", "shield" })[(i - 1) % 4 + 1]
+    local reload = math.floor((i - 1) / 4) % 2 == 1
+    local removeOriginal = math.floor((i - 1) / 8) % 2 == 1
+    local w = immediate()
+    local id, finish = draw(100000), 10 + draw(60)
+    local original = w:drink(id, finish)
+    local added = { spellId = 1000000 + draw(500), auraInstanceID = id + 1, expires = finish + 1 }
+    if kind == "shield" then added.name = "Shield"
+    elseif kind ~= "unknown" then added = w[kind](w, id + 1, finish + 1) end
+    w:buffs(original)
+    w:advance(draw(12) / 8)
+    w.locked = true
+    if i % 32 < 16 then move(w) else w:power(100) end
+    expect(w.chat, hold)
+    if reload then
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
+            fresh.reloading, fresh.locked, fresh.secretIndex = true, true, kind ~= "unknown" and 2 or nil
+            fresh.now, fresh.serverNow, fresh.mana, fresh.auras = w.now, w.serverNow, w.mana, { original, added }
+        end)
+    else
+        w.auras, w.secretIndex = { original, added }, 2
+        w:event("UNIT_AURA", "player", { addedAuras = { secret } })
+        w.chat = {}
+    end
+    if removeOriginal then
+        w.auras, w.secretIndex = { added }, 1
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { id } })
+    end
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat)
+    w.secretIndex = nil
+    if kind == "unknown" then added.name = "Drink" end
+    update(w)
+    if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
+    w:buffs()
+    update(w)
+    expect(w.chat, done)
+end)
+
+-- Different spell removals can be combined, repeated and delivered in either order.
+-- Their spell restrictions still apply after a slot disappears.
+property("MEAL-REMOVAL", 96, function(i, draw)
+    local w = immediate()
+    local id = draw(100000)
+    local shield = { spellId = 17, name = "Shield", auraInstanceID = id + 8 }
+    local count = (i - 1) % 3 + 1
+    local ids, auras = {}, {}
+    for n = 1, count do
+        local aura = w:drink(id + n, 10 + draw(50))
+        aura.spellId = spells.drink[n]
+        auras[n], ids[n] = aura, aura.auraInstanceID
+    end
+    auras[count + 1] = shield
+    w:buffs(unpack(auras))
+    w:nextFrame()
+    w:power(secret)
+    w.auras, w.secretIndex = { shield }, 1
+    if draw(2) == 1 then ids[1], ids[count] = ids[count], ids[1] end
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = ids })
+    if math.floor((i - 1) / 3) % 2 == 1 then
+        w.auras, w.secretIndex = { shield, w:drink(id + 4, 50) }, 2
+        update(w)
+    end
+    for _ = 1, draw(4) do
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { ids[draw(count)] } })
+    end
+    local restricted = auras[draw(count)].spellId
+    w.secretSpells[restricted] = true
+    w:power(draw(50))
+    w.secretIndex = nil
+    w:buffs(shield)
+    expect(w.chat, hold)
+    w.secretSpells[restricted] = false
+    update(w)
+    expect(w.chat, hold, done)
+    update(w)
+    expect(w.chat, hold, done)
+end)
+
+report("Meal properties", 493)

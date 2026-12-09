@@ -53,47 +53,6 @@ test("a drink below the mana threshold finishes once when mana fills", function(
     assert(#w.markers == 1)
 end)
 
-local function expectSpellKind(spellId, name, kind)
-    local enabledKind = kind == "drink" and "drinks" or "foods"
-    local w = immediate({ [enabledKind] = false }, function(world) world.health = 25 end)
-    local fillExpected, fillOther = w.heal, w.power
-    if kind == "drink" then fillExpected, fillOther = w.power, w.heal end
-
-    local label = ("%s spell ID %d"):format(kind, spellId)
-    local aura = { spellId = spellId, name = name, auraInstanceID = 1 }
-    w:buffs(aura)
-    expect(w.chat)
-    w:set(enabledKind, true)
-    w:buffs(aura)
-    assert(#w.chat == 1 and w.chat[1] == partyHold, label .. " did not announce Hold")
-    w:nextFrame()
-    fillOther(w, 100)
-    assert(#w.chat == 1, label .. " ended when the other resource filled")
-    fillExpected(w, 100)
-    assert(#w.chat == 2 and w.chat[2] == partyDone, label .. " did not announce Done")
-end
-
-test("confirmed food and drink spell IDs work without English aura names", function()
-    local spells = {
-        food = {
-            1127, 1129, 1131, 2639, 5004, 5007, 6410, 7737, 10256, 24005, 24707, 24869,
-            25660, 29008, 29073, 470362, 470369, 1225769, 1225771, 1225772,
-        },
-        drink = { 468767, 1330734 },
-    }
-    for kind, ids in pairs(spells) do
-        for _, spellId in ipairs(ids) do
-            expectSpellKind(spellId, "Localized aura", kind)
-        end
-    end
-end)
-
-test("biscuit aura IDs classify rows with their German spell names", function()
-    expectSpellKind(26260, "Essen", "food")
-    expectSpellKind(26261, "Trinken", "drink")
-    expectSpellKind(25695, "Nahrungsmittel", "food")
-end)
-
 test("above and exactly at the mana threshold is quiet", function()
     for _, amount in ipairs({ 60, 80 }) do
         local w = immediate(nil, function(clientWorld) clientWorld.mana = amount end)
@@ -732,19 +691,6 @@ for _, hasSecretValues in ipairs({ true, false }) do
         expect(w.chat, partyHold, partyDone)
     end)
 end
-
-test("food and drink share one Hold and must both refill", function()
-    for _, foodFirst in ipairs({ true, false }) do
-        local w = immediate()
-        if foodFirst then w:buffs(w:food()) else w:buffs(w:drink()) end
-        w:buffs(w:food(), w:drink())
-        w:nextFrame()
-        if foodFirst then w:heal(100) else w:power(100) end
-        expect(w.chat, partyHold)
-        if foodFirst then w:power(100) else w:heal(100) end
-        expect(w.chat, partyHold, partyDone)
-    end
-end)
 
 test("food and drink obey their own announcement toggles", function()
     local w = immediate({ drinks = false })
@@ -4793,30 +4739,6 @@ test("a single gain or a raw expiration field alone provides no estimate", funct
     assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
 
-test("banner and text timing options are independent and both off starts immediately", function()
-    local w = new({ chatTime = false })
-    w:buffs(w:drink(1, 60))
-    w:advance(0.5)
-    w:power(30)
-    w:advance(1)
-    w:power(35)
-    expect(w.chat, partyHold)
-    assert(w.markers[1]:match("^PARTY D3:%x+:13$"))
-
-    w = new({ bannerCountdown = false })
-    w:buffs(w:drink(1, 60))
-    w:advance(0.5)
-    w:power(30)
-    w:advance(1)
-    w:power(35)
-    expect(w.chat, partyHold .. " (ready in about 13s)")
-    assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
-
-    w = immediate()
-    w:buffs(w:drink(1, 60))
-    expect(w.chat, partyHold)
-end)
-
 for _, case in ipairs({
     { name = "party text", group = "PARTY", settings = { sendBanner = false, chatTime = false } },
     { name = "instance text", group = "INSTANCE_CHAT", settings = { chatTime = false } },
@@ -5167,4 +5089,4 @@ for _, scenario in ipairs({
     end)
 end
 
-report("Drink and food scenarios", 600)
+report("Drink and food scenarios", 596)
