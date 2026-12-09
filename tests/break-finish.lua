@@ -210,6 +210,27 @@ test("an unreadable mana reading breaks the refill evidence for a hidden Drink",
     expect(w.chat, hold, done)
 end)
 
+test("an incomplete aura scan cannot hide an unreadable resource change", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, hidden in ipairs({ "shield", "meal", "all auras" }) do
+            local w = immediate()
+            local refill = kind == "drink" and w.power or w.heal
+            local shield = { name = "Shield", spellId = 17, auraInstanceID = 83 }
+            w:buffs(w[kind](w, 81, 30), shield)
+            w:nextFrame()
+            w.aurasSecret = hidden == "all auras"
+            w.secretIndex = hidden == "meal" and 1 or 2
+            refill(w, client.secret)
+            w.secretIndex, w.aurasSecret = nil, false
+            refill(w, 100)
+            expect(w.chat, hold)
+            refill(w, 75)
+            refill(w, 100)
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
 test("a food buff at full health needs a later injury and refill", function()
     local w = immediate()
     w.health = 100
@@ -1497,4 +1518,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 70)
+report("Break finish scenarios", 71)

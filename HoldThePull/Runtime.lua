@@ -942,7 +942,7 @@ local function refillReading(sample, current, maximum, visible)
     return full and (sample.below == maximum or sample.initiallyFull == maximum), full and sample.below == maximum
 end
 
-local function refillObserved(owner, tracked, readings)
+local function refillObserved(owner, tracked, readings, visibleIDs)
     local baseline = owner.refill or {}
     owner.refill = baseline
     local allFull, gained = true, false
@@ -953,8 +953,8 @@ local function refillObserved(owner, tracked, readings)
             local sample = baseline[kind] or { auras = {}, initiallyFull = initiallyFull }
             baseline[kind] = sample
             -- A resource whose aura has gone still needs to be full, but only a live aura can prove a gain.
-            local ready = refillReading(sample, current, maximum, true)
-            local ids = observation.refillIDs[kind]
+            local ready = refillReading(sample, current, maximum, visibleIDs ~= nil)
+            local ids = visibleIDs and visibleIDs[kind]
             if ids then
                 ready = false
                 for id in pairs(ids) do
@@ -1023,8 +1023,9 @@ local function checkEnd(owner, readings, event, now)
         end
     end
     local full
-    if owner.phase == "holding" and visible and (clearScan or allKinds) and not unsafe() then
-        full = refillObserved(owner, tracked, readings)
+    if owner.phase == "holding" then
+        local sources = visible and not unsafe() and observation.refillIDs or nil
+        full = refillObserved(owner, tracked, readings, sources) and (clearScan or allKinds)
     end
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
     if ended and not delivery.holdFrame then owner.auraCleared = true end
@@ -1400,7 +1401,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
     auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
-    refillObserved(state, delivery.tracked, {})
+    refillObserved(state, delivery.tracked, {}, observation.refillIDs)
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
