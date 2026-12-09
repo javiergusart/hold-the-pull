@@ -750,6 +750,11 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     local ids = tracked.ids
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
+    if observation.changed and tracked.signalExpires then
+        for id in pairs(observation.changed) do
+            if tracked.signalExpires[id] == false then tracked.signalExpires[id] = nil end
+        end
+    end
     if observation.otherBuffs and tracked.signalExpires then
         for id in pairs(observation.otherBuffs) do tracked.signalExpires[id] = nil end
     end
@@ -792,12 +797,12 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
                 tracked.anonymous = true
             else
                 if not ids[id] then count = count + 1 end
-                if expiryClockOffset then
+                if expiryClockOffset or (tracked.signalExpires and tracked.signalExpires[id] == false) then
                     local expires = observation.expires and observation.expires[id]
                     if expires then
                         tracked.signalExpires = tracked.signalExpires or {}
                         tracked.signalExpires[id] = expires
-                        tracked.clockOffset = expiryClockOffset
+                        tracked.clockOffset = expiryClockOffset or tracked.clockOffset
                     elseif tracked.signalExpires and spell > 0 and ids[id] ~= spell then
                         tracked.signalExpires[id] = nil
                     end

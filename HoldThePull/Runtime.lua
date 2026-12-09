@@ -910,23 +910,27 @@ local function resourceEnabled(kind)
     return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
 end
 
+local function renewedDuration(before, expires, changed)
+    if changed and (not before or before == 0) then return true end
+    return before and expires and ((expires == 0 and before > 0) or expires > before + expiryTolerance)
+end
+
 local function retainRefillSources(samples, tracked, kind)
     local visible = observation.refillIDs[kind]
     local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
     for id, sample in pairs(samples) do
         local original, spell = tracked.ids[id], observation.ids[id]
-        local before = tracked.signalExpires and tracked.signalExpires[id]
         local expires = observation.expires and observation.expires[id]
-        local changed = sample.awaitingExpiry or (observation.changed and observation.changed[id])
+        local changed = observation.changed and observation.changed[id]
         if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
-            or (changed and (not before or before == 0 or expires == 0))
-            or (before and expires and expires > before + expiryTolerance) then
+            or renewedDuration(sample.expires, expires, changed) then
             samples[id] = nil
         else
-            sample.awaitingExpiry = changed and not expires or nil
+            sample.expires = expires or sample.expires
+            sample.awaitingExpiry = not expires and (changed or sample.awaitingExpiry) or nil
         end
     end
 end
@@ -958,7 +962,9 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                 ready = false
                 for id in pairs(ids) do
                     if tracked.ids[id] and not sample.auras[id] then
-                        sample.auras[id] = { initiallyFull = initiallyFull }
+                        local expires = observation.expires and observation.expires[id]
+                        sample.auras[id] = { initiallyFull = initiallyFull, expires = expires,
+                            awaitingExpiry = not expires and observation.changed and observation.changed[id] }
                     end
                 end
             end
@@ -966,9 +972,12 @@ local function refillObserved(owner, tracked, readings, visibleIDs)
                 local visible = ids and ids[id]
                 local filled, refilled = refillReading(aura, current, maximum, visible)
                 if visible then
-                    if current and current < maximum then aura.awaitingExpiry = nil end
+                    if current and current < maximum and aura.awaitingExpiry then
+                        -- This reading belongs to the updated meal, even if its new duration is still hidden.
+                        aura.expires = nil
+                    end
                     ready = ready or filled
-                    gained = gained or (refilled and not aura.awaitingExpiry)
+                    gained = gained or (refilled and not (aura.awaitingExpiry and aura.expires))
                 end
             end
             allFull = allFull and (noPool or ready)
@@ -1014,12 +1023,17 @@ local function checkEnd(owner, readings, event, now)
             local before = tracked.signalExpires and tracked.signalExpires[id]
             local expires = observation.expires and observation.expires[id]
             if not expires then finishUncertain = true end
+            local changed = observation.changed and observation.changed[id]
+            local live = (observation.refillIDs.drink and observation.refillIDs.drink[id])
+                or (observation.refillIDs.food and observation.refillIDs.food[id])
             if not original or (original > 0 and spell > 0 and spell ~= original)
-                or (expires and (not before or expires > before + expiryTolerance)) then replacement = true end
+                or (live and ((expires and before == nil) or renewedDuration(before, expires, changed))) then
+                replacement = true
+            end
         end
         if replacement then
             owner.phase, owner.samples = "holding", {}
-            owner.signalEnd, owner.rearm, owner.doneAt, owner.refill = nil, nil, nil, nil
+            owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
         end
     end
     if (owner.signalEnd or observation.live)
@@ -1049,7 +1063,7 @@ local function checkEnd(owner, readings, event, now)
         end
     end
     local full
-    if owner.phase == "holding" then
+    if owner.phase == "holding" or owner.signalEnd then
         local sources = visible and not unsafe() and observation.refillIDs or nil
         full = refillObserved(owner, tracked, readings, sources) and (clearScan or allKinds)
     end
@@ -1057,8 +1071,18 @@ local function checkEnd(owner, readings, event, now)
     if ended and not delivery.holdFrame then owner.auraCleared = true end
     local moved = event == "PLAYER_STARTED_MOVING" and (visible or ended) and not unsafe()
     if not delivery.holdFrame and (full or moved) then
-        owner.signalEnd, owner.doneAt = true, nil
-        if moved then finishUncertain = nil end
+        for _, resourceSample in pairs(owner.refill or {}) do
+            for id, sample in pairs(resourceSample.auras) do
+                if sample.awaitingExpiry then
+                    -- This finish follows the reported update. Its first readable expiry becomes the baseline.
+                    tracked.signalExpires = tracked.signalExpires or {}
+                    tracked.signalExpires[id] = false
+                    tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
+                end
+            end
+        end
+        owner.signalEnd, owner.doneAt, owner.refill = true, nil, nil
+        finishUncertain = nil
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
@@ -1810,7 +1834,9 @@ local function restoreTracked(record)
         local allTimed = true
         for id in pairs(restored.ids) do
             local deadline = deadlines[id]
-            if isSecret(deadline) or type(deadline) ~= "number" or not (deadline >= 0 and deadline < math.huge) then
+            if not isSecret(deadline) and deadline == false then
+                restored.signalExpires[id], allTimed = false, false
+            elseif isSecret(deadline) or type(deadline) ~= "number" or not (deadline >= 0 and deadline < math.huge) then
                 allTimed = false
             elseif deadline == 0 then
                 restored.signalExpires[id], allTimed = 0, false

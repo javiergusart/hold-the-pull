@@ -181,6 +181,68 @@ test("an updated meal waits for its hidden duration before using an earlier refi
     end
 end)
 
+test("revealing an updated meal's expiry preserves a refill earned after the update", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        for _, locked in ipairs({ false, true }) do
+            for _, expiry in ipairs({ 30, 30.5, false }) do
+                local w = immediate()
+                local refill = kind == "drink" and w.power or w.heal
+                local meal = w[kind](w, 81, 30)
+                local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
+                w:buffs(meal, shield)
+                w:advance(0.25)
+                w.locked, w.secretIndex = locked, not locked and 2 or nil
+                refill(w, 100)
+                expect(w.chat, hold)
+                w:advance(0.25)
+                w.secretIndex = nil
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                meal.expires = expiry or nil
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+                w:advance(0.125)
+                refill(w, 75)
+                expect(w.chat, hold)
+                w:advance(0.125)
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                w.locked = false
+                refill(w, 100)
+                expect(w.chat, hold, done)
+                fullUpdate(w)
+                w:buffs()
+                expect(w.chat, hold, done)
+            end
+        end
+    end
+end)
+
+test("a queued finish cannot use a timed meal's refill after it becomes untimed", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        for _, finish in ipairs({ "movement", "refill" }) do
+            local w = immediate()
+            local refill = kind == "drink" and w.power or w.heal
+            local meal = w[kind](w, 81, 30)
+            w:buffs(meal)
+            w:advance(0.25)
+            w.locked = true
+            if finish == "movement" then w:event("PLAYER_STARTED_MOVING") else refill(w, 100) end
+            w:advance(0.25)
+            meal.expires = nil
+            w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+            w:advance(0.125)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat, hold)
+            refill(w, 75)
+            expect(w.chat, hold)
+            refill(w, 100)
+            expect(w.chat, hold, done)
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
 test("a mixed meal needs both resources to refill while seated", function()
     for _, manaFirst in ipairs({ true, false }) do
         local w = immediate()
@@ -1298,6 +1360,54 @@ local function wholeSecondClock(w)
     w.api.GetServerTime = function() return math.floor(w.serverNow + 0.5) end
 end
 
+test("a queued finish earned after a meal update survives its first readable expiry", function()
+    for _, signal in ipairs({ "movement", "refill" }) do
+        for _, reload in ipairs({ false, true }) do
+            for _, updatedAgain in ipairs({ false, true }) do
+                local w = immediate()
+                local meal = w:drink(81, 30)
+                w:buffs(meal)
+                w:advance(0.25)
+                w.locked = true
+                w:power(100)
+                local readDuration = w.api.C_UnitAuras.GetAuraDuration
+                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                meal.expires = 45
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+                w:power(75)
+                if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
+                expect(w.chat, hold)
+                if reload then
+                    w:event("PLAYER_LOGOUT")
+                    w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+                        world.now, world.serverNow, world.reloading, world.locked = w.now, w.serverNow, true, true
+                        world.auras, world.mana = { meal }, w.mana
+                        readDuration = world.api.C_UnitAuras.GetAuraDuration
+                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                    end)
+                else
+                    w.chat = {}
+                end
+                if updatedAgain then
+                    meal.expires = 60
+                    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+                end
+                expect(w.chat)
+                w.api.C_UnitAuras.GetAuraDuration = readDuration
+                w.locked = false
+                fullUpdate(w)
+                if updatedAgain then
+                    expect(w.chat)
+                    w:event("PLAYER_STARTED_MOVING")
+                end
+                expect(w.chat, done)
+                w:buffs()
+                expect(w.chat, done)
+            end
+        end
+    end
+end)
+
 local function restrictAtFour(w)
     w:advance(4 - w.now)
     w.aurasSecret = true
@@ -1735,4 +1845,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 80)
+report("Break finish scenarios", 83)
