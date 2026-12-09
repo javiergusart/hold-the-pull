@@ -1523,7 +1523,7 @@ for _, restriction in ipairs({ "meal slot", "all auras", "known spell" }) do
                 if change == "new instance" then meal.auraInstanceID = 138 end
                 if change == "new spell" then meal.spellId = 431 end
                 if change == "renewal" then meal.expires = 30.5 end
-                if change == "gone" then w.auras = {} end
+                if change == "gone" then w.auras, w.mana = {}, client.secret end
                 w.secretIndex, w.aurasSecret, w.secretSpells[430] = nil, false, false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 fullUpdate(w)
@@ -1538,6 +1538,27 @@ for _, restriction in ipairs({ "meal slot", "all auras", "known spell" }) do
         end
     end)
 end
+
+test("a name without the original spell ID cannot confirm movement while the meal was hidden", function()
+    for _, spell in ipairs({ 430, 431 }) do
+        local w = immediate()
+        local meal = w:drink(137, 30)
+        w:buffs(meal)
+        w:nextFrame()
+        w.secretIndex = 1
+        w:event("PLAYER_STARTED_MOVING")
+        w.secretIndex, meal.spellId = nil, nil
+        fullUpdate(w)
+        expect(w.chat, hold)
+        meal.spellId = spell
+        fullUpdate(w)
+        if spell == 431 then
+            expect(w.chat, hold)
+            w:event("PLAYER_STARTED_MOVING")
+        end
+        expect(w.chat, hold, done)
+    end
+end)
 
 test("combat and Hold-frame movement are ignored even if the meal slot is hidden", function()
     for _, combat in ipairs({ false, true }) do
@@ -1609,6 +1630,7 @@ test("movement with a hidden meal finishes for the original group after a route 
     fullUpdate(w)
     expect(w.chat, hold)
     w.group = "RAID"
+    w:event("GROUP_JOINED", 1, "original")
     w:event("GROUP_ROSTER_UPDATE")
     fullUpdate(w)
     expect(w.chat, hold, "RAID " .. client.done)
@@ -2099,4 +2121,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 96)
+report("Break finish scenarios", 97)
