@@ -912,13 +912,10 @@ local function watcher(zone, channel, now)
     return { phase = "watching", samples = {}, zone = zone, route = channel, sampleUntil = now + sampleWindow }
 end
 
-local function checkEnd(owner, readings, frameDelivery)
+local function checkEnd(owner, readings, event)
     local delivery = owner.delivery
     local tracked = delivery.tracked
-    local ended, removed = auras.observeEnd(tracked, observation)
-    if not observation.unrestricted or observation.drink or observation.food then delivery.frameRemoval = nil end
-    if delivery.frameRemoval and (delivery == frameDelivery or delivery.holdFrame) then ended = true end
-    delivery.frameRemoval = delivery.holdFrame and (delivery.frameRemoval or removed) or nil
+    local ended = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     delivery.recheck = delivery.holdFrame and ended or nil
     owner.endConfirmed = ended and not delivery.holdFrame
         and (not tracked.drink or resource(readings, "drink") ~= nil)
@@ -1050,7 +1047,7 @@ local function waitingForRecovery(owner, readings)
     end
 end
 
-local function observe(event, setting, update, frameDelivery)
+local function observe(event, setting, update)
     local rosterCheck = rosterEvents[event]
     local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
     local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or next(suspendedFinishes)
@@ -1093,7 +1090,7 @@ local function observe(event, setting, update, frameDelivery)
             if active or not db.ready then
                 suspendedFinishes, savedHomeFinishes = {}, {}
             else
-                for _, pending in pairs(suspendedFinishes) do checkEnd(pending, readings, frameDelivery) end
+                for _, pending in pairs(suspendedFinishes) do checkEnd(pending, readings, event) end
                 resumeHomeFinish(channel)
             end
         end
@@ -1102,7 +1099,7 @@ local function observe(event, setting, update, frameDelivery)
                 previousHome = state.delivery.home
                 state = nil
             else
-                checkEnd(state, readings, frameDelivery)
+                checkEnd(state, readings, event)
             end
         end
     end
@@ -1222,7 +1219,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
-        if delivery.recheck then refresh("TIMER", nil, nil, delivery) end
+        if delivery.recheck then refresh("TIMER") end
     end)
 end
 
@@ -1275,6 +1272,7 @@ local function save()
         and previous.native == native and previous.home == home and previous.away == away
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
+        and previous.needsJoin == (delivery and delivery.needsJoin)
         and previous.currentHome == currentHome and previous.departedHome == departedHome
         and previous.homeFinishes == homeFinishes and previous.afterHome == afterHome
         and previous.laterHomes == laterHomes
@@ -1300,7 +1298,7 @@ local function save()
     end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
-        previousHome = delivery and delivery.previousHome,
+        previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
         finished = finished, zone = zone, homeFinishes = homeFinishes, afterHome = afterHome, laterHomes = laterHomes,
         rearm = rearm, auraCleared = auraCleared, kinds = kinds and { drink = drink, food = food },
@@ -1315,7 +1313,7 @@ local function save()
     savedDoneAt = doneAt
 end
 
-refresh = function(event, setting, update, frameDelivery)
+refresh = function(event, setting, update)
     if saved then return end
     if leaving or loading then
         if state and not state.delivery and boundaries[event] then
@@ -1324,7 +1322,7 @@ refresh = function(event, setting, update, frameDelivery)
         end
         return
     end
-    observe(event, setting, update, frameDelivery)
+    observe(event, setting, update)
     save()
 end
 
@@ -1622,6 +1620,9 @@ local function restore(reloading)
         if channels.validHomeID(resume.previousHome) then
             delivery.previousHome = resume.previousHome
             if delivery.home then delivery.away, delivery.needsName = true, true end
+        end
+        if not delivery.home and not isSecret(resume.needsJoin) and resume.needsJoin == true then
+            delivery.needsJoin = true
         end
     end
     local homeFinishes = resume.homeFinishes

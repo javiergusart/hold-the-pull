@@ -62,17 +62,20 @@ end
 
 local function classify(aura, observation)
     local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
-    if isSecret(spell) or isSecret(name) then return end
-    local kind = drinks[spell] and "drink" or foods[spell] and "food" or names[name]
+    local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
+    local kind = not hiddenSpell and (drinks[spell] and "drink" or foods[spell] and "food")
+        or (not hiddenName and names[name])
     if kind then
         observation[kind] = true
         if validInstanceID(id) then
-            observation.ids[id] = positiveInteger(spell) and spell or 0
+            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or 0
         else
             observation.anonymous = true
         end
+    elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
+        observation.missingIdentity = true
     end
-    if isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
+    if hiddenName or hiddenSpell or isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
         or (kind and not validInstanceID(id)) then return end
     return kind or false, spell, id
 end
@@ -652,24 +655,28 @@ local function possibleSurvivors(accounted, slots)
 end
 
 local function readDelta(update, observation)
-    if isSecret(update) or type(update) ~= "table" then return end
+    if isSecret(update) then return end
+    if not update then return true end
+    if type(update) ~= "table" then return end
     local full = update.isFullUpdate
-    if isSecret(full) or (full ~= nil and full ~= false) then return end
+    if isSecret(full) then return end
+    if full ~= nil and full ~= false then return full == true end
     local added, updated, removed = update.addedAuras, update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
-    if isSecret(added) or isSecret(updated) or isSecret(removed) then return end
+    if isSecret(added) then return end
     if added then
         for _, aura in ipairs(added) do
             if isSecret(aura) or type(aura) ~= "table" or classify(aura, observation) == nil then return end
         end
     end
-    if updated and next(updated) then return end
-    if type(removed) ~= "table" then return end
+    if isSecret(updated) or isSecret(removed) then return end
+    if updated and next(updated) then return true end
     local ids = {}
-    for _, id in ipairs(removed) do
+    for _, id in ipairs(removed or {}) do
         if not validInstanceID(id) then return end
         ids[id] = true
     end
     observation.removed = ids
+    return true
 end
 
 local function scanAuras(now, observedDrinkSpells, update)
@@ -678,34 +685,41 @@ local function scanAuras(now, observedDrinkSpells, update)
     local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs,
         observation)
     if not ok then seen, unclear, slots = {}, true, nil end
-    observation.complete = not unclear
-    if observation.unrestricted then pcall(readDelta, update, observation) end
+    if observation.unrestricted then
+        local parsed, readable = pcall(readDelta, update, observation)
+        observation.complete = not unclear and parsed and readable
+    end
     return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
 end
 
-local function observeEnd(tracked, observation)
-    if not observation.unrestricted then return end
+local function observeEnd(tracked, observation, auraUpdate)
+    if not observation.unrestricted then
+        tracked.removed = nil
+        return
+    end
     local ids = tracked.ids
-    local complete, removed = observation.complete, observation.removed
-    local remaining, matched = 0, false
+    local complete = observation.complete and not observation.missingIdentity
+    local readable, removed, remaining = true, observation.removed, 0
     for id, spell in pairs(ids) do
-        if removed and removed[id] then
-            ids[id], matched = nil, true
-        else
-            remaining = remaining + 1
-            if complete and spell > 0 then
-                local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
-                if not ok or isSecret(restricted) or restricted ~= false then complete = false end
-            end
+        if not (removed and removed[id]) then remaining = remaining + 1 end
+        if spell > 0 then
+            local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
+            if not ok or isSecret(restricted) or restricted ~= false then readable = false end
         end
     end
+    -- A partial update can introduce a new break while the previous removal is waiting for delivery.
+    if not readable or (auraUpdate and not removed) then tracked.removed = nil end
+    local ended = removed and remaining == 0 and next(ids) ~= nil and not tracked.anonymous
+    if ended then tracked.removed = readable end
     if observation.drink or observation.food then
+        tracked.removed = nil
         tracked.drink = tracked.drink or observation.drink
         tracked.food = tracked.food or observation.food
-        if complete then
+        if complete and readable then
             tracked.ids, tracked.anonymous = observation.ids, observation.anonymous
         else
             tracked.anonymous = tracked.anonymous or observation.anonymous
+            for id in pairs(removed or {}) do ids[id] = nil end
             for id, spell in pairs(observation.ids) do
                 if not ids[id] then remaining = remaining + 1 end
                 if remaining > 255 then
@@ -717,8 +731,10 @@ local function observeEnd(tracked, observation)
         end
         return false
     end
-    local removedAll = matched and remaining == 0 and not tracked.anonymous
-    return complete or removedAll, removedAll
+    if not ended then
+        for id in pairs(removed or {}) do ids[id] = nil end
+    end
+    return readable and (complete or tracked.removed)
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)
