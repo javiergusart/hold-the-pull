@@ -15,7 +15,7 @@ local function observe(sample, now, current, maximum)
     end
 end
 
-local function estimate(samples, now)
+local function estimate(samples, now, gainDeadline)
     local longest, waiting = 0, false
     for _, sample in pairs(samples) do
         if not sample.current then return end
@@ -23,7 +23,7 @@ local function estimate(samples, now)
         if missing > 0 then
             local expires = sample.expires
             if not expires or expires <= now then return end
-            if sample.rate then
+            if sample.rate and (not gainDeadline or sample.gainAt <= gainDeadline) then
                 local seconds = math.floor(missing / sample.rate + 0.5)
                 longest = math.max(longest, math.min(seconds, math.floor(expires - now)))
             else
