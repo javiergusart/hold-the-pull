@@ -16,6 +16,7 @@ local foods = {
 }
 
 local names = { Drink = "drink", Food = "food" }
+local empty = {}
 
 local function readDuration(id, now)
     local duration = C_UnitAuras.GetAuraDuration("player", id)
@@ -55,48 +56,81 @@ local function observeAura(seen, kind, id, expires, spell, count)
     previous.ids[id or false] = expires or true
 end
 
+local function mealKind(spell, name)
+    return drinks[spell] and "drink" or foods[spell] and "food" or names[name]
+end
+
 local function classify(aura, observation)
     local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
     local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
-    local kind = not hiddenSpell and (drinks[spell] and "drink" or foods[spell] and "food")
-        or (not hiddenName and names[name])
+    local spellID = positiveInteger(spell) and spell
+    local instanceID = positiveInteger(id) and id
+    local kind = mealKind(not hiddenSpell and spell, not hiddenName and name)
     if kind then
         observation[kind] = true
-        if positiveInteger(id) then
-            observation.ids[id] = positiveInteger(spell) and spell or observation.ids[id] or 0
+        if instanceID then
+            observation.ids[id] = spellID or observation.ids[id] or 0
         else
             observation.anonymous = true
-            if positiveInteger(spell) then
+            if spellID then
                 observation.anonymousSpells = observation.anonymousSpells or {}
                 observation.anonymousSpells[spell] = true
             end
         end
-    elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
+    elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not spellID then
         observation.missingIdentity = true
-    elseif positiveInteger(id) then
+    elseif instanceID then
         observation.otherBuffs = observation.otherBuffs or {}
         observation.otherBuffs[id] = true
     end
-    if hiddenName or hiddenSpell or isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
-        or (kind and not positiveInteger(id)) then return end
-    return kind or false, spell, id
+    if hiddenName or hiddenSpell or isSecret(id) or (not spellID and type(name) ~= "string")
+        or (kind and not instanceID) then return end
+    return kind or false, spellID, instanceID
 end
 
-local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation)
-    local seen, slots = {}, {}
+local hiddenSlot = {}
+local function unrestricted()
     local restricted = C_Secrets.ShouldAurasBeSecret()
-    if isSecret(restricted) or restricted ~= false then return seen, true, slots end
+    return not isSecret(restricted) and restricted == false
+end
+
+local function readSlot(index)
+    local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
+    if isSecret(hidden) or hidden ~= false then return hiddenSlot end
+    local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
+    if isSecret(aura) then return hiddenSlot end
+    return aura
+end
+
+-- An idle player only needs a detailed observation when a meal is possible. Keep the
+-- prefix for that scan so each protected index is read once, even on the first Hold.
+local function mealPrefix()
+    if not unrestricted() then return end
+    local prefix
+    for index = 1, 255 do
+        local aura = readSlot(index)
+        if not aura then return end
+        prefix = prefix or {}
+        prefix[index] = aura
+        if aura == hiddenSlot then return prefix end
+        local spell, name = aura.spellId, aura.name
+        if isSecret(spell) or isSecret(name) or mealKind(spell, name) then return prefix end
+    end
+end
+
+local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation, prefix)
+    local seen, slots = {}, {}
+    if not prefix and not unrestricted() then return seen, true, slots end
     observation.unrestricted = true
     local drinkIDs
     local function readAura(aura)
         local kind, spell, id = classify(aura, observation)
         if kind == nil then return true end
-        if not positiveInteger(id) then return false end
+        if not id then return end
         local previous = observedDrinkSpells and observedDrinkSpells[id]
-        local knownSpell = (kind ~= "food" or previous) and positiveInteger(spell)
-        if kind == "food" or (not kind and knownSpell) then occupiedIDs[id] = true end
+        if kind == "food" or (not kind and spell) then occupiedIDs[id] = true end
         if previous then
-            local changed = knownSpell and spell ~= previous
+            local changed = spell and spell ~= previous
             if changed then replacedIDs[id] = true end
             if changed or occupiedIDs[id] then observedDrinkSpells[id] = nil end
         end
@@ -110,7 +144,7 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         end
         if expired then observation.expired = true else observation.live = true end
         if kind == "drink" then
-            local key = knownSpell and spell or 0
+            local key = spell or 0
             if expired then
                 expiredDrinks[id] = key
             else
@@ -124,27 +158,19 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
             observeAura(seen, kind, id, expires)
         end
     end
-    local function markHidden(index)
-        slots.hidden = (slots.hidden or 0) + 1
-        observation.hidden = observation.hidden or {}
-        observation.hidden[index] = true
-    end
     for index = 1, 255 do
-        local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
-        if isSecret(hidden) or hidden ~= false then
-            markHidden(index)
-        else
-            local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
-            if isSecret(aura) or (aura and readAura(aura)) then
-                markHidden(index)
-            elseif not aura then
-                observation.reachedEnd = true
-                return seen, slots.hidden ~= nil, slots
-            end
+        local aura = prefix and prefix[index] or readSlot(index)
+        if not aura then
+            observation.reachedEnd = true
+            return seen, slots.hidden ~= nil, slots, drinkIDs
+        elseif aura == hiddenSlot or readAura(aura) then
+            slots.hidden = (slots.hidden or 0) + 1
+            observation.hidden = observation.hidden or {}
+            observation.hidden[index] = true
         end
     end
     slots.truncated = true
-    return seen, true, slots
+    return seen, true, slots, drinkIDs
 end
 
 local function allVisible(ids, visible)
@@ -700,7 +726,7 @@ local function readDelta(update, observation, occupiedIDs)
     local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
     if isSecret(updated) then return end
     local unseenUpdate = false
-    for _, id in ipairs(updated or {}) do
+    for _, id in ipairs(updated or empty) do
         if positiveInteger(id) then
             observation.changed = observation.changed or {}
             observation.changed[id] = true
@@ -712,8 +738,8 @@ local function readDelta(update, observation, occupiedIDs)
     if not readable or isSecret(removed) then return end
     -- An unseen update could be a replacement drink. Only the full scan can settle that case.
     if not unseenUpdate then
-        local ids = {}
-        for _, id in ipairs(removed or {}) do
+        local ids = removed and {} or empty
+        for _, id in ipairs(removed or empty) do
             if not positiveInteger(id) then return end
             ids[id] = true
         end
@@ -723,12 +749,14 @@ local function readDelta(update, observation, occupiedIDs)
     return true
 end
 
-local function scanAuras(now, observedDrinkSpells, update)
+local function scanAuras(now, observedDrinkSpells, update, prefix)
     local expiredDrinks, occupiedIDs, replacedIDs = {}, {}, {}
     local observation = { ids = {} }
-    local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs,
-        observation)
+    local ok, seen, unclear, slots, drinkIDs = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
+        replacedIDs, observation, prefix)
     if not ok then seen, unclear, slots = {}, true, nil end
+    local foodIDs = seen.food and seen.food.ids
+    observation.refillIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
@@ -1215,6 +1243,6 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
+addon.auras = { mealPrefix = mealPrefix, allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

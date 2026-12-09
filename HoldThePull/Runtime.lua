@@ -434,16 +434,10 @@ local function removeQualifiedDrink(owner, pending, id, spell, occupied)
     owner.qualifiedDrink = expireDrink(owner.qualifiedDrink, id, spell, occupied)
 end
 
-local function scanAuras(now, update)
+local function scanAuras(now, update, prefix)
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
-        auras.scan(now, drinkSpellObservations, update)
-    observation.refillIDs = { food = seen.food and seen.food.ids }
-    if observedSlots and observedSlots[1] then
-        local ids = {}
-        for _, slot in ipairs(observedSlots) do ids[slot.id] = true end
-        observation.refillIDs.drink = ids
-    end
+        auras.scan(now, drinkSpellObservations, update, prefix)
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     lastOccupiedIDs = occupiedIDs
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
@@ -1319,13 +1313,20 @@ local function observe(event, setting, update)
     if state and state.phase == "finished" and not state.delivery and not state.rearm
         and not scan and not boundaries[event] then return end
 
-    local now, readings = GetTime(), {}
-    local zone, zoneReadable = channels.zone()
+    local prefix
+    if event == "UNIT_AURA" and not state and not retiredDrink and not next(suspendedFinishes)
+        and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
+        local ok
+        ok, prefix = pcall(auras.mealPrefix)
+        if not ok or not prefix then return end
+    end
     local channel = channels.route()
     local rosterChanged
     if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
+    local now, readings = GetTime(), {}
+    local zone, zoneReadable = channels.zone()
     if state and state.phase == "watching" and channel and not boundary then
         if not state.route then state.route, unchangedRoster = channel, false end
         state = state.route == channel and state or nil
@@ -1339,7 +1340,7 @@ local function observe(event, setting, update)
         drinkSpellZone = zone
         if retiredDrink then retiredDrink = zone == retiredDrink.zone and retiredDrink or nil end
     end
-    local auraGap = scanned and scanAuras(now, update)
+    local auraGap = scanned and scanAuras(now, update, prefix)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
