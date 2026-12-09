@@ -27,6 +27,7 @@ test("native settings are in their approved sections with their labels and defau
     local w = new()
     local approved = {
         { "enabled", "Enable HoldThePull", true }, { "onlyGrouped", "Only When Grouped", true },
+        { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "chatTime", "Include Time to Full", true },
         { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
@@ -45,7 +46,7 @@ test("native settings are in their approved sections with their labels and defau
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
     end
     expect(names,
-        "[General]", "Enable HoldThePull", "Only When Grouped",
+        "[General]", "Enable HoldThePull", "Only When Grouped", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
         "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
@@ -78,6 +79,7 @@ test("native settings are in their approved sections with their labels and defau
         end
     end
     assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
+    assert(settings.findRow(option, "Show What's New").tooltip:find("/htp whatsnew", 1, true))
     assert(settings.findRow(option, "Thank Buffers").tooltip == "Tries /thank when another player buffs you.")
 end)
 
@@ -409,7 +411,8 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     expect(w.printed, "[HoldThePull] HoldThePull disabled.",
-        "[HoldThePull] /htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts.",
+        "[HoldThePull] /htp opens settings. Use /htp test for a local preview or /htp toggle to switch alerts."
+            .. " /htp whatsnew opens update notes.",
         "[HoldThePull] HoldThePull enabled.")
 end)
 

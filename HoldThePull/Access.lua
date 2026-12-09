@@ -53,6 +53,8 @@ local function slashCommand(input)
         preview()
     elseif command == "toggle" then
         toggle()
+    elseif command == "whatsnew" then
+        addon.whatsNew.show(true)
     else
         strings.localMessage(L.slashHelp)
     end
