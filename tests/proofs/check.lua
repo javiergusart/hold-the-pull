@@ -1227,15 +1227,22 @@ prove("U2 optional events and minimap settings are independent", function(check)
         local settingsWorld = client.new({ minimap = { hide = not show }, showCompartment = compartment })
         local api = settingsWorld.api
         local icon = api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        local frame = api.AddonCompartmentFrame
+        frame.userAddonsDisabled = true
+        frame:UpdateDisplay()
         settingsWorld:set("minimap", nextShow)
         settingsWorld:set("showCompartment", nextCompartment)
         settingsWorld.addon.minimap.refresh()
         settingsWorld.addon.minimap.refresh()
-        local entries = api.AddonCompartmentFrame.registeredAddons
+        local hidden = not frame:IsShown()
+        frame.userAddonsDisabled = false
+        frame:UpdateDisplay()
+        local entries = frame.registeredAddons
         local entry = entries[1]
         if entry then entry.func(nil, { buttonName = "LeftButton" }) end
         local expectedEntries = (compartment or nextCompartment) and 1 or 0
-        check(icon:IsShown() == nextShow and #entries == expectedEntries
+        check(icon:IsShown() == nextShow and hidden and frame:IsShown() == (expectedEntries == 1)
+            and #entries == expectedEntries
             and #settingsWorld.openedCategories == expectedEntries)
     end)
 end)

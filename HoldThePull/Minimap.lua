@@ -1,4 +1,4 @@
--- luacheck: read globals AddonCompartmentFrame C_GameRules.IsGameRuleActive Enum.GameRule.UserAddonsDisabled
+-- luacheck: read globals AddonCompartmentFrame
 local addonName, addon = ...
 local access, L = addon.access, addon.strings.enUS
 local broker = LibStub("LibDataBroker-1.1")
@@ -111,10 +111,7 @@ local function refresh()
         icon:Show(addonName)
     end
     local compartment = AddonCompartmentFrame
-    if compartmentRegistered or not HoldThePullDB.showCompartment or not compartment
-        or C_GameRules.IsGameRuleActive(Enum.GameRule.UserAddonsDisabled) then
-        return
-    end
+    if compartmentRegistered or not HoldThePullDB.showCompartment or not compartment then return end
     compartment:RegisterAddon({
         text = addonName,
         icon = media .. "compartment-icon",

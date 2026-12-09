@@ -425,29 +425,29 @@ test("local slash commands, minimap button, and one compartment entry", function
         "[HoldThePull] HoldThePull enabled.")
 end)
 
-test("missing or disabled compartment leaves the minimap button available", function()
-    for _, frameState in ipairs({ "missing", "hidden", "still shown" }) do
+test("compartment registration and the minimap button are independent of native visibility", function()
+    for _, frameState in ipairs({ "missing", "hidden", "test build" }) do
         local compartment
+        local missing = frameState == "missing"
         local w = new(nil, nil, function(world, loaded)
             compartment = world.api.AddonCompartmentFrame
-            if frameState == "missing" then
+            if missing then
                 world.api.AddonCompartmentFrame = nil
             else
-                world.api.C_GameRules.IsGameRuleActive = function(rule)
-                    assert(rule == world.api.Enum.GameRule.UserAddonsDisabled)
-                    return true
-                end
-                if frameState == "still shown" then compartment:Show() else compartment:UpdateDisplay() end
+                compartment.userAddonsDisabled = true
+                compartment.isTestBuild = frameState == "test build"
             end
             loaded()
         end)
         assert(w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull"):IsShown())
-        assert(#compartment.registeredAddons == 0)
+        local entries = compartment.registeredAddons
+        local entry = entries[1]
+        assert(#entries == (missing and 0 or 1) and compartment:IsShown() == (frameState == "test build"))
         w.api.AddonCompartmentFrame = compartment
-        w.api.C_GameRules.IsGameRuleActive = function() return false end
+        compartment.userAddonsDisabled = false
         compartment:UpdateDisplay()
         w.addon.minimap.refresh()
-        assert(compartment:IsShown() and #compartment.registeredAddons == 1)
+        assert(compartment:IsShown() and #entries == 1 and (missing or entries[1] == entry))
     end
 end)
 
