@@ -380,6 +380,77 @@ test("removing a listed buff after its verified expiry does not restart the grac
     end
 end)
 
+for _, change in ipairs({ "combat", "settings" }) do
+    test(change .. " preserves the grace from the first observed natural expiry", function()
+        for _, deferred in ipairs({ false, true }) do
+            for _, restricted in ipairs({ false, true }) do
+                local w = immediate()
+                if deferred then
+                    w:buffs(w:drink(81, 30))
+                    w:advance(2)
+                    w.locked = true
+                    w:buffs()
+                    w:power(75)
+                end
+                w:buffs(w:drink(82, 5))
+                w.locked = false
+                w:advance(5.125 - w.now)
+                if change == "settings" then w:set("sound", false) else w:buffs() end
+                expect(w.chat, hold)
+                w:advance(0.25)
+                if change == "combat" then
+                    w.combat, w.aurasSecret, w.locked = true, restricted, restricted
+                    w:event("PLAYER_REGEN_DISABLED")
+                else
+                    w:buffs()
+                    w.locked = restricted
+                end
+                expect(w.chat, hold)
+                w:advance(0.25)
+                w.combat, w.aurasSecret, w.locked = false, false, false
+                w:event(change == "combat" and "PLAYER_REGEN_ENABLED" or "ADDON_RESTRICTION_STATE_CHANGED")
+                w:advance(31 / 64)
+                expect(w.chat, hold)
+                w:advance(1 / 64)
+                expect(w.chat, hold, done)
+                fullUpdate(w)
+                expect(w.chat, hold, done)
+            end
+        end
+    end)
+end
+
+test("only safe movement can shorten the grace for an original party", function()
+    for _, deferred in ipairs({ false, true }) do
+        local w = immediate()
+        if deferred then
+            w:buffs(w:drink(81, 30))
+            w:advance(2)
+            w.locked = true
+            w:buffs()
+            w:power(75)
+        end
+        w:buffs(w:drink(82, 5))
+        w:advance(5.125 - w.now)
+        w:buffs()
+        w.combat = true
+        w:event("PLAYER_REGEN_DISABLED")
+        w:event("PLAYER_STARTED_MOVING")
+        w.combat = false
+        w:event("PLAYER_REGEN_ENABLED")
+        expect(w.chat, hold)
+        w.locked = true
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.chat, hold)
+        w:advance(0.25)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, hold, done)
+        w:advance(2)
+        expect(w.chat, hold, done)
+    end
+end)
+
 test("a predicted deadline alone cannot finish a listed drink with unreadable duration", function()
     local w = immediate()
     w:buffs(w:drink(81, 5))
@@ -1605,4 +1676,4 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
     end
 end)
 
-report("Break finish scenarios", 74)
+report("Break finish scenarios", 77)
