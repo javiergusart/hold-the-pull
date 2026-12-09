@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 import random
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,7 +10,8 @@ import unittest
 import zipfile
 
 
-PREFLIGHT = Path(__file__).resolve().parents[1] / "scripts" / "package-preflight.py"
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+PREFLIGHT = SCRIPTS / "package-preflight.py"
 PIN = "a1" * 20
 OTHER_PIN = "b2" * 20
 PACKAGER = "BigWigsMods/packager"
@@ -159,6 +162,32 @@ class PackagePreflightTest(unittest.TestCase):
                     result = self.preflight(commit, "--verify-version", build)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("TOC version does not match", result.stderr)
+
+
+class CheckCommandTest(unittest.TestCase):
+    def test_help_matches_the_number_of_lua_suites(self):
+        script = SCRIPTS / "check.sh"
+        help_text = subprocess.check_output(["sh", script, "--help"], text=True)
+        with tempfile.TemporaryDirectory() as directory:
+            # Print the scheduled Lua files and stop at lint before any Python tests run.
+            for tool, stub in (("lua5.1", "echo"), ("luajit", "echo"),
+                               ("python3", "true"), ("luacheck", "false")):
+                (Path(directory) / tool).symlink_to(shutil.which(stub))
+            run = subprocess.run(["sh", script], capture_output=True, text=True,
+                                 env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
+        suites = set(re.findall(r"^tests/[^\s]+\.lua$", run.stdout, re.MULTILINE))
+        self.assertTrue(suites, run.stderr)
+        self.assertRegex(help_text.lower(), r"\bsuites?\b")
+        words = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                 "fourteen fifteen sixteen seventeen eighteen nineteen").split()
+        numbers = {word: count for count, word in enumerate(words)}
+        tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+        numbers.update({word: count * 10 for count, word in enumerate(tens, 2)})
+        for count in re.findall(r"\b([\w-]+)(?: lua)? suites?\b", help_text.lower()):
+            parts = count.split("-")
+            if count.isdecimal() or all(part in numbers for part in parts):
+                advertised = int(count) if count.isdecimal() else sum(numbers[part] for part in parts)
+                self.assertEqual(advertised, len(suites), f"{help_text}\nScheduled suites: {sorted(suites)}")
 
 
 if __name__ == "__main__":
