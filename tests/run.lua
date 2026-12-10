@@ -3,6 +3,7 @@ local settings = dofile("tests/settings-api.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
+local holdPrefix = "Hold the pull. "
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -70,7 +71,8 @@ test("native settings are in their approved sections with their labels and defau
         { "enabled", "Enable HoldThePull", true },
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
-        { "ready", "Announce When Done", true }, { "chatTime", "Include Time to Full", true },
+        { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
+        { "chatTime", "Include Time to Full", true },
         { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
@@ -91,7 +93,8 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
+        "Announce When Interrupted", "Include Time to Full", "Only Announce Below Mana %",
+        "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line",
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
@@ -257,22 +260,24 @@ end)
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
     local w = new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
-    assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
+    assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 240)
+    assert(row.Editor:GetText() == "Eating or drinking.")
     row.Editor:SetFocus()
-    local fullLine = string.rep("Wait for mana. ", 17)
-    row.Editor:TypeText(fullLine)
+    local suffix = string.rep("Wait for mana. ", 16)
+    row.Editor:TypeText(suffix)
     local tooltip
     w.api.Settings.InitTooltip = function(_, body) tooltip = body end
     row.tooltipFunc()
+    local fullLine = holdPrefix .. suffix
     assert(tooltip:sub(-#fullLine) == fullLine and #fullLine == 255)
     row.Editor:TypeText("|cffffffffWait for mana.|r")
     row.Editor:ClearFocus()
-    assert(w.api.HoldThePullDB.message == "Wait for mana.", "blur did not save the cleaned draft")
+    assert(w.api.HoldThePullDB.message == holdPrefix .. "Wait for mana.", "blur did not save the cleaned draft")
     assert(row.Editor:GetText() == "Wait for mana.")
     w:buffs(w:drink())
     w:nextFrame()
     w:buffs()
-    expect(w.chat, "PARTY Wait for mana.", "PARTY " .. done)
+    expect(w.chat, "PARTY " .. holdPrefix .. "Wait for mana.", "PARTY " .. done)
 
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
@@ -286,7 +291,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
-    assert(row.Editor:GetText() == hold)
+    assert(row.Editor:GetText() == "Eating or drinking.")
     w.option.settings.manaPercent:SetValueToDefault()
     w.option.settings.drinks:SetValueToDefault()
     assert(w.option.settings.manaPercent:GetValue() == 60)
@@ -327,7 +332,7 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
     local db, options = w.api.HoldThePullDB, w.option.settings
     for key, value in pairs(v100Save) do
         if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" then
-            assert(options[key]:GetValue() == value, key)
+            assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
         end
     end
     assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
@@ -403,7 +408,7 @@ test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on
     w:buffs(w:drink())
     w:nextFrame()
     w:buffs()
-    expect(w.chat, "PARTY " .. v100Save.message, "PARTY " .. done)
+    expect(w.chat, "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. done)
 end)
 
 test("v1.0.0 upgrade keeps edited controls and chat lines across reload", function()
@@ -436,14 +441,69 @@ test("v1.0.0 upgrade keeps edited controls and chat lines across reload", functi
     w:nextFrame()
     setCombat(w, true)
     w:buffs()
-    expect(w.chat, "PARTY " .. v100Save.message, "PARTY " .. doneText,
-        "PARTY " .. v100Save.message, "PARTY " .. interruptedText)
+    expect(w.chat, "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. doneText,
+        "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. interruptedText)
+end)
+
+test("v1.1.0 break messages upgrade once and preserve the custom suffix within the chat limit", function()
+    local nearLimit = string.rep("a", 238)
+    for _, case in ipairs({
+        { "Hold the pull, eating/drinking (food/mana break).", "Eating or drinking." },
+        { "Hold the pull, food first!", "food first!" },
+        { "HOLD THE PULL. Quick drink.", "Quick drink." },
+        { "hold the pull.Quick drink.", "Quick drink." },
+        { "Hold the pull Quick drink.", "Quick drink." },
+        { "Hold the pull.", "Eating or drinking." },
+        { "Hold the pulley.", "Hold the pulley." },
+        { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
+        { "Hold the pull." .. nearLimit .. "é", nearLimit .. "é" },
+        { nearLimit .. "é!", nearLimit .. "é" },
+        { nearLimit .. "xé", nearLimit .. "x" },
+    }) do
+        local w = new({ message = case[1], chatTime = false })
+        local expected = holdPrefix .. case[2]
+        for _ = 1, 2 do
+            local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+            assert(row.Editor:GetText() == case[2], case[1])
+            row.Editor:SetFocus()
+            row.Editor:ClearFocus()
+            w:buffs(w:drink())
+            w:nextFrame()
+            w:buffs()
+            expect(w.chat, "PARTY " .. expected, "PARTY " .. done)
+            w = reloadUpgrade(w)
+            assert(w.api.HoldThePullDB.message == expected, case[1])
+        end
+    end
+end)
+
+test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
+    for _, ready in ipairs({ false, true }) do
+        local w = new({ ready = ready, message = "Hold the pull, short drink.", chatTime = false })
+        local option = w.option.settings
+        assert(option.ready:GetValue() == ready and option.announceInterrupted:GetValue() == ready)
+        w:buffs(w:drink())
+        w:nextFrame()
+        setCombat(w, true)
+        w:buffs()
+        local first = "PARTY Hold the pull. short drink."
+        if ready then expect(w.chat, first, "PARTY Break interrupted, back in the fight.")
+        else expect(w.chat, first) end
+        setCombat(w, false)
+
+        w:set("ready", not ready)
+        w = reloadUpgrade(w)
+        option = w.option.settings
+        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == ready)
+        option.announceInterrupted:SetValueToDefault()
+        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == true)
+    end
 end)
 
 test("all three chat editors clean, preview and reset only their own line", function()
     local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
     local lines = {
-        { "Group Chat Line", "Old Hold", hold },
+        { "Group Chat Line", "Old Hold", hold, "Eating or drinking." },
         { "Done Chat Line", done, done },
         { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
     }
@@ -451,20 +511,22 @@ test("all three chat editors clean, preview and reset only their own line", func
     for i, line in ipairs(lines) do
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
         rows[i] = row
-        assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255 and row.Editor:GetText() == line[2])
+        assert(row.Reset.text == "Reset" and row.Editor.maxBytes == (i == 1 and 240 or 255))
+        assert(row.Editor:GetText() == line[2])
         row.Editor:SetFocus()
         row.Editor:TypeText("|cffffffffLine " .. i .. "|r")
         local preview
         w.api.Settings.InitTooltip = function(_, body) preview = body end
         row.tooltipFunc()
-        assert(preview:match("\n\nLine " .. i .. "$"))
+        local expected = (i == 1 and holdPrefix or "") .. "Line " .. i
+        assert(preview:sub(-#expected - 2) == "\n\n" .. expected)
         row.Editor:ClearFocus()
-        assert(row:GetSetting():GetValue() == "Line " .. i)
+        assert(row:GetSetting():GetValue() == expected)
     end
     for i, row in ipairs(rows) do
-        for j = i, #rows do assert(rows[j]:GetSetting():GetValue() == "Line " .. j) end
+        for j = i, #rows do assert(rows[j].Editor:GetText() == "Line " .. j) end
         row.Reset:Click()
-        assert(row.Editor:GetText() == lines[i][3])
+        assert(row.Editor:GetText() == (lines[i][4] or lines[i][3]))
         row.Editor:SetFocus()
         row.Editor:TypeText(" |Ticon|t ")
         row.Editor:ClearFocus()
@@ -486,13 +548,13 @@ test("combat drafts for different chat lines survive logout and save independent
     end
     w:event("PLAYER_LOGOUT")
     local db = w.api.HoldThePullDB
-    assert(db.message == "Draft 1" and db.doneMessage == "Draft 2" and db.interruptedMessage == "Draft 3")
+    assert(db.message == holdPrefix .. "Draft 1" and db.doneMessage == "Draft 2" and db.interruptedMessage == "Draft 3")
     rows[3].Editor:ClearFocus()
     setCombat(w, false)
     for i, row in ipairs(rows) do assert(row.Editor:GetText() == "Draft " .. i) end
     local loaded = new(db)
     for i, key in ipairs({ "message", "doneMessage", "interruptedMessage" }) do
-        assert(loaded.option.settings[key]:GetValue() == "Draft " .. i)
+        assert(loaded.option.settings[key]:GetValue() == (i == 1 and holdPrefix or "") .. "Draft " .. i)
     end
 end)
 
@@ -503,18 +565,18 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     editor:TypeText("|cffffffff|Hitem:1|hHello|World|h|r")
     editor:ClearFocus()
     w:buffs(w:drink())
-    expect(w.chat, "PARTY HelloWorld")
-    assert(editor:GetText() == "HelloWorld" and w.api.HoldThePullDB.message == "HelloWorld")
+    expect(w.chat, "PARTY " .. holdPrefix .. "HelloWorld")
+    assert(editor:GetText() == "HelloWorld" and w.api.HoldThePullDB.message == holdPrefix .. "HelloWorld")
 
-    local prefix = string.rep("x", 253)
+    local prefix = string.rep("x", 239)
     w = new({ message = prefix .. "|7é" })
-    assert(w.api.HoldThePullDB.message == prefix .. "7")
+    assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7")
     w:buffs(w:drink(1, 60))
     w:advance(0.5)
     w:power(30)
     w:advance(1)
     w:power(35)
-    expect(w.chat, "PARTY " .. prefix .. "7")
+    expect(w.chat, "PARTY " .. holdPrefix .. prefix .. "7")
 end)
 
 test("combat UI ignores Reset and saves a blurred chat draft once after combat", function()
@@ -529,23 +591,23 @@ test("combat UI ignores Reset and saves a blurred chat draft once after combat",
     editor:TypeText(draft)
     row.Reset:Click()
     assert(editor.focused and editor:GetText() == draft)
-    assert(setting:GetValue() == "Wait here." and not setting.notifications)
+    assert(setting:GetValue() == holdPrefix .. "Wait here." and not setting.notifications)
 
     editor:ClearFocus()
     assert(not editor.focused and editor:GetText() == draft and editor.textWrites == writes)
-    assert(setting:GetValue() == "Wait here." and not setting.notifications)
+    assert(setting:GetValue() == holdPrefix .. "Wait here." and not setting.notifications)
 
     setCombat(w, false)
-    assert(setting:GetValue() == "Wait for mana." and setting.notifications == 1)
+    assert(setting:GetValue() == holdPrefix .. "Wait for mana." and setting.notifications == 1)
     assert(editor:GetText() == "Wait for mana." and editor.textWrites == writes + 1)
     setCombat(w, true)
     setCombat(w, false)
-    assert(setting:GetValue() == "Wait for mana." and setting.notifications == 1)
+    assert(setting:GetValue() == holdPrefix .. "Wait for mana." and setting.notifications == 1)
     assert(editor:GetText() == "Wait for mana." and editor.textWrites == writes + 1)
 
     row.Reset:Click()
     assert(setting:GetValue() == hold and setting.notifications == 2)
-    assert(editor:GetText() == hold)
+    assert(editor:GetText() == "Eating or drinking.")
 end)
 
 test("combat UI preserves an active chat draft when the setting changes", function()
@@ -556,16 +618,16 @@ test("combat UI preserves an active chat draft when the setting changes", functi
     local writes = editor.textWrites
     editor:SetFocus()
     setCombat(w, true)
-    setting:SetValue("Hold a moment.")
+    setting:SetValue(holdPrefix .. "Hold a moment.")
     assert(editor.focused and editor:GetText() == "Wait here." and editor.textWrites == writes)
 
     editor:TypeText("Wait for the healer.")
     setCombat(w, false)
     assert(editor.focused and editor:GetText() == "Wait for the healer." and editor.textWrites == writes)
-    assert(setting:GetValue() == "Hold a moment." and setting.notifications == 1)
+    assert(setting:GetValue() == holdPrefix .. "Hold a moment." and setting.notifications == 1)
 
     editor:ClearFocus()
-    assert(setting:GetValue() == "Wait for the healer." and setting.notifications == 2)
+    assert(setting:GetValue() == holdPrefix .. "Wait for the healer." and setting.notifications == 2)
     assert(editor:GetText() == "Wait for the healer." and editor.textWrites == writes + 1)
 end)
 
@@ -1515,7 +1577,7 @@ end)
 for _, identical in ipairs({ false, true }) do
     local text = identical and "identical Hold and Done text" or "default text"
     test("rapid native breaks each send one Hold and Done with " .. text, function()
-        local message = identical and "Mana break." or nil
+        local message = identical and holdPrefix .. "Mana break." or nil
         local db = { raidChat = false, raidWarning = true, chatTime = false, message = message, doneMessage = message }
         local w = new(db, function(world) world.group, world.assist = "RAID", true end)
         local nativeHold, nativeDone = "RAID_WARNING " .. (message or hold), "RAID_WARNING " .. (message or done)
@@ -1778,8 +1840,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
 end
 
 test("custom Hold equal to Done sends two identical chat lines and one recipient Hold", function()
-    local message = "Done eating/drinking."
-    local sender = new({ message = message, chatTime = false, bannerCountdown = false })
+    local message = holdPrefix .. "Ready to pull."
+    local sender = new({ message = message, doneMessage = message, chatTime = false, bannerCountdown = false })
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
@@ -1911,7 +1973,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " keeps ordinary chat when an addon send fails", function()
         for _, rejected in ipairs({ "D3", "C1" }) do
             local attempts = {}
-            local w = new({ message = done }, function(world)
+            local message = holdPrefix .. "Ready to pull."
+            local w = new({ message = message, doneMessage = message }, function(world)
                 world.group = channel
                 local send = world.api.C_ChatInfo.SendAddonMessage
                 world.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
@@ -1925,7 +1988,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:buffs(w:drink())
             w:nextFrame()
             w:buffs()
-            expect(w.chat, channel .. " " .. done, channel .. " " .. done)
+            expect(w.chat, channel .. " " .. message, channel .. " " .. message)
             if rejected == "D3" then
                 expect(attempts, "D3")
                 expect(w.markers)
@@ -2313,9 +2376,10 @@ end)
 
 
 test("native Hold and Done both send when their configured text matches across reload", function()
-    local message = "RAID_WARNING Meal update."
+    local text = holdPrefix .. "Meal update."
+    local message = "RAID_WARNING " .. text
     local db = { raidChat = false, raidWarning = true, sendBanner = false, chatTime = false,
-        message = "Meal update.", doneMessage = "Meal update." }
+        message = text, doneMessage = text }
     local w = new(db, function(world) world.group, world.assist = "RAID", true end)
     w:buffs(w:drink(1, 30))
     w:buffs(w:drink(1, 30))
@@ -2367,4 +2431,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 170)
+report("Settings and messaging scenarios", 172)

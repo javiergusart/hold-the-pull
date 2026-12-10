@@ -109,26 +109,28 @@ end)
 prove("S2 chat normalization and size", function(check)
     local w = client.new()
     local strings, settings = w.addon.strings, w.addon.settings
+    local prefix = "Hold the pull. "
     local tokens = { "", "a", "\r\n", " ", "|", "|c12345678X|r", "|Hid|hlink|h", "|Ttex|t", "|Aicon|a",
         "|Ksecret|k", "|n", "\194\162", "\226\130\172", "\240\159\152\128", "\194\224" }
-    cases({ tokens, tokens, { 0, 1, 251, 252, 253, 254, 255, 256 } }, function(first, second, length)
+    cases({ tokens, tokens, { 0, 1, 236, 237, 238, 239, 240, 241 } }, function(first, second, length)
         local db = w.api.HoldThePullDB
         db.message = ("x"):rep(length) .. first .. second
         settings.load()
         local normalized = db.message
         check(#normalized <= 255 and normalized:find("%S") and not normalized:find("[%z|\r\n]"))
-        check(strings.cleanMessage(normalized) == normalized)
+        check(normalized:sub(1, #prefix) == prefix and strings.cleanMessage("message", normalized) == normalized)
         for _, seconds in ipairs({ 1, 9, 10, 99, 100, 999, 1000, 3600 }) do
             local combined = normalized .. (" (ready in about %ds)"):format(seconds)
             check(strings.chatHold(seconds) == (#combined <= 255 and combined or normalized))
         end
     end)
     for _, character in ipairs({ "\194\162", "\226\130\172", "\240\159\152\128" }) do
-        local exactFit = ("x"):rep(255 - #character) .. character
-        check(strings.cleanMessage(exactFit) == exactFit, #character .. "-byte character ending at byte 255")
+        local exactFit = ("x"):rep(240 - #character) .. character
+        check(strings.cleanMessage("message", exactFit) == prefix .. exactFit,
+            #character .. "-byte character ending at byte 255")
         for bytes = 1, #character - 1 do
-            local prefix = ("x"):rep(255 - bytes)
-            check(strings.cleanMessage(prefix .. character) == prefix)
+            local suffix = ("x"):rep(240 - bytes)
+            check(strings.cleanMessage("message", suffix .. character) == prefix .. suffix)
         end
     end
     local invalid = { "\128", "\255", "\0", "\194\224", "\192\128", "\224\159\128", "\237\160\128",
@@ -137,9 +139,9 @@ prove("S2 chat normalization and size", function(check)
         local db = w.api.HoldThePullDB
         db.message = "x" .. first .. second .. "y"
         settings.load()
-        check(db.message == "xy")
+        check(db.message == prefix .. "xy")
         settings.save()
-        check(db.message == "xy")
+        check(db.message == prefix .. "xy")
     end)
     for _, input in ipairs({ absent, false, 0, "", " \r\n|n|Ticon|t" }) do
         w.api.HoldThePullDB.message = value(input)

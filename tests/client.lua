@@ -2,7 +2,7 @@ local loadAddon = dofile("tests/load-addon.lua")
 local settings = dofile("tests/settings-api.lua")
 local secret = {}
 local frameTime = 1 / 60
-local hold = "Hold the pull, eating/drinking (food/mana break)."
+local hold = "Hold the pull. Eating or drinking."
 local done = "Done eating/drinking."
 
 local function record(list)
