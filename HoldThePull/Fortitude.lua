@@ -100,6 +100,17 @@ local function readUpdate(unit, update, previous)
     local full = update.isFullUpdate
     if isSecret(full) then return end
     if full then return scan(unit, previous) end
+    local checkRemoval, knownRemoval
+    local removed = update.removedAuraInstanceIDs
+    if previous and not isSecret(removed) and removed then
+        for _, id in ipairs(removed) do
+            if not isSecret(id) and (not previous.id or previous.id == id) then
+                checkRemoval, knownRemoval = true, previous.id ~= nil
+                if knownRemoval then previous = nil end
+                break
+            end
+        end
+    end
     local added = update.addedAuras
     if not isSecret(added) and added then
         for _, aura in ipairs(added) do
@@ -107,16 +118,10 @@ local function readUpdate(unit, update, previous)
             if spell then return spell, id, expires end
         end
     end
-    local updated, removed = update.updatedAuraInstanceIDs, update.removedAuraInstanceIDs
-    if previous and not isSecret(removed) and removed then
-        for _, id in ipairs(removed) do
-            if not isSecret(id) and (not previous.id or previous.id == id) then
-                -- A different Fortitude rank or caster can still cover this member.
-                return scan(unit, previous, previous.id ~= nil and previous.id == id)
-            end
-        end
+    local updated = update.updatedAuraInstanceIDs
+    if checkRemoval or previous == nil or (not isSecret(updated) and updated and #updated > 0) then
+        return scan(unit, previous, knownRemoval)
     end
-    if previous == nil or (not isSecret(updated) and updated and #updated > 0) then return scan(unit, previous) end
 end
 
 local function memberUnit(member)
