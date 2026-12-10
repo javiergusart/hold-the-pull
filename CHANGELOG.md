@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- Groupmates in dungeon finder groups can now see your break banner.
+- Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
 - The Interrupted message now has one chance to post while you're still in combat.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 - Include Time to Full could give the time left on your buff even when you needed longer to reach full. Your group now gets the usual break message without an estimate in that case.

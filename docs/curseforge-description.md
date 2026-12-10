@@ -15,7 +15,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. Chat goes to your regular party or raid if you have one. Otherwise, the matching setting uses instance chat.
 - **Raid Warning When Lead or Assist** starts off. In your regular raid, it lets a leader or assistant send your break message as a raid warning in place of the chat line and addon banner. Interruptions use group chat when enabled.
-- Groupmates in dungeon finder groups can now see your break banner. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular party or raid.
+- Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular party or raid.
 - **Send Banner to Group** and **Show Banners From Others** start on.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 - **Play Sound With Banner** starts on. Incoming break banners and their sounds are muted during combat. **Preview Banner** lets you try both on your own screen.

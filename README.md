@@ -124,7 +124,7 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 
 ## What's new in 1.2.0
 
-- Groupmates in dungeon finder groups can now see your break banner.
+- Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
 - The Interrupted message now has one chance to post while you're still in combat.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 
