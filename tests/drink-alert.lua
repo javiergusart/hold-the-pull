@@ -4517,15 +4517,18 @@ test("a raw expiration field alone provides no estimate", function()
 end)
 
 test("Time to Full uses the drink's unrounded projection before adding a chat estimate", function()
-    -- Both drinks round to six seconds, but only the second can restore all 50 missing mana.
     for _, bannerCountdown in ipairs({ false, true }) do
-        for _, expires in ipairs({ 7, 7.125 }) do
-            local w = new({ bannerCountdown = bannerCountdown }, function(world) world.mana = 40 end)
-            w:buffs(w:drink(1, expires))
-            manaAfter(w, 0.25, 45)
+        for _, case in ipairs({
+            { mana = 50, expires = 7 },
+            { mana = 50, expires = 7.125, chatSeconds = 6 },
+            { mana = 46, expires = 7.625, chatSeconds = 7 },
+        }) do
+            local w = new({ bannerCountdown = bannerCountdown }, function(world) world.mana = case.mana - 10 end)
+            w:buffs(w:drink(1, case.expires))
+            manaAfter(w, 0.25, case.mana - 5)
             expectQuiet(w)
-            manaAfter(w, 0.625, 50)
-            local suffix = expires == 7.125 and " (ready in about 6s)" or ""
+            manaAfter(w, 0.625, case.mana)
+            local suffix = case.chatSeconds and (" (ready in about %ds)"):format(case.chatSeconds) or ""
             expect(w.chat, partyHold .. suffix)
             expect(w.chatTimes, 0.875)
             local bannerSeconds = bannerCountdown and 6 or 0
@@ -4848,9 +4851,12 @@ for _, scenario in ipairs({
         w:power(61)
         w:advance(3)
         if scenario.qualifies then
-            local seconds = scenario.hiddenZone and 0
-                or math.min(math.floor(39 * (gainAt - 1.25) + 0.5), math.floor(cap - gainAt))
-            local text = seconds > 0 and (" (ready in about %ds)"):format(seconds) or ""
+            local projected = 39 * (gainAt - 1.25)
+            local rounded = math.floor(projected + 0.5)
+            local remaining = cap - gainAt
+            local seconds = scenario.hiddenZone and 0 or math.min(rounded, math.floor(remaining))
+            local text = not scenario.hiddenZone and rounded > 0 and projected <= remaining
+                and (" (ready in about %ds)"):format(rounded) or ""
             assert(w.chat[#w.chat] == partyHold .. text)
             assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:" .. seconds .. "$"))
         else

@@ -484,13 +484,16 @@ local function estimates()
                     local sample = { current = initial, maximum = 100, expires = now + remaining }
                     timing.observe(sample, 1, initial + gain, 100)
                     timing.observe(sample, 1.25, initial + gain, 100)
-                    local _, waiting = timing.estimate({ drink = sample }, 1.25)
+                    local _, _, waiting = timing.estimate({ drink = sample }, 1.25)
                     check("W09", "estimate needs two gains", waiting == true)
                     timing.observe(sample, now, initial + 2 * gain, 100)
-                    local seconds = timing.estimate({ drink = sample }, now)
-                    local projected = math.floor((100 - initial - 2 * gain) * gap / gain + 0.5)
-                    local cap = math.min(projected, math.floor(remaining))
-                    check("W09", "round and cap time to full", seconds == (cap > 0 and cap or nil))
+                    local chatSeconds, bannerSeconds = timing.estimate({ drink = sample }, now)
+                    local projected = (100 - initial - 2 * gain) * gap / gain
+                    local rounded = math.floor(projected + 0.5)
+                    local cap = math.min(rounded, math.floor(remaining))
+                    check("W09", "chat estimates only when full is reachable",
+                        chatSeconds == (rounded > 0 and projected <= remaining and rounded or nil))
+                    check("W09", "round and cap the banner countdown", bannerSeconds == (cap > 0 and cap or nil))
                     timing.observe(sample, now + 0.125, initial, 100)
                     local afterDrop = timing.estimate({ drink = sample }, now + 0.125)
                     check("W09", "drop clears the observed rate", afterDrop == nil)
@@ -504,7 +507,7 @@ local function estimates()
     timing.observe(samples.drink, 0.5, 30, 100)
     timing.observe(samples.drink, 0.75, 26, 100)
     timing.observe(samples.drink, 1, 31, 100)
-    local seconds, waiting = timing.estimate(samples, 1)
+    local seconds, _, waiting = timing.estimate(samples, 1)
     check("W09", "first gain after a loss still waits for a second gain", seconds == nil and waiting == true)
     timing.observe(samples.drink, 2, 36, 100)
     check("W09", "second gain after a loss gives a fresh estimate", timing.estimate(samples, 2) == 13)
@@ -586,7 +589,7 @@ end
 local checks = 0
 local expectedChecks = {
     W01 = 60, W02 = 26, W03 = 74, W04 = 121, W05 = 104, W06 = 96,
-    W07 = 8, W08 = 24, W09 = 272, W10 = 49, W11 = 28,
+    W07 = 8, W08 = 24, W09 = 362, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
     local count = checksByRule[id] or 0
