@@ -260,7 +260,7 @@ end)
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
     local w = new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
-    assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 240)
+    assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
     assert(row.Editor:GetText() == "Eating or drinking.")
     row.Editor:SetFocus()
     local suffix = string.rep("Wait for mana. ", 16)
@@ -445,7 +445,7 @@ test("v1.0.0 upgrade keeps edited controls and chat lines across reload", functi
         "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. interruptedText)
 end)
 
-test("v1.1.0 break messages upgrade once and preserve the custom suffix within the chat limit", function()
+test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat limit", function()
     local nearLimit = string.rep("a", 238)
     for _, case in ipairs({
         { "Hold the pull, eating/drinking (food/mana break).", "Eating or drinking." },
@@ -453,15 +453,17 @@ test("v1.1.0 break messages upgrade once and preserve the custom suffix within t
         { "HOLD THE PULL. Quick drink.", "Quick drink." },
         { "hold the pull.Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
-        { "Hold the pull.", "Eating or drinking." },
+        { "Hold the pull.", "" },
         { "Hold the pulley.", "Hold the pulley." },
         { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
         { "Hold the pull." .. nearLimit .. "é", nearLimit .. "é" },
-        { nearLimit .. "é!", nearLimit .. "é" },
-        { nearLimit .. "xé", nearLimit .. "x" },
+        { nearLimit .. "é!", nearLimit .. "é!", nearLimit .. "é" },
+        { nearLimit .. "xé", nearLimit .. "xé", nearLimit .. "x" },
+        { string.rep("x", 255), string.rep("x", 255), string.rep("x", 240) },
     }) do
         local w = new({ message = case[1], chatTime = false })
-        local expected = holdPrefix .. case[2]
+        local expected = case[2] == "" and "Hold the pull." or holdPrefix .. case[2]
+        local sent = case[3] and holdPrefix .. case[3] or expected
         for _ = 1, 2 do
             local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
@@ -470,7 +472,7 @@ test("v1.1.0 break messages upgrade once and preserve the custom suffix within t
             w:buffs(w:drink())
             w:nextFrame()
             w:buffs()
-            expect(w.chat, "PARTY " .. expected, "PARTY " .. done)
+            expect(w.chat, "PARTY " .. sent, "PARTY " .. done)
             w = reloadUpgrade(w)
             assert(w.api.HoldThePullDB.message == expected, case[1])
         end
@@ -511,7 +513,7 @@ test("all three chat editors clean, preview and reset only their own line", func
     for i, line in ipairs(lines) do
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
         rows[i] = row
-        assert(row.Reset.text == "Reset" and row.Editor.maxBytes == (i == 1 and 240 or 255))
+        assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
         assert(row.Editor:GetText() == line[2])
         row.Editor:SetFocus()
         row.Editor:TypeText("|cffffffffLine " .. i .. "|r")
@@ -570,7 +572,7 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
 
     local prefix = string.rep("x", 239)
     w = new({ message = prefix .. "|7é" })
-    assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7")
+    assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7é")
     w:buffs(w:drink(1, 60))
     w:advance(0.5)
     w:power(30)

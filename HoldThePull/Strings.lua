@@ -28,7 +28,8 @@ local enUS = {
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
-        message = { "Group Chat Line", "Edit the text after the fixed \"Hold the pull.\" prefix." },
+        message = { "Group Chat Line",
+            "Write the words after \"Hold the pull.\" Leave this box empty to send just the opening." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads if your last food or drink buff ends in combat." },
@@ -98,7 +99,7 @@ enUS.sections = {
                 .. " Skips battlegrounds and ignores buffs from nearby auras and totems." },
     },
 }
--- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
+-- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
 local chatVisibleBytes = 255
 local messageDefaults = { message = enUS.defaultHold, doneMessage = enUS.finishMessage,
     interruptedMessage = enUS.interruptedMessage }
@@ -127,18 +128,17 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function savedHoldSuffix(text)
+local function holdSuffix(text)
     local lower = text:lower()
-    if lower == "hold the pull" or lower:match("^hold the pull, eating/drinking %(food/mana break%)%.%s*$") then
-        return ""
-    end
+    if lower == "hold the pull" then return "" end
     local suffixStart = lower:match("^hold the pull%s*[.,]%s*()") or lower:match("^hold the pull%s+()")
-    return suffixStart and text:sub(suffixStart) or text
+    return suffixStart and text:sub(suffixStart)
 end
 
 local function cleanMessage(key, text, editingSuffix)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
+    if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
     text = text:gsub("[%z\r\n]", "")
     local previous
     repeat
@@ -152,13 +152,17 @@ local function cleanMessage(key, text, editingSuffix)
         text = text:gsub("|K.-|k", "")
     until text == previous
     text = text:gsub("|", "")
-    local limit = chatVisibleBytes
     if key == "message" then
         text = text:gsub("^%s+", "")
-        if not editingSuffix then text = savedHoldSuffix(text) end
-        limit = limit - #holdPrefix
+        if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
+        local suffix = holdSuffix(text)
+        while suffix do
+            if suffix == "" then return "Hold the pull." end
+            text = suffix
+            suffix = holdSuffix(text)
+        end
     end
-    text = text:sub(1, limit):gsub("[\128-\255]+", cleanUTF8)
+    text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
     if not text:find("%S") then return default end
     return key == "message" and holdPrefix .. text or text
 end
@@ -171,6 +175,9 @@ end
 local function chatHold(seconds)
     local message = HoldThePullDB and HoldThePullDB.message
     if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
+    if #message > chatVisibleBytes then
+        return (message:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8))
+    end
     if not seconds or not HoldThePullDB.chatTime then return message end
     local withTime = message .. enUS.timedChatSuffix:format(seconds)
     if #withTime > chatVisibleBytes then return message end

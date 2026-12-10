@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1050, S2 = 18176,
+    S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 242,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
@@ -117,11 +117,13 @@ prove("S2 chat normalization and size", function(check)
         db.message = ("x"):rep(length) .. first .. second
         settings.load()
         local normalized = db.message
-        check(#normalized <= 255 and normalized:find("%S") and not normalized:find("[%z|\r\n]"))
+        check(#normalized <= #prefix + 255 and normalized:find("%S") and not normalized:find("[%z|\r\n]"))
         check(normalized:sub(1, #prefix) == prefix and strings.cleanMessage("message", normalized) == normalized)
+        local plain = strings.chatHold()
+        check(#plain <= 255 and normalized:sub(1, #plain) == plain)
         for _, seconds in ipairs({ 1, 9, 10, 99, 100, 999, 1000, 3600 }) do
             local combined = normalized .. (" (ready in about %ds)"):format(seconds)
-            check(strings.chatHold(seconds) == (#combined <= 255 and combined or normalized))
+            check(strings.chatHold(seconds) == (#combined <= 255 and combined or plain))
         end
     end)
     for _, character in ipairs({ "\194\162", "\226\130\172", "\240\159\152\128" }) do
@@ -130,7 +132,9 @@ prove("S2 chat normalization and size", function(check)
             #character .. "-byte character ending at byte 255")
         for bytes = 1, #character - 1 do
             local suffix = ("x"):rep(240 - bytes)
-            check(strings.cleanMessage("message", suffix .. character) == prefix .. suffix)
+            w.api.HoldThePullDB.message = strings.cleanMessage("message", suffix .. character)
+            check(w.api.HoldThePullDB.message == prefix .. suffix .. character
+                and strings.chatHold() == prefix .. suffix)
         end
     end
     local invalid = { "\128", "\255", "\0", "\194\224", "\192\128", "\224\159\128", "\237\160\128",

@@ -15,8 +15,7 @@ HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 function HoldThePullMessageControlMixin:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
     local key = self.data.messageKey
-    local prefixBytes = key == "message" and #strings.holdPrefix or 0
-    self.Editor:SetMaxBytes(strings.chatVisibleBytes - prefixBytes)
+    self.Editor:SetMaxBytes(strings.chatVisibleBytes)
     self:SetTooltipFunc(function()
         local label, description = unpack(L.options[key])
         local preview = addon.readPendingMessage(key) or self:GetSetting():GetValue()
