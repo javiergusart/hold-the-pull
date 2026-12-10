@@ -20,7 +20,7 @@ local enUS = {
     rankedSpell = "%s (%s)",
     manaPercent = "%d%%",
     resetMessage = "Reset",
-    resetMessageTooltip = "Restore the default text for this chat line.",
+    resetMessageTooltip = "Restore the default text for this chat line outside combat.",
     preview = "Preview Banner",
     previewButton = "Test",
     previewTooltip = "Show a Hold banner on your screen. It plays a sound if Play Sound With Banner is on.",
@@ -40,7 +40,8 @@ local enUS = {
             "Announce new breaks, show groupmates' banners and use the Extras you turned on."
             .. " Turning this off lets a break you already announced send its finish." },
         showWhatsNew = { "Show What's New",
-            "Show unread notes after an update. You can always ask to read them with /htp whatsnew." },
+            "Show unread notes after an update. Turning this off skips the current version."
+            .. " Turn it back on for the next unread update. Read the current notes anytime with /htp whatsnew." },
         drinks = { "Announce When Drinking", "Tell your group when you start a drink that meets your mana settings." },
         foods = { "Announce When Eating", "Tell your group when you start eating a food the addon recognizes." },
         ready = { "Announce When Done",
