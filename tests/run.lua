@@ -23,6 +23,47 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     assert(not body:lower():find("addoncompartmentfunc", 1, true))
 end)
 
+test("the README lists the registered controls in order with their displayed defaults", function()
+    local option = new().option
+    local defaults = {}
+    for _, setting in pairs(option.settings) do defaults[setting.label] = setting.default end
+    local expected, section = {}, nil
+    for _, row in ipairs(option.rows) do
+        local label = settings.rowName(row)
+        if row.kind == "header" then
+            section = label
+        else
+            local default = defaults[label]
+            local shown
+            if row.buttonText then
+                shown = "Button"
+            elseif row.kind == "checkbox" then
+                shown = default and "On" or "Off"
+            elseif row.kind == "slider" then
+                shown = row.choices.Right(default)
+            elseif row.kind == "dropdown" then
+                for _, choice in ipairs(row.choices()) do
+                    if choice.id == default then shown = choice.label end
+                end
+            else
+                shown = "`" .. default .. "`"
+            end
+            expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
+        end
+    end
+    local documented, inTable = {}, false
+    for line in io.lines("README.md") do
+        if line:match("^| Section | Option | Default |") then
+            inTable = true
+        elseif inTable then
+            if not line:match("^|") then break end
+            local group, label, value = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) |")
+            if group then documented[#documented + 1] = group .. " | " .. label .. " | " .. value end
+        end
+    end
+    expect(documented, unpack(expected))
+end)
+
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
@@ -2474,4 +2515,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 171)
+report("Settings and messaging scenarios", 172)
