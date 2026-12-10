@@ -4527,12 +4527,16 @@ test("Time to Full uses the drink's unrounded projection before adding a chat es
             w:buffs(w:drink(1, case.expires))
             manaAfter(w, 0.25, case.mana - 5)
             expectQuiet(w)
+            expect(w.warnings)
             manaAfter(w, 0.625, case.mana)
             local suffix = case.chatSeconds and (" (ready in about %ds)"):format(case.chatSeconds) or ""
             expect(w.chat, partyHold .. suffix)
             expect(w.chatTimes, 0.875)
             local bannerSeconds = bannerCountdown and 6 or 0
             assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:" .. bannerSeconds .. "$"))
+            local warning = bannerCountdown and "Hold the pull. Mira is eating or drinking, ready in about 6s."
+                or "Hold the pull. Mira is eating or drinking."
+            expect(w.warnings, warning)
         end
     end
 end)

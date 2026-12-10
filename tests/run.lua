@@ -1578,6 +1578,39 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
     end
 end)
 
+test("the PARTY sender banner follows Send Banner to Group", function()
+    local warning = "Hold the pull. Mira is eating or drinking."
+    local sender = new({ partyChat = false, showBanners = false })
+    sender:buffs(sender:drink())
+    local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
+    expect(sender.warnings, warning)
+    expect(sender.sounds, 8959)
+    expect(sender.chat)
+
+    sender:set("showBanners", true)
+    sender:receive(start, "Mira")
+    sender:nextFrame()
+    sender:buffs(sender:drink())
+    expect(sender.warnings, warning)
+    expect(sender.sounds, 8959)
+    expect(sender.markers, "PARTY " .. start)
+
+    local peer = new(nil, function(w)
+        w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    peer:receive(start, "Mira")
+    peer:receive(start, "Mira")
+    expect(peer.warnings, warning)
+    expect(peer.sounds, 8959)
+
+    local disabled = new({ sendBanner = false })
+    disabled:buffs(disabled:drink())
+    expect(disabled.chat, "PARTY " .. hold)
+    expect(disabled.markers)
+    expect(disabled.warnings)
+    expect(disabled.sounds)
+end)
+
 test("a party leader with raid warnings enabled uses party chat", function()
     local w = new({ raidWarning = true }, function(clientWorld) clientWorld.leader = true end)
     w:buffs(w:drink())
@@ -1999,6 +2032,13 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:nextFrame()
             w:buffs()
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
+            if channel == "PARTY" then
+                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.sounds, 8959)
+            else
+                expect(w.warnings)
+                expect(w.sounds)
+            end
             if rejected == "D3" then
                 expect(attempts, "D3")
                 expect(w.markers)
@@ -2045,6 +2085,11 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                 w:advance(10)
                 if kind == "D3" then expect(attempts, "D3") else expect(attempts, "D3", "F1") end
                 expect(w.chat)
+                if channel == "PARTY" and kind == "F1" then
+                    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                else
+                    expect(w.warnings)
+                end
             end
         end)
     end
@@ -2441,4 +2486,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 172)
+report("Settings and messaging scenarios", 173)
