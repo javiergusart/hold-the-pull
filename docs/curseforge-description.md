@@ -5,7 +5,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Announce When Eating** and **Announce When Drinking** tell your group when you start a break. Both start on.
 - Drinks normally announce below 60% mana. Set **Only Announce Below Mana %** to 0% to silence drinks.
 - Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to announce drinks only when you're also short on mana for that spell. This check starts off.
-- **Include Time to Full** adds an estimate to the chat line if this food or drink can fill your health or mana before it wears off. The setting starts on.
+- **Include Time to Full** adds a chat estimate if it fits in the message and your current food or drink can get you to full. The setting starts on.
 - **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
 - **Announce When Done** tells the same group when you finish or end a break outside combat. You can finish while seated if the meal fills the bars it tracks.
 - **Announce When Interrupted** can tell the same group if your last food or drink buff disappears during combat. A matching break banner can close quietly.
