@@ -58,6 +58,56 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertEqual(first.stdout, "## v1.0.0\n\nFirst.\n\n")
         self.assertEqual(second.stdout, "## v1.0.01\n\nSecond.\n")
 
+    def test_version_headings_inside_fences_before_release_are_ignored(self):
+        notes = "## v1.0.0\n\nReal notes.\n"
+        examples = (
+            "# Changelog\n\n"
+            "```markdown\n## v1.0.0\nExample notes.\n```\n\n"
+            "~~~markdown\n## v9.9.9\nExample notes.\n~~~\n\n"
+        )
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                text = (examples + notes).replace("\n", newline)
+                actual = self.extract("v1.0.0", text)
+                missing = self.extract("v9.9.9", text)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                self.assertEqual(actual.stdout, notes)
+                self.assertEqual(missing.returncode, 1)
+                self.assertIn("No CHANGELOG section for v9.9.9", missing.stderr)
+                self.assertEqual(missing.stdout, "")
+
+    def test_fenced_examples_are_preserved_until_the_next_real_release(self):
+        for opening, closing, lookalikes in (
+            ("  ````markdown", "   `````  ", ("```", "~~~~", "```` text", "    ````")),
+            ("   ~~~~markdown", "  ~~~~~\t", ("~~~", "````", "~~~~ text", "    ~~~~")),
+        ):
+            with self.subTest(opening=opening):
+                example = "".join(f"{line}\n## Example heading\n" for line in lookalikes)
+                notes = (
+                    "## v1.0.0\n\n"
+                    f"{opening}\n{example}{closing}\n\n"
+                    "Real notes after the example.\n\n"
+                )
+                text = notes + "## v0.9.0\n\nEarlier notes.\n"
+                run = self.extract("v1.0.0", text)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, notes)
+
+    def test_non_opening_lines_do_not_hide_the_next_release(self):
+        for line in ("    ```", "\t~~~", "```an `invalid` info string"):
+            with self.subTest(line=line):
+                notes = f"## v1.0.0\n\nReal notes.\n\n{line}\n\n"
+                text = notes + "## v0.9.0\n\nEarlier notes.\n"
+                run = self.extract("v1.0.0", text)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, notes)
+
+    def test_unclosed_fence_keeps_example_headings_through_eof(self):
+        notes = "## v1.0.0\n\n~~~markdown\n## v0.9.0\nExample notes.\n"
+        run = self.extract("v1.0.0", notes)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, notes)
+
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)
         self.assertEqual(run.returncode, 0, run.stderr)
