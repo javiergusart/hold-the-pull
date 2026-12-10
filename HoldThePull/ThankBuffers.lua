@@ -96,13 +96,13 @@ local function unitCheck(fn, ...)
     if not isSecret(value) and type(value) == "boolean" then return value end
 end
 
-local function combatUnitCheck(fn, ...)
+local function protectedUnitCheck(fn, ...)
     local ok, value = pcall(unitCheck, fn, ...)
     if ok then return value end
 end
 
 local function caster(source, inCombat)
-    local check = inCombat and combatUnitCheck or unitCheck
+    local check = inCombat and protectedUnitCheck or unitCheck
     local self = check(UnitIsUnit, "player", source)
     if self then return end
     local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
@@ -124,6 +124,26 @@ local function caster(source, inCombat)
         name = channels.validName(name .. " " .. surname)
     end
     return name
+end
+
+local function readableGUID(guid)
+    return not isSecret(guid) and type(guid) == "string" and guid ~= ""
+end
+
+local function casterByGUID(id)
+    if not readableID(id) then return end
+    local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
+    if not ok or not readableGUID(guid) then return end
+    if protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid) ~= true then return end
+
+    local gotPlayer, playerGUID = pcall(UnitGUID, "player")
+    if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
+
+    local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
+    local name = gotInfo and nameWithoutRealm(raw)
+    if name then return name end
+    local gotName, unitName = pcall(UnitNameFromGUID, guid)
+    if gotName then return nameWithoutRealm(unitName) end
 end
 
 -- Version 1.0 stored first-surname, or first-localrealm for a single name.
@@ -250,7 +270,7 @@ end
 
 local function readAuraField(aura, field)
     local ok, value = pcall(auraField, aura, field)
-    if not ok or isSecret(value) then return nil, true end
+    if not ok or isSecret(value) then return nil, true, not ok end
     return value, false
 end
 
@@ -300,22 +320,21 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
 
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
-    local source, hiddenSource = readAuraField(aura, "sourceUnit")
+    local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
     local hiddenAura = hiddenHelpful or hiddenSpell or hiddenTiming
     if hiddenAura and not inCombat then return end
-    if not hiddenSource and (type(source) ~= "string" or source == "") then
-        if inCombat or source ~= nil then return end
-        hiddenSource = true
-    end
 
     local name, hiddenCaster
-    if not hiddenSource then
+    if source == nil then
+        if not hiddenAura and not failedSource then name = casterByGUID(id) end
+        hiddenCaster = not name and (hiddenSource or not inCombat)
+    elseif type(source) == "string" and source ~= "" then
         local ok
         ok, name, hiddenCaster = pcall(caster, source, inCombat)
         hiddenCaster = not ok or hiddenCaster
-        if not name and not hiddenCaster then return end
     end
-    if hiddenAura or hiddenSource or hiddenCaster then
+    if not name and not hiddenCaster then return end
+    if hiddenAura or hiddenCaster then
         if inCombat then
             defer(id)
         elseif not retrySpell then

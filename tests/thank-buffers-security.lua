@@ -50,6 +50,79 @@ end
 
 local combat = client.setCombat
 
+local casterGUID, playerGUID = "Player-1-00000001", "Player-1-00000002"
+local function mockGUIDLookups(w, overrides)
+    local calls = {}
+    local function mock(name, read)
+        read = overrides and overrides[name] or read
+        return function(...)
+            calls[#calls + 1] = name
+            return read(...)
+        end
+    end
+    local api = w.api
+    api.C_UnitAuras.GetAuraCasterGUID = mock("GetAuraCasterGUID", function(unit, id)
+        assert(unit == "player" and id == 20)
+        return casterGUID
+    end)
+    api.C_PlayerInfo.GUIDIsPlayer = mock("GUIDIsPlayer", function(guid)
+        assert(guid == casterGUID)
+        return true
+    end)
+    api.UnitGUID = mock("UnitGUID", function(unit)
+        assert(unit == "player")
+        return playerGUID
+    end)
+    api.GetPlayerInfoByGUID = mock("GetPlayerInfoByGUID", function(guid)
+        assert(guid == casterGUID)
+        return "Priest", "PRIEST", "Human", "Human", 2, "Lin", "TestRealm"
+    end)
+    api.UnitNameFromGUID = mock("UnitNameFromGUID", function(guid)
+        assert(guid == casterGUID)
+        return "Paz", client.secret
+    end)
+    return calls
+end
+
+test("a missing source resolves the sixth player info result and shares the unit-source cooldown", function()
+    local w = world()
+    local calls = mockGUIDLookups(w)
+    added(w, timedBuff(nil, 1243, 20))
+    expect(w.emotes, "THANK Lin")
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
+
+    added(w, timedBuff("target", 1243, 20))
+    expect(w.emotes, "THANK Lin")
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
+end)
+
+test("a secret source falls back to the first GUID name result and queues the thank in combat", function()
+    local w = world()
+    local calls = mockGUIDLookups(w, { GetPlayerInfoByGUID = function() return end })
+    local aura = timedBuff(client.secret, 1243, 20)
+    w.auras = { aura }
+    combat(w, true)
+    updated(w, 20)
+    expect(w.emotes)
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
+
+    w.auras = {}
+    combat(w, false)
+    expect(w.emotes, "THANK Paz")
+end)
+
+test("readable sources use their unit names and skip GUID lookups even when their names are unavailable", function()
+    local w = world()
+    local calls = mockGUIDLookups(w)
+    added(w, timedBuff("focus", 1243, 20))
+    expect(w.emotes, "THANK Paz Other")
+    w.roster.target = nil
+    added(w, timedBuff("target", 1243, 20))
+    w:nextFrame()
+    expect(w.emotes, "THANK Paz Other")
+    expect(calls)
+end)
+
 local function restrictedUpdate(w, ...)
     local api = w.api.C_UnitAuras
     local lookup = api.GetAuraDataByAuraInstanceID
@@ -1071,4 +1144,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 59)
+report("Thank Buffers security scenarios", 62)

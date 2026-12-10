@@ -44,6 +44,7 @@ files["HoldThePull/ThankBuffers.lua"].globals = { "HoldThePullDB.thankBufferCool
 files["HoldThePull/ThankBuffers.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "GetNormalizedRealmName", "UnitName", "UnitIsUnit",
     "UnitIsPlayer", "UnitIsOwnerOrControllerOfUnit", "C_ChatInfo.PerformEmote", "C_UnitAuras.GetAuraDataByAuraInstanceID",
+    "C_UnitAuras.GetAuraCasterGUID", "C_PlayerInfo.GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
     "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",
