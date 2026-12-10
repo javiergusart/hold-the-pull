@@ -42,7 +42,7 @@ Groupmates on 1.1.0 can see the matching Hold banner disappear without a new ban
 
 | Where you are | What players see |
 | --- | --- |
-| Regular party or raid | Chat uses the matching party or raid setting. Groupmates with the addon can see a Hold banner when WoW allows it. |
+| Regular party or raid | Hold can use enabled party or raid chat and show an addon banner. A Hold sent as a raid warning skips the ordinary chat line and addon banner. |
 | Instance group | Chat goes to your regular party or raid if you have one. Otherwise, the addon uses instance chat and the matching party or raid setting. |
 | Solo | Break alerts stay quiet. Commands still work. |
 | Battleground or arena | Break alerts stay quiet. |
