@@ -22,8 +22,8 @@ local changes = {
             .. " buff is gone.",
         "Under Chat, edit Done Chat Line to change “Done eating/drinking.”",
         "Under Chat, edit Interrupted Chat Line to change “Break interrupted, back in the fight.”",
-        "Press Enter or leave the message box to save your edit. During combat, the edit waits until"
-            .. " the fight ends.",
+        "Press Enter or leave the message box to save your edit. If you edit in combat, the new line"
+            .. " takes effect when combat ends or you reload your UI.",
         "Outside combat, click Reset beside a message to restore that line's default.",
         "Leaving a message blank also restores its default.",
         "What's New shows unread update notes at least five seconds after you enter the world.",
