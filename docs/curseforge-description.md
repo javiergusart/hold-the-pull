@@ -1,4 +1,4 @@
-Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when you're ready to move on. Everyone can read the alerts in group chat. Party or raid members who also use the addon can see a banner with your name.
+Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Party or raid members who also use the addon can see a banner with your name.
 
 ## Get started
 
@@ -45,6 +45,12 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 ## See your Fortitude on raid-style frames
 
 In WoW, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Set your Fortitude display to **Group Frame Buffs**. The **Not Displayed** option hides it.
+
+## Preview
+
+![An illustration of a healer drinking while the party waits.](https://media.forgecdn.net/attachments/description/null/description_bc667693-707e-4926-b68f-16615adef3ec.gif)
+
+*The preview uses AI-assisted illustrations.* [Watch the full video](https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d)
 
 ## Feedback, credits, and license
 
