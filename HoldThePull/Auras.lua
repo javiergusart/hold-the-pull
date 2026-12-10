@@ -1,5 +1,6 @@
 local _, addon = ...
 local isSecret = addon.isSecret
+local positiveInteger = addon.isPositiveInteger
 
 local drinks = {
     [430] = true, [431] = true, [432] = true, [1133] = true, [1135] = true, [1137] = true,
@@ -15,14 +16,6 @@ local foods = {
 }
 
 local names = { Drink = "drink", Food = "food" }
-
-local function positiveInteger(value)
-    return type(value) == "number" and value > 0 and value < math.huge and value % 1 == 0
-end
-
-local function validInstanceID(id)
-    return not isSecret(id) and positiveInteger(id)
-end
 
 local function readDuration(id, now)
     local duration = C_UnitAuras.GetAuraDuration("player", id)
@@ -69,23 +62,23 @@ local function classify(aura, observation)
         or (not hiddenName and names[name])
     if kind then
         observation[kind] = true
-        if validInstanceID(id) then
-            observation.ids[id] = not hiddenSpell and positiveInteger(spell) and spell or observation.ids[id] or 0
+        if positiveInteger(id) then
+            observation.ids[id] = positiveInteger(spell) and spell or observation.ids[id] or 0
         else
             observation.anonymous = true
-            if not hiddenSpell and positiveInteger(spell) then
+            if positiveInteger(spell) then
                 observation.anonymousSpells = observation.anonymousSpells or {}
                 observation.anonymousSpells[spell] = true
             end
         end
     elseif hiddenName or hiddenSpell or type(name) ~= "string" or name == "" or not positiveInteger(spell) then
         observation.missingIdentity = true
-    elseif validInstanceID(id) then
+    elseif positiveInteger(id) then
         observation.otherBuffs = observation.otherBuffs or {}
         observation.otherBuffs[id] = true
     end
     if hiddenName or hiddenSpell or isSecret(id) or (not positiveInteger(spell) and type(name) ~= "string")
-        or (kind and not validInstanceID(id)) then return end
+        or (kind and not positiveInteger(id)) then return end
     return kind or false, spell, id
 end
 
@@ -708,7 +701,7 @@ local function readDelta(update, observation, occupiedIDs)
     if isSecret(updated) then return end
     local unseenUpdate = false
     for _, id in ipairs(updated or {}) do
-        if validInstanceID(id) then
+        if positiveInteger(id) then
             observation.changed = observation.changed or {}
             observation.changed[id] = true
             if not occupiedIDs[id] and not observation.ids[id] then unseenUpdate = true end
@@ -721,7 +714,7 @@ local function readDelta(update, observation, occupiedIDs)
     if not unseenUpdate then
         local ids = {}
         for _, id in ipairs(removed or {}) do
-            if not validInstanceID(id) then return end
+            if not positiveInteger(id) then return end
             ids[id] = true
         end
         observation.removed = ids
@@ -1222,6 +1215,6 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { validInstanceID = validInstanceID, allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
+addon.auras = { allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

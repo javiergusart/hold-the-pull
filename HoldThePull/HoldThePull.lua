@@ -1,5 +1,5 @@
 local addonName, addon = ...
-local settings, slash = addon.settings, addon.slash
+local settings = addon.settings
 local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
 
 function addon.registerOptionalEvent(frame, event)
@@ -125,7 +125,9 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     addon.fortitude.refresh()
     whatsNew.load(freshInstall)
     runtime.initialize()
-    slash.register()
+    SLASH_HTP1 = "/htp"
+    SLASH_HTP2 = "/holdthepull"
+    SlashCmdList.HTP = addon.access.slashCommand
     frame:RegisterEvent("PLAYER_LOGOUT")
     comms.registerEvents(frame)
     runtime.registerEvents(frame)

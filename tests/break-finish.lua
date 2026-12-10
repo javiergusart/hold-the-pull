@@ -11,6 +11,36 @@ local function immediate()
     return party({ chatTime = false, bannerCountdown = false })
 end
 
+local function startedDrink(id, expires)
+    local w = immediate()
+    w:buffs(w:drink(id, expires))
+    expect(w.chat, hold)
+    w:nextFrame()
+    return w
+end
+
+local function hideDuration(w, onlyID)
+    local read = w.api.C_UnitAuras.GetAuraDuration
+    w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
+        if not onlyID or id == onlyID then return client.secret end
+        return read(unit, id)
+    end
+    return read
+end
+
+local function unlock(w)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+end
+
+local function deferOriginalHold(w)
+    w:buffs(w:drink(81, 30))
+    w:advance(2)
+    w.locked = true
+    w:buffs()
+    w:power(75)
+end
+
 local function fullUpdate(w)
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
 end
@@ -20,10 +50,7 @@ local function removed(w, id)
 end
 
 test("moving after the Hold frame finishes even with the drink still visible", function()
-    local w = immediate()
-    w:buffs(w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
+    local w = startedDrink(81, 30)
     w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, hold, done)
     fullUpdate(w)
@@ -125,7 +152,7 @@ for _, kind in ipairs({ "drink", "food" }) do
                 local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
                 local readDuration = w.api.C_UnitAuras.GetAuraDuration
                 if initial == "hidden" then
-                    w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                    hideDuration(w)
                 end
                 w:buffs(meal, shield)
                 w:advance(0.25)
@@ -164,8 +191,7 @@ test("an updated meal waits for its hidden duration before using an earlier refi
         w:power(100)
         expect(w.chat, hold)
         w.secretIndex = nil
-        local readDuration = w.api.C_UnitAuras.GetAuraDuration
-        w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+        local readDuration = hideDuration(w)
         if refreshed then drink.expires = 45 end
         w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
         fullUpdate(w)
@@ -196,8 +222,7 @@ test("revealing an updated meal's expiry preserves a refill earned after the upd
                 expect(w.chat, hold)
                 w:advance(0.25)
                 w.secretIndex = nil
-                local readDuration = w.api.C_UnitAuras.GetAuraDuration
-                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                local readDuration = hideDuration(w)
                 meal.expires = expiry or nil
                 w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
                 w:advance(0.125)
@@ -230,8 +255,7 @@ test("a queued finish cannot use a timed meal's refill after it becomes untimed"
             meal.expires = nil
             w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
             w:advance(0.125)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             expect(w.chat, hold)
             refill(w, 75)
             expect(w.chat, hold)
@@ -263,8 +287,7 @@ for _, kind in ipairs({ "drink", "food" }) do
                 elseif setting == "zero mana threshold" then w:set("manaPercent", 0) end
                 w:advance(0.25)
                 if setting == "hidden meal slot" then w.secretIndex = 1 end
-                local readDuration = w.api.C_UnitAuras.GetAuraDuration
-                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                local readDuration = hideDuration(w)
                 meal.expires = 30.5
                 w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 137 } })
                 w:advance(0.125)
@@ -277,8 +300,7 @@ for _, kind in ipairs({ "drink", "food" }) do
 
                 w:advance(0.125)
                 w.api.C_UnitAuras.GetAuraDuration = readDuration
-                w.locked = false
-                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                unlock(w)
                 if signal == "none" or (signal == "refill" and setting ~= "hidden meal slot") then
                     expect(w.chat, hold)
                 else
@@ -306,8 +328,7 @@ test("a queued Done compares a refresh with the most recent readable expiry", fu
         expect(w.chat, hold)
         drink.expires = lastExpiry
         fullUpdate(w)
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         if lastExpiry == 25 then
             expect(w.chat, hold)
             w:event("PLAYER_STARTED_MOVING")
@@ -623,11 +644,7 @@ for _, change in ipairs({ "combat", "settings" }) do
             for _, restricted in ipairs({ false, true }) do
                 local w = immediate()
                 if deferred then
-                    w:buffs(w:drink(81, 30))
-                    w:advance(2)
-                    w.locked = true
-                    w:buffs()
-                    w:power(75)
+                    deferOriginalHold(w)
                 end
                 w:buffs(w:drink(82, 5))
                 w.locked = false
@@ -661,11 +678,7 @@ test("only safe movement can shorten the grace for an original party", function(
     for _, deferred in ipairs({ false, true }) do
         local w = immediate()
         if deferred then
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w.locked = true
-            w:buffs()
-            w:power(75)
+            deferOriginalHold(w)
         end
         w:buffs(w:drink(82, 5))
         w:advance(5.125 - w.now)
@@ -680,8 +693,7 @@ test("only safe movement can shorten the grace for an original party", function(
         w:event("PLAYER_STARTED_MOVING")
         expect(w.chat, hold)
         w:advance(0.25)
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold, done)
         w:advance(2)
         expect(w.chat, hold, done)
@@ -692,7 +704,7 @@ test("a predicted deadline alone cannot finish a listed drink with unreadable du
     local w = immediate()
     w:buffs(w:drink(81, 5))
     w:nextFrame()
-    w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+    hideDuration(w)
     w:advance(7)
     fullUpdate(w)
     w:advance(2)
@@ -721,10 +733,7 @@ test("starting a drink in combat waits for an unrestricted observation", functio
 end)
 
 test("a pull mid-drink holds until combat ends and a scan proves absence", function()
-    local w = immediate()
-    w:buffs(w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
+    local w = startedDrink(81, 30)
     w.combat, w.aurasSecret = true, true
     w:event("PLAYER_REGEN_DISABLED")
     w:buffs()
@@ -781,10 +790,7 @@ test("a full update with no change keeps the visible drink", function()
 end)
 
 test("nil aura reads during a restriction keep the original drink", function()
-    local w = immediate()
-    w:buffs(w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
+    local w = startedDrink(81, 30)
     w.aurasSecret = true
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     fullUpdate(w)
@@ -834,17 +840,13 @@ test("same-frame removal waits and renewal cancels the pending Done", function()
         sameFrameRemoval(renew, 1)
     end
 
-    local w = immediate()
-    w:buffs(w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
+    local w = startedDrink(81, 30)
     w.locked = true
     w:buffs()
     w:nextFrame()
     w:power(75)
     w:buffs(w:drink(83, 30))
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    unlock(w)
     w:advance(3)
     expect(w.chat, hold)
     w:buffs()
@@ -936,8 +938,7 @@ test("an ineligible replacement keeps Done for the party that heard Hold", funct
     w:event("GROUP_JOINED", 1, "visiting")
     w:power(75)
     w:buffs(w:drink(83, 30))
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    unlock(w)
     w:advance(3)
     expect(w.chat, hold)
     w:buffs()
@@ -1024,10 +1025,7 @@ test("a named Drink keeps its known spell when the next spell ID is unreadable",
     for _, source in ipairs({ "scan", "added" }) do
         for _, hidden in ipairs({ false, true }) do
             for _, finish in ipairs({ "remove", "full" }) do
-                local w = immediate()
-                w:buffs(w:drink(81, 30))
-                expect(w.chat, hold)
-                w:nextFrame()
+                local w = startedDrink(81, 30)
                 local named = w:drink(81, 30)
                 named.spellId = hidden and client.secret or nil
                 if source == "scan" then
@@ -1055,10 +1053,7 @@ test("a readable added Drink after an unreadable addition cancels the old Done",
     local unreadable = setmetatable({}, { __index = function() error("unreadable aura field") end })
     for _, scan in ipairs({ "partial", "throws" }) do
         for _, first in ipairs({ client.secret, { spellId = client.secret }, unreadable }) do
-            local w = immediate()
-            w:buffs(w:drink(81, 30))
-            expect(w.chat, hold)
-            w:nextFrame()
+            local w = startedDrink(81, 30)
             w:power(client.secret)
             w.auras = {}
             removed(w, 81)
@@ -1087,10 +1082,7 @@ end)
 
 test("an unchanged hidden slot on a full update can conceal a replacement", function()
     for _, hasRemoval in ipairs({ true, false }) do
-        local w = immediate()
-        w:buffs(w:drink(81, 30))
-        expect(w.chat, hold)
-        w:nextFrame()
+        local w = startedDrink(81, 30)
         w:power(client.secret)
         w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }, 1
         if hasRemoval then removed(w, 81) end
@@ -1111,10 +1103,7 @@ test("an unreadable change prevents a partial scan from confirming removal", fun
     for _, changed in ipairs({ { addedAuras = { client.secret } }, { updatedAuraInstanceIDs = { 82 } } }) do
         changed.removedAuraInstanceIDs = { 81 }
         for _, alreadyRemoved in ipairs({ false, true }) do
-            local w = immediate()
-            w:buffs(w:drink(81, 30))
-            expect(w.chat, hold)
-            w:nextFrame()
+            local w = startedDrink(81, 30)
             w:power(client.secret)
             w.auras, w.secretIndex = { client.secret }, 1
             if alreadyRemoved then removed(w, 81) end
@@ -1131,10 +1120,7 @@ end)
 
 test("a cached removal waits for current spell and aura restrictions", function()
     for _, restriction in ipairs({ "spell", "auras", "hidden update" }) do
-        local w = immediate()
-        w:buffs(w:drink(81, 30))
-        expect(w.chat, hold)
-        w:nextFrame()
+        local w = startedDrink(81, 30)
         w:power(client.secret)
         w.auras, w.secretIndex = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }, 1
         removed(w, 81)
@@ -1267,8 +1253,7 @@ for _, signal in ipairs({ "movement", "refill" }) do
             w.mana = 70
             w:buffs(w:drink(replacement and 82 or 81, 45))
             w:nextFrame()
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             if replacement then expect(w.chat, hold) else expect(w.chat, hold, done) end
             w:buffs()
             fullUpdate(w)
@@ -1370,8 +1355,7 @@ test("a same-instance refresh cancels a blocked finish live and after reload", f
                 end)
             end
             if refreshed then w:buffs(w:drink(81, w.now + 60)) end
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             if refreshed then
                 if reload then expect(w.chat) else expect(w.chat, hold) end
             elseif reload then expect(w.chat, done)
@@ -1392,8 +1376,7 @@ for _, signal in ipairs({ "movement", "refill" }) do
         w:buffs()
         w:power(75)
         w:buffs(w:drink(82, 90))
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold)
         if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
         expect(w.chat, hold, done)
@@ -1405,11 +1388,7 @@ end
 
 test("the original group's expiry grace survives reload after a replacement", function()
     local w = immediate()
-    w:buffs(w:drink(81, 30))
-    w:advance(2)
-    w.locked = true
-    w:buffs()
-    w:power(75)
+    deferOriginalHold(w)
     w:buffs(w:drink(82, 5))
     w.locked = false
     w:advance(3)
@@ -1742,11 +1721,7 @@ test("a biscuit refresh first readable on movement waits for the hidden companio
             local renewed, companion = drink, food
             if hidden == "drink" then renewed, companion = food, drink end
             w.secretIndex = hidden == "food" and 1 or 2
-            local readDuration = w.api.C_UnitAuras.GetAuraDuration
-            w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
-                if id == renewed.auraInstanceID then return client.secret end
-                return readDuration(unit, id)
-            end
+            local readDuration = hideDuration(w, renewed.auraInstanceID)
             renewed.expires = 55
             w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { renewed.auraInstanceID } })
             w.api.C_UnitAuras.GetAuraDuration = readDuration
@@ -1796,11 +1771,7 @@ test("a refresh of a known meal spell can retain movement through a companion sp
     local drink, food = w:drink(81, 30), w:food(82, 30)
     w:buffs(drink, food)
     w:nextFrame()
-    local readDuration = w.api.C_UnitAuras.GetAuraDuration
-    w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
-        if id == drink.auraInstanceID then return client.secret end
-        return readDuration(unit, id)
-    end
+    local readDuration = hideDuration(w, drink.auraInstanceID)
     drink.expires = 55
     w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { drink.auraInstanceID } })
     w.api.C_UnitAuras.GetAuraDuration = readDuration
@@ -1825,8 +1796,7 @@ test("a queued finish earned after a meal update survives its first readable exp
                 w:advance(0.25)
                 w.locked = true
                 w:power(100)
-                local readDuration = w.api.C_UnitAuras.GetAuraDuration
-                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                local readDuration = hideDuration(w)
                 meal.expires = 45
                 w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
                 w:power(75)
@@ -1838,7 +1808,7 @@ test("a queued finish earned after a meal update survives its first readable exp
                         world.now, world.serverNow, world.reloading, world.locked = w.now, w.serverNow, true, true
                         world.auras, world.mana = { meal }, w.mana
                         readDuration = world.api.C_UnitAuras.GetAuraDuration
-                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                        hideDuration(world)
                     end)
                 else
                     w.chat = {}
@@ -1895,32 +1865,30 @@ local function expectRemainingGrace(w, channel, ...)
     expect(w.chat, channel .. " " .. client.done)
 end
 
-test("a restricted reload preserves the remaining grace for Drink or Food", function()
+local function checkRestrictedGrace(hiddenShield)
     for _, kind in ipairs({ "drink", "food" }) do
         for _, reloadAt in ipairs({ false, 4, 0 }) do
             local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-            w:buffs(w[kind](w, 81, 5))
+            local companions = hiddenShield and { { name = "Shield", spellId = 17, auraInstanceID = 82 } } or {}
+            w:buffs(w[kind](w, 81, 5), unpack(companions))
+            if hiddenShield then
+                w:advance(3.75)
+                w.secretIndex = 2
+                fullUpdate(w)
+            end
             restrictAtFour(w)
             if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectRemainingGrace(w, "PARTY")
+            expectRemainingGrace(w, "PARTY", unpack(companions))
         end
     end
+end
+
+test("a restricted reload preserves the remaining grace for Drink or Food", function()
+    checkRestrictedGrace(false)
 end)
 
 test("a hidden Shield before reload preserves the timing of a readable meal", function()
-    for _, kind in ipairs({ "drink", "food" }) do
-        for _, reloadAt in ipairs({ false, 4, 0 }) do
-            local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-            local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
-            w:buffs(w[kind](w, 81, 5), shield)
-            w:advance(3.75)
-            w.secretIndex = 2
-            fullUpdate(w)
-            restrictAtFour(w)
-            if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectRemainingGrace(w, "PARTY", shield)
-        end
-    end
+    checkRestrictedGrace(true)
 end)
 
 test("reload preserves an unknown meal expiry after its duration becomes unreadable", function()
@@ -1929,7 +1897,7 @@ test("reload preserves an unknown meal expiry after its duration becomes unreada
             local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
             w:buffs(w[kind](w, 81, 5))
             w:advance(3.75)
-            w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+            hideDuration(w)
             fullUpdate(w)
             restrictAtFour(w)
             if reload then w = reloadRestricted(w, 4) else w.chat = {} end
@@ -1947,11 +1915,7 @@ end)
 
 test("a restricted reload preserves the original party's grace after a replacement", function()
     local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-    w:buffs(w:drink(81, 30))
-    w:advance(2)
-    w.locked = true
-    w:buffs()
-    w:power(75)
+    deferOriginalHold(w)
     w:buffs(w:drink(82, 5))
     w.locked = false
     w.group = "RAID"
@@ -1970,11 +1934,7 @@ test("an original party and a deferred party use the same duration from a partia
                     local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
                     local meal = w[kind](w, 82, 5)
                     if deferred then
-                        w:buffs(w:drink(81, 30))
-                        w:advance(2)
-                        w.locked = true
-                        w:buffs()
-                        w:power(75)
+                        deferOriginalHold(w)
                     end
                     w:buffs(meal, shield)
                     w.locked = false
@@ -2057,8 +2017,7 @@ test("a queued finish waits for a readable duration before accepting the same au
                 if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
                 expect(w.chat, hold)
                 local expires = renew and 60 or 30
-                local readDuration = w.api.C_UnitAuras.GetAuraDuration
-                w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                local readDuration = hideDuration(w)
                 w:buffs(w:drink(81, expires))
                 if reload then
                     w:event("PLAYER_LOGOUT")
@@ -2066,11 +2025,10 @@ test("a queued finish waits for a readable duration before accepting the same au
                         world.reloading, world.now, world.serverNow, world.locked = true, w.now, w.serverNow, true
                         world.mana, world.auras = w.mana, { world:drink(81, expires) }
                         readDuration = world.api.C_UnitAuras.GetAuraDuration
-                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                        hideDuration(world)
                     end)
                 end
-                w.locked = false
-                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                unlock(w)
                 if reload then expect(w.chat) else expect(w.chat, hold) end
                 w.api.C_UnitAuras.GetAuraDuration = readDuration
                 fullUpdate(w)
@@ -2092,10 +2050,9 @@ test("an independent move or confirmed removal can end a drink while its duratio
         w:advance(2)
         w.locked = true
         w:event("PLAYER_STARTED_MOVING")
-        w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+        hideDuration(w)
         w:buffs(w:drink(81, 60))
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold)
         if ending == "movement" then w:event("PLAYER_STARTED_MOVING") else w:buffs() end
         expect(w.chat, hold, done)
@@ -2114,8 +2071,7 @@ test("a hidden companion in a mixed break must be accounted for before sending a
         w:event("PLAYER_STARTED_MOVING")
         w.secretIndex = 2
         w:buffs(drink, w:food(82, renewal and 60 or 30))
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold)
         w.secretIndex = nil
         fullUpdate(w)
@@ -2142,8 +2098,7 @@ test("a queued finish waits for the identity of a newly hidden addition", functi
                 w.auras, w.secretIndex = { added }, 1
                 removed(w, 81)
             end
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             expect(w.chat, hold)
             w.secretIndex = nil
             fullUpdate(w)
@@ -2162,12 +2117,10 @@ test("a queued finish compares the last readable expiry when duration is hidden 
             w:advance(2)
             w:buffs(w:drink(81, 45))
             w.locked = true
-            local readDuration = w.api.C_UnitAuras.GetAuraDuration
-            w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+            local readDuration = hideDuration(w)
             if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
             w:buffs(w:drink(81, after))
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             expect(w.chat, hold)
             w.api.C_UnitAuras.GetAuraDuration = readDuration
             fullUpdate(w)
@@ -2187,16 +2140,11 @@ test("adding Food retains a continuing Drink's expiry for the next finish", func
             w:advance(2)
             w.locked = true
             w:event("PLAYER_STARTED_MOVING")
-            local readDuration = w.api.C_UnitAuras.GetAuraDuration
-            w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
-                if id == 81 then return client.secret end
-                return readDuration(unit, id)
-            end
+            local readDuration = hideDuration(w, 81)
             w:buffs(w:drink(81, expiry), w:food(82, 45))
             if signal == "movement" then w:event("PLAYER_STARTED_MOVING")
             elseif signal == "refill" then w:power(100) end
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             expect(w.chat, hold)
             w.api.C_UnitAuras.GetAuraDuration = readDuration
             fullUpdate(w)
@@ -2231,8 +2179,7 @@ test("a hidden companion first seen on reload can outlast the original drink", f
             end)
             w.auras, w.secretIndex = { w.auras[2] }, 1
             removed(w, 81)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             expect(w.chat)
             w.secretIndex = nil
             if kind == "unknown name" then w.auras[1].name = "Drink" end
@@ -2256,8 +2203,7 @@ test("removing a visible drink leaves a newly hidden companion unresolved", func
         w:event(event, "player", "MANA")
         w.auras, w.secretIndex = { companion }, 1
         removed(w, 81)
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold)
         w.secretIndex = nil
         fullUpdate(w)
@@ -2281,15 +2227,10 @@ test("a Drink cannot inherit an expiry from before another buff used its ID", fu
         w.secretIndex = 3
         w:buffs(stamina, food, shield)
         w.secretIndex = nil
-        local readDuration = w.api.C_UnitAuras.GetAuraDuration
-        w.api.C_UnitAuras.GetAuraDuration = function(unit, id)
-            if id == 81 then return client.secret end
-            return readDuration(unit, id)
-        end
+        local readDuration = hideDuration(w, 81)
         w:buffs(w:drink(81, 25), food, shield)
         if signal == "movement" then w:event("PLAYER_STARTED_MOVING") else w:power(100) end
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        unlock(w)
         expect(w.chat, hold)
         w.api.C_UnitAuras.GetAuraDuration = readDuration
         fullUpdate(w)
@@ -2714,8 +2655,7 @@ test("Done chat latency when lockdown outlasts the natural grace", function()
     w:buffs()
     w:advance(1.5)
     expect(w.chat, hold)
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    unlock(w)
     expect(w.chat, hold, done)
     expect(w.chatTimes, 0, 6.5)
     w:advance(2)
@@ -2741,8 +2681,7 @@ for _, case in ipairs({ "same event", "next frame", "after chat unlock" }) do
         elseif case == "after chat unlock" then
             w:advance(1.5)
             expect(w.chat, hold)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            unlock(w)
             chatAt = endedAt + 1.5
         end
         expect(w.chat, hold, "PARTY " .. interrupted)
@@ -2864,7 +2803,7 @@ test("SEATED a Hold posted at full health needs proof from the same readable Foo
         if change == "replacement" then w.auras = { w:food(82, 45) } end
         local read = w.api.C_UnitAuras.GetAuraDuration
         if change == "hidden duration" then
-            w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+            hideDuration(w)
         end
         if change == "new maximum" then w.healthMax = 125 end
         w:heal(w.healthMax)
@@ -3084,8 +3023,7 @@ test("SEATED a refill under chat lockdown finishes when chat unlocks", function(
     w:advance(1)
     expect(w.chat, hold)
     local unlockedAt = w.now
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    unlock(w)
     expect(w.chat, hold, done)
     expect(w.chatTimes, 0, unlockedAt)
     w:advance(1)

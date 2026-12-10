@@ -1,7 +1,7 @@
 -- luacheck: read globals C_Timer.After UNKNOWNOBJECT
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
-local readableID = addon.auras.validInstanceID
+local readableID = addon.isPositiveInteger
 
 -- Proximity auras from Forever 1.60.1.71346.
 local proximityAuras = {

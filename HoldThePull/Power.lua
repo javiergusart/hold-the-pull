@@ -62,8 +62,8 @@ local function allowsDrink(current, maximum)
     if not HoldThePullDB.needMana then return true end
 
     local spell = HoldThePullDB.heal
-    if isSecret(spell) or not ((type(spell) == "number" and spell > 0 and spell < math.huge and spell % 1 == 0)
-        or (type(spell) == "string" and spell:find("%S"))) then return false end
+    if not (addon.isPositiveInteger(spell)
+        or (not isSecret(spell) and type(spell) == "string" and spell:find("%S"))) then return false end
     local ask = C_Spell and C_Spell.IsSpellUsable
     if not ask then return false end
     local ok, _, insufficientPower = pcall(ask, spell)
