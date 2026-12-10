@@ -2694,9 +2694,8 @@ for _, case in ipairs({ "same event", "next frame", "after chat unlock" }) do
     end)
 end
 
-for _, natural in ipairs({ false, true }) do
-    local ending = natural and "natural expiry" or "early aura loss"
-    test("native-only Done arrives within one second of " .. ending, function()
+test("native-only Done arrives within one second of early loss or natural expiry", function()
+    for _, natural in ipairs({ false, true }) do
         local w = client.new({ raidChat = false, raidWarning = true, chatTime = false }, function(world)
             world.group, world.leader = "RAID", true
         end)
@@ -2716,8 +2715,8 @@ for _, natural in ipairs({ false, true }) do
         expect(w.chat, nativeHold, nativeDone)
         expect(w.markers)
         assert(w.blockedCalls == 0)
-    end)
-end
+    end
+end)
 
 test("SEATED a full resource finishes without a final unit event", function()
     for _, kind in ipairs({ "drink", "food" }) do
@@ -3032,4 +3031,4 @@ test("SEATED a refill under chat lockdown finishes when chat unlocks", function(
     client.assert(w.blockedCalls == 0)
 end)
 
-report("Break finish scenarios", 158)
+report("Break finish scenarios", 157)

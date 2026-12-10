@@ -4,6 +4,7 @@ local finishMessage = strings.enUS.finishMessage
 local timedLineLimit = strings.chatVisibleBytes - #strings.enUS.timedChatSuffix:format(1)
 
 local prefix = "HoldPull"
+local addonChannels = { PARTY = true, RAID = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
 local prefixRegistered
@@ -64,7 +65,7 @@ local function chatAllowed()
 end
 
 local function markerAllowed(channel)
-    if not prefixRegistered or isSecret(channel) or not holds[channel] then return false end
+    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
     return restrictionAllows(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted)
 end
@@ -280,7 +281,7 @@ end
 
 local function receive(tag, payload, channel, sender)
     if isSecret(tag) or isSecret(payload) or isSecret(channel) or isSecret(sender) then return end
-    if tag ~= prefix or not holds[channel] or type(payload) ~= "string" or #payload > 40 then return end
+    if tag ~= prefix or not addonChannels[channel] or type(payload) ~= "string" or #payload > 40 then return end
     if group.homeRosterRoute() ~= channel then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
@@ -350,7 +351,7 @@ local function refreshRecipients()
     for channel, entries in pairs(holds) do
         local converted = route and route ~= channel
         for sender, entry in pairs(entries) do
-            local keepBanner = converted and holds[route] and entry.banner and entry.home
+            local keepBanner = converted and addonChannels[route] and entry.banner and entry.home
                 and entry.home == knownHome
             local member
             if route == channel or keepBanner then member = group.rosterMember(sender, route) end
@@ -391,7 +392,7 @@ local function restoreEntry(entry)
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
     if not isSecret(entry.reload) and entry.reload == true and not isSecret(saved) and type(saved) == "table"
-        and group.validHomeID(saved.home) and not isSecret(saved.route) and holds[saved.route]
+        and group.validHomeID(saved.home) and not isSecret(saved.route) and addonChannels[saved.route]
         and not isSecret(saved.peers) and type(saved.peers) == "table" then
         savedPeers = saved
     end
