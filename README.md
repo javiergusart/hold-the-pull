@@ -26,7 +26,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 **Announce When Done** and **Announce When Interrupted** start on for new installs. On upgrade, **Announce When Interrupted** takes your existing **Announce When Done** setting. You can then change them independently.
 
-**Include Time to Full** shows a wait estimate in chat if it fits. **Banner Countdown** shows the estimate on a banner as a fixed number. Hold leaves out the estimate when the meal won't fill the bar before the buff wears off.
+**Include Time to Full** adds a wait estimate to the chat line if it fits and the meal can fill the bar before the buff wears off. **Banner Countdown** shows a fixed number on the banner, capped at the time left on the buff.
 
 | Where you are | What players see |
 | --- | --- |
@@ -79,14 +79,14 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 | Announcements | **Announce When Eating** | On | Sends Hold for food the addon recognizes. |
 | Announcements | **Announce When Done** | On | Sends Done at the normal end of an announced break. |
 | Announcements | **Announce When Interrupted** | On | Sends Interrupted when the last meal buff ends in combat. On upgrade, starts with your existing Announce When Done setting. |
-| Announcements | **Include Time to Full** | On | Adds the estimated wait to the Hold chat line when it fits. |
+| Announcements | **Include Time to Full** | On | Adds the estimated wait to the Hold chat line when it fits and the meal can fill the bar. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the drink cutoff from 0% to 100%, in steps of 5 percentage points. |
 | Announcements | **Only When Low on a Key Heal** | Off | Checks whether WoW says you need more mana for your chosen heal. |
 | Announcements | **Key Heal** | None Selected | Picks a learned spell for the check. |
 | Chat | **Party Chat Line** | On | Sends break alerts in party chat, or in instance chat for an instance party. |
 | Chat | **Raid Chat in Raids** | On | Sends break alerts in raid chat, or in instance chat for an instance raid. |
 | Chat | **Raid Warning When Lead or Assist** | Off | Allows WoW raid warnings when you lead or assist your regular raid. |
-| Chat | **Group Chat Line** | `Eating or drinking.` | Sets the editable text after `Hold the pull.` |
+| Chat | **Group Chat Line** | `Hold the pull. Eating or drinking.` | Edits the `Eating or drinking.` portion of the default line. |
 | Chat | **Done Chat Line** | `Done eating/drinking.` | Sets the chat text for a normal finish. |
 | Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Sets the chat text for a break cut short in combat. |
 | Banners | **Send Banner to Group** | On | Shares Hold banners with addon users in your regular party or raid. |

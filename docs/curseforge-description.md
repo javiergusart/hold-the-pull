@@ -13,8 +13,8 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Hold** tells your group when you start a break. **Announce When Eating** and **Announce When Drinking** start on.
 - Drinks normally announce below 60% mana. Set **Only Announce Below Mana %** to 0% to silence drinks.
 - Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to announce drinks only when you're also short on mana for that spell. This check starts off.
-- **Include Time to Full** adds an estimate to the chat line when possible. **Banner Countdown** shows the estimate on the banner. Both start on. The banner number stays fixed.
-- If this food or drink can't fill your health or mana before it wears off, Hold leaves out the estimate.
+- **Include Time to Full** adds an estimate to the chat line if this food or drink can fill your health or mana before it wears off. The setting starts on.
+- **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
 - **Announce When Done** tells the same group when you finish or end a break outside combat. You can get Done while still seated if the meal fills your health or mana.
 - **Announce When Interrupted** can tell the same group if your last food or drink buff disappears during combat. Groupmates' matching Hold banner can clear quietly.
 - Both finish settings start on for new installs. When you upgrade, **Announce When Interrupted** starts with your existing **Announce When Done** choice. You can then set each one on its own.
