@@ -17,4 +17,4 @@ body:
     id: version
     attributes:
       label: Hold the Pull version
-      description: Copy the version from the HoldThePull entry in the AddOns list. If a source checkout shows `@project-version@`, provide the Git tag or commit.
+      description: Copy the version from HoldThePull in the AddOns list. For a source checkout, include the Git tag or commit.

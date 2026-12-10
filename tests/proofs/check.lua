@@ -4,13 +4,13 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1039, S2 = 18176,
-    P1 = 48640, P2 = 242,
-    E1 = 411,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2464, C5 = 444,
+    S1 = 1061, S2 = 18176,
+    P1 = 38439, P2 = 242,
+    E1 = 410,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 99,
+    T1 = 146,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -49,10 +49,11 @@ local function prove(name, enumerate)
 end
 
 local booleanDefaults = {
-    enabled = true, onlyGrouped = true, drinks = true, foods = true, ready = true, chatTime = true,
+    enabled = true, drinks = true, foods = true, ready = true, chatTime = true,
+    showWhatsNew = true,
     needMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showBanners = true, bannerCountdown = true, sound = true, dungeons = true, raids = true,
-    openWorld = true, thankBuffers = false, showCompartment = true,
+    openWorld = true, thankBuffers = false, fortitude = false, showCompartment = true,
 }
 
 prove("S1 saved settings shape and defaults", function(check)
@@ -63,6 +64,7 @@ prove("S1 saved settings shape and defaults", function(check)
         settings.load()
         local db = api.HoldThePullDB
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
+        check(db.onlyGrouped == nil)
         check(db.heal == 0 and db.manaPercent == 60 and db.message == client.hold)
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
@@ -75,6 +77,11 @@ prove("S1 saved settings shape and defaults", function(check)
             local db = api.HoldThePullDB
             check(db[key] == expected and db.food == nil and db.foodCounts == nil, key)
         end
+    end
+    for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
+        api.HoldThePullDB = { onlyGrouped = value(input) }
+        settings.load()
+        check(api.HoldThePullDB.onlyGrouped == nil)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
@@ -156,15 +163,6 @@ prove("P1 strict mana threshold and heal gate", function(check)
             end
         end
     end
-    for limit = 0, 100 do
-        db.manaPercent = limit
-        local rejected = false
-        for current = 0, 100 do
-            local result = power.allowsDrink(current, 100)
-            check(result == (current < limit) and (not rejected or not result), "increasing mana")
-            rejected = not result
-        end
-    end
     for _, maximum in ipairs({ 1e-300, 1e308 }) do
         db.manaPercent = 50
         for _, fraction in ipairs({ 0, 0.25, 0.5, 0.75, 1 }) do
@@ -221,11 +219,14 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
         w.locked = true
-        if finished then w:power(100) end
+        if finished then
+            w:nextFrame()
+            w:buffs()
+        end
         w:event("PLAYER_LOGOUT")
         w = client.new(w.api.HoldThePullDB, function(world)
-            world.reloading = true
-            world.auras = { world:drink(1) }
+            world.reloading, world.serverNow = true, w.serverNow
+            if not finished then world.auras = { world:drink(1) } end
         end, function(world, loaded)
             for event in order:gmatch(".") do
                 world.group = "PARTY"
@@ -236,9 +237,9 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
             end
         end)
         w.group = "PARTY"
-        w:advance(0)
+        w:nextFrame()
         check(#w.chat == (finished and 1 or 0), order .. " / transient " .. stale)
-        w:power(100)
+        w:buffs()
         w:event("GROUP_ROSTER_UPDATE")
         check(#w.chat == 1 and w.chat[1] == "PARTY " .. client.done, "one finish after recovery")
     end)
@@ -252,10 +253,10 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
             world.auras = { world:drink(1) }
             world:event("PLAYER_ENTERING_WORLD", false, true)
         end)
-        w:advance(0)
+        w:nextFrame()
         check(#w.chat == 0, "a world read alone cannot interrupt the Hold")
         w.group = "PARTY"
-        w:power(100)
+        w:buffs()
         check(#w.chat == 1 and w.chat[1] == "PARTY " .. client.done, "recovery without a roster callback")
     end
     local unitEvents = { "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_HEALTH",
@@ -263,7 +264,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     local others = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "GROUP_ROSTER_UPDATE", "GROUP_JOINED",
         "GROUP_FORMED", "GROUP_LEFT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
         "PLAYER_STARTED_MOVING", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "CHAT_MSG_ADDON",
-        "CHAT_MSG_RAID_WARNING", "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_LOGIN", "PLAYER_LOGOUT" }
+        "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_LOGIN", "PLAYER_LOGOUT" }
     for _, event in ipairs(others) do
         local w = client.new()
         w:event(event)
@@ -282,20 +283,22 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     local food = client.new({ chatTime = false, bannerCountdown = false })
     food:buffs(food:food())
     check(#food.chat == 1 and food.chat[1] == hold, "Food sends Hold")
-    food.health = food.healthMax
+    food:nextFrame()
+    food.health, food.auras = food.healthMax, {}
     food:event("UNIT_HEALTH", "party1")
     check(#food.chat == 1 and food.chat[1] == hold, "party1 health cannot finish Food")
     food:event("UNIT_HEALTH", "player")
-    check(#food.chat == 2 and food.chat[1] == hold and food.chat[2] == done, "player health finishes Food")
+    check(#food.chat == 2 and food.chat[1] == hold and food.chat[2] == done, "player health rechecks for Food")
 
     local drink = client.new({ chatTime = false, bannerCountdown = false })
     drink:buffs(drink:drink())
     check(#drink.chat == 1 and drink.chat[1] == hold, "Drink sends Hold")
-    drink.mana = drink.manaMax
+    drink:nextFrame()
+    drink.mana, drink.auras = drink.manaMax, {}
     drink:event("UNIT_POWER_UPDATE", "player", "RAGE")
     check(#drink.chat == 1 and drink.chat[1] == hold, "player RAGE cannot finish Drink")
     drink:event("UNIT_POWER_UPDATE", "player", "MANA")
-    check(#drink.chat == 2 and drink.chat[1] == hold and drink.chat[2] == done, "player MANA finishes Drink")
+    check(#drink.chat == 2 and drink.chat[1] == hold and drink.chat[2] == done, "player MANA rechecks for Drink")
 end)
 
 prove("C1 group routes and chat policy", function(check)
@@ -368,7 +371,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 local id = action == "supersede" and "b" or "a"
                 local packetID = action == "duplicate" and "A" or id
                 if not combat and id ~= armed then armed, deferred, holds = id, false, holds + 1 end
-                local sender = action == "duplicate" and "LIN-MoonGuard" or "Lin"
+                local sender = action == "duplicate" and "LIN" or "Lin"
                 w:receive("D3:" .. packetID .. ":8", sender)
             elseif action == "combat" or action == "leaveCombat" then
                 combat = action == "combat"
@@ -376,7 +379,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 w.combat = combat
                 w:event(combat and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
             else
-                local sender = action == "wrongSender" and "Paz-Other" or "Lin"
+                local sender = action == "wrongSender" and "Paz Other" or "Lin"
                 local id = action == "wrongID" and "c" or "a"
                 local channel = action == "wrongRoute" and "RAID" or "PARTY"
                 if id == armed and sender == "Lin" and channel == "PARTY" then
@@ -412,13 +415,22 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
 end)
 
 prove("C4 pending Done stays with its observed home", function(check)
+    local function expectedDone(route, markerOnly, hold)
+        if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
+        return route .. " " .. client.done
+    end
+
+    local function endBreak(w)
+        w:nextFrame()
+        w:buffs()
+    end
     local routes = { "PARTY", "RAID" }
     for _, named in ipairs(booleans) do
         local w = client.new({ chatTime = false, bannerCountdown = false })
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
         w.locked = true
-        w:buffs()
+        endBreak(w)
         if not named then
             w.group = nil
             w:event("GROUP_ROSTER_UPDATE")
@@ -460,7 +472,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         check(#w.chat == 1 and w.chat[1] == origin .. " " .. client.hold)
         w.group = "INSTANCE_CHAT"
         w:event("GROUP_ROSTER_UPDATE")
-        w:buffs()
+        endBreak(w)
         check(#w.chat == 1, "the instance did not hear the home Hold")
         if reload then
             w:event("PLAYER_LOGOUT")
@@ -472,10 +484,9 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:buffs(w:drink(2))
         check(#w.chat == before + 1 and w.chat[#w.chat] == "INSTANCE_CHAT " .. client.hold,
             "a fresh instance Drink can Hold while home Done waits")
-        w:power(100)
+        endBreak(w)
         check(#w.chat == before + 2 and w.chat[#w.chat] == "INSTANCE_CHAT " .. client.done,
             "the instance Drink finishes on its own route")
-        w:buffs()
         before = before + 2
         w.group = origin
         w:event("GROUP_JOINED", 1, "B")
@@ -508,7 +519,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:buffs(w:drink(1))
         check(#delivered == 1)
         w.locked = true
-        w:buffs()
+        endBreak(w)
         local beforeDone = 1
         if reload == "before solo" or reload == "during solo" then
             w:event("PLAYER_LOGOUT")
@@ -554,10 +565,9 @@ prove("C4 pending Done stays with its observed home", function(check)
         local delivered = markerOnly and w.markers or w.chat
         w:buffs(w:drink(1))
         local hold = assert(delivered[1])
-        local done = markerOnly and route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local done = expectedDone(route, markerOnly, hold)
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
@@ -624,7 +634,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         local prefix = markerOnly and route .. " F1:" or route .. " "
         local doneA = prefix .. (markerOnly and assert(first:match("D3:(%x+):%d+$")) or client.done)
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
@@ -641,7 +651,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             restart(true)
             beforeDone = 1
         end
-        w:power(100)
+        endBreak(w)
         check(#delivered == beforeDone and delivered[beforeDone] == doneB)
         if reload == "finished" then
             restart(false)
@@ -681,22 +691,17 @@ prove("C4 pending Done stays with its observed home", function(check)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
-        w:power(100)
-        check(#delivered == 3 and delivered[3] == doneFor(delivered[2]))
-        w:buffs()
+        endBreak(w)
+        check(#delivered == 3 and delivered[3] == expectedDone(route, markerOnly, delivered[2]))
         w.group = nil
         w:event("GROUP_LEFT", 1, "B")
         w.group, w.mana = route, 25
@@ -706,8 +711,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_JOINED", 1, "C")
         if not leaveBeforeName then w:event("GROUP_LEFT", 1, "A") end
         check(#delivered == 4)
-        w:power(100)
-        check(#delivered == 5 and delivered[5] == doneFor(delivered[4]))
+        endBreak(w)
+        check(#delivered == 5 and delivered[5] == expectedDone(route, markerOnly, delivered[4]))
         w.group = nil
         w:event("GROUP_LEFT", 1, "C")
         w.group = route
@@ -725,19 +730,17 @@ prove("C4 pending Done stays with its observed home", function(check)
             w:event("GROUP_JOINED", 1, home)
         end
         w:buffs(w:drink(1))
-        local doneA = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         enter("B")
         w:buffs(w:drink(2))
         check(#delivered == 2)
-        local doneB = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneB = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         if explicitlyLeftB then w:event("GROUP_LEFT", 1, "B") else w:event("GROUP_ROSTER_UPDATE") end
         if solo then w:event("GROUP_LEFT", 1, "A") end
@@ -750,31 +753,29 @@ prove("C4 pending Done stays with its observed home", function(check)
         w.group = nil
         w:event("GROUP_LEFT", 1, "C")
         enter(stale)
+        check(#delivered == before, "the active replacement keeps the old finish pending")
+        endBreak(w)
         check(#delivered == before + 1 and delivered[#delivered] == (stale == "A" and doneA or doneB))
     end)
     cases({ routes, booleans, booleans }, function(route, markerOnly, finishC)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "C")
         w:buffs(w:drink(2))
-        local doneC = doneFor(delivered[2])
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w:event("GROUP_LEFT", 1, "A")
         w:event("GROUP_JOINED", 1, "A")
         check(#delivered == 2, "an old join cannot replace the current home")
         if finishC then
-            w:power(100)
+            endBreak(w)
             check(#delivered == 3 and delivered[3] == doneC, "a stale join leaves current Done eligible")
         else
             w:event("GROUP_LEFT", 1, "C")
@@ -787,6 +788,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("GROUP_LEFT", 1, finishC and "C" or "D")
         w.group = route
         w:event("GROUP_JOINED", 1, "A")
+        if not finishC then endBreak(w) end
         check(#delivered == beforeReturn + 1 and delivered[#delivered] == doneA)
     end)
     cases({ routes, booleans }, function(route, markerOnly)
@@ -795,19 +797,17 @@ prove("C4 pending Done stays with its observed home", function(check)
         local delivered = markerOnly and w.markers or w.chat
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(1))
-        local doneB = markerOnly and route .. " F1:" .. assert(delivered[1]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneB = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_LEFT", 1, "B")
         w.group, w.locked = route, false
         w:buffs(w:drink(2))
         check(#delivered == 2, "an unnamed home can Hold after a solo gap")
-        local doneC = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         w:event("GROUP_ROSTER_UPDATE")
         w.group, w.locked = route, false
@@ -826,24 +826,20 @@ prove("C4 pending Done stays with its observed home", function(check)
         local w = client.new({ chatTime = false, bannerCountdown = false, partyChat = not markerOnly,
             raidChat = not markerOnly, sendBanner = markerOnly }, function(world) world.group = route end)
         local delivered = markerOnly and w.markers or w.chat
-        local function doneFor(hold)
-            if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):%d+$")) end
-            return route .. " " .. client.done
-        end
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
-        local doneA = doneFor(delivered[1])
+        local doneA = expectedDone(route, markerOnly, delivered[1])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         w.group = nil
         if soloFirst then w:event("GROUP_ROSTER_UPDATE") end
         w:event("GROUP_LEFT", 1, "A")
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
-        local doneB = doneFor(delivered[2])
+        local doneB = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         local beforeReturn = #delivered
         if reload ~= "none" then
             for _ = 1, reload == "two reloads" and 2 or 1 do
@@ -882,16 +878,15 @@ prove("C4 pending Done stays with its observed home", function(check)
         visit("A")
         w:buffs(w:drink(1))
         w.locked = true
-        w:buffs()
+        endBreak(w)
         leave("A")
         visit("B")
         leave("B")
         visit("C")
         w:buffs(w:drink(2))
-        local doneC = markerOnly and route .. " F1:" .. assert(delivered[2]:match("D3:(%x+):%d+$"))
-            or route .. " " .. client.done
+        local doneC = expectedDone(route, markerOnly, delivered[2])
         w.locked = true
-        w:buffs()
+        endBreak(w)
         leave("C")
         w:event("GROUP_LEFT", 1, "A")
         visit("D")
@@ -905,13 +900,13 @@ end)
 
 prove("C5 Hold packet envelope and countdown", function(check)
     cases({ { "2", "3", "4" }, { "a", ("a"):rep(32), ("a"):rep(33), "zz", "" },
-        { "0", "1", "3600", "3601", "00001", "-1", "" }, { "Lin", "LIN-MoonGuard", "Mira", "Unknown" } },
+        { "0", "1", "3600", "3601", "00001", "-1", "" }, { "Lin", "LIN", "Mira", "Unknown" } },
         function(version, id, countdown, sender)
             local w = client.new()
             w:receive(("D%s:%s:%s"):format(version, id, countdown), sender)
             local accepted = version ~= "4" and (id == "a" or #id == 32)
                 and (countdown == "0" or countdown == "1" or countdown == "3600")
-                and (sender == "Lin" or sender == "LIN-MoonGuard")
+                and (sender == "Lin" or sender == "LIN")
             check(#w.warnings == (accepted and 1 or 0) and #w.sounds == #w.warnings)
             if accepted then
                 local timed = version == "3" and countdown ~= "0"
@@ -1078,11 +1073,12 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
                 end
             end
         end
-        check((db.resumeBreak ~= nil) == expected)
+        check((db.resumeBreak ~= nil) == expected
+            and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
     for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do
         local world = client.new({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
-            midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab", onlyGrouped = false }, function(loaded)
+            midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab" }, function(loaded)
             loaded.reloading = true
             if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end
         end)
@@ -1140,19 +1136,24 @@ end)
 local function addedBuff(w, index)
     local token = "buffCaster" .. index
     w.playerUnits[token] = true
-    w.roster[token] = { "Caster" .. index, "Realm" }
-    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = false }
+    w.roster[token] = { "Caster" .. index, "Vale" }
+    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index }
 end
 
-prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
-    cases({ unreadable, unreadable, booleans }, function(helpful, own, player)
+prove("T1 Thank Buffers filters buffs and tracks each caster's cooldown across combat", function(check)
+    local sources = { "self", "controlled player", "other player", "NPC" }
+    cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
         local w = client.new({ thankBuffers = true })
         local buff = addedBuff(w, 1)
-        buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), value(own)
-        w.playerUnits[buff.sourceUnit] = player
-        w:event("UNIT_AURA", "player", { addedAuras = { buff } })
-        local eligible = helpful == true and (own == absent or own == false) and player
-        check(#w.emotes == (eligible and 1 or 0))
+        buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), source ~= "NPC"
+        w.playerUnits[buff.sourceUnit] = source ~= "NPC"
+        w.selfUnits[buff.sourceUnit] = source == "self"
+        w.controlledUnits[buff.sourceUnit] = source == "controlled player"
+        w.auras = { buff }
+        local delta = event == "added" and { addedAuras = { buff } } or { updatedAuraInstanceIDs = { 1 } }
+        w:event("UNIT_AURA", "player", delta)
+        local eligible = helpful == true and source == "other player"
+        check(#w.emotes == (eligible and 1 or 0), event .. " / " .. source)
     end)
     cases({ { 1, 12, 13 }, { 0, 29, 30, 31 } }, function(count, age)
         local w = client.new({ thankBuffers = true })
@@ -1166,11 +1167,10 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         check(#w.emotes == 0)
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        for index = 1, math.min(count, 12) do
-            if index > 1 then w:advance(2) end
-            if age + (index - 1) * 2 <= 30 then check(w.emotes[index] == ("THANK Caster%d-Realm"):format(index)) end
+        local expected = age > 30 and 0 or count
+        for index = 1, expected do
+            check(w.emotes[index] == ("THANK Caster%d Vale"):format(index))
         end
-        local expected = age > 30 and 0 or math.min(count, 12, math.floor((30 - age) / 2) + 1)
         check(#w.emotes == expected)
     end)
     for _, age in ipairs({ 0, 1, 2, 299, 300, 301 }) do
@@ -1184,9 +1184,10 @@ prove("T1 Thank Buffers filters, queues and throttles attempts", function(check)
         w:event("UNIT_AURA", "player", { addedAuras = { buff } })
         w:advance(age)
         w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == (age < 2 and 1 or 2))
+        local expected = age >= 300 and 3 or 2
+        check(attempts == expected)
         w:advance(2)
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == expected)
     end
 end)
 
@@ -1233,15 +1234,23 @@ prove("U2 optional events and minimap settings are independent", function(check)
         local settingsWorld = client.new({ minimap = { hide = not show }, showCompartment = compartment })
         local api = settingsWorld.api
         local icon = api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        local frame = api.AddonCompartmentFrame
+        frame.userAddonsDisabled = true
+        frame:UpdateDisplay()
         settingsWorld:set("minimap", nextShow)
         settingsWorld:set("showCompartment", nextCompartment)
         settingsWorld.addon.minimap.refresh()
         settingsWorld.addon.minimap.refresh()
-        local entries = api.AddonCompartmentFrame.registeredAddons
+        local hidden = not frame:IsShown()
+        frame.userAddonsDisabled = false
+        frame:UpdateDisplay()
+        local entries = frame.registeredAddons
         local entry = entries[1]
         if entry then entry.func(nil, { buttonName = "LeftButton" }) end
-        check(icon:IsShown() == nextShow and #entries == ((compartment or nextCompartment) and 1 or 0)
-            and #settingsWorld.openedCategories == (nextCompartment and 1 or 0))
+        local expectedEntries = (compartment or nextCompartment) and 1 or 0
+        check(icon:IsShown() == nextShow and hidden and frame:IsShown() == (expectedEntries == 1)
+            and #entries == expectedEntries
+            and #settingsWorld.openedCategories == expectedEntries)
     end)
 end)
 

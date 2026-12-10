@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,16 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/release.yml"
 
 
 class PublishConfigTest(unittest.TestCase):
+    def test_manual_build_uses_the_packager_revision_from_both_jobs(self):
+        guide = (WORKFLOW.parents[2] / "docs/curseforge.md").read_text()
+        documented = re.findall(r"https://raw\.githubusercontent\.com/BigWigsMods/packager/([0-9a-f]{40})/release\.sh", guide)
+        self.assertEqual(len(documented), 1)
+        jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+        for name in ("package", "publish-curseforge"):
+            packagers = [step["uses"] for step in jobs[name]["steps"]
+                         if step.get("uses", "").startswith("BigWigsMods/packager@")]
+            self.assertEqual(packagers, ["BigWigsMods/packager@" + documented[0]], name)
+
     @classmethod
     def setUpClass(cls):
         steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["publish-curseforge"]["steps"]

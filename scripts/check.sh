@@ -4,9 +4,9 @@ set -e
 usage() {
     printf '%s\n' \
         'Usage: scripts/check.sh [--proofs | --help]' \
-        '  No arguments  Run four suites on Lua 5.1 and LuaJIT, Luacheck, both proofs' \
-        '                on Lua 5.1, and the Python tests and art check.' \
-        '  --proofs      Run both invariant proofs on Lua 5.1.' \
+        '  No arguments  Run the Lua suites on both interpreters, Luacheck, the warning-model' \
+        '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
+        '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
         '  --help        Show this help.'
 }
 
@@ -36,7 +36,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=27
+    expected_files=32
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -72,7 +72,7 @@ case "$#:${1-}" in
         require_python_module yaml PyYAML
         for lua in lua5.1 luajit; do
             printf 'Running tests with %s\n' "$lua"
-            for suite in run drink-alert roster-security thank-buffers-security; do
+            for suite in run drink-alert break-finish roster-security thank-buffers-security fortitude whats-new; do
                 require_nonempty_file "tests/$suite.lua"
                 "$lua" "tests/$suite.lua"
             done

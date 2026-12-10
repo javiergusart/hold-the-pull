@@ -1,7 +1,9 @@
 """Check that scripts/changelog-section.sh extracts one version literally."""
 
 from pathlib import Path
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -36,8 +38,6 @@ class ChangelogSectionTest(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, "## v1.0.0 — 5 December 2026\n\nReal body.\n")
-        self.assertNotIn("v1x0x0", run.stdout)
-        self.assertNotIn("Decoy", run.stdout)
 
     def test_heading_only_section_fails(self):
         run = self.extract("v1.0.0", "## v1.0.0\n")
@@ -59,8 +59,96 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertEqual(second.returncode, 0, second.stderr)
         self.assertEqual(first.stdout, "## v1.0.0\n\nFirst.\n\n")
         self.assertEqual(second.stdout, "## v1.0.01\n\nSecond.\n")
-        self.assertNotIn("v1.0.01", first.stdout)
-        self.assertNotIn("First.", second.stdout)
+
+    def test_version_headings_inside_fences_before_release_are_ignored(self):
+        notes = "## v1.0.0\n\nReal notes.\n"
+        examples = (
+            "# Changelog\n\n"
+            "```markdown\n## v1.0.0\nExample notes.\n```\n\n"
+            "~~~markdown\n## v9.9.9\nExample notes.\n~~~\n\n"
+        )
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                text = (examples + notes).replace("\n", newline)
+                actual = self.extract("v1.0.0", text)
+                missing = self.extract("v9.9.9", text)
+                self.assertEqual(actual.returncode, 0, actual.stderr)
+                self.assertEqual(actual.stdout, notes)
+                self.assertEqual(missing.returncode, 1)
+                self.assertIn("No CHANGELOG section for v9.9.9", missing.stderr)
+                self.assertEqual(missing.stdout, "")
+
+    def test_fenced_examples_are_preserved_until_the_next_real_release(self):
+        for opening, closing, lookalikes in (
+            ("  ````markdown", "   `````  ", ("```", "~~~~", "```` text", "    ````")),
+            ("   ~~~~markdown", "  ~~~~~\t", ("~~~", "````", "~~~~ text", "    ~~~~")),
+        ):
+            with self.subTest(opening=opening):
+                example = "".join(f"{line}\n## Example heading\n" for line in lookalikes)
+                notes = (
+                    "## v1.0.0\n\n"
+                    f"{opening}\n{example}{closing}\n\n"
+                    "Real notes after the example.\n\n"
+                )
+                text = notes + "## v0.9.0\n\nEarlier notes.\n"
+                run = self.extract("v1.0.0", text)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, notes)
+
+    def test_non_opening_lines_do_not_hide_the_next_release(self):
+        for line in ("    ```", "\t~~~", "```an `invalid` info string"):
+            with self.subTest(line=line):
+                notes = f"## v1.0.0\n\nReal notes.\n\n{line}\n\n"
+                text = notes + "## v0.9.0\n\nEarlier notes.\n"
+                run = self.extract("v1.0.0", text)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, notes)
+
+    def test_unclosed_fence_keeps_example_headings_through_eof(self):
+        notes = "## v1.0.0\n\n~~~markdown\n## v0.9.0\nExample notes.\n"
+        run = self.extract("v1.0.0", notes)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(run.stdout, notes)
+
+    def test_list_item_examples_do_not_hide_the_following_release(self):
+        notes = "## v1.1.0\n\nReal notes.\n"
+        for example in (
+            "- ```md\n  ## Example\n  ```\n",
+            "1. ~~~\n   example\n   ~~~\n",
+            "- Example\n\n  ```\n  example\n  ```\n",
+            "- ```\n  unclosed within the list\n",
+        ):
+            with self.subTest(example=example):
+                for before, inside in ((example, ""), ("", example)):
+                    wanted = notes + inside
+                    result = self.extract("v1.1.0", before + wanted + "## v1.0.0\nOld notes.\n")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, wanted)
+
+    def test_document_fences_after_separators_and_paragraph_continuations(self):
+        notes = "## v2\nRelease note.\n\n"
+        old = "## v1\nOld note.\n"
+        for preceding in ("* * *", "- - -", "  *  *  *", "Paragraph\n2. continuation",
+                          "Paragraph\n3) continuation"):
+            example = preceding + "\n\n   ```md\n## Example\n   ```\n"
+            with self.subTest(preceding=preceding):
+                for before, inside in ((example, ""), ("", example)):
+                    result = self.extract("v2", before + notes + inside + old)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, notes + inside)
+
+    @unittest.skipUnless(shutil.which("mawk"), "mawk is not installed")
+    def test_fence_extraction_with_mawk(self):
+        expected = "## v2\n~~~\n## Example\n~~~\n- Last note.\n"
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "awk").symlink_to(shutil.which("mawk"))
+            changelog = folder / "CHANGELOG.md"
+            changelog.write_text(expected + "## v1\n- Earlier.\n")
+            result = subprocess.run(["sh", SCRIPT, "v2", changelog], capture_output=True, text=True,
+                                    env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
 
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)

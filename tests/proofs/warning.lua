@@ -14,6 +14,11 @@ local function check(id, label, predicate)
     checksByRule[id] = (checksByRule[id] or 0) + 1
 end
 
+local function endBreak(w)
+    w:nextFrame()
+    w:buffs()
+end
+
 local function rearm()
     local cases = 0
     for _, ending in ipairs({ "early loss", "natural loss", "full mana" }) do
@@ -27,6 +32,7 @@ local function rearm()
                     check("W01", label .. " unchanged roster cannot start Hold", #w.chat == 0)
                     w:buffs(w:drink(1, 2))
                     check("W01", label .. " first Hold", #w.chat == 1 and w.chat[1] == hold)
+                    w:nextFrame()
                     if ending == "full mana" then
                         w:power(100)
                         w:power(25)
@@ -43,20 +49,30 @@ local function rearm()
                     end
                     w:advance(delay)
                     w:buffs(w:drink(2))
-                    if ending == "natural loss" and delay < 1 then
-                        check("W03", label .. " before Done deadline", #w.chat == 1)
+                    local renewed = ending == "natural loss" and delay < 1
+                    if renewed then
+                        check("W03", label .. " renewed before Done deadline", w.chat[#w.chat] == hold)
                         w:advance(1 - delay)
                     end
-                    local expected = gap == "visible" and 3 or 2
-                    check("W02", label .. " Hold after gap; chat was " .. table.concat(w.chat, " | "),
-                        #w.chat == expected and w.chat[2] == done and w.chat[3] == (expected == 3 and hold or nil))
+                    if renewed then
+                        check("W02", label .. " a new Hold replaces the pending Done",
+                            #w.chat == 2 and w.chat[2] == hold)
+                    elseif gap == "visible" then
+                        check("W02", label .. " fresh Hold after delivered Done",
+                            #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold)
+                    else
+                        check("W02", label .. " refill closes the break until a readable gap",
+                            #w.chat == 2 and w.chat[2] == done)
+                    end
+                    local expected = #w.chat
                     w:buffs(w:drink(3))
                     check("W01", label .. " continuous aura replacement", #w.chat == expected)
                     w:power(100)
                     w:power(100)
+                    endBreak(w)
                     w:advance(10)
-                    if expected == 3 then expected = 4 end
-                    check("W03", label .. " terminal Done", #w.chat == expected and w.chat[expected] == done)
+                    local finishCount = gap == "visible" and expected + 1 or expected
+                    check("W03", label .. " terminal Done", #w.chat == finishCount and w.chat[finishCount] == done)
                     cases = cases + 1
                 end
             end
@@ -68,12 +84,12 @@ local function rearm()
         local read = w.api[query]
         w:buffs(w:drink(1))
         w.api[query] = function() return client.secret end
-        w:buffs()
+        endBreak(w)
         check("W02", hidden .. " prevents delivery during the gap", #w.chat == 1 and w.chat[1] == hold)
         w.api[query] = read
         w:buffs(w:drink(2))
-        check("W02", hidden .. " preserves the gap until the route returns",
-            #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold)
+        check("W02", hidden .. " a new drink cancels the unsent Done",
+            #w.chat == 2 and w.chat[1] == hold and w.chat[2] == hold)
         cases = cases + 1
     end
     for _, auraFirst in ipairs({ true, false }) do
@@ -109,23 +125,17 @@ local function rearm()
             if not auraFirst then w:event("UNIT_AURA", "player") end
             check("W03", "Food still needs health", #w.chat == 1 and w.chat[1] == hold)
             w:heal(100)
-            check("W03", "Food finished in either order", #w.chat == 2 and w.chat[2] == done)
+            endBreak(w)
+            check("W03", "Food removal finished in either order", #w.chat == 2 and w.chat[2] == done)
             cases = cases + 1
         end
     end
     return cases
 end
 
-local function copy(value)
-    if type(value) ~= "table" then return value end
-    local result = {}
-    for key, item in pairs(value) do result[key] = copy(item) end
-    return result
-end
-
 local function reload(w, configure)
     w:event("PLAYER_LOGOUT")
-    return new(copy(w.api.HoldThePullDB), function(loaded)
+    return new(client.copySave(w.api.HoldThePullDB), function(loaded)
         loaded.reloading, loaded.serverNow, loaded.now = true, w.serverNow, 1000
         loaded.group, loaded.leader, loaded.auras, loaded.mana = w.group, w.leader, w.auras, w.mana
         if configure then configure(loaded) end
@@ -219,7 +229,7 @@ local function homes()
             check("W10", "the origin heard Hold", #w.chat == 1 and w.chat[1] == origin .. " " .. client.hold)
             w.group = nil
             w:event("GROUP_ROSTER_UPDATE")
-            w:buffs()
+            endBreak(w)
             w.group, w.mana = "INSTANCE_CHAT", client.secret
             local readGroup = w.api.IsInGroup
             w.api.IsInGroup = function(category)
@@ -234,21 +244,21 @@ local function homes()
             else
                 w:event(recovery)
             end
-            check("W10", recovery .. " admits a fresh instance Hold while home Done waits",
+            check("W10", recovery .. " admits a fresh instance Hold",
                 #w.chat == 2 and w.chat[2] == "INSTANCE_CHAT " .. client.hold)
 
             w.mana = 25
             w = reload(w)
-            check("W10", "reload preserves both audiences without sending", #w.chat == 0)
+            check("W10", "reload keeps the active instance Hold quiet", #w.chat == 0)
             w:power(100)
+            endBreak(w)
             check("W10", "only the instance finishes while in the instance",
                 #w.chat == 1 and w.chat[1] == "INSTANCE_CHAT " .. client.done)
-            w:buffs()
             w.group = origin
             w:event("GROUP_JOINED", 1, "Group-A")
             w:event("GROUP_ROSTER_UPDATE")
             w:advance(5)
-            check("W10", "the named home receives its own Done after return",
+            check("W10", "returning home delivers its own Done",
                 #w.chat == 2 and w.chat[2] == origin .. " " .. client.done)
             cases = cases + 1
         end
@@ -259,12 +269,12 @@ local function homes()
     w:buffs(w:drink(1, 30))
     w.group = nil
     w:event("GROUP_LEFT", 1, "Group-A")
-    w:buffs()
+    endBreak(w)
     w.group = "INSTANCE_CHAT"
     w:event("GROUP_ROSTER_UPDATE")
     w:buffs(w:drink(2, 30))
     w:power(100)
-    w:buffs()
+    endBreak(w)
     check("W10", "the instance finishes while the party Done waits",
         #w.chat == 3 and w.chat[1] == hold and w.chat[2] == "INSTANCE_CHAT " .. client.hold
         and w.chat[3] == "INSTANCE_CHAT " .. client.done)
@@ -286,7 +296,7 @@ local function finishDeadline()
         w:advance(2)
         w:buffs()
         w:event("PLAYER_LOGOUT")
-        w = new(copy(w.api.HoldThePullDB), function(world)
+        w = new(client.copySave(w.api.HoldThePullDB), function(world)
             world.serverNow = w.serverNow
         end, function(world, loaded)
             for event in order:gmatch(".") do
@@ -347,42 +357,39 @@ local function finishDeadline()
     return cases
 end
 
-local function throttle()
+local function raidWarnings()
     local cases = 0
-    local nativeHold, nativeDone = "RAID_WARNING " .. client.hold, "RAID_WARNING " .. client.done
-    for _, externalAt in ipairs({ false, 0, 1, 4 }) do
-        for _, loadAt in ipairs({ false, 4, 4.5 }) do
+    for _, external in ipairs({ "neither", "before Hold", "before Done", "both" }) do
+        for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
             for _, raidChat in ipairs({ false, true }) do
                 local w = new({ raidWarning = true, raidChat = raidChat }, function(world)
                     world.group, world.leader = "RAID", true
                 end)
-                w:buffs(w:drink())
-                check("W06", "first native Hold", #w.chat == 1 and w.chat[1] == nativeHold)
-                if externalAt then
-                    w:advance(externalAt)
-                    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+                if external == "before Hold" or external == "both" then
+                    w:raidWarning("Pulling.")
                 end
-                w:power(100)
-                local expectedDone = raidChat and "RAID " .. client.done or nativeDone
-                local deadline = (externalAt or 0) + 5
-                local before = raidChat and 2 or 1
-                check("W06", "native Hold and eligible fallback",
-                    #w.chat == before and (not raidChat or w.chat[before] == expectedDone))
-                if loadAt then
-                    w:advance(loadAt - w.now)
-                    w = reload(w)
-                    before = 0
+                w:buffs(w:drink(81, 30))
+                check("W06", "one native Hold on the first event",
+                    #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatTimes[1] == w.now)
+                if reloadAt == "before Done" then w = reload(w) end
+                w:advance(0.125)
+                if external == "before Done" or external == "both" then
+                    w:raidWarning("Pulling.")
                 end
-                if not raidChat then
-                    local elapsed = loadAt or externalAt or 0
-                    w:advance(deadline - elapsed - 0.125)
-                    check("W06", "native Done before the five-second boundary", #w.chat == before)
-                    w:advance(0.125)
-                    before = before + 1
-                    check("W06", "native Done at the five-second boundary", w.chat[before] == expectedDone)
-                end
+                local before = reloadAt == "before Done" and 0 or 1
+                local endedAt = w.now
+                w:buffs()
+                w:advance(1)
+                local route = raidChat and "RAID " or "RAID_WARNING "
+                check("W06", "one Done on the selected route",
+                    #w.chat == before + 1 and w.chat[before + 1] == route .. client.done)
+                check("W06", "confirmed loss to Done within one second", w.chatTimes[before + 1] - endedAt <= 1)
+                local expected = #w.chat
+                if reloadAt == "after Done" then w, expected = reload(w), 0 end
+                w:event("GROUP_ROSTER_UPDATE")
+                w:buffs()
                 w:advance(10)
-                check("W06", "Done count after stale wakeups", #w.chat == before)
+                check("W06", "no repeated finish after events, timers or reload", #w.chat == expected)
                 cases = cases + 1
             end
         end
@@ -444,7 +451,7 @@ local function banners()
             elseif mode == "disabled" then
                 peer:set("showBanners", false)
             end
-            w:power(100)
+            endBreak(w)
             local finish = assert(w.markers[2]:match("^PARTY (.*)$"))
             check("W08", mode .. " finish marker kind", finish:sub(1, 2) == (textFinish and "C1" or "F1"))
             peer:receive(finish, "Mira")
@@ -516,20 +523,21 @@ local function sampling()
             local start = w.now
             check("W11", "sample does not send Hold on admission", #w.chat == 0)
             for gain = 1, gains do
-                w:advance(0.5)
+                w:advance(0.25)
                 check("W11", "sample waits for a rate or the deadline", #w.chat == 0)
                 w:power(25 + 5 * gain)
             end
             local expected = hold
             if gains == 2 then
-                expected = hold .. " (ready in about 7s)"
+                expected = hold .. " (ready in about 3s)"
             else
-                w:advance(start + 2.375 - w.now)
+                w:advance(start + 0.875 - w.now)
                 check("W11", "obsolete deadline cannot send the replacement early", #w.chat == 0)
                 w:advance(0.125)
             end
             check("W11", "measured or timed-out Hold", #w.chat == 1 and w.chat[1] == expected)
             w:power(100)
+            endBreak(w)
             w:advance(5)
             check("W11", "stale wake cannot repeat Hold or Done", #w.chat == 2 and w.chat[2] == done)
             cases = cases + 1
@@ -543,7 +551,7 @@ local families = {
     { "deferred", deferred, 40 },
     { "home", homes, 13 },
     { "deadline", finishDeadline, 26 },
-    { "throttle", throttle, 24 },
+    { "raid warning", raidWarnings, 24 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
     { "estimate", estimates, 91 },

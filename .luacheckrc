@@ -6,24 +6,41 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
     "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
 }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
+files["HoldThePull/Fortitude.lua"].read_globals = {
+    "HoldThePullDB", "CompactPartyFrame", "PartyFrame", "UIParent", "GameTooltip",
+    "GetTime", "C_Timer.After",
+    "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID", "IsInGroup", "IsInRaid",
+    "UnitIsVisible", "UnitIsConnected", "UnitInRange", "C_Secrets.ShouldAurasBeSecret",
+    "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetBuffDataByIndex",
+}
+files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
+files["HoldThePull/WhatsNew.lua"].read_globals = {
+    "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
+    "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
+    "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "GameMenuFrame.IsVisible",
+}
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
-    "HoldThePullDB", "GetNormalizedRealmName", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid",
-    "LE_PARTY_CATEGORY_INSTANCE", "UnitFullName", "UnitName",
+    "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
+    "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
+    "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
     "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
 }
 files["HoldThePull/Auras.lua"].read_globals = {
-    "C_Secrets.ShouldUnitAuraIndexBeSecret", "C_UnitAuras.GetAuraDataByIndex",
+    "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetAuraDataByIndex",
     "C_UnitAuras.GetAuraDuration",
 }
 files["HoldThePull/Power.lua"].read_globals = {
     "HoldThePullDB", "UnitClass", "C_Spell.GetSpellName", "C_Spell.IsSpellUsable",
     "Enum.PowerType.Mana", "UnitPower", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
 }
-files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.lastRaidWarningServerAt",
+files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.lastRaidWarningServerAt",
     "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
@@ -32,8 +49,8 @@ files["HoldThePull/Comms.lua"].read_globals = {
 }
 files["HoldThePull/ThankBuffers.lua"].globals = { "HoldThePullDB.thankBufferCooldowns", "HoldThePullDB.thankBufferServerCooldowns" }
 files["HoldThePull/ThankBuffers.lua"].read_globals = {
-    "HoldThePullDB", "GetTime", "GetServerTime", "GetNormalizedRealmName", "UnitFullName", "UnitName", "UnitIsUnit",
-    "UnitIsPlayer", "C_ChatInfo.PerformEmote",
+    "HoldThePullDB", "GetTime", "GetServerTime", "GetNormalizedRealmName", "UnitName", "UnitIsUnit",
+    "UnitIsPlayer", "UnitIsOwnerOrControllerOfUnit", "C_ChatInfo.PerformEmote", "C_UnitAuras.GetAuraDataByAuraInstanceID",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
     "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",
@@ -44,7 +61,7 @@ files["HoldThePull/Runtime.lua"].read_globals = {
     "C_Timer.After",
 }
 files["HoldThePull/Access.lua"].read_globals = {
-    "HoldThePullDB", "UnitName", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
+    "HoldThePullDB", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }

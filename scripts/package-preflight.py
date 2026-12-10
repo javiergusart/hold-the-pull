@@ -101,6 +101,14 @@ def verify_zip(archive, source, commit, version):
         version_bytes = version.encode("utf-8")
         if toc != source_toc.replace(b"@project-version@", version_bytes):
             raise ValueError("Packaged TOC differs from the source TOC after version substitution")
+        if b"## Version: @project-version@" not in source_toc:
+            fixed_version = re.search(rb"^## Version: (\d+\.\d+\.\d+)$", source_toc, re.M)
+            if not fixed_version:
+                raise ValueError("Expected a numeric version in the source TOC")
+            version_bytes = fixed_version[1]
+            commit_build = re.fullmatch(r"[0-9a-f]{7,40}", version) and commit.startswith(version)
+            if not commit_build and version.removeprefix("v").encode() != version_bytes:
+                raise ValueError(f"TOC version does not match {version}")
         for field, value in ((b"Author", b"javiergusart"), (b"Version", version_bytes)):
             fields = re.findall(rb"^[ \t]*##[ \t]*" + field + rb"[ \t]*:.*$", toc, re.I | re.M)
             if fields != [b"## " + field + b": " + value]:
@@ -117,14 +125,12 @@ def verify_zip(archive, source, commit, version):
                 raise ValueError(f"Packaged file differs from the source blob for {name!r}")
 
     print(f"Verified {len(shipped_files)} files under HoldThePull/ with {len(load_entries)} TOC load entries")
-    print(f"TOC version {version}, author javiergusart")
+    print(f"TOC version {version_bytes.decode()}, author javiergusart")
     print(f"Source commit {commit}")
-    return len(shipped_files), len(load_entries)
 
 
 def build_zip(commit, output):
     repo = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
-    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}", cwd=repo).decode("ascii").strip()
     if git("ls-tree", "--name-only", commit, "--", ".env", cwd=repo):
         raise ValueError("The selected commit contains .env")
 
@@ -179,9 +185,10 @@ if __name__ == "__main__":
     if not re.fullmatch(r"[0-9a-f]{7,40}", args.commit) or args.archive.suffix != ".zip":
         parser.error("pass a Git commit SHA and a .zip path")
     try:
+        commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").decode("ascii").strip()
         if args.verify_version is None:
-            build_zip(args.commit, args.archive)
+            build_zip(commit, args.archive)
         else:
-            verify_zip(args.archive, Path.cwd(), args.commit, args.verify_version)
+            verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Preflight failed. {error}\n")

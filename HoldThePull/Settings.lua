@@ -5,7 +5,7 @@ local L, isSecret = strings.enUS, addon.isSecret
 local sections = {
     { name = L.sections.general,
         { "enabled", true },
-        { "onlyGrouped", true },
+        { "showWhatsNew", true },
     },
     { name = L.sections.announcements,
         { "drinks", true },
@@ -20,7 +20,9 @@ local sections = {
         { "partyChat", true },
         { "raidChat", true },
         { "raidWarning", false },
-        { "message", strings.defaultHold },
+        { "message", L.defaultHold },
+        { "doneMessage", L.finishMessage },
+        { "interruptedMessage", L.interruptedMessage },
     },
     { name = L.sections.banners, preview = true,
         { "sendBanner", true },
@@ -33,12 +35,13 @@ local sections = {
         { "raids", true },
         { "openWorld", true },
     },
-    { name = L.sections.extras,
-        { "thankBuffers", false },
-    },
     { name = L.sections.access,
         { "minimap", false },
         { "showCompartment", true },
+    },
+    { name = L.sections.extras,
+        { "thankBuffers", false },
+        { "fortitude", false },
     },
 }
 local registered = {}
@@ -57,6 +60,9 @@ end
 local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
     local db = HoldThePullDB
+    local freshInstall = next(db) == nil
+    db.onlyGrouped = nil
+    db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
     for _, section in ipairs(sections) do
         for _, option in ipairs(section) do
@@ -66,7 +72,9 @@ local function load()
             end
         end
     end
-    db.message = strings.cleanMessage(db.message)
+    for key, default in pairs(strings.messageDefaults) do
+        db[key] = strings.cleanMessage(db[key], default)
+    end
     local mana = db.manaPercent
     if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end
     db.manaPercent = math.floor(mana / 5 + 0.5) * 5
@@ -87,15 +95,24 @@ local function load()
     if type(position) ~= "number" or position ~= position or math.abs(position) == math.huge then
         minimap.minimapPos = nil
     end
+    return freshInstall
 end
 
 local function changed(key)
+    if key == "showWhatsNew" then
+        if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
+        return
+    end
+    if key == "fortitude" or key == "enabled" then
+        addon.fortitude.refresh()
+        if key == "fortitude" or HoldThePullDB.enabled then return end
+    end
     if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
-    elseif key == "message" then
-        addon.discardPendingMessage()
-    elseif key ~= "enabled" or not HoldThePullDB.enabled then
+    elseif strings.messageDefaults[key] then
+        addon.discardPendingMessage(key)
+    else
         addon.runtime.update(key)
     end
 end
@@ -119,8 +136,10 @@ local function finishMigration()
 end
 
 local function save()
-    local text = addon.readPendingMessage()
-    HoldThePullDB.message = strings.cleanMessage(text or HoldThePullDB.message)
+    for key, default in pairs(strings.messageDefaults) do
+        local text = addon.readPendingMessage(key)
+        HoldThePullDB[key] = strings.cleanMessage(text or HoldThePullDB[key], default)
+    end
 end
 
 local function spellChoices()
@@ -179,12 +198,14 @@ local function registerControl(category, layout, key, default)
         Settings.CreateSlider(category, setting, slider, tooltip)
     elseif key == "heal" then
         Settings.CreateDropdown(category, setting, spellChoices, tooltip)
-    elseif key == "message" then
+    elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
+        data.messageKey = key
         local initializer = Settings.CreateSettingInitializer("HoldThePullMessageControlTemplate", data)
         initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
     else
+        if key == "showWhatsNew" then tooltip = tooltip .. " " .. L.skippedNotesHint end
         Settings.CreateCheckbox(category, setting, tooltip)
     end
 end

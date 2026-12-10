@@ -2,7 +2,7 @@ local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
-local unidentifiedDelivery, restoredHomeID
+local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
 
 local function zone()
@@ -62,16 +62,30 @@ local function validHomeID(id)
     return not isSecret(id) and type(id) == "string" and #id > 0 and #id <= 128
 end
 
-local function observeInstanceRoster(delivery, member)
+local function updateInstanceDeliveries(delivery, deferred, joined)
+    local function update(owner)
+        if owner and owner.route == "INSTANCE_CHAT" then
+            owner.away = not joined or joined ~= owner.instance or nil
+            return true
+        end
+    end
+    local changed = update(delivery)
+    for _, pending in pairs(deferred) do
+        if update(pending.delivery) then changed = true end
+    end
+    return changed
+end
+
+local function observeInstanceRoster(delivery, member, deferred)
     if member == true then
         instanceJoinPendingRoster = nil
     elseif member == false and not instanceJoinPendingRoster then
         senderInstanceID = nil
-        if delivery and delivery.route == "INSTANCE_CHAT" then delivery.away = true end
+        updateInstanceDeliveries(delivery, deferred)
     end
 end
 
-local function observeSenderInstance(event, id, delivery, member)
+local function observeSenderInstance(event, id, delivery, member, deferred)
     if event == "GROUP_LEFT" then
         if validHomeID(id) and senderInstanceID and id ~= senderInstanceID then return end
         if member ~= false and not validHomeID(id) then return end
@@ -83,17 +97,7 @@ local function observeSenderInstance(event, id, delivery, member)
     else
         return
     end
-    if not delivery or delivery.route ~= "INSTANCE_CHAT" then return end
-    if event == "GROUP_LEFT" then
-        delivery.away = true
-    elseif delivery.instance == id then
-        -- A matching join clears the departure. Trying Done still requires an INSTANCE_CHAT route.
-        delivery.away = nil
-    else
-        -- A replacement cannot claim Done, even if an old party event arrives later.
-        delivery.instance, delivery.away = nil, true
-    end
-    return true
+    return updateInstanceDeliveries(delivery, deferred, senderInstanceID)
 end
 
 local function restoreInstanceDelivery(delivery, instance, pendingRoster)
@@ -108,6 +112,7 @@ local function identifyDelivery(id)
     if unidentifiedDelivery then
         unidentifiedDelivery.home, unidentifiedDelivery.afterHome = id, nil
         unidentifiedDelivery.away, unidentifiedDelivery.needsName = nil, nil
+        unidentifiedDelivery.needsJoin = nil
         unidentifiedDelivery.laterHomes = nil
         unidentifiedDelivery = nil
     end
@@ -123,7 +128,7 @@ local function rememberHomeDeparture(delivery)
     delivery.afterHome = nil
 end
 
-local function observeSenderHome(event, category, id, suspendedFinishes, activeHome, observed)
+local function observeSenderHome(event, category, id, homeFinish, activeHome, observed)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -151,7 +156,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
                 returnHomeID = id
                 return
             end
-            if suspendedFinishes[id] then return end
+            if homeFinish(id) or (current and id == olderHomeID) then return end
         end
         if laterHomes then laterHomes[id] = true else identifyDelivery(id) end
         if current and current ~= id then
@@ -173,6 +178,7 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
     if namesOldHome then
         local pending = unidentifiedDelivery
         identifyDelivery(id)
+        olderHomeID = id
         if solo and not leaving and not next(laterHomes) then leaving = id end
         if not solo then
             if not leaving then pending.away = true end
@@ -183,6 +189,9 @@ local function observeSenderHome(event, category, id, suspendedFinishes, activeH
         leaving = id
         if id == lastDepartedHomeID then
             if not solo then return end
+        elseif unidentifiedDelivery.needsJoin and not solo then
+            olderHomeID = id
+            return
         elseif solo or unidentifiedDelivery.afterHome then
             identifyDelivery(id)
         end
@@ -218,6 +227,8 @@ local function admitDelivery(delivery)
     elseif delivery.home then
         returnHomeID = nil
     elseif senderSawSolo and homeBreakAvailable(delivery.route) then
+        -- A late leave could name the previous unidentified home instead of this Hold's group.
+        if unidentifiedDelivery and unidentifiedDelivery.laterHomes then delivery.needsJoin = true end
         delivery.afterHome = lastDepartedHomeID or true
         unidentifiedDelivery = delivery
     elseif senderHomeID == nil and (delivery.route == "PARTY" or delivery.route == "RAID")
@@ -263,7 +274,7 @@ local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
 end
 
 local function inDeliveryHome(delivery)
-    if not delivery.home then return not (delivery.away or delivery.needsName) end
+    if not delivery.home then return not (delivery.away or delivery.needsName or delivery.needsJoin) end
     if senderHomeID == nil then return not delivery.away end
     delivery.needsName = nil
     if senderHomeID == delivery.home then delivery.away = nil else delivery.away = true end
@@ -288,26 +299,42 @@ local function raidOfficer()
 end
 
 local function validName(name)
-    if isSecret(name) or type(name) ~= "string" or not name:match("^[^%s%-%c]+$") then return end
-    local lower = name:lower()
+    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c")
+        or name:find("^[ %-]") or name:find("[ %-]$") then return end
     local placeholder = UNKNOWNOBJECT
-    if not isSecret(placeholder) and type(placeholder) == "string" and lower == placeholder:lower() then return end
-    return lower
+    if not isSecret(placeholder) and type(placeholder) == "string"
+        and name:lower() == placeholder:lower() then return end
+    return name
 end
 
-local function unitIdentity(unit)
-    local fullName = UnitFullName or UnitName
-    if not fullName then return end
-    local name, realm = fullName(unit)
-    name = validName(name)
+local function readNameAPI(fn, ...)
+    if type(fn) == "function" then
+        local ok, value = pcall(fn, ...)
+        if ok and not isSecret(value) then return value end
+    end
+end
+
+local function unitFullName(unit)
+    local get = GetUnitName or (NameUtil and NameUtil.FormatUnitNameForDisplay)
+    return validName(readNameAPI(get, unit))
+end
+
+local function displayName(unit, full)
+    full = full or unitFullName(unit)
+    local showFull = readNameAPI(RegionalUniqueNamesEnabled) == false
+        or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true
+    if showFull and full then return full end
+
+    local first = validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
+    if showFull then return first end
+    if first and full and first ~= full then return first end
+    local name = first or full
     if not name then return end
-    if not isSecret(realm) and (realm == nil or realm == "") then
-        realm = GetNormalizedRealmName and GetNormalizedRealmName()
-    end
-    if not isSecret(realm) and type(realm) == "string" then
-        realm = realm:gsub("%s", "")
-        if realm ~= "" and not realm:find("%c") then return name, realm:lower() end
-    end
+    local separators = Constants and Constants.CharacterNameSeparatorConsts
+    local separator = separators and separators.CHARACTERNAME_SURNAME_SEPARATOR
+    if isSecret(separator) or type(separator) ~= "string" or separator == "" then separator = " " end
+    local split = name:find(separator, 1, true)
+    if split then return validName(name:sub(1, split - 1)) end
     return name
 end
 
@@ -334,9 +361,9 @@ local function observeRoster(channel, previous)
     local slots = raid and count or count - 1
     local members, visible = { count = count }, {}
     for index = 1, slots do
-        local name, realm = unitIdentity((raid and "raid" or "party") .. index)
-        if realm then
-            local key = name .. "-" .. realm
+        local name = unitFullName((raid and "raid" or "party") .. index)
+        if name then
+            local key = name:lower()
             if not visible[key] then
                 members[#members + 1] = key
                 visible[key] = true
@@ -356,30 +383,31 @@ local function observeRoster(channel, previous)
     return members, true
 end
 
--- A false result means the readable roster had no match. A nil result leaves an existing Hold paired.
-local function senderKey(sender, channel)
-    if isSecret(sender) or not (type(sender) == "string" and #sender <= 128) then return end
-    local name, realm = sender:match("^([^%s%-%c]+)%-([^%s%c]+)$")
-    name = validName(name or sender)
-    if not name then return end
-    if realm then realm = realm:lower() end
-    local player, playerRealm = unitIdentity("player")
-    if not playerRealm then return end
-    if name == player and (not realm or realm == playerRealm) then return end
+local function senderKey(sender)
+    if not validName(sender) then return end
+    if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
+    return sender and sender:lower()
+end
 
+-- A false result confirms absence. An unreadable roster leaves an existing Hold paired.
+local function rosterMember(key, channel)
+    local player = unitFullName("player")
+    if not player or key == player:lower() then return end
     local raid = channel == "RAID"
     local count, instance = groupSize(raid)
     if not count or instance then return end
-    local matchedRealm, unresolved
+    local matchedUnit, matchedName, unresolved
     for index = 1, raid and count or count - 1 do
-        local member, memberRealm = unitIdentity((raid and "raid" or "party") .. index)
-        if not member or (name == member and not memberRealm) then unresolved = true end
-        if name == member and memberRealm and (not realm or realm == memberRealm) then
-            if matchedRealm then return end
-            matchedRealm = memberRealm
+        local unit = (raid and "raid" or "party") .. index
+        local member = unitFullName(unit)
+        if not member then
+            unresolved = true
+        elseif key == member:lower() then
+            if matchedUnit then return end
+            matchedUnit, matchedName = unit, member
         end
     end
-    if matchedRealm and (realm or not unresolved) then return name .. "-" .. matchedRealm end
+    if matchedUnit then return matchedUnit, matchedName end
     if not unresolved then return false end
 end
 
@@ -387,10 +415,12 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEn
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,
+    senderInstance = function() return senderInstanceID end,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
     raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
+    rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
-    homeBreakAvailable = homeBreakAvailable, admitDelivery = admitDelivery,
+    admitDelivery = admitDelivery,
     homeHistory = function() return senderHomeID or restoredHomeID, lastDepartedHomeID end,
     restoreHomeHistory = restoreHomeHistory,
     pendingReturnHome = function() return returnHomeID end,

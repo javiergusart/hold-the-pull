@@ -1,6 +1,6 @@
 local addonName, addon = ...
 local settings, slash = addon.settings, addon.slash
-local runtime, comms = addon.runtime, addon.comms
+local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
@@ -28,7 +28,7 @@ local function dispatch(event, arg1, ...)
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
         runtime.save()
-        if not startup then comms.save() end
+        comms.save(startup ~= nil)
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()
@@ -62,16 +62,27 @@ local function enterWorld(recheck)
     end
     local entry = startup
     startup = nil
-    for _, home in ipairs(entry.homes) do comms.onEvent(home.event, home.category, home.id) end
+    comms.restoreEntry(entry)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
 end
 
-frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
+    "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
+    frame:RegisterEvent(event)
+end
+if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
+    addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
+end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+addon.registerOptionalEvent(frame, "UNIT_IN_RANGE_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    whatsNew.onEvent(event)
+    if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
+    addon.fortitude.onEvent(event, arg1, ...)
+    if event == "UNIT_IN_RANGE_UPDATE" then return end
     if startup then
         if event == "GROUP_ROSTER_UPDATE" then
             startup.sawRoster, startup.roster = true, addon.channels.route()
@@ -110,10 +121,11 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
 end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-    settings.load()
+    local freshInstall = settings.load()
+    addon.fortitude.refresh()
+    whatsNew.load(freshInstall)
     runtime.initialize()
     slash.register()
-    frame:RegisterEvent("PLAYER_LOGIN")
     frame:RegisterEvent("PLAYER_LOGOUT")
     comms.registerEvents(frame)
     runtime.registerEvents(frame)
