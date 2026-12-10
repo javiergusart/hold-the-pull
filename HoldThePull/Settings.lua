@@ -26,8 +26,8 @@ local function load()
             end
         end
     end
-    for key, default in pairs(strings.messageDefaults) do
-        db[key] = strings.cleanMessage(db[key], default)
+    for key in pairs(strings.messageDefaults) do
+        db[key] = strings.cleanMessage(key, db[key])
     end
     local mana = db.manaPercent
     if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end
@@ -90,9 +90,8 @@ local function finishMigration()
 end
 
 local function save()
-    for key, default in pairs(strings.messageDefaults) do
-        local text = addon.readPendingMessage(key)
-        HoldThePullDB[key] = strings.cleanMessage(text or HoldThePullDB[key], default)
+    for key in pairs(strings.messageDefaults) do
+        HoldThePullDB[key] = addon.readPendingMessage(key) or strings.cleanMessage(key, HoldThePullDB[key])
     end
 end
 

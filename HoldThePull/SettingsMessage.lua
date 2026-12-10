@@ -15,11 +15,11 @@ HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 function HoldThePullMessageControlMixin:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
     local key = self.data.messageKey
-    self.Editor:SetMaxBytes(strings.chatVisibleBytes)
+    local prefixBytes = key == "message" and #strings.holdPrefix or 0
+    self.Editor:SetMaxBytes(strings.chatVisibleBytes - prefixBytes)
     self:SetTooltipFunc(function()
         local label, description = unpack(L.options[key])
-        local message = addon.readPendingMessage(key) or self:GetSetting():GetValue()
-        local preview = strings.cleanMessage(message, strings.messageDefaults[key])
+        local preview = addon.readPendingMessage(key) or self:GetSetting():GetValue()
         Settings.InitTooltip(label, description .. "\n\n" .. preview)
     end)
     self.Reset:SetText(L.resetMessage)
@@ -35,6 +35,7 @@ function HoldThePullMessageControlMixin:SetValue(value)
         staleEditorText[self] = self.Editor:GetText() or ""
     else
         staleEditorText[self] = nil
+        if self.data.messageKey == "message" then value = value:sub(#strings.holdPrefix + 1) end
         self.Editor:SetText(value)
     end
 end
@@ -58,7 +59,7 @@ function HoldThePullMessageControlMixin:OnEditorBlur()
         return
     end
     local key = self.data.messageKey
-    local value = strings.cleanMessage(text, strings.messageDefaults[key])
+    local value = strings.cleanMessage(key, text, true)
     if inCombat() then
         pendingDrafts[key] = value
     else
@@ -83,7 +84,11 @@ function addon.discardPendingMessage(key)
 end
 
 function addon.readPendingMessage(key)
-    return activeEditor and activeEditor.data.messageKey == key and readEditorDraft(activeEditor) or pendingDrafts[key]
+    if activeEditor and activeEditor.data.messageKey == key then
+        local draft = readEditorDraft(activeEditor)
+        if draft then return strings.cleanMessage(key, draft, true) end
+    end
+    return pendingDrafts[key]
 end
 
 function addon.applyPendingMessage()

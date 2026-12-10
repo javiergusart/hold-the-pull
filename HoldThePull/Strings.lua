@@ -1,8 +1,9 @@
 local _, addon = ...
 
+local holdPrefix = "Hold the pull. "
 local enUS = {
     title = "HoldThePull",
-    defaultHold = "Hold the pull, eating/drinking (food/mana break).",
+    defaultHold = holdPrefix .. "Eating or drinking.",
     finishMessage = "Done eating/drinking.",
     interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
@@ -28,7 +29,7 @@ local enUS = {
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
-        message = { "Group Chat Line", "Choose what your group reads when a break starts." },
+        message = { "Group Chat Line", "Edit the text after the fixed \"Hold the pull.\" prefix." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads if your last food or drink buff ends in combat." },
@@ -103,6 +104,8 @@ enUS.sections = {
 }
 -- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
 local chatVisibleBytes = 255
+local messageDefaults = { message = enUS.defaultHold, doneMessage = enUS.finishMessage,
+    interruptedMessage = enUS.interruptedMessage }
 
 local function continuation(byte, first, last)
     return byte and byte >= (first or 128) and byte <= (last or 191)
@@ -128,8 +131,17 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function cleanMessage(text, default)
-    default = default or enUS.defaultHold
+local function savedHoldSuffix(text)
+    local lower = text:lower()
+    if lower == "hold the pull" or lower:match("^hold the pull, eating/drinking %(food/mana break%)%.%s*$") then
+        return ""
+    end
+    local suffixStart = lower:match("^hold the pull%s*[.,]%s*()") or lower:match("^hold the pull%s+()")
+    return suffixStart and text:sub(suffixStart) or text
+end
+
+local function cleanMessage(key, text, editingSuffix)
+    local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
     text = text:gsub("[%z\r\n]", "")
     local previous
@@ -144,8 +156,15 @@ local function cleanMessage(text, default)
         text = text:gsub("|K.-|k", "")
     until text == previous
     text = text:gsub("|", "")
-    text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
-    return text:find("%S") and text or default
+    local limit = chatVisibleBytes
+    if key == "message" then
+        text = text:gsub("^%s+", "")
+        if not editingSuffix then text = savedHoldSuffix(text) end
+        limit = limit - #holdPrefix
+    end
+    text = text:sub(1, limit):gsub("[\128-\255]+", cleanUTF8)
+    if not text:find("%S") then return default end
+    return key == "message" and holdPrefix .. text or text
 end
 
 local function warningMessage(name, seconds)
@@ -168,8 +187,8 @@ end
 
 addon.strings = {
     enUS = enUS,
-    messageDefaults = { message = enUS.defaultHold, doneMessage = enUS.finishMessage,
-        interruptedMessage = enUS.interruptedMessage },
+    messageDefaults = messageDefaults,
+    holdPrefix = holdPrefix,
     chatVisibleBytes = chatVisibleBytes,
     cleanMessage = cleanMessage,
     warningMessage = warningMessage,

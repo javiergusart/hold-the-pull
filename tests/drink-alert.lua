@@ -4528,7 +4528,7 @@ for _, case in ipairs({
     { name = "party text without addon send results",
         configure = function(w) w.api.Enum.SendAddonMessageResult = nil end },
     { name = "party text with no room for an ETA", defaultTiming = true,
-        settings = { sendBanner = false, message = string.rep("x", 255) } },
+        settings = { sendBanner = false, message = "Hold the pull. " .. string.rep("x", 240) } },
 }) do
     property("MEAL-SHORT a short drink announces Hold and Done through " .. case.name, function(draw)
         local group, settings = case.group or "PARTY", case.settings or {}
