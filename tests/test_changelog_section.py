@@ -125,6 +125,18 @@ class ChangelogSectionTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout, wanted)
 
+    def test_document_fences_after_separators_and_paragraph_continuations(self):
+        notes = "## v2\nRelease note.\n\n"
+        old = "## v1\nOld note.\n"
+        for preceding in ("* * *", "- - -", "  *  *  *", "Paragraph\n2. continuation",
+                          "Paragraph\n3) continuation"):
+            example = preceding + "\n\n   ```md\n## Example\n   ```\n"
+            with self.subTest(preceding=preceding):
+                for before, inside in ((example, ""), ("", example)):
+                    result = self.extract("v2", before + notes + inside + old)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, notes + inside)
+
     @unittest.skipUnless(shutil.which("mawk"), "mawk is not installed")
     def test_fence_extraction_with_mawk(self):
         expected = "## v2\n~~~\n## Example\n~~~\n- Last note.\n"
