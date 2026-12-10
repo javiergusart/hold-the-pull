@@ -25,7 +25,9 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Group Chat Line** edits the words after the fixed `Hold the pull.` prefix. The default line is `Hold the pull. Eating or drinking.` Leave the box empty to send just `Hold the pull.`
 - **Done Chat Line** starts as `Done eating/drinking.`
 - **Interrupted Chat Line** starts as `Break interrupted, back in the fight.`
-- Press Enter or click away to save. Your full text stays saved if it is too long to fit in chat. Outside combat, **Reset** restores the default for that line.
+- Press Enter or click away to save. In combat, changes take effect after combat ends or you reload.
+- Hover over a long break message to see what fits in chat. Your full wording stays in Settings.
+- Outside combat, **Reset** restores the default for that line. Leaving the Done or Interrupted chat line blank also restores its default.
 
 ## Shortcuts and extras
 

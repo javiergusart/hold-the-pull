@@ -453,6 +453,7 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         { "HOLD THE PULL. Quick drink.", "Quick drink." },
         { "hold the pull.Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
+        { "Hold the pull. Hold the pull timer until I refill.", "Hold the pull timer until I refill." },
         { "Hold the pull.", "" },
         { "Hold the pulley.", "Hold the pulley." },
         { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
@@ -468,6 +469,11 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
             local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
             row.Editor:SetFocus()
+            row.Editor:TypeText(case[2])
+            local tooltip
+            w.api.Settings.InitTooltip = function(_, body) tooltip = body end
+            row.tooltipFunc()
+            assert(tooltip:match("\n\n(.*)$") == sent, case[1])
             row.Editor:ClearFocus()
             w:buffs(w:drink())
             w:nextFrame()

@@ -22,6 +22,7 @@ local enUS = {
     manaPercent = "%d%%",
     resetMessage = "Reset",
     resetMessageTooltip = "Outside combat, click Reset to restore this message.",
+    longMessageHint = "Only the text below fits in chat. Your full wording stays in Settings.",
     preview = "Preview Banner",
     previewButton = "Test",
     previewTooltip = "Show a break banner on your screen. To hear it, turn on Play Sound With Banner.",
@@ -154,12 +155,11 @@ local function cleanMessage(key, text, editingSuffix)
     text = text:gsub("|", "")
     if key == "message" then
         text = text:gsub("^%s+", "")
-        if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
-        local suffix = holdSuffix(text)
-        while suffix do
+        if not editingSuffix then
+            if text == "Hold the pull, eating/drinking (food/mana break)." then return default end
+            local suffix = holdSuffix(text)
             if suffix == "" then return "Hold the pull." end
-            text = suffix
-            suffix = holdSuffix(text)
+            text = suffix or text
         end
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
@@ -172,12 +172,15 @@ local function warningMessage(name, seconds)
     return enUS.warning:format(name)
 end
 
+local function visibleChatLine(message)
+    if #message <= chatVisibleBytes then return message end
+    return (message:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8))
+end
+
 local function chatHold(seconds)
     local message = HoldThePullDB and HoldThePullDB.message
     if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
-    if #message > chatVisibleBytes then
-        return (message:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8))
-    end
+    if #message > chatVisibleBytes then return visibleChatLine(message) end
     if not seconds or not HoldThePullDB.chatTime then return message end
     local withTime = message .. enUS.timedChatSuffix:format(seconds)
     if #withTime > chatVisibleBytes then return message end
@@ -193,6 +196,7 @@ addon.strings = {
     messageDefaults = messageDefaults,
     holdPrefix = holdPrefix,
     chatVisibleBytes = chatVisibleBytes,
+    visibleChatLine = visibleChatLine,
     cleanMessage = cleanMessage,
     warningMessage = warningMessage,
     chatHold = chatHold,
