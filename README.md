@@ -43,7 +43,7 @@ If your message or banner can show an estimate, the addon waits up to one second
 
 A full bar at the start doesn't count as a refill. If a biscuit is replenishing both tracked bars, both must be full and at least one must have risen. When the last buff runs out on its own, the addon normally waits one second before announcing the end. It can wait longer if WoW hides your mana or you start another drink.
 
-Entering combat keeps the break active while a meal buff lasts. Gains during combat do not count as a refill. Open-world combat alone leaves group chat available.
+Entering combat keeps the break active while a meal buff lasts. Gains during combat do not count as a refill.
 
 The addon checks that you're still in combat when it confirms the last buff ended. If chat is unavailable at that moment, the addon skips the Interrupted line. If WoW hides the loss until the fight is over, the addon skips the chat finish. Missed Interrupted lines stay quiet after a reload.
 
