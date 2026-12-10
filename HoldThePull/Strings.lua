@@ -30,7 +30,7 @@ local enUS = {
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
         message = { "Group Chat Line",
-            "Write the words after \"Hold the pull.\" Leave this box empty to send just the opening." },
+            "Write the words after \"Hold the pull.\" An empty box leaves just the opening and any time estimate." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads if your last food or drink buff ends in combat." },

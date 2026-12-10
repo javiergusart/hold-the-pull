@@ -64,7 +64,7 @@ Use `/htp` or `/holdthepull` to open Settings. Both accept the same commands. Op
 | `/htp toggle` | Toggles **Enable HoldThePull** and prints `New alerts are on.` or `New alerts are off.` in your chat. |
 | `/htp whatsnew` | Opens the notes for your installed version, even in combat or an instance. |
 
-Under **Chat**, edit the words after the fixed `Hold the pull.` prefix in **Group Chat Line**. The default full line is `Hold the pull. Eating or drinking.` Press Enter or leave the box to save. An edit made during combat takes effect when combat ends or you reload your UI. Outside combat, **Reset** restores the default for that line. Leave the break message box empty to send just `Hold the pull.` A blank **Done Chat Line** or **Interrupted Chat Line** restores its default. Your full custom text stays saved, even when only the first 255 bytes fit in chat.
+Under **Chat**, edit the words after the fixed `Hold the pull.` prefix in **Group Chat Line**. The default full line is `Hold the pull. Eating or drinking.` Press Enter or leave the box to save. An edit made during combat takes effect when combat ends or you reload your UI. Outside combat, **Reset** restores the default for that line. An empty box leaves just the opening and any time estimate. A blank **Done Chat Line** or **Interrupted Chat Line** restores its default. Your full custom text stays saved, even when only the first 255 bytes fit in chat.
 
 Left-click the minimap button or Addon Compartment shortcut to open Settings. Right-click either to toggle new alerts. The Addon Compartment is the numbered list below the minimap's day/night icon. When you turn off its shortcut, it stays available until `/reload`.
 
@@ -116,11 +116,9 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 
 ## Preview
 
-https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d
-
 ![Illustration of Elowen's break banner above the party chat line](docs/images/hold-the-pull-preview.png)
 
-*The video and image use AI-assisted illustrations and a simplified recreation of the game interface.*
+*The illustration uses AI-assisted art and a simplified game interface.*
 
 ## What's new in 1.2.0
 

@@ -23,7 +23,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 
 ## Make the chat lines yours
 
-- **Group Chat Line** edits the words after the fixed `Hold the pull.` prefix. The default line is `Hold the pull. Eating or drinking.` Leave the box empty to send just `Hold the pull.`
+- **Group Chat Line** edits the words after the fixed `Hold the pull.` prefix. The default line is `Hold the pull. Eating or drinking.` An empty box leaves just the opening and any time estimate.
 - **Done Chat Line** starts as `Done eating/drinking.`
 - **Interrupted Chat Line** starts as `Break interrupted, back in the fight.`
 - Press Enter or click away to save. In combat, changes take effect after combat ends or you reload.
@@ -53,9 +53,9 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## Preview
 
-![An illustration of a healer drinking while the party waits.](https://media.forgecdn.net/attachments/description/null/description_bc667693-707e-4926-b68f-16615adef3ec.gif)
+![Illustration of Elowen's break banner above the party chat line](https://raw.githubusercontent.com/javiergusart/hold-the-pull/06c4d33985b3bcc946967a84ddc9029ae6b930ed/docs/images/hold-the-pull-preview.png)
 
-*The preview uses AI-assisted illustrations.* [Watch the full video](https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d)
+*The illustration uses AI-assisted art and a simplified game interface.*
 
 ## Feedback, credits, and license
 
