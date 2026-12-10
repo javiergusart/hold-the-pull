@@ -2340,16 +2340,20 @@ end
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test("recipient combat " .. channel .. " shows Done once after combat", function()
         local peer, warning = receiveCombatDone(channel)
+        local senderWarning, senderSound
+        if channel == "PARTY" then
+            senderWarning, senderSound = "Hold the pull. Lin is eating or drinking.", 8959
+        end
         peer:buffs(peer:drink())
         expect(peer.markers)
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, warning, done)
+        expect(peer.warnings, warning, done, senderWarning)
         assert(#peer.markers == 1 and peer.markers[1]:match("^" .. channel .. " D3:%x+:0$"))
 
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, warning, done)
-        expect(peer.sounds, 8959)
+        expect(peer.warnings, warning, done, senderWarning)
+        expect(peer.sounds, 8959, senderSound)
         expect(peer.printed)
     end)
 end

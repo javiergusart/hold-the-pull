@@ -892,10 +892,12 @@ for _, scenario in ipairs({
             sender:event("PLAYER_STARTED_MOVING")
             sender:buffs()
             assert(#sender.markers == 2 * round, caster .. " sent " .. #sender.markers .. " markers")
+            local warnings, sounds = #peer.warnings, #peer.sounds
             peer:receive(assert(sender.markers[2 * round - 1]:match("^PARTY (.+)$")), caster)
             peer:advance(10)
             peer:receive(assert(sender.markers[2 * round]:match("^PARTY (.+)$")), caster)
-            assert(#peer.sounds == round and #peer.warnings == 2 * round and peer.warnings[2 * round] == done)
+            assert(#peer.sounds == sounds + 1)
+            assert(#peer.warnings == warnings + 2 and peer.warnings[warnings + 2] == done)
         end
         for round, at in ipairs({ 0, 20, 40 }) do
             lin:advance(at - lin.now)
