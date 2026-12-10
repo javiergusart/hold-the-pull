@@ -138,11 +138,12 @@ class PackagePreflightTest(unittest.TestCase):
 
         (addon / "HoldThePull_Camelot.toc").write_bytes(packaged_toc)
         commit = self.commit_fixture()
-        for build in ("v" + version, commit[:7]):
-            with self.subTest(build=build):
-                result = self.preflight(commit, "--verify-version", build)
+        for source, build in ((commit, "v" + version), (commit, commit[:7]), (commit[:7], commit)):
+            with self.subTest(source=source, build=build):
+                result = self.preflight(source, "--verify-version", build)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"TOC version {version},", result.stdout)
+                self.assertIn(f"Source commit {commit}", result.stdout)
         mismatch = self.preflight(commit, "--verify-version", "v1.2.4")
         self.assertNotEqual(mismatch.returncode, 0)
         self.assertIn("TOC version does not match", mismatch.stderr)
