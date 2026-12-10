@@ -433,7 +433,7 @@ local function banners()
     local cases = 0
     for _, mode in ipairs({ "live", "combat", "disabled" }) do
         for _, textFinish in ipairs({ false, true }) do
-            local w = new({ partyChat = textFinish, sendBanner = true, message = client.done })
+            local w = new({ partyChat = textFinish, sendBanner = true, doneMessage = client.hold })
             local durations = {}
             local peer = new(nil, function(world)
                 world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
