@@ -1,32 +1,24 @@
-Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Party or raid members who also use the addon can see a banner with your name.
-
-## Get started
-
-1. Install **HoldThePull** for WoW Forever in the CurseForge app.
-2. At character select, open **AddOns** and enable **HoldThePull**.
-3. In game, type `/htp test` to preview the banner. Type `/htp` to open Settings.
-
-For a manual install, extract the Forever release ZIP into your game's `Interface/AddOns` folder. [GitHub Releases](https://github.com/javiergusart/hold-the-pull/releases)
+Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Members of your regular party or raid who also use the addon can see a banner with your name.
 
 ## Break alerts
 
-- **Hold** tells your group when you start a break. **Announce When Eating** and **Announce When Drinking** start on.
+- **Announce When Eating** and **Announce When Drinking** tell your group when you start a break. Both start on.
 - Drinks normally announce below 60% mana. Set **Only Announce Below Mana %** to 0% to silence drinks.
 - Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to announce drinks only when you're also short on mana for that spell. This check starts off.
 - **Include Time to Full** adds an estimate to the chat line if this food or drink can fill your health or mana before it wears off. The setting starts on.
 - **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
-- **Announce When Done** tells the same group when you finish or end a break outside combat. You can get Done while still seated if the meal fills your health or mana.
-- **Announce When Interrupted** can tell the same group if your last food or drink buff disappears during combat. Groupmates' matching Hold banner can clear quietly.
+- **Announce When Done** tells the same group when you finish or end a break outside combat. You can finish while seated if the meal fills the bars it tracks.
+- **Announce When Interrupted** can tell the same group if your last food or drink buff disappears during combat. A matching break banner can close quietly.
 - Both finish settings start on for new installs. When you upgrade, **Announce When Interrupted** starts with your existing **Announce When Done** choice. You can then set each one on its own.
 
 ## Chat and banners
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. If your instance group is your only group, the matching setting uses instance chat.
-- **Raid Warning When Lead or Assist** starts off. In your regular raid, it lets a leader or assistant send Hold as a raid warning in place of the chat line and addon banner. Interrupted uses group chat when enabled.
+- **Raid Warning When Lead or Assist** starts off. In your regular raid, it lets a leader or assistant send your break message as a raid warning in place of the chat line and addon banner. Interruptions use group chat when enabled.
 - **Send Banner to Group** and **Show Banners From Others** start on. They work with addon users in your regular party or raid.
-- **Play Sound With Banner** starts on. Incoming Hold banners and their sounds are muted during combat. **Preview Banner** lets you try both on your own screen.
+- **Play Sound With Banner** starts on. Incoming break banners and their sounds are muted during combat. **Preview Banner** lets you try both on your own screen.
 - **Where It's Active** lets you choose **Open World**, **Dungeons**, and **Raids**. All three start on. Break alerts stay quiet while solo and in battlegrounds.
-- **Enable HoldThePull** starts on. Turning it off still lets a break you already announced send its finish.
+- **Enable HoldThePull** starts on. If you turn it off mid-break, your group can still hear when that break ends.
 
 ## Make the chat lines yours
 
@@ -38,13 +30,21 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 ## Shortcuts and extras
 
 - `/htp` and `/holdthepull` both open Settings. Add `help` to list commands, `test` to preview the banner, `toggle` to toggle new alerts, or `whatsnew` to read the update notes.
-- **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings. Right-click to toggle new alerts.
+- **Show Minimap Button** and **Show in Addon Compartment** start on. Find the addon compartment under the minimap's day/night icon. Left-click either shortcut for Settings. Right-click to toggle new alerts.
 - **Show What's New** starts on and opens unread notes after an update. A fresh install skips the pop-up.
 - **Thank Buffers** starts off. Turn it on to try `/thank` when another player buffs you, even when you're solo. It skips nearby auras, totem buffs, and battlegrounds.
 
 ## See your Fortitude on raid-style frames
 
-In WoW, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Set your Fortitude display to **Group Frame Buffs**. The **Not Displayed** option hides it.
+Version 1.2.0 removes the addon's Fortitude icon. To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Choose **Group Frame Buffs**.
+
+## Get started
+
+1. Install **HoldThePull** for WoW Forever in the CurseForge app.
+2. At character select, open **AddOns** and enable **HoldThePull**.
+3. In game, type `/htp test` to preview the banner. Type `/htp` to open Settings.
+
+For a manual install, extract the Forever release ZIP into your game's `Interface/AddOns` folder. [GitHub Releases](https://github.com/javiergusart/hold-the-pull/releases)
 
 ## Preview
 

@@ -20,9 +20,9 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## When your group gets an alert
 
-- **Hold** announces the start of a break. Food can qualify at full health. Drinks normally qualify below 60% mana. A cutoff of 0% turns off drink alerts.
-- **Done** can go to the group that got Hold when you end a break outside combat. It can also go out while you're seated if the meal fills your health or mana.
-- **Interrupted** can go to the group that got Hold if the addon confirms your last food or drink buff is gone while you're still in combat. It uses enabled group chat and can quietly clear a matching Hold banner.
+- Your group gets a message when you stop to eat or drink. Food can trigger a message at full health. Drinks normally trigger one below 60% mana. A cutoff of 0% turns off drink alerts.
+- When you end a break outside combat, the same group can hear that you're done. You can also finish while seated if the meal fills the bars it tracks.
+- If your last food or drink buff ends in combat, the same group can get an interruption message in chat. The matching break banner can close quietly.
 
 **Announce When Done** and **Announce When Interrupted** start on for new installs. On upgrade, **Announce When Interrupted** takes your existing **Announce When Done** setting. You can then change them independently.
 
@@ -30,26 +30,26 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 | Where you are | What players see |
 | --- | --- |
-| Regular party or raid | Hold can use enabled group chat and show a banner to addon users. |
-| Instance group | Chat goes to your regular party or raid if you have one. Otherwise, Hold uses instance chat and the matching party or raid setting. |
+| Regular party or raid | Your group can read your break message in chat. Addon users can also see your banner. |
+| Instance group | Chat goes to your regular party or raid if you have one. Otherwise, the addon uses instance chat and the matching party or raid setting. |
 | Solo or in a battleground | Break alerts stay quiet. |
 
-**Where It's Active** controls your alerts and the addon banners you see in each zone. **Open World**, **Dungeons**, and **Raids** start on. In your regular raid, **Raid Warning When Lead or Assist** lets a leader or assistant send Hold as a raid warning in place of the ordinary chat line and addon banner.
+**Where It's Active** controls your alerts and the addon banners you see in each zone. **Open World**, **Dungeons**, and **Raids** start on. In your regular raid, **Raid Warning When Lead or Assist** lets a leader or assistant send your break message as a raid warning in place of the ordinary chat line and addon banner.
 
 <details>
 <summary>Meal tracking and alert delivery</summary>
 
 If WoW hides your mana, a drink can still qualify with a cutoff above 0%. To also require a mana check for a spell, select a **Key Heal** and turn on **Only When Low on a Key Heal**. WoW must confirm you're short on mana for that spell.
 
-Hold can wait up to one second for an estimate if the alert can display it. If there is no reliable estimate in time, Hold goes out without one. Another bite or drink during the same break still counts as one break. A new break can get its own Hold after your food and drink buffs clear. The addon can pick up an existing break after `/reload` without repeating Hold.
+If your message or banner can show an estimate, the addon waits up to one second for it. After that it announces your break with the information it has. Another bite or drink during the same break counts as one break. After `/reload`, the addon can recognize the same break and avoid announcing it twice.
 
-A full bar at the start doesn't count as a refill. If a biscuit is replenishing both tracked bars, both must be full and at least one must have risen. When the last buff runs out on its own, Done normally waits one second. It can wait longer if WoW hides your mana or you start another drink.
+A full bar at the start doesn't count as a refill. If a biscuit is replenishing both tracked bars, both must be full and at least one must have risen. When the last buff runs out on its own, the addon normally waits one second before announcing the end. It can wait longer if WoW hides your mana or you start another drink.
 
-Entering combat keeps the break active while a meal buff lasts. Gains during combat do not count as a refill. If the addon first confirms the buff loss outside combat, the normal Done rules apply. Interrupted can still go out if you reload in combat. It skips raid warnings.
+Entering combat keeps the break active while a meal buff lasts. Gains during combat do not count as a refill. If the addon first confirms the buff loss outside combat, the addon treats it as a normal end to the break. If you reload during combat, the addon can still send an interruption message in group chat.
 
-A Hold received in combat skips the addon banner and sound. When ordinary group chat is off, Done can use the original banner or raid warning if it is still available. A Done banner is silent and needs a Hold the receiving addon still remembers. It can wait until combat ends.
+Incoming break banners stay quiet and hidden during combat. If group chat is off, the end of a break can use the same banner or raid warning as the start. A groupmate can see a silent finish banner if their addon remembers the break. That banner can wait until combat ends.
 
-A finish can wait until you return to the original group in a zone with alerts on. Each group that got its own Hold can get its own finish. If a party becomes a raid or a raid becomes a party, a chat finish requires chat enabled for the new group type.
+If you leave before your break ends, the message can wait until you rejoin the group in a zone with alerts on. Each group you told about the break can hear when it ends. If a party becomes a raid or a raid becomes a party, turn on chat for the new group type to send that message.
 
 </details>
 
@@ -73,13 +73,13 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| General | **Enable HoldThePull** | On | Allows new alerts, incoming banners, and Thank Buffers if enabled. A break you already announced can still send its finish. |
+| General | **Enable HoldThePull** | On | Allows new alerts, incoming banners, and Thank Buffers if enabled. Your group can still hear when an announced break ends. |
 | General | **Show What's New** | On | Opens unread notes automatically after an update. Fresh installs skip the pop-up. |
-| Announcements | **Announce When Drinking** | On | Sends Hold for drinks that meet your settings. |
-| Announcements | **Announce When Eating** | On | Sends Hold for food the addon recognizes. |
-| Announcements | **Announce When Done** | On | Sends Done at the normal end of an announced break. |
-| Announcements | **Announce When Interrupted** | On | Sends Interrupted when the last meal buff ends in combat. On upgrade, starts with your existing Announce When Done setting. |
-| Announcements | **Include Time to Full** | On | Adds the estimated wait to the Hold chat line when it fits and the meal can fill the bar. |
+| Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
+| Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
+| Announcements | **Announce When Done** | On | Tells your group when an announced break ends normally. |
+| Announcements | **Announce When Interrupted** | On | Tells your group if your last food or drink buff ends in combat. On upgrade, starts with your existing Announce When Done setting. |
+| Announcements | **Include Time to Full** | On | Adds the estimated wait to your break message when it fits and the meal can fill the bar. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the drink cutoff from 0% to 100%, in steps of 5 percentage points. |
 | Announcements | **Only When Low on a Key Heal** | Off | Checks whether WoW says you need more mana for your chosen heal. |
 | Announcements | **Key Heal** | None Selected | Picks a learned spell for the check. |
@@ -89,11 +89,11 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 | Chat | **Group Chat Line** | `Hold the pull. Eating or drinking.` | Edits the `Eating or drinking.` portion of the default line. |
 | Chat | **Done Chat Line** | `Done eating/drinking.` | Sets the chat text for a normal finish. |
 | Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Sets the chat text for a break cut short in combat. |
-| Banners | **Send Banner to Group** | On | Shares Hold banners with addon users in your regular party or raid. |
-| Banners | **Show Banners From Others** | On | Shows Hold banners from groupmates in enabled zones. |
-| Banners | **Banner Countdown** | On | Includes the estimate in Hold banners you send or see. The number stays as it was when Hold went out. |
-| Banners | **Play Sound With Banner** | On | Plays a sound for each distinct Hold banner and for the preview. |
-| Banners | **Preview Banner** | Button | Shows a Hold banner on your screen. |
+| Banners | **Send Banner to Group** | On | Shares break banners with addon users in your regular party or raid. |
+| Banners | **Show Banners From Others** | On | Shows break banners from groupmates in enabled zones. |
+| Banners | **Banner Countdown** | On | Includes the estimate in break banners you send or see. The number stays the same. |
+| Banners | **Play Sound With Banner** | On | Plays a sound for each new break banner and for the preview. |
+| Banners | **Preview Banner** | Button | Shows a break banner on your screen. |
 | Where It's Active | **Dungeons** | On | Allows alerts while grouped in dungeons. |
 | Where It's Active | **Raids** | On | Allows alerts while grouped in raid instances. |
 | Where It's Active | **Open World** | On | Allows alerts while grouped outside instances. |
@@ -109,13 +109,13 @@ Turn on **Thank Buffers** under **Extras** to try `/thank` when another player b
 
 ## See your Fortitude on raid-style frames
 
-In WoW, open **Edit Mode** > **Cooldown Settings** > **Group Buffs** and choose **Group Frame Buffs** for your Fortitude. The **Not Displayed** option hides it.
+To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs** and choose **Group Frame Buffs**.
 
 ## Preview
 
 https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d
 
-![Illustration of Elowen's Hold banner above the party chat line](docs/images/hold-the-pull-preview.png)
+![Illustration of Elowen's break banner above the party chat line](docs/images/hold-the-pull-preview.png)
 
 *The video and image use AI-assisted illustrations and a simplified recreation of the game interface.*
 
