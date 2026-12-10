@@ -1,7 +1,9 @@
 """Check that scripts/changelog-section.sh extracts one version literally."""
 
 from pathlib import Path
+import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -107,6 +109,19 @@ class ChangelogSectionTest(unittest.TestCase):
         run = self.extract("v1.0.0", notes)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, notes)
+
+    @unittest.skipUnless(shutil.which("mawk"), "mawk is not installed")
+    def test_fence_extraction_with_mawk(self):
+        expected = "## v2\n~~~\n## Example\n~~~\n- Last note.\n"
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "awk").symlink_to(shutil.which("mawk"))
+            changelog = folder / "CHANGELOG.md"
+            changelog.write_text(expected + "## v1\n- Earlier.\n")
+            result = subprocess.run(["sh", SCRIPT, "v2", changelog], capture_output=True, text=True,
+                                    env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
 
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)
