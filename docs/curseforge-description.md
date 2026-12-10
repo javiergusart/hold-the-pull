@@ -20,7 +20,7 @@ For a manual install, extract the Forever release ZIP into your installation's `
 
 **Hold.** Food and drink alerts start on under **Announcements**. Drinks normally qualify below 60% mana. Set **Only Announce Below Mana %** to 0% to turn off drink alerts. At a higher cutoff, drinks can still qualify when WoW keeps your mana reading private. Select a **Key Heal** and turn on **Only When Low on a Key Heal** if you also want the game to confirm you're short on mana for that spell.
 
-**How long to wait.** Hold can show an estimated wait, up to the time left on the buff. **Include Time to Full** controls the chat estimate. **Banner Countdown** controls the estimate in banners. An eligible Hold goes out as soon as the estimate is ready, or without a time after one second. WoW's chat restrictions still apply.
+**How long to wait.** Hold can show an estimated wait, up to the time left on the buff. **Include Time to Full** controls the chat estimate. **Banner Countdown** controls the estimate in banners. Hold waits up to one second for a reliable estimate. If it can’t give one, it leaves out the time. WoW's chat restrictions still apply.
 
 **Done.** Outside combat, standing up or canceling early can send Done right away, even with health or mana still missing. You can stay seated. Done can go out when drink fills your mana, food fills your health, or your last meal buff ends. Sitting down with a full bar doesn't count as a refill. If a biscuit tracks both bars, both must be full and at least one must have risen during that break. When the last buff runs out on its own, Done normally waits one second. A drink can wait longer when WoW keeps your mana reading private.
 
@@ -104,7 +104,7 @@ Type `/htp whatsnew` for the full notes, even in combat or an instance. After an
 - The Party Chat Line and Raid Chat in Raids tooltips explain which setting covers your instance group.
 - The Only Announce Below Mana % tooltip explains what happens at 0% and when WoW hides your mana.
 - The Key Heal tooltips explain how to announce a drink only when you're short on mana for your chosen heal.
-- The Include Time to Full tooltip explains when the estimate fits in chat and why it stops at the end of the buff.
+- The Include Time to Full tooltip says the estimate must fit in chat and can only count the time left on your buff.
 - The Banner Countdown tooltip explains that the time shown on the banner stays the same.
 - The Play Sound With Banner and Preview Banner tooltips say when you'll hear a sound.
 - The Raid Warning When Lead or Assist tooltip explains when a Hold can use a raid warning.

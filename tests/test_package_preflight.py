@@ -153,11 +153,12 @@ class PackagePreflightTest(unittest.TestCase):
             commit = self.package_fixture(version, version)
             prefix = commit[:prefix_length]
             foreign_prefix = ("1" if prefix[0] == "0" else "0") + prefix[1:]
-            for build in ("v" + version, prefix):
-                with self.subTest(version=version, build=build):
-                    result = self.preflight(commit, "--verify-version", build)
+            for source, build in ((commit, "v" + version), (commit, prefix), (prefix, commit)):
+                with self.subTest(version=version, source=source, build=build):
+                    result = self.preflight(source, "--verify-version", build)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn(f"TOC version {version},", result.stdout)
+                    self.assertIn(f"Source commit {commit}", result.stdout)
             for build in (f"v{major}.{minor}.{patch + 1}", foreign_prefix):
                 with self.subTest(version=version, build=build):
                     result = self.preflight(commit, "--verify-version", build)

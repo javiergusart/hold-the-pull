@@ -110,6 +110,21 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(run.stdout, notes)
 
+    def test_list_item_examples_do_not_hide_the_following_release(self):
+        notes = "## v1.1.0\n\nReal notes.\n"
+        for example in (
+            "- ```md\n  ## Example\n  ```\n",
+            "1. ~~~\n   example\n   ~~~\n",
+            "- Example\n\n  ```\n  example\n  ```\n",
+            "- ```\n  unclosed within the list\n",
+        ):
+            with self.subTest(example=example):
+                for before, inside in ((example, ""), ("", example)):
+                    wanted = notes + inside
+                    result = self.extract("v1.1.0", before + wanted + "## v1.0.0\nOld notes.\n")
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, wanted)
+
     @unittest.skipUnless(shutil.which("mawk"), "mawk is not installed")
     def test_fence_extraction_with_mawk(self):
         expected = "## v2\n~~~\n## Example\n~~~\n- Last note.\n"

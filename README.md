@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your WoW Forever inst
 
 Food and drink alerts start on. Food can send Hold even at full health. Drinks normally qualify below 60% mana. Under **Announcements**, set **Only Announce Below Mana %** to 0% to turn off drink alerts. At a higher cutoff, a drink can still qualify when WoW keeps your mana reading private. Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to also require WoW to confirm you're short on mana for that spell.
 
-Hold can include an estimate of how long you need, up to the time left on the buff. Use **Include Time to Full** for chat and **Banner Countdown** for banners. An eligible Hold goes out as soon as the estimate is ready, or without a time after one second. If the alert has nowhere to show an estimate, it skips the wait. WoW's chat restrictions still apply.
+Hold can include an estimate of how long you need, up to the time left on the buff. Use **Include Time to Full** for chat and **Banner Countdown** for banners. Hold waits up to one second for a reliable estimate. If it can’t give one, it leaves out the time. If the alert has nowhere to show an estimate, it skips the wait. WoW's chat restrictions still apply.
 
 Another bite or drink during the same break still counts as one break. A new break can get its own Hold after your food and drink buffs have cleared. The addon can pick up an existing break after `/reload` without repeating Hold.
 
@@ -156,7 +156,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - The Party Chat Line and Raid Chat in Raids tooltips explain which setting covers your instance group.
 - The Only Announce Below Mana % tooltip explains what happens at 0% and when WoW hides your mana.
 - The Key Heal tooltips explain how to announce a drink only when you're short on mana for your chosen heal.
-- The Include Time to Full tooltip explains when the estimate fits in chat and why it stops at the end of the buff.
+- The Include Time to Full tooltip says the estimate must fit in chat and can only count the time left on your buff.
 - The Banner Countdown tooltip explains that the time shown on the banner stays the same.
 - The Play Sound With Banner and Preview Banner tooltips say when you'll hear a sound.
 - The Raid Warning When Lead or Assist tooltip explains when a Hold can use a raid warning.
