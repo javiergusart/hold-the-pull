@@ -4,7 +4,7 @@ Hold the Pull is made for WoW Forever. If a setting, event, or API behaves diffe
 
 ## Group buffs on raid-style frames
 
-To see your own Fortitude on raid-style frames, open **Edit Mode** > **Cooldown Settings** > **Group Buffs** and choose **Group Frame Buffs**. The **Not Displayed** option hides it.
+To see your own Fortitude on raid-style frames, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Right-click Fortitude under **Not Displayed** and move it to **Group Frame Buffs**.
 
 ## Settings and minimap APIs
 

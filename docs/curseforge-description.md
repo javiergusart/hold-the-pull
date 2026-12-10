@@ -42,7 +42,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 
 ## See your Fortitude on raid-style frames
 
-Version 1.2.0 removes the addon's Fortitude icon. To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Choose **Group Frame Buffs**.
+Version 1.2.0 removes the addon's Fortitude icon. To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Right-click Fortitude under **Not Displayed** and move it to **Group Frame Buffs**.
 
 ## Get started
 

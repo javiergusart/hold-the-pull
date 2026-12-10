@@ -114,7 +114,7 @@ Thank Buffers can look up the caster when a buff doesn't name the player directl
 
 ## See your Fortitude on raid-style frames
 
-To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs** and choose **Group Frame Buffs**.
+To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Right-click Fortitude under **Not Displayed** and move it to **Group Frame Buffs**.
 
 ## Preview
 
