@@ -122,7 +122,9 @@ test("native settings are in their approved sections with their labels and defau
         end
     end
     assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
-    assert(settings.findRow(option, "Show What's New").tooltip:find("/htp whatsnew", 1, true))
+    local notes = settings.findRow(option, "Show What's New").tooltip
+    assert(notes:find("/htp whatsnew", 1, true) and notes:find("skips the current version", 1, true)
+        and notes:find("next unread update", 1, true))
     assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
     local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
     assert(compartment:find("below the minimap's day/night icon", 1, true)

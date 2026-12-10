@@ -200,6 +200,7 @@ local function registerControl(category, layout, key, default)
         initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
     else
+        if key == "showWhatsNew" then tooltip = tooltip .. " " .. L.skippedNotesHint end
         Settings.CreateCheckbox(category, setting, tooltip)
     end
 end
