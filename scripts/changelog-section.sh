@@ -28,6 +28,12 @@ awk -v ver="$ver" '
         return (rest == "" || substr(rest, 1, 1) ~ /[[:space:]]/)
     }
 
+    function is_separator(line) {
+        if (line ~ /^    /) return 0
+        gsub(/[ \t\r]/, "", line)
+        return line ~ /^(---+|[*][*][*]+|___+)$/
+    }
+
     fence == "" && /^## / {
         if (is_target($0, ver)) {
             keep = 1
@@ -35,6 +41,7 @@ awk -v ver="$ver" '
             exit
         }
     }
+    /^[ \t\r]*$/ { paragraph = 0 }
     fence == "" && $0 !~ /^[ \t\r]*$/ {
         # Fences inside list items end with the item. Only a document-level
         # fence can contain a release heading in the first column.
@@ -45,16 +52,19 @@ awk -v ver="$ver" '
         }
         match(line, /^ */)
         if (RLENGTH < list_indent) list_indent = 0
-        if (!list_indent && match(line, /^ ? ? ?([-+*]|[0-9]+[.)]) +/)) {
+        separator = is_separator(line)
+        if (!list_indent && !separator && match(line, /^ ? ? ?([-+*]|[0-9]+[.)]) +/)) {
             prefix = substr(line, 1, RLENGTH)
             marker = prefix
             sub(/^ */, "", marker)
             sub(/ +$/, "", marker)
-            if (length(marker) <= 10) {
+            # An ordered list can interrupt a paragraph only at number one.
+            if (length(marker) <= 10 && (!paragraph || marker !~ /^[0-9]/ || (marker + 0) == 1)) {
                 padding = length(prefix) - match(prefix, / +$/) + 1
                 list_indent = length(prefix) - padding + (padding <= 4 ? padding : 1)
             }
         }
+        paragraph = !list_indent && !separator && line !~ /^ ? ? ?(#+([ \t]|\r?$)|>|=+[ \t]*\r?$)/
     }
     !list_indent && match($0, /^ ? ? ?(```+|~~~+)/) {
         markers = substr($0, 1, RLENGTH)
@@ -67,6 +77,7 @@ awk -v ver="$ver" '
         } else if (index(markers, fence) == 1 && suffix ~ /^[ \t]*\r?$/) {
             fence = ""
         }
+        paragraph = 0
     }
     keep {
         lines[++n] = $0
