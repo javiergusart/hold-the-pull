@@ -96,7 +96,7 @@ Use `/htp` or `/holdthepull` to open Settings. Both accept the same commands. Op
 | Extras | **Thank Buffers** | Off | Try /thank when another player casts a buff on you, even while solo. Skips nearby auras, totem buffs, battlegrounds and arenas. |
 | Extras | **Show Fortitude Icon** | Off | See who has Power Word: Fortitude or Prayer of Fortitude. |
 
-Under **Chat**, press Enter or leave the box to save your line. During combat, the edit waits until the fight ends. Hover to see what will be saved. The addon drops colors, icons, and line breaks and uses the default if no text remains. Outside combat, **Reset** restores just that line's default.
+Under **Chat**, press Enter or leave the box to save your line. If you edit in combat, the new line takes effect when combat ends or you reload your UI. Hover to see what will be saved. The addon drops colors, icons, and line breaks and uses the default if no text remains. Outside combat, **Reset** restores just that line's default.
 
 Left-click the minimap button or the shortcut to open Settings. Right-click either to toggle the addon. When you switch off **Show in Addon Compartment**, the existing shortcut works until `/reload`.
 
@@ -123,7 +123,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - If you reload in combat, Interrupted can still go out when the addon confirms your last meal buff is gone.
 - Under Chat, edit Done Chat Line to change “Done eating/drinking.”
 - Under Chat, edit Interrupted Chat Line to change “Break interrupted, back in the fight.”
-- Press Enter or leave the message box to save your edit. During combat, the edit waits until the fight ends.
+- Press Enter or leave the message box to save your edit. If you edit in combat, the new line takes effect when combat ends or you reload your UI.
 - Outside combat, click Reset beside a message to restore that line's default.
 - Leaving a message blank also restores its default.
 - What's New shows unread update notes at least five seconds after you enter the world.
