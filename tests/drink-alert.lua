@@ -2897,6 +2897,15 @@ end
 
 local peerHold = "Hold the pull. Mira is eating/drinking."
 
+local function expectPeerFinish(peer)
+    expect(peer.warnings, peerHold, done)
+    expect(peer.sounds, 8959)
+end
+
+local function markerOnly(route)
+    return immediate({ partyChat = false, raidChat = false }, function(w) w.group = route end)
+end
+
 local function pendingDrink(route, owed)
     if owed then
         local w = pendingTextOnlyDone(route)
@@ -2974,7 +2983,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
 
     for _, first in ipairs({ "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
         test(route .. " confirms a gap after full mana with " .. first .. " first", function()
-            local w = immediate({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+            local w = markerOnly(route)
             w:buffs(w:drink(31, 60))
             local peer = markerRecipient(route)
             local relayed = relayMarkers(w, peer, w.now, 0)
@@ -3008,9 +3017,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         { name = "visible Food while the Drink slot is restricted", food = true, reload = true },
     }) do
         test(route .. " finishes a loading Hold with " .. scenario.name, function()
-            local w = immediate({ partyChat = false, raidChat = false }, function(world)
-                world.group = route
-            end)
+            local w = markerOnly(route)
             w:buffs(w:drink(31, 60))
             local peer = markerRecipient(route)
             local relayed = relayMarkers(w, peer, w.now, 0)
@@ -3041,8 +3048,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 expect(peer.warnings, peerHold, peerHold, done)
                 expect(peer.sounds, 8959, 8959)
             else
-                expect(peer.warnings, peerHold, done)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
             end
         end)
     end
@@ -3053,9 +3059,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             for _, peak in ipairs({ 100, 90, secret }) do
                 local reading = peak == secret and "unknown" or tostring(peak)
                 test(name .. " remembers " .. kind .. " at " .. reading .. " before zone recovery", function()
-                    local w = immediate({ partyChat = false, raidChat = false }, function(world)
-                        world.group = route
-                    end)
+                    local w = markerOnly(route)
                     local both = kind == "mixed"
                     local active = { kind == "food" and w:food(21, 60) or w:drink(31, 60),
                         both and w:food(21, 60) or nil }
@@ -3077,8 +3081,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                     else expect(peer.warnings, peerHold) end
                     if kind == "food" then w:heal(100) else w:power(100) end
                     relayMarkers(w, peer, w.now, relayed)
-                    expect(peer.warnings, peerHold, done)
-                    expect(peer.sounds, 8959)
+                    expectPeerFinish(peer)
                     assert(w.markers[#w.markers] == route .. " F1:" .. id)
                 end)
             end
@@ -3087,7 +3090,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
 
     test(route .. " conversion with a hidden Drink does not rearm a new Hold", function()
         local destination = route == "PARTY" and "RAID" or "PARTY"
-        local w = immediate({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+        local w = markerOnly(route)
         w:buffs(w:drink(31, 60))
         local first = assert(w.markers[1])
         w:advance(4)
@@ -3135,8 +3138,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w:power(100)
             clearAurasNextFrame(w)
             relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold, done)
-            expect(peer.sounds, 8959)
+            expectPeerFinish(peer)
             if scenario.reload then expect(w.markers, route .. " F1:" .. id)
             else expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id) end
         end)
@@ -3213,8 +3215,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:power(100)
                 relayMarkers(w, peer, w.now, relayed)
                 if intervening == "same" then
-                    expect(peer.warnings, peerHold, done)
-                    expect(peer.sounds, 8959)
+                    expectPeerFinish(peer)
                 else
                     expect(peer.warnings)
                     expect(peer.sounds)
@@ -3235,8 +3236,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             local peer = markerRecipient(w.group)
             relayMarkers(w, peer, w.now, 0)
             if present then
-                expect(peer.warnings, peerHold, done)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
             else
                 expect(peer.warnings)
                 expect(peer.sounds)
@@ -3247,7 +3247,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, hiddenFood in ipairs({ false, true }) do
         local evidence = hiddenFood and "hidden Food" or "a clear Drink replacement"
         test(route .. " remembers " .. evidence .. " across zone recovery and reload", function()
-            local w = immediate({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+            local w = markerOnly(route)
             local food = hiddenFood and w:food(21, 60) or nil
             local other = w:drink(32, 60)
             local stamina = { name = "Stamina", spellId = 1243 }
@@ -3274,8 +3274,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.secretIndex = nil
             clearAurasNextFrame(w)
             relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold, done)
-            expect(peer.sounds, 8959)
+            expectPeerFinish(peer)
             w:power(100)
             expect(w.markers, route .. " F1:" .. id)
             assert(not w.secretAuraRead)
@@ -3326,8 +3325,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:power(100)
                 relayMarkers(w, peer, w.now, relayed)
                 if outcome == "same" then
-                    expect(peer.warnings, peerHold, done)
-                    expect(peer.sounds, 8959)
+                    expectPeerFinish(peer)
                 else
                     expect(w.markers)
                     expect(peer.warnings)
@@ -3357,8 +3355,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w:power(100)
             relayMarkers(w, peer, time, relayed)
             if time < 3 then
-                expect(peer.warnings, peerHold, done)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
             else
                 expect(peer.warnings)
                 expect(peer.sounds)
@@ -3399,8 +3396,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             local admitted = outcome == "same" or outcome == "never timed"
                 or outcome == "index becomes readable" or outcome == "delayed zone"
             if admitted then
-                expect(peer.warnings, peerHold, done)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
                 expect(w.chat, route .. " " .. hold)
             else
                 expect(peer.warnings)
@@ -3506,8 +3502,7 @@ local function checkDrinkDelivery(w, chat, owed, admitted)
         clearAurasNextFrame(w)
         w:advance(1)
         relayMarkers(w, peer, w.now, relayed)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
         local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
         expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
     else
@@ -3618,8 +3613,7 @@ for _, scenario in ipairs({
         end
         assert(#w.markers == relayed + 1 and w.markers[relayed + 1] == route .. " F1:" .. id)
         relayMarkers(w, peer, w.now, relayed)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
     end)
 end
 
@@ -3638,8 +3632,7 @@ local function checkRetiredDrinkDelivery(w, food, fresh)
     if fresh or food then
         local id = assert(w.markers[1]:match("^" .. w.group .. " D3:(%x+):0$"))
         expect(w.markers, w.group .. " D3:" .. id .. ":0", w.group .. " F1:" .. id)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
     else
         expect(w.markers)
         expect(peer.warnings)
@@ -3806,8 +3799,7 @@ test("a fresh Drink beside an unbound retirement stays eligible when chat unlock
     w:power(100)
     clearAurasNextFrame(w)
     relayMarkers(w, peer, w.now, relayed)
-    expect(peer.warnings, peerHold, done)
-    expect(peer.sounds, 8959)
+    expectPeerFinish(peer)
     expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
 end)
 
@@ -3846,14 +3838,13 @@ for _, scenario in ipairs({
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
         expect(w.markers, "PARTY F1:" .. id)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
     end)
 end
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
     test(route .. " keeps an observed zero across a second reload before the zone is readable", function()
-        local w = immediate({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+        local w = markerOnly(route)
         w:buffs(w:drink(81, 8))
         local peer = markerRecipient(route)
         relayMarkers(w, peer, w.now, 0)
@@ -3873,12 +3864,11 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         clearAurasNextFrame(w)
         expect(w.markers, route .. " F1:" .. id)
         relayMarkers(w, peer, w.now, 0)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
     end)
     for _, outcome in ipairs({ "expired", "absent", "separately qualified", "fresh at 25", "partial reload" }) do
         test(route .. " resolves the held Drink on copied UI reload: " .. outcome, function()
-            local w = immediate({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+            local w = markerOnly(route)
             local first, second = w:drink(81, 8), w:drink(82, 48)
             local waits = outcome == "separately qualified" or outcome == "fresh at 25"
             w:buffs(first, outcome == "separately qualified" and second or nil)
@@ -3908,8 +3898,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             clearAurasNextFrame(w)
             relayMarkers(w, peer, w.now, 0)
             expect(w.markers, route .. " F1:" .. id)
-            expect(peer.warnings, peerHold, done)
-            expect(peer.sounds, 8959)
+            expectPeerFinish(peer)
         end)
     end
 
@@ -4071,8 +4060,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.secretIndex = nil
             clearAurasNextFrame(w)
             relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold, done)
-            expect(peer.sounds, 8959)
+            expectPeerFinish(peer)
             local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
             expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
             assert(not w.secretAuraRead)
@@ -4276,8 +4264,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         peer:receive("F1:" .. id, "Mira", channel)
         expect(w.markers, first, channel .. " F1:" .. id)
         expect(w.chat)
-        expect(peer.warnings, peerHold, done)
-        expect(peer.sounds, 8959)
+        expectPeerFinish(peer)
         assert(w.blockedCalls == 0)
     end)
 
@@ -4524,32 +4511,34 @@ test("a raw expiration field alone provides no estimate", function()
 end)
 
 for _, case in ipairs({
-    { name = "party text", group = "PARTY", settings = { sendBanner = false, chatTime = false } },
-    { name = "instance text", group = "INSTANCE_CHAT", settings = { chatTime = false } },
-    { name = "raid text", group = "RAID", settings = { sendBanner = false, chatTime = false } },
-    { name = "native warning", group = "RAID", settings = { raidWarning = true, chatTime = false } },
-    { name = "party text with a restricted banner", group = "PARTY",
-        configure = function(w) w.addonRestricted = true end, settings = { chatTime = false } },
-    { name = "party text without addon messaging", group = "PARTY",
-        configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end, settings = { chatTime = false } },
-    { name = "party text without addon send results", group = "PARTY",
-        configure = function(w) w.api.Enum.SendAddonMessageResult = nil end, settings = { chatTime = false } },
-    { name = "party text with no room for an ETA", group = "PARTY",
+    { name = "party text", settings = { sendBanner = false } },
+    { name = "instance text", group = "INSTANCE_CHAT" },
+    { name = "raid text", group = "RAID", settings = { sendBanner = false } },
+    { name = "native warning", group = "RAID", settings = { raidWarning = true } },
+    { name = "party text with a restricted banner",
+        configure = function(w) w.addonRestricted = true end },
+    { name = "party text without addon messaging",
+        configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end },
+    { name = "party text without addon send results",
+        configure = function(w) w.api.Enum.SendAddonMessageResult = nil end },
+    { name = "party text with no room for an ETA", defaultTiming = true,
         settings = { sendBanner = false, message = string.rep("x", 255) } },
 }) do
     property("MEAL-SHORT a short drink announces Hold and Done through " .. case.name, function(draw)
-        local w = new(case.settings, function(world)
-            world.group, world.leader = case.group, true
+        local group, settings = case.group or "PARTY", case.settings or {}
+        if not case.defaultTiming then settings.chatTime = false end
+        local w = new(settings, function(world)
+            world.group, world.leader = group, true
             if case.configure then case.configure(world) end
         end)
-        local startRoute = case.settings.raidWarning and "RAID_WARNING" or case.group
-        local first = startRoute .. " " .. (case.settings.message or hold)
+        local startRoute = settings.raidWarning and "RAID_WARNING" or group
+        local first = startRoute .. " " .. (settings.message or hold)
         w:buffs(w:drink(draw(100000), 15 + draw(50)))
         expect(w.chat, first)
         w:advance(draw(30) / 16)
         w:buffs()
         w:advance(3)
-        expect(w.chat, first, case.group .. " " .. done)
+        expect(w.chat, first, group .. " " .. done)
         expect(w.markers)
         assert(w.blockedCalls == 0)
     end)
@@ -4685,8 +4674,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w:power(100)
             relayed = relayMarkers(w, peer, w.now, relayed)
             assert(w.markers[relayed] == route .. " F1:" .. id)
-            expect(peer.warnings, peerHold, done)
-            expect(peer.sounds, 8959)
+            expectPeerFinish(peer)
             assert(not w.api.HoldThePullDB.resumeBreak or not w.api.HoldThePullDB.resumeBreak.pendingDrinkIDs)
         end)
     end
