@@ -2,16 +2,10 @@
 
 import argparse
 from pathlib import Path
+import re
 from statistics import median
 import subprocess
 from time import perf_counter
-
-
-# Older snapshots predate check.sh --lua. This is their complete Lua workload.
-OLD_SUITES = (
-    "run", "drink-alert", "break-finish", "roster-security", "thank-buffers-security",
-    "fortitude", "whats-new", "proofs/warning", "proofs/check",
-)
 
 
 def commands(tree, workload):
@@ -20,7 +14,14 @@ def commands(tree, workload):
     help_text = subprocess.check_output(["scripts/check.sh", "--help"], cwd=tree, text=True)
     if "--lua ENGINE" in help_text:
         return [["scripts/check.sh", "--lua", workload]]
-    return [[workload, f"tests/{suite}.lua"] for suite in OLD_SUITES]
+    # Before --lua, each revision listed its suites and proofs in two shell loops.
+    script = (tree / "scripts/check.sh").read_text()
+    suites = re.search(r"^\s*for suite in ([\w -]+); do$", script, re.MULTILINE)
+    proofs = re.search(r"^\s*for proof in ([\w./ -]+); do$", script, re.MULTILINE)
+    if not suites or not proofs:
+        raise SystemExit(f"Cannot identify the legacy Lua workload in {tree}/scripts/check.sh")
+    files = [f"tests/{name}.lua" for name in suites[1].split()] + proofs[1].split()
+    return [[workload, path] for path in files]
 
 
 def main():
