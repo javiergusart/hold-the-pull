@@ -149,9 +149,10 @@ end)
 local function packets(accepted)
     local w = client.new({ sound = false })
     local prefix = accepted and "HoldPull" or "Other"
+    local startMessage = w.addon.strings.warningMessage("Lin")
     local banners = 0
     function w.api.RaidWarningUtil.AddMessage(message)
-        assert(message == (banners % 2 == 0 and "Hold the pull. Lin is eating/drinking." or client.done))
+        assert(message == (banners % 2 == 0 and startMessage or client.done))
         banners = banners + 1
     end
     return function(i)
