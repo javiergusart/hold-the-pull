@@ -28,12 +28,24 @@ awk -v ver="$ver" '
         return (rest == "" || substr(rest, 1, 1) ~ /[[:space:]]/)
     }
 
-    finished { next }
-    is_target($0, ver) { keep = 1 }
-    keep && substr($0, 1, 3) == "## " && !is_target($0, ver) {
-        keep = 0
-        finished = 1
-        next
+    fence == "" && /^## / {
+        if (is_target($0, ver)) {
+            keep = 1
+        } else if (keep) {
+            exit
+        }
+    }
+    match($0, /^ ? ? ?(```+|~~~+)/) {
+        markers = substr($0, 1, RLENGTH)
+        suffix = substr($0, RLENGTH + 1)
+        sub(/^ +/, "", markers)
+        if (fence == "") {
+            if (substr(markers, 1, 1) == "~" || index(suffix, "`") == 0) {
+                fence = markers
+            }
+        } else if (index(markers, fence) == 1 && suffix ~ /^[ \t]*\r?$/) {
+            fence = ""
+        }
     }
     keep {
         lines[++n] = $0
