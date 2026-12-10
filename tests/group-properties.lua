@@ -83,21 +83,22 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     expect(peer.sounds, 8959, 8959)
 end)
 
-property("a8832e6 native raid warning rank / cooldown / ordinary fallback", 24, function(random, index)
+property("native Hold follows raid rank and opt-in, and Done prefers ordinary raid chat", 24, function(random, index)
     local rank = ({ "leader", "assist", "member" })[(index - 1) % 3 + 1]
-    local recent = math.floor((index - 1) / 3) % 2 == 0
+    local external = math.floor((index - 1) / 3) % 2 == 0
     local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
-    local w = client.new({ raidWarning = true, bannerCountdown = false, chatTime = false }, function(world)
+    local optedIn = index <= 12
+    local w = client.new({ raidWarning = optedIn, bannerCountdown = false, chatTime = false }, function(world)
         world.group, world[rank] = route, true
     end)
-    if recent or index <= 12 then
-        w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-        w:advance(recent and (random(40) - 1) / 8 or 5 + (random(40) - 1) / 8)
+    if external then
+        w:raidWarning("Pulling.")
+        w:advance((random(32) - 1) / 8)
     end
     w:buffs(w:drink())
     w:nextFrame()
     w:buffs()
-    local native = route == "RAID" and rank ~= "member" and not recent
+    local native = route == "RAID" and rank ~= "member" and optedIn
     expect(w.chat, (native and "RAID_WARNING" or route) .. " " .. client.hold, route .. " " .. client.done)
     if native then expect(w.markers)
     else check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:0$")) end
