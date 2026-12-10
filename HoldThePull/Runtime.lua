@@ -1,6 +1,6 @@
 local _, addon = ...
 local auras, power, comms, timing = addon.auras, addon.power, addon.comms, addon.timing
-local isSecret, channels = addon.isSecret, addon.channels
+local isSecret, channels, strings = addon.isSecret, addon.channels, addon.strings
 local positiveInteger = addon.isPositiveInteger
 local thankBuffers = addon.thankBuffers
 
@@ -1679,6 +1679,10 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
         if delivery.recheck then refresh("TIMER") end
     end)
     watchRefill(state, now)
+    if channel == "PARTY" and db.sendBanner then
+        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
+        addon.banner.show(strings.warningMessage(name, db.bannerCountdown and bannerSeconds))
+    end
 end
 
 local function pendingDrinkIDs(candidates)
