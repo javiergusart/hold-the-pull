@@ -132,7 +132,7 @@ end
 local function holdSuffix(text)
     local lower = text:lower()
     if lower == "hold the pull" then return "" end
-    local suffixStart = lower:match("^hold the pull%s*[.,]%s*()") or lower:match("^hold the pull%s+()")
+    local suffixStart = lower:match("^hold the pull%s*[.,!?:;]+%s*()") or lower:match("^hold the pull%s+()")
     return suffixStart and text:sub(suffixStart)
 end
 

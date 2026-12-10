@@ -452,6 +452,8 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         { "Hold the pull, food first!", "food first!" },
         { "HOLD THE PULL. Quick drink.", "Quick drink." },
         { "hold the pull.Quick drink.", "Quick drink." },
+        { "Hold the pull! Wait.", "Wait." },
+        { "HOLD THE PULL: Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
         { "Hold the pull. Hold the pull timer until I refill.", "Hold the pull timer until I refill." },
         { "Hold the pull.", "" },
