@@ -238,8 +238,10 @@ local function client(db, change, startup)
                 w.chatTimes[#w.chat] = w.now
             end,
             SendAddonMessage = function(prefix, payload, channel)
-                local allowed = prefix == "HoldPull" and (channel == "PARTY" or channel == "RAID")
-                    and channel == w.group and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
+                local validChannel = ((channel == "PARTY" or channel == "RAID") and channel == w.group)
+                    or (channel == "INSTANCE_CHAT" and w.api.IsInGroup(2) == true)
+                local allowed = prefix == "HoldPull" and validChannel
+                    and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 if w.markerFailure then return w.markerFailure(payload, channel) end

@@ -1507,8 +1507,8 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-local function categoryClient(home, instance)
-    return new(nil, function(w)
+local function categoryClient(home, instance, db)
+    return new(db, function(w)
         w.group = home or (instance and "INSTANCE_CHAT")
         local groups = { [1] = home, [2] = instance }
         w.api.IsInGroup = function(category) return groups[category or 1] ~= nil end
@@ -1519,6 +1519,57 @@ local function categoryClient(home, instance)
         end
     end)
 end
+
+test("inside an instance, public Hold and Done stay at home and the banners go to the instance", function()
+    local w = categoryClient("PARTY", "PARTY")
+    w.zone = "party"
+    w:event("GROUP_JOINED", 1, "Home")
+    w:event("GROUP_JOINED", 2, "Instance")
+    w:buffs(w:drink())
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
+    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+end)
+
+test("while outside an instance, a home group gets both messages even with instance membership", function()
+    local w = categoryClient("RAID", "PARTY")
+    w:buffs(w:drink())
+    local marker = assert(w.markers[1])
+    assert(marker:match("^RAID D3:%x+:0$"))
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, "RAID " .. hold, "RAID " .. done)
+    expect(w.markers, marker)
+end)
+
+test("an instance-only group can use banners with public chat disabled", function()
+    local w = categoryClient(nil, "PARTY", { partyChat = false })
+    w.zone = "party"
+    w:buffs(w:drink())
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
+end)
+
+test("replacing the instance group keeps home Done and drops the old instance finish", function()
+    local w = categoryClient("PARTY", "PARTY")
+    w.zone = "party"
+    w:event("GROUP_JOINED", 1, "Home")
+    w:event("GROUP_JOINED", 2, "Instance-A")
+    w:buffs(w:drink())
+    local marker = assert(w.markers[1])
+    assert(marker:match("^INSTANCE_CHAT D3:%x+:0$"))
+    w:nextFrame()
+    w:event("GROUP_JOINED", 2, "Instance-B")
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    expect(w.markers, marker)
+end)
 
 test("HOME and INSTANCE membership select chat for Hold and Done", function()
     for _, row in ipairs({
@@ -2527,4 +2578,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 175)
+report("Settings and messaging scenarios", 179)
