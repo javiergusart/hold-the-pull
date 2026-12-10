@@ -2155,13 +2155,13 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         end
     end)
 
-    for _, code in ipairs({ 3, 8, 9, 999 }) do
+    for _, code in ipairs({ 3, 8, 9, 11, 999 }) do
         test(channel .. " preserves addon send result " .. code .. " on Hold and Done", function()
             local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
             local comms = w.addon.comms
             w.markerFailure = function() return code end
             local delivery, result = comms.hold(channel)
-            assert(delivery == nil and result == code)
+            assert(result == code and (not delivery or not delivery.marker))
             w.markerFailure = nil
             delivery, result = comms.hold(channel)
             assert(delivery.marker and result == 0)
@@ -2172,7 +2172,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(w.chat)
         end)
 
-        test(channel .. " issues each banner once when the addon call returns " .. code, function()
+        test(channel .. " leaves no finish for a rejected Hold and never retries a rejected finish " .. code, function()
             for _, kind in ipairs({ "D3", "F1" }) do
                 local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
                 local attempts = {}
@@ -2200,6 +2200,103 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         end)
     end
 end
+
+local function captureSends(w, failure)
+    local attempts, times = {}, {}
+    local send = w.api.C_ChatInfo.SendAddonMessage
+    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
+        attempts[#attempts + 1], times[#times + 1] = channel .. " " .. payload, w.now
+        local result = failure(#attempts)
+        if result then return result end
+        return send(prefix, payload, channel)
+    end
+    return attempts, times
+end
+
+test("throttled public Holds retry the same marker at one second without repeating chat or the local banner", function()
+    for _, code in ipairs({ 3, 8 }) do
+        local w = new()
+        local attempts, times = captureSends(w, function(index) if index == 1 then return code end end)
+        w:buffs(w:drink())
+        local payload = assert(attempts[1])
+        assert(payload:match("^PARTY D3:%x+:0$"))
+        w:advance(0.99)
+        expect(attempts, payload)
+        expect(w.markers)
+        w:advance(0.01)
+        expect(attempts, payload, payload)
+        expect(times, 0, 1)
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+        expect(w.sounds, 8959)
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+        expect(w.markers, payload)
+    end
+end)
+
+test("a successful instance banner-only retry retains the same finish ID", function()
+    local w = categoryClient(nil, "PARTY", { partyChat = false })
+    w.zone = "party"
+    w:event("GROUP_JOINED", 2, "Instance")
+    local attempts = captureSends(w, function(index) if index == 1 then return 8 end end)
+    w:buffs(w:drink())
+    local id = assert(attempts[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    expect(w.warnings)
+    w:advance(1)
+    expect(w.warnings)
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    local first, finish = "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id
+    expect(attempts, first, first, finish)
+    expect(w.markers, first, finish)
+    expect(w.chat)
+end)
+
+test("a second throttle or any other failure gives up without an unmatched banner finish", function()
+    for _, code in ipairs({ 3, 8, 2, 5, 9, 11, 999 }) do
+        local w = new({ partyChat = false })
+        local attempts = captureSends(w, function() return code end)
+        w:buffs(w:drink())
+        w:advance(4)
+        assert(#attempts == ((code == 3 or code == 8) and 2 or 1))
+        w:event("PLAYER_STARTED_MOVING")
+        w:advance(4)
+        assert(#attempts == ((code == 3 or code == 8) and 2 or 1))
+        expect(w.markers)
+        expect(w.chat)
+        expect(w.warnings)
+    end
+end)
+
+test("a throttled Hold cannot retry after the meal ends or the audience changes", function()
+    for _, cancel in ipairs({
+        function(w) w:buffs() end,
+        function(w) w.auras = {} end,
+        function(w)
+            w.roster.party1 = { "Nox" }
+            w:event("GROUP_ROSTER_UPDATE")
+            w.roster.party1 = { "Lin" }
+        end,
+        function(w)
+            w:event("GROUP_LEFT", 1, "Home-A")
+            w:event("GROUP_JOINED", 1, "Home-B")
+        end,
+        function(w) w.locked = true end,
+        function(w) w:event("LOADING_SCREEN_ENABLED") end,
+    }) do
+        local w = new({ partyChat = false })
+        local attempts = captureSends(w, function(index) if index == 1 then return 3 end end)
+        w:event("GROUP_JOINED", 1, "Home-A")
+        w:buffs(w:drink())
+        w:nextFrame()
+        cancel(w)
+        w:advance(2)
+        assert(#attempts == 1)
+        expect(w.markers)
+        expect(w.warnings)
+    end
+end)
 
 test("only incoming Holds use the sender interval through its expiry", function()
     local w = new()
@@ -2596,4 +2693,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 180)
+report("Settings and messaging scenarios", 188)

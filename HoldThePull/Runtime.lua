@@ -34,7 +34,7 @@ local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
 local wakeAt, savedDoneAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
-local refresh, announce
+local refresh, announce, save
 local rosterRoute, rosterMembers
 
 local function refreshRoster(channel)
@@ -1666,25 +1666,16 @@ local function observe(event, setting, update, readings)
     announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
 end
 
-announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
-    if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
-        and not channels.senderHome(channel) then return end
+local function showOwnBanner(delivery, seconds)
     local db = HoldThePullDB
-    local chatSeconds, bannerSeconds, waiting
-    if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
-        chatSeconds, bannerSeconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
-        -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
-        local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
-        if not fresh or unmeasured then chatSeconds, bannerSeconds = nil, nil end
+    if db.sendBanner and delivery.route == "PARTY" then
+        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
+        addon.banner.show(strings.warningMessage(name, db.bannerCountdown and seconds))
     end
-    local waitForEstimate = waiting and now < candidate.holdUntil and candidate.holdUntil
-    local delivery, result, readyAt = comms.hold(channel, chatSeconds, bannerSeconds, candidate.markerAttempted,
-        waitForEstimate)
-    if not delivery then
-        if result ~= nil then candidate.markerAttempted = true end
-        if readyAt then waitUntil(readyAt) end
-        return
-    end
+end
+
+local function commitHold(candidate, delivery, zone, now, readings)
+    local channel = delivery.route
     channels.admitDelivery(delivery)
     local key = audienceKey(delivery)
     suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
@@ -1708,10 +1699,52 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
         if delivery.recheck then refresh("TIMER") end
     end)
     watchRefill(state, now)
-    if db.sendBanner and (channel == "PARTY"
-        or (delivery.marker and (delivery.markerRoute or channel) == "INSTANCE_CHAT")) then
-        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
-        addon.banner.show(strings.warningMessage(name, db.bannerCountdown and bannerSeconds))
+end
+
+announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
+    if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
+        and not channels.senderHome(channel) then return end
+    local db = HoldThePullDB
+    local chatSeconds, bannerSeconds, waiting
+    if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
+        chatSeconds, bannerSeconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
+        -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
+        local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
+        if not fresh or unmeasured then chatSeconds, bannerSeconds = nil, nil end
+    end
+    local waitForEstimate = waiting and now < candidate.holdUntil and candidate.holdUntil
+    local delivery, result, readyAt = comms.hold(channel, chatSeconds, bannerSeconds, candidate.markerAttempted,
+        waitForEstimate)
+    if not delivery then
+        if result ~= nil then candidate.markerAttempted = true end
+        if readyAt then waitUntil(readyAt) end
+        return
+    end
+    if delivery.retryOnly then
+        candidate.markerAttempted = true
+    else
+        commitHold(candidate, delivery, zone, now, readings)
+        showOwnBanner(delivery, bannerSeconds)
+    end
+    if delivery.retry then
+        C_Timer.After(1, function()
+            local retryReadings = {}
+            refresh("TIMER", nil, nil, retryReadings)
+            local currentZone = channels.zone()
+            local sameHold = delivery.retryOnly and candidate.phase == "watching" and next(candidate.samples)
+                or candidate.phase == "holding" and candidate.delivery == delivery
+            local active = state == candidate and sameHold and channels.route() == channel
+                and not (saved or leaving or loading or candidate.signalEnd or candidate.endConfirmed
+                    or candidate.doneAt or delivery.interrupted or unsafe(playerCombat()))
+                and db.enabled and currentZone == zone and channels.zoneEnabled(zone) and observation.live
+            if comms.retryHold(delivery, active) then
+                if delivery.retryOnly then
+                    commitHold(candidate, delivery, zone, GetTime(), retryReadings)
+                    showOwnBanner(delivery, bannerSeconds)
+                end
+                save()
+            end
+        end)
     end
 end
 
@@ -1751,7 +1784,7 @@ local function saveWatchWindow()
         deadline = deadline, clock = now, offset = GetServerTime() - now }
 end
 
-local function save(watchWindow)
+save = function(watchWindow)
     if saved then return end
     local db = HoldThePullDB
     local previous = db.resumeBreak

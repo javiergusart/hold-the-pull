@@ -407,7 +407,7 @@ local function markers()
             local send = w.api.C_ChatInfo.SendAddonMessage
             w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
                 local kind = payload:sub(1, 2)
-                attempts[#attempts + 1] = kind
+                attempts[#attempts + 1] = payload
                 if (kind == "D3") == (reject == "Hold") then return result end
                 return send(prefix, payload, route)
             end
@@ -415,14 +415,17 @@ local function markers()
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:buffs(w:drink(1))
             w:advance(3)
-            check("W07", reject .. " rejection leaves at most one Hold attempt", #attempts == 1 and attempts[1] == "D3")
+            local rejectedHold = reject == "Hold"
+            check("W07", reject .. " rejection gives only a throttled Hold one identical retry",
+                attempts[1]:sub(1, 2) == "D3" and #attempts == (rejectedHold and 2 or 1)
+                    and (not rejectedHold or attempts[1] == attempts[2]))
             w:power(100)
             w:buffs()
             w:event("GROUP_ROSTER_UPDATE")
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:advance(5)
-            check("W07", reject .. " rejection leaves at most one Done attempt",
-                #attempts == (reject == "Hold" and 1 or 2) and (reject == "Hold" or attempts[2] == "F1"))
+            check("W07", reject .. " rejection leaves at most one Done attempt following a successful Hold",
+                #attempts == 2 and (rejectedHold or attempts[2] == "F1:" .. attempts[1]:match("^D3:(%x+):")))
             cases = cases + 1
         end
     end
