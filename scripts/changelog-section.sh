@@ -35,7 +35,28 @@ awk -v ver="$ver" '
             exit
         }
     }
-    match($0, /^ ? ? ?(```+|~~~+)/) {
+    fence == "" && $0 !~ /^[ \t\r]*$/ {
+        # Fences inside list items end with the item. Only a document-level
+        # fence can contain a release heading in the first column.
+        line = $0
+        while (match(line, /^ *\t/)) {
+            tab = RLENGTH
+            line = substr(line, 1, tab - 1) substr("    ", 1, 4 - (tab - 1) % 4) substr(line, tab + 1)
+        }
+        match(line, /^ */)
+        if (RLENGTH < list_indent) list_indent = 0
+        if (!list_indent && match(line, /^ ? ? ?([-+*]|[0-9]+[.)]) +/)) {
+            prefix = substr(line, 1, RLENGTH)
+            marker = prefix
+            sub(/^ */, "", marker)
+            sub(/ +$/, "", marker)
+            if (length(marker) <= 10) {
+                padding = length(prefix) - match(prefix, / +$/) + 1
+                list_indent = length(prefix) - padding + (padding <= 4 ? padding : 1)
+            }
+        }
+    }
+    !list_indent && match($0, /^ ? ? ?(```+|~~~+)/) {
         markers = substr($0, 1, RLENGTH)
         suffix = substr($0, RLENGTH + 1)
         sub(/^ +/, "", markers)

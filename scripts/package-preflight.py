@@ -131,7 +131,6 @@ def verify_zip(archive, source, commit, version):
 
 def build_zip(commit, output):
     repo = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
-    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}", cwd=repo).decode("ascii").strip()
     if git("ls-tree", "--name-only", commit, "--", ".env", cwd=repo):
         raise ValueError("The selected commit contains .env")
 
@@ -186,9 +185,10 @@ if __name__ == "__main__":
     if not re.fullmatch(r"[0-9a-f]{7,40}", args.commit) or args.archive.suffix != ".zip":
         parser.error("pass a Git commit SHA and a .zip path")
     try:
+        commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").decode("ascii").strip()
         if args.verify_version is None:
-            build_zip(args.commit, args.archive)
+            build_zip(commit, args.archive)
         else:
-            verify_zip(args.archive, Path.cwd(), args.commit, args.verify_version)
+            verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Preflight failed. {error}\n")
