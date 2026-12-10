@@ -76,7 +76,9 @@ enUS.sections = {
     },
     { name = "Banners", preview = true,
         { "sendBanner", true, "Send Banner to Group",
-            "Send a banner to players who use Hold the Pull in your regular party or raid." },
+            "Send a banner to players who use Hold the Pull in your regular party or raid."
+                .. " With Send Banner to Group on, you see your own banner when you announce a break"
+                .. " in a regular party." },
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent by other Hold the Pull users in your regular party or raid." },
         { "bannerCountdown", true, "Banner Countdown",

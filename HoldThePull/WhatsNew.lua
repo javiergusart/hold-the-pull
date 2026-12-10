@@ -17,6 +17,7 @@ local changes = {
         "Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you"
             .. " where to find the shortcut." },
     { "Fixed",
+        "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
         "Include Time to Full could give the time left on your buff even when you needed longer to reach"
             .. " full. Your group now gets the usual break message without an estimate in that case." },
     { "Extras",

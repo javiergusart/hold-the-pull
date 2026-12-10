@@ -121,6 +121,8 @@ https://github.com/user-attachments/assets/ba7ff174-46eb-4b6a-961a-a0a035990d5d
 
 ## What's new in 1.2.0
 
+With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
+
 Type `/htp whatsnew` for the installed version's notes. Automatic notes open after an update once loading is finished and you're outside combat and instances, with Settings and the game menu closed. Turning off **Show What's New** skips the current version. [Full 1.2.0 changelog](CHANGELOG.md#v120)
 
 ## Feedback, credits, and license
