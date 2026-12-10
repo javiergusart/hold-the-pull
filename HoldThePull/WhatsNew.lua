@@ -12,8 +12,8 @@ local changes = {
         "Interrupted goes to the original group's enabled party, raid, or instance chat. It never uses"
             .. " a raid warning.",
         "Your group sees the Interrupted chat line without the addon's name in front.",
-        "An interruption silently clears the matching Hold banner for groupmates using the updated"
-            .. " addon.",
+        "An interruption can silently clear a groupmate's matching Hold banner if their updated addon"
+            .. " can still find it.",
         "An interruption can clear a Hold you already sent even after you turn off Send Banner to"
             .. " Group.",
         "An interruption can clear the original Hold if the same party becomes a raid or the same raid"
@@ -22,15 +22,18 @@ local changes = {
             .. " buff is gone.",
         "Under Chat, edit Done Chat Line to change “Done eating/drinking.”",
         "Under Chat, edit Interrupted Chat Line to change “Break interrupted, back in the fight.”",
-        "Press Enter or leave a message box to save that line.",
-        "Click Reset beside a message to restore just that line's default.",
+        "Press Enter or leave the message box to save your edit. During combat, the edit waits until"
+            .. " the fight ends.",
+        "Outside combat, click Reset beside a message to restore that line's default.",
         "Leaving a message blank also restores its default.",
         "What's New shows unread update notes at least five seconds after you enter the world.",
         "Automatic notes wait until loading ends and the game screen is visible.",
         "Automatic notes wait until you're out of combat and outside instances.",
         "Automatic notes wait for Settings and the game menu to close.",
         "Fresh installs start quietly and skip the notes for the installed version.",
-        "Turn off Show What's New under General to skip automatic notes. It starts on.",
+        "Show What's New starts on under General. Turning it off skips automatic notes for the current"
+            .. " version.",
+        "Turn Show What's New back on to see automatic notes with the next update you haven't read.",
         "Use /htp whatsnew to read the notes yourself, even in combat or an instance.",
         "Scroll through the notes under gold headings, with a dash beside each change.",
         "Drag the title bar to move the notes. The window remembers where you put it.",
@@ -53,20 +56,23 @@ local changes = {
         "Two breaks close together from the same player can each show a Hold banner and play a sound.",
         "Hold banners, Preview Banner, and /htp test follow your WoW surname setting.",
         "Message boxes use the space beside Reset so you can see more of what you type.",
-        "Hover over a message in Settings to read the full draft.",
-        "The Party Chat Line and Raid Chat in Raids tooltips explain which setting covers your"
-            .. " instance group.",
+        "Hover over a chat message in Settings to see the text that will be saved. A blank box shows"
+            .. " the default.",
+        "The Party Chat Line tooltip now explains that an instance party uses instance chat.",
+        "The Raid Chat in Raids tooltip now explains that an instance raid uses instance chat.",
         "The Only Announce Below Mana % tooltip explains what happens at 0% and when WoW hides your"
             .. " mana.",
-        "The Key Heal tooltips explain how to announce a drink only when you're short on mana for your"
+        "The Key Heal tooltip tells you where your chosen spell is used.",
+        "The Only When Low on a Key Heal tooltip explains that you must be short on mana for your"
             .. " chosen heal.",
         "The Include Time to Full tooltip says the estimate must fit in chat and can only count"
             .. " the time left on your buff.",
         "The Banner Countdown tooltip explains that the time shown on the banner stays the same.",
-        "The Play Sound With Banner and Preview Banner tooltips say when you'll hear a sound.",
+        "The Play Sound With Banner tooltip explains that a new Hold banner can play a sound.",
+        "The Preview Banner tooltip tells you which setting turns on sound for the preview.",
         "The Raid Warning When Lead or Assist tooltip explains when a Hold can use a raid warning.",
-        "The Send Banner to Group and Show Banners From Others tooltips explain who can send and"
-            .. " receive banners.",
+        "The Send Banner to Group tooltip says who in your party or raid can receive your banner.",
+        "The Show Banners From Others tooltip says whose banners you can see.",
         "/htp help lists each command on its own line.",
         "/htp toggle tells you whether new alerts are on or off. A break you already announced can"
             .. " still send its finish.",
@@ -155,6 +161,8 @@ local changes = {
             .. " raid-style party frame.",
         "Hover over the Fortitude icon to see WoW's buff tooltip, with time left when available."
             .. " The icon can stay visible if WoW can't show the tooltip in combat.",
+        "You can click the party frame through the Fortitude icon.",
+        "A fresh Fortitude buff can keep the icon visible past the old buff's end time.",
         "The Fortitude icon updates when a party member comes back into range.",
         "The Fortitude icon could stay on a party member after the buff ran out. It now rechecks"
             .. " at the end of the buff when WoW shows its time left.",
