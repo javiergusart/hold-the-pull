@@ -33,6 +33,14 @@ local function unlock(w)
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
 end
 
+local function deferOriginalHold(w)
+    w:buffs(w:drink(81, 30))
+    w:advance(2)
+    w.locked = true
+    w:buffs()
+    w:power(75)
+end
+
 local function fullUpdate(w)
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
 end
@@ -636,11 +644,7 @@ for _, change in ipairs({ "combat", "settings" }) do
             for _, restricted in ipairs({ false, true }) do
                 local w = immediate()
                 if deferred then
-                    w:buffs(w:drink(81, 30))
-                    w:advance(2)
-                    w.locked = true
-                    w:buffs()
-                    w:power(75)
+                    deferOriginalHold(w)
                 end
                 w:buffs(w:drink(82, 5))
                 w.locked = false
@@ -674,11 +678,7 @@ test("only safe movement can shorten the grace for an original party", function(
     for _, deferred in ipairs({ false, true }) do
         local w = immediate()
         if deferred then
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w.locked = true
-            w:buffs()
-            w:power(75)
+            deferOriginalHold(w)
         end
         w:buffs(w:drink(82, 5))
         w:advance(5.125 - w.now)
@@ -1388,11 +1388,7 @@ end
 
 test("the original group's expiry grace survives reload after a replacement", function()
     local w = immediate()
-    w:buffs(w:drink(81, 30))
-    w:advance(2)
-    w.locked = true
-    w:buffs()
-    w:power(75)
+    deferOriginalHold(w)
     w:buffs(w:drink(82, 5))
     w.locked = false
     w:advance(3)
@@ -1869,32 +1865,30 @@ local function expectRemainingGrace(w, channel, ...)
     expect(w.chat, channel .. " " .. client.done)
 end
 
-test("a restricted reload preserves the remaining grace for Drink or Food", function()
+local function checkRestrictedGrace(hiddenShield)
     for _, kind in ipairs({ "drink", "food" }) do
         for _, reloadAt in ipairs({ false, 4, 0 }) do
             local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-            w:buffs(w[kind](w, 81, 5))
+            local companions = hiddenShield and { { name = "Shield", spellId = 17, auraInstanceID = 82 } } or {}
+            w:buffs(w[kind](w, 81, 5), unpack(companions))
+            if hiddenShield then
+                w:advance(3.75)
+                w.secretIndex = 2
+                fullUpdate(w)
+            end
             restrictAtFour(w)
             if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectRemainingGrace(w, "PARTY")
+            expectRemainingGrace(w, "PARTY", unpack(companions))
         end
     end
+end
+
+test("a restricted reload preserves the remaining grace for Drink or Food", function()
+    checkRestrictedGrace(false)
 end)
 
 test("a hidden Shield before reload preserves the timing of a readable meal", function()
-    for _, kind in ipairs({ "drink", "food" }) do
-        for _, reloadAt in ipairs({ false, 4, 0 }) do
-            local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-            local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
-            w:buffs(w[kind](w, 81, 5), shield)
-            w:advance(3.75)
-            w.secretIndex = 2
-            fullUpdate(w)
-            restrictAtFour(w)
-            if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
-            expectRemainingGrace(w, "PARTY", shield)
-        end
-    end
+    checkRestrictedGrace(true)
 end)
 
 test("reload preserves an unknown meal expiry after its duration becomes unreadable", function()
@@ -1921,11 +1915,7 @@ end)
 
 test("a restricted reload preserves the original party's grace after a replacement", function()
     local w = client.new({ chatTime = false, bannerCountdown = false }, wholeSecondClock)
-    w:buffs(w:drink(81, 30))
-    w:advance(2)
-    w.locked = true
-    w:buffs()
-    w:power(75)
+    deferOriginalHold(w)
     w:buffs(w:drink(82, 5))
     w.locked = false
     w.group = "RAID"
@@ -1944,11 +1934,7 @@ test("an original party and a deferred party use the same duration from a partia
                     local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
                     local meal = w[kind](w, 82, 5)
                     if deferred then
-                        w:buffs(w:drink(81, 30))
-                        w:advance(2)
-                        w.locked = true
-                        w:buffs()
-                        w:power(75)
+                        deferOriginalHold(w)
                     end
                     w:buffs(meal, shield)
                     w.locked = false
