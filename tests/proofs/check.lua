@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 242,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 160,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 330,
@@ -883,6 +883,44 @@ prove("C5 Hold packet envelope and countdown", function(check)
                 check((w.warnings[1]:find("ready in about", 1, true) ~= nil) == timed)
             end
         end)
+end)
+
+prove("C6 Interrupted chat requires fresh evidence and live combat", function(check)
+    local hold = "PARTY " .. client.hold
+    local interrupted = "PARTY Break interrupted, back in the fight."
+    local throws = {}
+    local combatReadings = { absent, false, true, secret, throws }
+    cases({ booleans, combatReadings, booleans, booleans }, function(gap, combat, chatLocked, markerLocked)
+        local w = client.new({ chatTime = false, bannerCountdown = false })
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        client.setCombat(w, true)
+        if gap then
+            w.aurasSecret = true
+            w:buffs()
+            w.aurasSecret = false
+        end
+        local readCombat = w.api.UnitAffectingCombat
+        w.api.UnitAffectingCombat = function()
+            if combat == throws then error("combat unavailable") end
+            return value(combat)
+        end
+        w.locked, w.addonRestricted = chatLocked, markerLocked
+        w:buffs()
+        local expected = not gap and combat == true and not chatLocked and hold .. "|" .. interrupted or hold
+        check(table.concat(w.chat, "|") == expected)
+
+        w.locked, w.addonRestricted = false, false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w.api.UnitAffectingCombat = readCombat
+        client.setCombat(w, false)
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
+        check(table.concat(w.chat, "|") == expected)
+        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
+        check(w.blockedCalls == 0)
+    end)
 end)
 
 prove("A1 aura observation bounds", function(check)

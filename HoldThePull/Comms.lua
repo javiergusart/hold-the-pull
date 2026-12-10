@@ -71,8 +71,8 @@ end
 local function restrictionAllows(method)
     local check = C_ChatInfo and C_ChatInfo[method]
     if not check then return true end
-    local restricted = check()
-    if not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
+    local ok, restricted = pcall(check)
+    if ok and not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
 end
 
 local function markerAllowed(channel)
@@ -132,22 +132,25 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estima
     return nil, result
 end
 
-local function interrupt(delivery, channel, paired)
-    if not delivery.chatSent and group.textEnabled(channel) then
-        C_ChatInfo.SendChatMessage(HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage, channel)
-        delivery.chatSent = true
-    end
+local function interruptChat(delivery, channel, liveCombat)
+    if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
+    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage)
+        or not group.textEnabled(channel) or not restrictionAllows("InChatMessagingLockdown") then return end
+    local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
+    if liveCombat() == true then pcall(C_ChatInfo.SendChatMessage, message, channel) end
+end
+
+local function clearInterrupted(delivery, channel, paired)
     if delivery.marker and (paired or (delivery.home and delivery.home == group.senderHome(channel))) then
         return sendMarker(channel, "I1:" .. delivery.marker)
     end
-    return delivery.chatSent
 end
 
 local function done(delivery, channel)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
-    if delivery.interrupted then return interrupt(delivery, channel, paired) end
+    if delivery.interrupted then return clearInterrupted(delivery, channel, paired) end
     local marker = paired and HoldThePullDB.sendBanner and delivery.marker
     if group.textEnabled(channel) then
         C_ChatInfo.SendChatMessage(doneText(), channel)
@@ -530,6 +533,6 @@ local function onEvent(event, ...)
     return false
 end
 
-addon.comms = { hold = hold, done = done,
+addon.comms = { hold = hold, done = done, interruptChat = interruptChat,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }
