@@ -2644,4 +2644,67 @@ test("SEATED a refill under chat lockdown finishes when chat unlocks", function(
     client.assert(w.blockedCalls == 0)
 end)
 
-report("Break finish scenarios", 229)
+local interruptionCases = 0
+for _, lossAt in ipairs({ 0, 0.125 }) do
+    for _, order in ipairs({ "combat before loss", "combat after loss", "regen before next frame" }) do
+        for _, evidence in ipairs({ "full scan", "exact removal" }) do
+            for _, delivery in ipairs({ "chat and marker", "marker only" }) do
+                for _, blocked in ipairs({ "none", "chat", "addon", "both" }) do
+                    interruptionCases = interruptionCases + 1
+                    test(("INTERRUPT-ORDER %gs / %s / %s / %s / %s")
+                        :format(lossAt, order, evidence, delivery, blocked), function()
+                        local chatEnabled = delivery == "chat and marker"
+                        local w = party({ partyChat = chatEnabled, chatTime = false, bannerCountdown = false })
+                        w:event("GROUP_JOINED", 1, "Party-A")
+                        w:buffs(w:drink(81, 30))
+                        local start = assert(w.markers[1])
+                        local id = assert(start:match("^PARTY D3:(%x+):0$"))
+                        local combatLoss = order ~= "combat after loss"
+                        local chat, markers = chatEnabled and { hold } or {}, { start }
+                        expect(w.chat, unpack(chat))
+                        expect(w.markers, start)
+
+                        w:advance(lossAt)
+                        w.locked = blocked == "chat" or blocked == "both"
+                        w.addonRestricted = blocked == "addon" or blocked == "both"
+                        if combatLoss then client.setCombat(w, true) end
+                        if evidence == "full scan" then w:buffs()
+                        else
+                            w.auras = {}
+                            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81 } })
+                        end
+                        if lossAt == 0 then
+                            expect(w.chat, unpack(chat))
+                            expect(w.markers, start)
+                        end
+                        if not combatLoss then client.setCombat(w, true) end
+                        if order == "regen before next frame" then client.setCombat(w, false) end
+                        w:nextFrame()
+                        local shouldChat = chatEnabled and not w.locked
+                        local shouldClear = (combatLoss or not chatEnabled) and not w.locked and not w.addonRestricted
+                        if shouldChat then chat[2] = combatLoss and "PARTY " .. interrupted or done end
+                        if shouldClear then markers[2] = "PARTY " .. (combatLoss and "I1:" or "F1:") .. id end
+                        expect(w.chat, unpack(chat))
+                        expect(w.markers, unpack(markers))
+
+                        w.locked, w.addonRestricted = false, false
+                        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                        client.setCombat(w, false)
+                        fullUpdate(w)
+                        w:advance(1)
+                        if chatEnabled then chat[2] = combatLoss and "PARTY " .. interrupted or done end
+                        if combatLoss or not chatEnabled then
+                            markers[2] = "PARTY " .. (combatLoss and "I1:" or "F1:") .. id
+                        end
+                        expect(w.chat, unpack(chat))
+                        expect(w.markers, unpack(markers))
+                        assert(w.blockedCalls == 0)
+                    end)
+                end
+            end
+        end
+    end
+end
+assert(interruptionCases == 96)
+
+report("Break finish scenarios", 229 + interruptionCases)
