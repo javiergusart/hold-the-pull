@@ -84,6 +84,9 @@ local function client(db, change, startup)
     function w:receive(payload, sender, channel, prefix)
         self:event("CHAT_MSG_ADDON", prefix or "HoldPull", payload, channel or self.group, sender)
     end
+    function w:raidWarning(message)
+        if frame:IsEventRegistered("CHAT_MSG_RAID_WARNING") then self:event("CHAT_MSG_RAID_WARNING", message) end
+    end
 
     local function restrictedIndex(index)
         local aura = w.auras[index]

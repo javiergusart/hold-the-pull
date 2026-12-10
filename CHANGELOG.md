@@ -86,6 +86,7 @@
 - A waiting Done could be lost when you left the group. It can now reach the original group when you return.
 - One group could miss Done if your regular group and instance group each got a Hold. Each can now get its own finish.
 - Short breaks could miss Hold while waiting for an estimate nobody would see. Hold can now go out as soon as the break qualifies.
+- Hold and Done used to wait up to five seconds after another raid warning. That wait is gone.
 - An available raid warning could wait for an estimate meant for a banner. The warning now goes out without that wait.
 - A replacement drink could miss its estimate when the previous drink's time ran out. The new drink gets its own time to measure.
 - Hold could wait twice for an estimate after a UI reload or a brief gap in what WoW showed. When the addon recognizes the same break, it keeps the original deadline.

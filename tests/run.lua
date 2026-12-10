@@ -1569,6 +1569,9 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
         expect(w.chat, route .. " " .. hold, "RAID " .. done)
         assert(#w.markers == (rank == "member" and 1 or 0))
     end
+end)
+
+test("a party leader with raid warnings enabled uses party chat", function()
     local w = new({ raidWarning = true }, function(clientWorld) clientWorld.leader = true end)
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. hold)
@@ -2493,4 +2496,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 171)
+report("Settings and messaging scenarios", 172)
