@@ -105,7 +105,8 @@ for _, regional in ipairs({ false, true }) do
                 local full = not regional or show
                 local warning = ("Hold the pull. %s is eating or drinking, ready in about %ds."):format(
                     full and fullPeer or first, eta)
-                expect(w.warnings, warning, "Hold the pull. " .. (full and fullSelf or first) .. " is eating or drinking.")
+                local preview = "Hold the pull. " .. (full and fullSelf or first) .. " is eating or drinking."
+                expect(w.warnings, warning, preview)
                 expect(w.markers)
                 expect(w.chat)
             end)
@@ -122,7 +123,8 @@ test("missing first-name helpers split a readable full name on the literal clien
     w:receive("D3:a1:0", "Fern-Ash.West-Wind")
     w.api.Constants = nil
     w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash is eating or drinking.", "Hold the pull. Fern-Ash is eating or drinking.")
+    local banner = "Hold the pull. Fern-Ash is eating or drinking."
+    expect(w.warnings, banner, banner)
 end)
 
 test("missing name and preference APIs keep preview local and require a readable full roster match", function()
@@ -181,7 +183,8 @@ test("secret viewer preferences and first-name results keep the surname hidden",
     w.api.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = secret } }
     w:receive("D3:b1:0", "Fern-Ash East")
     w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash is eating or drinking.", "Hold the pull. Fern-Ash is eating or drinking.")
+    local banner = "Hold the pull. Fern-Ash is eating or drinking."
+    expect(w.warnings, banner, banner)
 end)
 
 for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" } }) do
