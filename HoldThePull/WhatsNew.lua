@@ -124,6 +124,7 @@ local changes = {
             .. " now get its own finish.",
         "Short breaks could miss Hold while waiting for an estimate nobody would see. Hold can now go"
             .. " out as soon as the break qualifies.",
+        "Hold and Done used to wait up to five seconds after another raid warning. That wait is gone.",
         "An available raid warning could wait for an estimate meant for a banner. The warning now goes"
             .. " out without that wait.",
         "A replacement drink could miss its estimate when the previous drink's time ran out. The new"

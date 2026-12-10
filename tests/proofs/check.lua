@@ -6,7 +6,7 @@ local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 1061, S2 = 18176,
     P1 = 38439, P2 = 242,
-    E1 = 411,
+    E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
@@ -264,7 +264,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     local others = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "GROUP_ROSTER_UPDATE", "GROUP_JOINED",
         "GROUP_FORMED", "GROUP_LEFT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
         "PLAYER_STARTED_MOVING", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "CHAT_MSG_ADDON",
-        "CHAT_MSG_RAID_WARNING", "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_LOGIN", "PLAYER_LOGOUT" }
+        "ADDON_RESTRICTION_STATE_CHANGED", "PLAYER_LOGIN", "PLAYER_LOGOUT" }
     for _, event in ipairs(others) do
         local w = client.new()
         w:event(event)

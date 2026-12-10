@@ -357,42 +357,39 @@ local function finishDeadline()
     return cases
 end
 
-local function throttle()
+local function raidWarnings()
     local cases = 0
-    local nativeHold, nativeDone = "RAID_WARNING " .. client.hold, "RAID_WARNING " .. client.done
-    for _, externalAt in ipairs({ false, 0, 1, 4 }) do
-        for _, loadAt in ipairs({ false, 4, 4.5 }) do
+    for _, external in ipairs({ "neither", "before Hold", "before Done", "both" }) do
+        for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
             for _, raidChat in ipairs({ false, true }) do
                 local w = new({ raidWarning = true, raidChat = raidChat }, function(world)
                     world.group, world.leader = "RAID", true
                 end)
-                w:buffs(w:drink())
-                check("W06", "first native Hold", #w.chat == 1 and w.chat[1] == nativeHold)
-                if externalAt then
-                    w:advance(externalAt)
-                    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+                if external == "before Hold" or external == "both" then
+                    w:raidWarning("Pulling.")
                 end
-                endBreak(w)
-                local expectedDone = raidChat and "RAID " .. client.done or nativeDone
-                local deadline = (externalAt or 0) + 5
-                local before = raidChat and 2 or 1
-                check("W06", "native Hold and eligible fallback",
-                    #w.chat == before and (not raidChat or w.chat[before] == expectedDone))
-                if loadAt then
-                    w:advance(loadAt - w.now)
-                    w = reload(w)
-                    before = 0
+                w:buffs(w:drink(81, 30))
+                check("W06", "one native Hold on the first event",
+                    #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatTimes[1] == w.now)
+                if reloadAt == "before Done" then w = reload(w) end
+                w:advance(0.125)
+                if external == "before Done" or external == "both" then
+                    w:raidWarning("Pulling.")
                 end
-                if not raidChat then
-                    local elapsed = loadAt or externalAt or 0
-                    w:advance(deadline - elapsed - 0.125)
-                    check("W06", "native Done before the five-second boundary", #w.chat == before)
-                    w:advance(0.125)
-                    before = before + 1
-                    check("W06", "native Done at the five-second boundary", w.chat[before] == expectedDone)
-                end
+                local before = reloadAt == "before Done" and 0 or 1
+                local endedAt = w.now
+                w:buffs()
+                w:advance(1)
+                local route = raidChat and "RAID " or "RAID_WARNING "
+                check("W06", "one Done on the selected route",
+                    #w.chat == before + 1 and w.chat[before + 1] == route .. client.done)
+                check("W06", "confirmed loss to Done within one second", w.chatTimes[before + 1] - endedAt <= 1)
+                local expected = #w.chat
+                if reloadAt == "after Done" then w, expected = reload(w), 0 end
+                w:event("GROUP_ROSTER_UPDATE")
+                w:buffs()
                 w:advance(10)
-                check("W06", "Done count after stale wakeups", #w.chat == before)
+                check("W06", "no repeated finish after events, timers or reload", #w.chat == expected)
                 cases = cases + 1
             end
         end
@@ -554,7 +551,7 @@ local families = {
     { "deferred", deferred, 40 },
     { "home", homes, 13 },
     { "deadline", finishDeadline, 26 },
-    { "throttle", throttle, 24 },
+    { "raid warning", raidWarnings, 24 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
     { "estimate", estimates, 91 },

@@ -119,11 +119,7 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
             waitUntil(owner.doneAt)
             return
         end
-        local sent, result, readyAt = comms.done(delivery, channel)
-        if readyAt then
-            waitUntil(readyAt)
-            return
-        end
+        local sent, result = comms.done(delivery, channel)
         if sent or result ~= nil then owner.delivery = nil end
     end
 end

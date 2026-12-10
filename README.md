@@ -49,7 +49,7 @@ Groupmates on 1.1.0 can see the matching Hold banner disappear without a new ban
 
 **Where It's Active** controls your break alerts and the addon banners you see in each zone. **Open World**, **Dungeons**, and **Raids** all start on. WoW controls the group chat and raid warnings you see from others.
 
-In a regular raid, **Raid Warning When Lead or Assist** lets an officer send Hold as a WoW raid warning when one is available. That Hold skips the addon banner. If a warning is unavailable, Hold can use your enabled raid chat or addon banner.
+In a regular raid, **Raid Warning When Lead or Assist** lets a raid leader or assistant send Hold as a WoW raid warning. That Hold skips the addon banner. If you aren't leading or assisting, Hold can still use your enabled raid chat or addon banner.
 
 If you receive Hold during combat, the addon skips its banner and sound. If you saw Hold earlier, you can still get a silent Done banner after combat. With ordinary chat off, Done can use its original addon banner or raid warning if available. A Done banner needs a matching Hold that your addon still remembers. After `/reload`, the banner can still appear if the addon recognizes the original group and sender in time. Moving into a zone with alerts off can clear the remembered Hold.
 
@@ -196,6 +196,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - A waiting Done could be lost when you left the group. It can now reach the original group when you return.
 - One group could miss Done if your regular group and instance group each got a Hold. Each can now get its own finish.
 - Short breaks could miss Hold while waiting for an estimate nobody would see. Hold can now go out as soon as the break qualifies.
+- Hold and Done used to wait up to five seconds after another raid warning. That wait is gone.
 - An available raid warning could wait for an estimate meant for a banner. The warning now goes out without that wait.
 - A replacement drink could miss its estimate when the previous drink's time ran out. The new drink gets its own time to measure.
 - Hold could wait twice for an estimate after a UI reload or a brief gap in what WoW showed. When the addon recognizes the same break, it keeps the original deadline.
