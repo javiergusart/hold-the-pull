@@ -10,7 +10,6 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     local toc = assert(io.open("HoldThePull/HoldThePull_Camelot.toc"))
     local body = toc:read("*a")
     toc:close()
-    -- Keep this number in sync with ## Interface in HoldThePull/HoldThePull_Camelot.toc.
     assert(body:match("^## Interface: 16001\n"))
     assert(body:match("\n## Title: HoldThePull\n") and body:match("\n## Notes: %S"))
     assert(body:match("\n## Version: 1%.1%.0\n") and body:match("\n## Category: Chat\n"))
