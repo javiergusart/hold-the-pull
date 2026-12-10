@@ -934,4 +934,49 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 32)
+local replacementCases = 0
+for _, lookup in ipairs({ "direct", "indexed" }) do
+    for _, relativeTime in ipairs({ -0.125, 0, 0.125 }) do
+        for _, source in ipairs({ "delta", "lookup" }) do
+            for _, kind in ipairs({ "same rank hidden ID", "same rank new ID", "different rank hidden ID" }) do
+                for _, inRange in ipairs({ false, true }) do
+                    replacementCases = replacementCases + 1
+                    test(("FORT-REPLACEMENT %s / %+g / %s / %s / range=%s")
+                        :format(lookup, relativeTime, source, kind, tostring(inRange)), function()
+                        local w = world()
+                        if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+                        w.env.UnitInRange = function(unit) return unit ~= "party1" or inRange, true end
+                        local deadline = 2
+                        w.units.party1.auras = { aura(1243, 42, deadline) }
+                        w.refresh()
+                        check(w:visible(2))
+                        w.game:advance(deadline + relativeTime)
+                        check(w:visible(2) == (relativeTime < 0))
+
+                        local spell = kind == "different rank hidden ID" and 21564 or 1243
+                        local id = kind == "same rank new ID" and 43 or secret
+                        local recast = aura(spell, id, secret)
+                        w.units.party1.auras = { recast }
+                        w.event("UNIT_AURA", "party1", {
+                            removedAuraInstanceIDs = { secret, 17, 42 },
+                            addedAuras = source == "delta" and { recast } or nil,
+                        })
+                        check(w:visible(2))
+                        w.game:advance(deadline + 0.25 - w.game.now)
+                        w:icon(2):OnEnter()
+                        check(w:visible(2))
+                        check(w.tooltip.id == (id == 43 and 43 or nil))
+
+                        w.units.party1.auras = {}
+                        w.env.UnitInRange = function() return true, true end
+                        w.event("UNIT_IN_RANGE_UPDATE", "party1", true)
+                        check(not w:visible(2) and w.tooltip.owner == nil)
+                    end)
+                end
+            end
+        end
+    end
+end
+assert(replacementCases == 72)
+
+report(("Fortitude scenarios (%d checks)"):format(checks), 32 + replacementCases)
