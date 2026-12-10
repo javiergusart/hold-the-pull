@@ -107,7 +107,7 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 
 ## Thank Buffers
 
-Turn on **Thank Buffers** under **Extras** to try `/thank` when another player buffs you. It can run with break alerts off for the zone. After a thank goes through without an error, it waits at least five minutes before thanking that player again. During combat it can remember a caster for up to 30 seconds and try again when combat ends.
+Turn on **Thank Buffers** under **Extras** to try `/thank` when another player buffs you. It can run with break alerts off for the zone. If `/thank` returns without an error, the addon waits at least five minutes before trying again for that player. During combat it can remember a caster for up to 30 seconds and try again when combat ends.
 
 If /thank gives an error, Thank Buffers can try again on the next buff from that player.
 Thank Buffers can look up the caster when a buff doesn't name the player directly.
