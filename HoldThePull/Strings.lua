@@ -50,7 +50,7 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Announce the end of your break. Use Interrupted Chat Line if your last meal buff ends in combat." },
         { "chatTime", true, "Include Time to Full",
-            "Add the estimated wait to your Hold line if it fits, up to the time left on your meal buff." },
+            "Add a time estimate to your Hold chat line if it fits and your current meal can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },

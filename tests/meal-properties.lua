@@ -176,7 +176,7 @@ property("MEAL-ETA", 96, function(i, draw)
     expect(w.chat)
     expect(w.markers)
     local current = start + firstGain + gain
-    local seconds, postAt = 0, deadline
+    local chatSeconds, bannerSeconds, postAt = 0, 0, deadline
     if secondGain then
         w:advance(interval / 2)
         local secondAt = w.serverNow
@@ -184,8 +184,11 @@ property("MEAL-ETA", 96, function(i, draw)
         expect(w.markers)
         refill(w, current)
         postAt = secondAt
-        seconds = math.min(math.floor((100 - current) * (secondAt - firstAt) / gain + 0.5),
-            math.floor(expiresAt - postAt))
+        local projected = (100 - current) * (secondAt - firstAt) / gain
+        local remaining = expiresAt - postAt
+        local rounded = math.floor(projected + 0.5)
+        chatSeconds = projected <= remaining and rounded or 0
+        bannerSeconds = math.min(rounded, math.floor(remaining))
     else
         w:advance(deadline - w.serverNow - 1 / 64)
         expect(w.chat)
@@ -197,10 +200,10 @@ property("MEAL-ETA", 96, function(i, draw)
             refill(w, current)
         end
     end
-    local text = chatETA and seconds > 0 and (" (ready in about %ds)"):format(seconds) or ""
+    local text = chatETA and chatSeconds > 0 and (" (ready in about %ds)"):format(chatSeconds) or ""
     expect(w.chat, hold .. text)
     local marker = assert(w.markers[1]:match("^PARTY D3:(%x+):%d+$"))
-    expect(w.markers, ("PARTY D3:%s:%d"):format(marker, bannerETA and seconds or 0))
+    expect(w.markers, ("PARTY D3:%s:%d"):format(marker, bannerETA and bannerSeconds or 0))
     expect(chatTimes, postAt)
     expect(markerTimes, postAt)
 end)

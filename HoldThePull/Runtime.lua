@@ -1634,15 +1634,16 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
-    local seconds, waiting
+    local chatSeconds, bannerSeconds, waiting
     if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
-        seconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
+        chatSeconds, bannerSeconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
         -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
         local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
-        if not fresh or unmeasured then seconds = nil end
+        if not fresh or unmeasured then chatSeconds, bannerSeconds = nil, nil end
     end
     local waitForEstimate = waiting and now < candidate.holdUntil and candidate.holdUntil
-    local delivery, result, readyAt = comms.hold(channel, seconds, candidate.markerAttempted, waitForEstimate)
+    local delivery, result, readyAt = comms.hold(channel, chatSeconds, bannerSeconds, candidate.markerAttempted,
+        waitForEstimate)
     if not delivery then
         if result ~= nil then candidate.markerAttempted = true end
         if readyAt then waitUntil(readyAt) end

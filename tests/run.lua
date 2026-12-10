@@ -1941,10 +1941,10 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
             local comms = w.addon.comms
             w.markerFailure = function() return code end
-            local delivery, result = comms.hold(channel, 0)
+            local delivery, result = comms.hold(channel)
             assert(delivery == nil and result == code)
             w.markerFailure = nil
-            delivery, result = comms.hold(channel, 0)
+            delivery, result = comms.hold(channel)
             assert(delivery.marker and result == 0)
             w.markerFailure = function() return code end
             local sent

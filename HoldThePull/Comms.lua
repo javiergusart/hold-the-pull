@@ -90,7 +90,7 @@ local function doneText()
     return HoldThePullDB.doneMessage or finishMessage
 end
 
-local function hold(channel, seconds, markerAttempted, estimateDeadline)
+local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estimateDeadline)
     local db = HoldThePullDB
     local text, banner = holdOutputs(channel, markerAttempted)
     if not text and not banner then return end
@@ -98,7 +98,7 @@ local function hold(channel, seconds, markerAttempted, estimateDeadline)
         or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
         return nil, nil, estimateDeadline
     end
-    local message = strings.chatHold(seconds)
+    local message = strings.chatHold(chatSeconds)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
@@ -111,7 +111,7 @@ local function hold(channel, seconds, markerAttempted, estimateDeadline)
         local overlapsDone = text and (message == finishMessage or message == doneText())
         local id = newMarkerID(GetTime(), channel, overlapsDone and "cd" or "dd", home)
         local sent
-        sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
+        sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and bannerSeconds or 0))
         if sent then marker = id end
     end
     if text or marker then return { route = channel, marker = marker, home = home }, result end

@@ -4516,6 +4516,45 @@ test("a raw expiration field alone provides no estimate", function()
     assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
 
+test("Time to Full uses the drink's unrounded projection before adding a chat estimate", function()
+    for _, bannerCountdown in ipairs({ false, true }) do
+        for _, case in ipairs({
+            { mana = 50, expires = 7 },
+            { mana = 50, expires = 7.125, chatSeconds = 6 },
+            { mana = 46, expires = 7.625, chatSeconds = 7 },
+        }) do
+            local w = new({ bannerCountdown = bannerCountdown }, function(world) world.mana = case.mana - 10 end)
+            w:buffs(w:drink(1, case.expires))
+            manaAfter(w, 0.25, case.mana - 5)
+            expectQuiet(w)
+            manaAfter(w, 0.625, case.mana)
+            local suffix = case.chatSeconds and (" (ready in about %ds)"):format(case.chatSeconds) or ""
+            expect(w.chat, partyHold .. suffix)
+            expect(w.chatTimes, 0.875)
+            local bannerSeconds = bannerCountdown and 6 or 0
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:" .. bannerSeconds .. "$"))
+        end
+    end
+end)
+
+test("Time to Full requires both resources to reach full on a mixed meal", function()
+    for _, limited in ipairs({ "drink", "food", "neither", "already full" }) do
+        local w = new(nil, function(world) world.mana = 40 end)
+        local drink = w:drink(1, limited == "drink" and 7 or 20)
+        local food = w:food(2, (limited == "food" or limited == "already full") and 1.875 or 20)
+        w:buffs(drink, food)
+        healthAfter(w, 0.125, 85)
+        manaAfter(w, 0.125, 45)
+        healthAfter(w, 0.5, limited == "already full" and 100 or 90)
+        expectQuiet(w)
+        manaAfter(w, 0.125, 50)
+        local reachesFull = limited == "neither" or limited == "already full"
+        expect(w.chat, partyHold .. (reachesFull and " (ready in about 6s)" or ""))
+        expect(w.chatTimes, 0.875)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:6$"))
+    end
+end)
+
 for _, case in ipairs({
     { name = "party text", settings = { sendBanner = false } },
     { name = "instance text", group = "INSTANCE_CHAT" },
@@ -4812,9 +4851,12 @@ for _, scenario in ipairs({
         w:power(61)
         w:advance(3)
         if scenario.qualifies then
-            local seconds = scenario.hiddenZone and 0
-                or math.min(math.floor(39 * (gainAt - 1.25) + 0.5), math.floor(cap - gainAt))
-            local text = seconds > 0 and (" (ready in about %ds)"):format(seconds) or ""
+            local projected = 39 * (gainAt - 1.25)
+            local rounded = math.floor(projected + 0.5)
+            local remaining = cap - gainAt
+            local seconds = scenario.hiddenZone and 0 or math.min(rounded, math.floor(remaining))
+            local text = not scenario.hiddenZone and rounded > 0 and projected <= remaining
+                and (" (ready in about %ds)"):format(rounded) or ""
             assert(w.chat[#w.chat] == partyHold .. text)
             assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:" .. seconds .. "$"))
         else
@@ -5112,4 +5154,4 @@ test("opting into raid warnings can send Hold while the fallback banner waits fo
 end)
 
 
-report("Drink and food scenarios", 623)
+report("Drink and food scenarios", 625)
