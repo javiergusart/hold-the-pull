@@ -1,7 +1,7 @@
 return function(test, property, client, immediate, namedHome)
     local assert, expect, done = client.assert, client.expect, client.done
     local healer, partner = "Mira", "Lin"
-    local banner = "Hold the pull. Mira is eating/drinking."
+    local banner = "Hold the pull. Mira is eating or drinking."
 
     test("a party member leaving and rejoining keeps the Hold until the Drink leaves", function()
         local w = immediate(nil, function(world)

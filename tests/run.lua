@@ -13,7 +13,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     toc:close()
     assert(body:match("^## Interface: 16001\n"))
     assert(body:match("\n## Title: HoldThePull\n") and body:match("\n## Notes: %S"))
-    assert(body:match("\n## Version: 1%.1%.0\n") and body:match("\n## Category: Chat\n"))
+    assert(body:match("\n## Version: 1%.2%.0\n") and body:match("\n## Category: Chat\n"))
     local iconTextures = {}
     for field, value in body:gmatch("\n[ \t]*##[ \t]*([^:%s]+)[ \t]*:[ \t]*([^\r\n]*)") do
         if field:lower() == "icontexture" then iconTextures[#iconTextures + 1] = value end
@@ -579,7 +579,7 @@ for _, sound in ipairs({ false, true }) do
                 world.warnings[#world.warnings + 1] = message
             end
         end)
-        local warning = "Hold the pull. Mira is eating/drinking."
+        local warning = "Hold the pull. Mira is eating or drinking."
         settings.findRow(w.option, "Preview Banner").buttonClick()
         expect(w.warnings, warning)
         w.api.SlashCmdList.HTP("test")
@@ -637,8 +637,8 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("toggle")
     assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] New alerts are off.",
-        "[HoldThePull] - /htp opens Settings.\n- /htp test previews the Hold banner on your screen."
-            .. "\n- /htp toggle turns new alerts on or off. A break you already announced can still send its finish."
+        "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
+            .. "\n- /htp toggle turns new alerts on or off. Your group can still hear when an announced break ends."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] New alerts are on.")
@@ -782,7 +782,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     assert(option.settings.enabled:GetValue() == false and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull. Mira is eating/drinking.")
+    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
     expect(w.sounds, 8959)
     expect(w.printed, "[HoldThePull] New alerts are off.")
 
@@ -791,7 +791,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     assert(w.option == option and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull. Mira is eating/drinking.")
+    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
     expect(w.sounds, 8959)
     expect(w.printed, "[HoldThePull] New alerts are off.")
     expect(w.chat)
@@ -948,7 +948,7 @@ for _, row in ipairs(zoneCases) do
         sender:buffs(sender:drink(12))
         local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
         local start = "D3:" .. id .. ":0"
-        local warning = "Hold the pull. Lin is eating/drinking."
+        local warning = "Hold the pull. Lin is eating or drinking."
         peer:receive(start, "Lin")
         expect(peer.warnings, warning)
         expect(peer.sounds, 8959)
@@ -1701,7 +1701,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
                 w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
                 w.roster.raid1, w.roster.raid2 = { "Lin" }, { "Mira" }
             end)
-            local warning = "Hold the pull. Mira is eating/drinking."
+            local warning = "Hold the pull. Mira is eating or drinking."
             sender:buffs(sender:drink(1, 60))
             local first, id = sender.markers[1]:match("^" .. origin .. " (D3:(%x+):0)$")
             assert(first)
@@ -1781,7 +1781,7 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating/drinking."
+    local warning = "Hold the pull. Mira is eating or drinking."
     sender:buffs(sender:drink())
     expect(sender.chat, "PARTY " .. message)
     local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
@@ -1806,7 +1806,7 @@ test("banner-only Hold waits for banner sending to return and gets one silent Do
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating/drinking."
+    local warning = "Hold the pull. Mira is eating or drinking."
     sender:buffs(sender:drink(1, 60))
     local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
     assert(start)
@@ -1977,7 +1977,7 @@ end
 
 test("only incoming Holds use the sender interval through its expiry", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(9.5)
     w:receive("F1:a1", "Lin")
@@ -1995,7 +1995,7 @@ test("only incoming Holds use the sender interval through its expiry", function(
 end)
 
 test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", function()
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     for _, elapsed in ipairs({ 2, 9.5 }) do
         local w = new(nil, function(world)
             world.api.C_EventUtils.IsEventValid = function(event)
@@ -2016,7 +2016,7 @@ end)
 
 test("an incoming Done inside the Hold interval displays once after combat", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(2)
     setCombat(w, true)
@@ -2047,14 +2047,14 @@ test("ineligible incoming payloads leave the sender interval available", functio
     expect(w.warnings)
     expect(w.sounds)
     w:receive("D3:a1:0", "Lin")
-    expect(w.warnings, "Hold the pull. Lin is eating/drinking.")
+    expect(w.warnings, "Hold the pull. Lin is eating or drinking.")
     expect(w.sounds, 8959)
 end)
 
 for _, row in ipairs(zoneCases) do
     local zone, toggle, channel = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
-        local warning = "Hold the pull. Lin is eating/drinking, ready in about 5s."
+        local warning = "Hold the pull. Lin is eating or drinking, ready in about 5s."
         for _, renderer in ipairs({ true, false }) do
             local w = new(nil, function(world)
                 world.zone, world.group = zone, channel
@@ -2086,7 +2086,7 @@ end
 
 test("recipient discards a combat-deferred Done on entry to a disabled zone", function()
     local w = new({ dungeons = false })
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     w:receive("D3:a1:0", "Lin")
     setCombat(w, true)
     w:receive("F1:a1", "Lin")
@@ -2106,7 +2106,7 @@ end)
 
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     w:receive("F1:a1", "Lin")
     expect(w.warnings)
     w:receive("D3:A1:0", "LIN")
@@ -2124,7 +2124,7 @@ end)
 
 test("a finished combat-blocked Hold stays quiet and preserves the displayed Hold's Done", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating/drinking."
+    local warning = "Hold the pull. Lin is eating or drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(10)
     w.combat = true
@@ -2157,7 +2157,7 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     w:receive("D3:a1:0", "Lin")
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    expect(w.printed, "[HoldThePull] Hold the pull. Lin is eating/drinking.", "[HoldThePull] " .. done)
+    expect(w.printed, "[HoldThePull] Hold the pull. Lin is eating or drinking.", "[HoldThePull] " .. done)
     expect(w.sounds, 8959)
 end)
 
@@ -2178,8 +2178,8 @@ test("recipient deferral keeps one Done per sender and route", function()
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
     w:receive("F1:b1", "Lin")
-    expect(w.warnings, "Hold the pull. Lin is eating/drinking.", "Hold the pull. Lin is eating/drinking.",
-        "Hold the pull. Paz Other is eating/drinking.", done, done)
+    expect(w.warnings, "Hold the pull. Lin is eating or drinking.", "Hold the pull. Lin is eating or drinking.",
+        "Hold the pull. Paz Other is eating or drinking.", done, done)
     expect(w.sounds, 8959, 8959, 8959)
 end)
 
@@ -2192,7 +2192,7 @@ local function receiveCombatDone(channel)
         join(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating/drinking."
+    local warning = "Hold the pull. Mira is eating or drinking."
     sender:buffs(sender:drink())
     local start, id = sender.markers[1]:match("^" .. channel .. " (D3:(%x+):0)$")
     assert(start)

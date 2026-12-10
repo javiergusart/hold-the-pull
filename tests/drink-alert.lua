@@ -2895,7 +2895,7 @@ local function relayMarkers(sender, peer, at, relayed)
     return #sender.markers
 end
 
-local peerHold = "Hold the pull. Mira is eating/drinking."
+local peerHold = "Hold the pull. Mira is eating or drinking."
 
 local function expectPeerFinish(peer)
     expect(peer.warnings, peerHold, done)
@@ -3166,7 +3166,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 local relayed = relayMarkers(w, peer, w.now, 0)
                 local seconds = evidence == "both visible" and 29 or 2
                 local label = evidence == "hidden Drink" and peerHold
-                    or ("Hold the pull. Mira is eating/drinking, ready in about %ds."):format(seconds)
+                    or ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds)
                 expect(peer.warnings, label)
                 w:heal(100)
                 if evidence == "Food only" then clearAurasNextFrame(w) end
@@ -3441,7 +3441,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         w:power(100)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
-        expect(peer.warnings, "Hold the pull. Mira is eating/drinking, ready in about 14s.", done)
+        expect(peer.warnings, "Hold the pull. Mira is eating or drinking, ready in about 14s.", done)
         expect(peer.sounds, 8959)
     end)
 
@@ -3467,7 +3467,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 local peer = markerRecipient(route)
                 relayMarkers(w, peer, w.now, 0)
                 if id == 11 then
-                    expect(peer.warnings, "Hold the pull. Mira is eating/drinking, ready in about 5s.")
+                    expect(peer.warnings, "Hold the pull. Mira is eating or drinking, ready in about 5s.")
                     expect(peer.sounds, 8959)
                 else
                     expect(peer.warnings)
@@ -3950,7 +3950,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
 
                 local seconds = scenario.seconds
                 local warning = seconds == 0 and peerHold
-                    or ("Hold the pull. Mira is eating/drinking, ready in about %ds."):format(seconds)
+                    or ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds)
                 local peer = markerRecipient(route)
                 local relayed = relayMarkers(w, peer, w.now, 0)
                 expect(peer.warnings, warning)
@@ -4487,7 +4487,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             manaAfter(w, 0.125, 62)
             local peer = markerRecipient(route)
             local relayed = relayMarkers(w, peer, w.now, 0)
-            local warning = "Hold the pull. Mira is eating/drinking, ready in about " .. scenario.seconds .. "s."
+            local warning = "Hold the pull. Mira is eating or drinking, ready in about " .. scenario.seconds .. "s."
             expect(peer.warnings, warning)
             expect(peer.sounds, 8959)
             if scenario.name == "distinct high-mana Drink" then
@@ -4597,7 +4597,7 @@ test("a banner-only drink keeps gains within the deadline when its route opens l
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         local peer = markerRecipient("PARTY")
         local count = relayMarkers(w, peer, w.now, 0)
-        local warning = secondAt == 1 and "Hold the pull. Mira is eating/drinking, ready in about 7s." or peerHold
+        local warning = secondAt == 1 and "Hold the pull. Mira is eating or drinking, ready in about 7s." or peerHold
         expect(peer.warnings, warning)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, count)

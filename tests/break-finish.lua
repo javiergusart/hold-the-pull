@@ -2010,7 +2010,7 @@ test("combat break loss clears only the matching peer receipt without a banner o
         sender:buffs(sender:drink(81, 30))
         local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
-        local warning = "Hold the pull. Mira is eating/drinking."
+        local warning = "Hold the pull. Mira is eating or drinking."
         peer:receive(start, "Mira")
         expect(peer.warnings, warning)
 

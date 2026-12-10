@@ -14,7 +14,7 @@ local function property(name, cases, run)
 end
 
 local function banner(name)
-    return "Hold the pull. " .. name .. " is eating/drinking."
+    return "Hold the pull. " .. name .. " is eating or drinking."
 end
 
 -- PR #3. Deliver the sender's actual wire messages to a second client.
