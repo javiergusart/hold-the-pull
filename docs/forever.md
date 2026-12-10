@@ -2,6 +2,12 @@
 
 Hold the Pull is made for WoW Forever. If a setting, event, or API behaves differently from what the addon assumes, open a bug and include the client version from the login screen (and the build number if you have it), what you did, and what the client did.
 
+## Group buffs on raid-style frames
+
+To see your own Fortitude on raid-style frames, open **Edit Mode** > **Cooldown Settings** > **Group Buffs** and choose **Group Frame Buffs**. The **Not Displayed** option hides it.
+
+## Settings and minimap APIs
+
 A review of a Forever client build confirmed that `Settings.RegisterAddOnCategory` takes a category and `AddonCompartmentFrame:RegisterAddon` takes a table with `text`, `icon`, `func`, `funcOnEnter`, and `funcOnLeave`. The addon reads `buttonName` from the click callback's second argument. [Settings registration](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L134-L138) · [Addon Compartment registration](https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Minimap/Mainline/AddonCompartment.lua#L152-L164)
 
 ## Biscuit spells
