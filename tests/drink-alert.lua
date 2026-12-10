@@ -4585,11 +4585,14 @@ test("queued native Done waits for its home and the addon's lead-or-assist check
     end)
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(1, 30))
+    w:nextFrame()
+    w.locked = true
     w:power(100)
-    clearAurasNextFrame(w)
-    w:advance(1)
+    w:buffs()
     moveHome(w, "RAID", "Party-A", "Party-B")
-    w:advance(7)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold)
     w.leader = false
     moveHome(w, "RAID", "Party-B", "Party-A")
@@ -4597,24 +4600,27 @@ test("queued native Done waits for its home and the addon's lead-or-assist check
     expect(w.chat, "RAID_WARNING " .. hold)
     w.assist = true
     w:event("GROUP_ROSTER_UPDATE")
-    w:advance(5)
+    w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
     expect(w.markers)
     assert(w.blockedCalls == 0)
 end)
 
-test("enabling ordinary raid chat delivers Done while the native warning cools down", function()
+test("enabling ordinary raid chat delivers Done after the leader is demoted", function()
     local w = immediate({ raidChat = false, raidWarning = true }, function(world)
         twoPlayers(world)
         world.group, world.leader = "RAID", true
     end)
     w:buffs(w:drink())
+    w:nextFrame()
+    w.leader = false
     w:power(100)
-    w:advance(0.25)
     w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold)
     w:set("raidChat", true)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
-    w:advance(5)
+    w.assist = true
+    w:event("GROUP_ROSTER_UPDATE")
     expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
 end)
 
@@ -4825,11 +4831,10 @@ test("a banner-only drink keeps both gains when its route opens", function()
     assert(w.blockedCalls == 0)
 end)
 
-test("a raid warning cooldown lets the fallback banner use its own ETA", function()
+test("a raid member's fallback banner uses its own ETA", function()
     local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
-        world.group, world.assist = "RAID", true
+        world.group = "RAID"
     end)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
     w:buffs(w:drink(1, 60))
     manaAfter(w, 0.25, 30)
     expect(w.markers)
@@ -4840,19 +4845,22 @@ test("a raid warning cooldown lets the fallback banner use its own ETA", functio
     expect(w.chat)
 end)
 
-test("a raid warning becomes ready while the fallback banner waits for an ETA", function()
+test("promotion allows a native Hold while the fallback banner waits for an ETA", function()
     local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
-        world.group, world.assist = "RAID", true
+        world.group = "RAID"
     end)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-    w:advance(4.5)
-    w:buffs(w:drink(1, 60))
-    expectQuiet(w)
-    w:advance(0.5)
+    local drink = w:drink(1, 60)
+    w:buffs(drink)
+    expect(w.chat)
+    expect(w.markers)
+    w:advance(0.25)
+    w.assist = true
+    w:event("GROUP_ROSTER_UPDATE")
+    w:buffs(drink)
     expect(w.chat, "RAID_WARNING " .. hold)
-    w:advance(0.5)
+    w:nextFrame()
     w:buffs()
-    w:advance(4.5)
+    w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
     expect(w.markers)
 end)

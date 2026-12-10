@@ -1035,7 +1035,8 @@ test("a queued native Done waits through a disabled destination and reload", fun
     expect(w.chat)
     w:set("raids", true)
     w:buffs(w:drink())
-    w:advance(1)
+    w:nextFrame()
+    w.locked = true
     w:buffs()
     expect(w.chat, "RAID_WARNING " .. hold)
     w:event("PLAYER_LEAVING_WORLD")
@@ -1043,7 +1044,8 @@ test("a queued native Done waits through a disabled destination and reload", fun
     w.zone = "none"
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:event("LOADING_SCREEN_DISABLED")
-    w:advance(8)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "RAID_WARNING " .. hold)
     w:event("PLAYER_LOGOUT")
 
@@ -1572,46 +1574,38 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
     expect(w.chat, "PARTY " .. hold)
 end)
 
-test("native Hold gets one Done after the warning cooldown when raid chat is off", function()
-    local db = { raidChat = false, raidWarning = true, chatTime = false, bannerCountdown = false }
-    local w = new(db, function(clientWorld)
-        clientWorld.group, clientWorld.leader = "RAID", true
+for _, identical in ipairs({ false, true }) do
+    local text = identical and "identical Hold and Done text" or "default text"
+    test("rapid native breaks each send one Hold and Done with " .. text, function()
+        local message = identical and "Mana break." or nil
+        local db = { raidChat = false, raidWarning = true, chatTime = false, message = message, doneMessage = message }
+        local w = new(db, function(world) world.group, world.assist = "RAID", true end)
+        local nativeHold, nativeDone = "RAID_WARNING " .. (message or hold), "RAID_WARNING " .. (message or done)
+        local expected = {}
+        for id = 1, 3 do
+            w:power(25)
+            local drink = w:drink(id, w.now + 30)
+            w:buffs(drink)
+            expected[#expected + 1] = nativeHold
+            expect(w.chat, unpack(expected))
+            w:buffs(drink)
+            w:advance(0.25)
+            expect(w.chat, unpack(expected))
+            w:power(100)
+            w:advance(1)
+            expected[#expected + 1] = nativeDone
+            expect(w.chat, unpack(expected))
+            w:power(100)
+            w:buffs(drink)
+            w:buffs()
+            expect(w.chat, unpack(expected))
+        end
+        w:advance(6)
+        expect(w.chat, unpack(expected))
+        expect(w.markers)
+        expect(w.sounds)
     end)
-    w:buffs(w:drink(1, 30))
-    w:advance(1)
-    w:power(100)
-    w:advance(3.9)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w:advance(0.1)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    w:buffs()
-    w:advance(8)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
-    expect(w.sounds)
-end)
-
-test("a new drink cancels the queued native Done and uses the next warning slot for Hold", function()
-    local w = new({ raidChat = false, raidWarning = true, sendBanner = false }, function(clientWorld)
-        clientWorld.group, clientWorld.assist = "RAID", true
-    end)
-    w:buffs(w:drink())
-    w:advance(1)
-    w:event("PLAYER_STARTED_MOVING")
-    w:buffs()
-    w:advance(1)
-    w:buffs(w:drink(7))
-    w:advance(2.75)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w:advance(0.25)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold)
-    w:advance(4.75)
-    w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold)
-    w:advance(0.25)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
-end)
+end
 
 test("a blocked native-only Hold retries when its route opens", function()
     local w = new({ raidChat = false, raidWarning = true, sendBanner = false }, function(clientWorld)
@@ -1627,79 +1621,60 @@ test("a blocked native-only Hold retries when its route opens", function()
     expect(w.markers)
 end)
 
-test("reload retains an outstanding native Done and the latest warning cooldown", function()
-    local w = new({ raidChat = false, raidWarning = true }, function(clientWorld)
-        clientWorld.group, clientWorld.leader = "RAID", true
-        clientWorld.now = 1000
-    end)
-    w:buffs(w:drink())
-    w:advance(2)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-    w:buffs()
-    w:event("PLAYER_LOGOUT")
-    expect(w.chat, "RAID_WARNING " .. hold)
-
-    local reloadServerNow = w.serverNow + 1
-    w = new(w.api.HoldThePullDB, function(clientWorld)
-        clientWorld.group, clientWorld.leader = "RAID", true
-        clientWorld.serverNow, clientWorld.reloading = reloadServerNow, true
-    end)
-    w:advance(3)
-    expect(w.chat)
-    w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. done)
-    expect(w.markers)
-end)
-
-test("the incoming raid warning cooldown survives reload without an active break", function()
-    local function officer(w) w.group, w.assist = "RAID", true end
-    local w = new({ raidWarning = true, sendBanner = false }, officer)
-    w.now = 1000
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
-    w:advance(1)
-    w:event("PLAYER_LOGOUT")
-
-    local reloadServerNow = w.serverNow + 1
-    w = new(w.api.HoldThePullDB, function(reloaded)
-        officer(reloaded)
-        reloaded.now, reloaded.serverNow, reloaded.reloading = 50000, reloadServerNow, true
-    end)
-    w:buffs(w:drink())
-    expect(w.chat, "RAID " .. hold)
-    w:nextFrame()
-    w:buffs()
-    expect(w.chat, "RAID " .. hold, "RAID " .. done)
-end)
-
-test("reload accepts only recent server-clock warnings", function()
-    for _, row in ipairs({
-        { 998, true, "RAID" }, { 998, false, "RAID_WARNING" }, { 995, true, "RAID_WARNING" },
-        { 994, true, "RAID_WARNING" }, { 1001, true, "RAID_WARNING" }, { -1, true, "RAID_WARNING" },
-        { secret, true, "RAID_WARNING" }, { "999", true, "RAID_WARNING" },
-        { math.huge, true, "RAID_WARNING" }, { 0 / 0, true, "RAID_WARNING" },
-    }) do
-        local timestamp, reloading, route = unpack(row)
-        local db = { raidWarning = true, sendBanner = false, lastRaidWarningServerAt = timestamp }
-        local w = new(db, function(clientWorld)
-            clientWorld.group, clientWorld.leader = "RAID", true
-            clientWorld.serverNow, clientWorld.reloading = 1000, reloading
-        end)
-        w:buffs(w:drink())
-        expect(w.chat, route .. " " .. hold)
+test("reload retains a native Done while chat is locked", function()
+    local function officer(world)
+        world.group, world.leader = "RAID", true
     end
+    local w = new({ raidChat = false, raidWarning = true }, officer)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w.locked = true
+    w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:event("PLAYER_LOGOUT")
+
+    local reloaded = new(client.copySave(w.api.HoldThePullDB), function(world)
+        officer(world)
+        world.serverNow, world.reloading, world.locked = w.serverNow, true, true
+    end)
+    reloaded:nextFrame()
+    expect(reloaded.chat)
+    reloaded.locked = false
+    reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
+    reloaded:advance(1)
+    expect(reloaded.chat, "RAID_WARNING " .. done)
+    reloaded:buffs()
+    reloaded:advance(6)
+    expect(reloaded.chat, "RAID_WARNING " .. done)
+    expect(reloaded.markers)
+    assert(w.blockedCalls == 0 and reloaded.blockedCalls == 0)
 end)
 
-test("legacy warning timestamps expire on upgrade while proven native delivery resumes", function()
+test("upgrading on reload drops legacy warning timestamps and resumes a native Done", function()
     local db = { raidChat = false, raidWarning = true, midBreak = { phase = "active", channel = "RAID" },
-        midDrinkChannels = { RAID = true }, midDrinkWarning = "native", lastRaidWarningAt = 999,
+        midDrinkChannels = { RAID = true }, midDrinkWarning = "native", chatTime = false,
+        lastRaidWarningAt = 999, lastRaidWarningServerAt = 999,
         alertDedup = { warningAt = 999 } }
-    local w = new(db, function(reloaded)
-        reloaded.group, reloaded.leader = "RAID", true
-        reloaded.now, reloaded.serverNow, reloaded.reloading = 1000, 1000, true
-    end)
+    local function reload(world)
+        world.group, world.leader = "RAID", true
+        world.now, world.serverNow, world.reloading = 1000, 1000, true
+    end
+    local w = new(db, reload)
     w:nextFrame()
     expect(w.chat, "RAID_WARNING " .. done)
-    assert(db.lastRaidWarningAt == nil and db.alertDedup == nil)
+    w:event("PLAYER_LOGOUT")
+    assert(db.lastRaidWarningServerAt == nil and db.lastRaidWarningAt == nil and db.alertDedup == nil)
+
+    w = new(client.copySave(db), reload)
+    w:nextFrame()
+    expect(w.chat)
+    w:buffs(w:drink(2))
+    expect(w.chat, "RAID_WARNING " .. hold)
+    w:nextFrame()
+    w:buffs()
+    w:advance(1)
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.markers)
 end)
 
 test("native Done waits for the matching raid and the lead-or-assist setting", function()
@@ -1728,37 +1703,39 @@ test("native Done waits for the matching raid and the lead-or-assist setting", f
     expect(w.markers)
 end)
 
-test("native Done retries a lock after waiting out another raid warning", function()
+test("native Done retries after chat unlock", function()
     local w = new({ raidChat = false, raidWarning = true }, function(clientWorld)
         clientWorld.group, clientWorld.assist = "RAID", true
     end)
     w:buffs(w:drink())
-    w:advance(3)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling.")
+    w:nextFrame()
     w.locked = true
     w:buffs()
-    w:advance(5)
+    w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold)
     assert(w.blockedCalls == 0)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
     expect(w.markers)
 end)
 
-test("a recent native raid warning leaves RAID and a D3 marker available", function()
-    local w = new({ raidWarning = true }, function(clientWorld)
-        clientWorld.group, clientWorld.leader = "RAID", true
+for _, before in ipairs({ "Hold", "Done" }) do
+    test("an unrelated raid warning before " .. before .. " leaves native break alerts available", function()
+        local w = new({ raidWarning = true, raidChat = false, chatTime = false },
+            function(world) world.group, world.leader = "RAID", true end)
+        if before == "Hold" then w:raidWarning("Pulling soon.") end
+        w:buffs(w:drink(1, 30))
+        expect(w.chat, "RAID_WARNING " .. hold)
+        w:advance(10)
+        if before == "Done" then w:raidWarning("Watch your feet.") end
+        w:buffs()
+        w:advance(1)
+        expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+        expect(w.markers)
     end)
-    w:event("CHAT_MSG_RAID_WARNING", "Pulling soon.")
-    w:buffs(w:drink())
-    expect(w.chat, "RAID " .. hold)
-    assert(w.markers[1]:match("^RAID D3:%x+:0$"))
-    w:nextFrame()
-    w:buffs()
-    expect(w.chat, "RAID " .. hold, "RAID " .. done)
-    assert(#w.markers == 1)
-end)
+end
 
 test("an unchanged PARTY roster cannot start or finish a Drink alert", function()
     local w = new({ sendBanner = false, chatTime = false }, function(world)
@@ -2516,4 +2493,4 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-report("Settings and messaging scenarios", 172)
+report("Settings and messaging scenarios", 171)
