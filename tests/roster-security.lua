@@ -159,8 +159,8 @@ end)
 test("unreadable sender or local identity cannot admit a Hold", function()
     local w = new(nil, names)
     local normalize = w.api.Ambiguate
-    for _, bad in ipairs({ secret, "", " ", " Fern-Ash East", "Fern-Ash East ", "Fern-Ash\tEast",
-        "Placeholder", ("a"):rep(129) }) do
+    for _, bad in ipairs({ secret, "", " ", "-", " Fern-Ash East", "Fern-Ash East ", "-Fern-Ash East",
+        "Fern-Ash East-", "Fern-Ash\tEast", "Fern-Ash\0East", "Placeholder", ("a"):rep(129) }) do
         w.roster.party2 = { bad }
         w.api.Ambiguate = function() return bad end
         w:receive("D3:a1:0", "Fern-Ash East")

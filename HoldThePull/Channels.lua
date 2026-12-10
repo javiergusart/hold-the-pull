@@ -291,9 +291,11 @@ local function raidOfficer()
         or readableBoolean(UnitIsGroupAssistant and UnitIsGroupAssistant("player")) == true
 end
 
+local space, hyphen = string.byte(" "), string.byte("-")
 local function validName(name)
-    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c")
-        or name:find("^[ %-]") or name:find("[ %-]$") then return end
+    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c") then return end
+    local first, last = name:byte(1), name:byte(-1)
+    if first == space or first == hyphen or last == space or last == hyphen then return end
     local placeholder = UNKNOWNOBJECT
     if not isSecret(placeholder) and type(placeholder) == "string" and #name == #placeholder
         and name:lower() == placeholder:lower() then return end
