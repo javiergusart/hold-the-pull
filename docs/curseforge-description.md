@@ -50,7 +50,7 @@ Under **Chat**, you can set each of the three lines.
 | **Done Chat Line** | `Done eating/drinking.` |
 | **Interrupted Chat Line** | `Break interrupted, back in the fight.` |
 
-Press Enter or leave the box to save your line. During combat, the edit waits until the fight ends. Hover to see what will be saved. The addon drops colors, icons, and line breaks and uses the default if no text remains. Outside combat, **Reset** restores just that line's default.
+Press Enter or leave the box to save your line. If you edit in combat, the new line takes effect when combat ends or you reload your UI. Hover to see what will be saved. The addon drops colors, icons, and line breaks and uses the default if no text remains. Outside combat, **Reset** restores just that line's default.
 
 Under **Access**, **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to toggle the addon. The Addon Compartment is the numbered list below the minimap's day/night icon. Turning off its shortcut takes effect after `/reload`.
 
@@ -71,7 +71,7 @@ Type `/htp whatsnew` for the full notes, even in combat or an instance. After an
 - If you reload in combat, Interrupted can still go out when the addon confirms your last meal buff is gone.
 - Under Chat, edit Done Chat Line to change “Done eating/drinking.”
 - Under Chat, edit Interrupted Chat Line to change “Break interrupted, back in the fight.”
-- Press Enter or leave the message box to save your edit. During combat, the edit waits until the fight ends.
+- Press Enter or leave the message box to save your edit. If you edit in combat, the new line takes effect when combat ends or you reload your UI.
 - Outside combat, click Reset beside a message to restore that line's default.
 - Leaving a message blank also restores its default.
 - What's New shows unread update notes at least five seconds after you enter the world.
