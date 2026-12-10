@@ -60,8 +60,8 @@ local changes = {
             .. " mana.",
         "The Key Heal tooltips explain how to announce a drink only when you're short on mana for your"
             .. " chosen heal.",
-        "The Include Time to Full tooltip explains when the estimate fits in chat and why it stops at"
-            .. " the end of the buff.",
+        "The Include Time to Full tooltip says the estimate must fit in chat and can only count"
+            .. " the time left on your buff.",
         "The Banner Countdown tooltip explains that the time shown on the banner stays the same.",
         "The Play Sound With Banner and Preview Banner tooltips say when you'll hear a sound.",
         "The Raid Warning When Lead or Assist tooltip explains when a Hold can use a raid warning.",
