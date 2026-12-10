@@ -4,10 +4,10 @@ local finishMessage = strings.enUS.finishMessage
 local timedLineLimit = strings.chatVisibleBytes - #strings.enUS.timedChatSuffix:format(1)
 
 local prefix = "HoldPull"
-local warningGap = 5
+local addonChannels = { PARTY = true, RAID = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
-local prefixRegistered, lastWarning
+local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {} }
 local recentPeerHolds = {}
@@ -62,7 +62,7 @@ local function restrictionAllows(method)
 end
 
 local function markerAllowed(channel)
-    if not prefixRegistered or isSecret(channel) or not holds[channel] then return false end
+    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
@@ -79,24 +79,11 @@ local function warningAllowed(channel)
     return channel == "RAID" and HoldThePullDB.raidWarning and group.raidOfficer()
 end
 
-local function sendWarning(message, now)
-    C_ChatInfo.SendChatMessage(message, "RAID_WARNING")
-    lastWarning = now
-end
-
-local function warningReadyAt(now)
-    if lastWarning and now < lastWarning + warningGap then return lastWarning + warningGap end
-end
-
-local function holdOutputs(channel, markerAttempted, now)
-    local readyAt
-    if warningAllowed(channel) then
-        readyAt = warningReadyAt(now)
-        if not readyAt then return "RAID_WARNING" end
-    end
+local function holdOutputs(channel, markerAttempted)
+    if warningAllowed(channel) then return "RAID_WARNING" end
     local text = group.textEnabled(channel) and channel
     local banner = HoldThePullDB.sendBanner and not markerAttempted and markerAllowed(channel)
-    return text, banner, readyAt
+    return text, banner
 end
 
 local function doneText()
@@ -104,31 +91,31 @@ local function doneText()
 end
 
 local function hold(channel, seconds, markerAttempted, estimateDeadline)
-    local db, now = HoldThePullDB, GetTime()
-    local text, banner, readyAt = holdOutputs(channel, markerAttempted, now)
-    if not text and not banner then return nil, nil, readyAt end
+    local db = HoldThePullDB
+    local text, banner = holdOutputs(channel, markerAttempted)
+    if not text and not banner then return end
     if estimateDeadline and ((banner and db.bannerCountdown)
         or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
-        return nil, nil, math.min(estimateDeadline, readyAt or estimateDeadline)
+        return nil, nil, estimateDeadline
     end
     local message = strings.chatHold(seconds)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
-        sendWarning(message, now)
+        C_ChatInfo.SendChatMessage(message, "RAID_WARNING")
         return { route = channel, native = true, home = home }
     end
     if text then C_ChatInfo.SendChatMessage(message, text) end
     local marker, result
     if banner then
         local overlapsDone = text and (message == finishMessage or message == doneText())
-        local id = newMarkerID(now, channel, overlapsDone and "cd" or "dd", home)
+        local id = newMarkerID(GetTime(), channel, overlapsDone and "cd" or "dd", home)
         local sent
         sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
         if sent then marker = id end
     end
     if text or marker then return { route = channel, marker = marker, home = home }, result end
-    return nil, result, readyAt
+    return nil, result
 end
 
 local function interrupt(delivery, channel, paired)
@@ -154,10 +141,7 @@ local function done(delivery, channel)
         return true
     end
     if paired and delivery.native and warningAllowed(channel) then
-        local now = GetTime()
-        local readyAt = warningReadyAt(now)
-        if readyAt then return nil, nil, readyAt end
-        sendWarning(doneText(), now)
+        C_ChatInfo.SendChatMessage(doneText(), "RAID_WARNING")
         return true
     end
     if marker then return sendMarker(channel, "F1:" .. marker) end
@@ -438,19 +422,6 @@ local function registerEvents(frame)
     if prefixRegistered then
         frame:RegisterEvent("CHAT_MSG_ADDON")
     end
-    frame:RegisterEvent("CHAT_MSG_RAID_WARNING")
-end
-
-local function restoreWarning(reloading)
-    local db = HoldThePullDB
-    local at = db.lastRaidWarningServerAt
-    db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
-    if isSecret(reloading) or reloading ~= true then return end
-    local serverNow = GetServerTime()
-    if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow and serverNow - at < warningGap then
-        local restoredAt = GetTime() - (serverNow - at)
-        if not lastWarning or restoredAt > lastWarning then lastWarning = restoredAt end
-    end
 end
 
 local function savePeerHistory(recent, route, now, serverNow)
@@ -470,7 +441,6 @@ end
 local function save(enteringWorld)
     HoldThePullDB.peerHolds = nil
     if enteringWorld then return end
-    HoldThePullDB.lastRaidWarningServerAt = lastWarning and (GetServerTime() - (GetTime() - lastWarning))
     local route = knownHome and group.homeRosterRoute()
     local entries = holds[route]
     if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then
@@ -498,15 +468,9 @@ local function onEvent(event, ...)
     if event == "CHAT_MSG_ADDON" then
         receive(...)
         return true
-    elseif event == "CHAT_MSG_RAID_WARNING" then
-        lastWarning = GetTime()
-        return true
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         observeHome(event, ...)
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        local _, reloading = ...
-        restoreWarning(reloading)
-    elseif event ~= "PLAYER_REGEN_ENABLED" and event ~= "GROUP_ROSTER_UPDATE"
+    elseif event ~= "PLAYER_ENTERING_WORLD" and event ~= "PLAYER_REGEN_ENABLED" and event ~= "GROUP_ROSTER_UPDATE"
         and event ~= "LOADING_SCREEN_DISABLED" then
         return false
     end

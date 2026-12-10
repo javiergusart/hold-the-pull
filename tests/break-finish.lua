@@ -1982,16 +1982,18 @@ for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
             w:buffs(w:drink(81, 30))
             local first = (route == "RAID" and "RAID_WARNING" or route) .. " " .. client.hold
             expect(w.chat, first)
-            w:advance(0.25)
+            w:nextFrame()
             client.setCombat(w, true)
             w:buffs()
             if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
             else expect(w.chat, first) end
             client.setCombat(w, false)
             w:advance(6)
+            fullUpdate(w)
             if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
             else expect(w.chat, first) end
             expect(w.markers)
+            assert(w.blockedCalls == 0)
         end
     end)
 end
@@ -2312,34 +2314,29 @@ for _, case in ipairs({ "same event", "next frame", "after chat unlock" }) do
     end)
 end
 
-for _, natural in ipairs({ false, true }) do
-    test("native-only Done sends within one second of " .. (natural and "natural" or "early") .. " loss", function()
+test("native-only Done arrives within one second of early loss or natural expiry", function()
+    for _, natural in ipairs({ false, true }) do
         local w = client.new({ raidChat = false, raidWarning = true, chatTime = false }, function(world)
             world.group, world.leader = "RAID", true
         end)
-        local ends = natural and 2 or 0.25
         local nativeHold, nativeDone = "RAID_WARNING " .. client.hold, "RAID_WARNING " .. client.done
-        w:buffs(w:drink(81, 2))
-        w:advance(ends)
+        local expires = natural and 2 or 30
+        w:buffs(w:drink(81, expires))
+        w:advance(natural and expires or 0.25)
         expect(w.chat, nativeHold)
-        w:raidWarning("Pulling.")
+        local endedAt = w.now
         w:buffs()
-        if natural then
-            w:advance(63 / 64)
-            expect(w.chat, nativeHold)
-            w:advance(1 / 64)
-        else
-            w:advance(1)
-        end
+        w:advance(1)
         expect(w.chat, nativeHold, nativeDone)
-        assert(w.chatTimes[2] >= ends and w.chatTimes[2] <= ends + 1)
+        local latency = w.chatTimes[2] - endedAt
+        assert(latency >= 0 and latency <= 1, ("native Done latency was %.3fs"):format(latency))
         fullUpdate(w)
         w:advance(6)
         expect(w.chat, nativeHold, nativeDone)
         expect(w.markers)
         assert(w.blockedCalls == 0)
-    end)
-end
+    end
+end)
 
 test("SEATED a full resource finishes without a final unit event", function()
     for _, kind in ipairs({ "drink", "food" }) do
@@ -2718,4 +2715,4 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
 end
 assert(interruptionCases == 96)
 
-report("Break finish scenarios", 230 + interruptionCases)
+report("Break finish scenarios", 229 + interruptionCases)

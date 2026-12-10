@@ -16,6 +16,7 @@ local function load()
     local db = HoldThePullDB
     local freshInstall = next(db) == nil
     db.onlyGrouped = nil
+    db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
