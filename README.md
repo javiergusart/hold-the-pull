@@ -87,11 +87,14 @@ Use `/htp` or `/holdthepull` to open Settings. Both accept the same commands. Op
 | Banners | **Show Banners From Others** | On | Shows Hold banners from groupmates in enabled zones. |
 | Banners | **Banner Countdown** | On | Includes the estimate in Hold banners you send or see. The number stays as it was when Hold went out. |
 | Banners | **Play Sound With Banner** | On | Plays a sound for each distinct Hold banner and for the preview. |
+| Banners | **Preview Banner** | Button | Show a Hold banner on your screen. It plays a sound if Play Sound With Banner is on. |
 | Where It's Active | **Dungeons** | On | Allows alerts while grouped in dungeons. |
 | Where It's Active | **Raids** | On | Allows alerts while grouped in raid instances. |
 | Where It's Active | **Open World** | On | Allows alerts while grouped outside instances. |
 | Access | **Show Minimap Button** | On | Shows the button beside the minimap. |
 | Access | **Show in Addon Compartment** | On | Adds a shortcut in the numbered list under the minimap's day/night icon. |
+| Extras | **Thank Buffers** | Off | Try /thank when another player casts a buff on you, even while solo. Skips nearby auras, totem buffs, battlegrounds and arenas. |
+| Extras | **Show Fortitude Icon** | Off | See who has Power Word: Fortitude or Prayer of Fortitude. |
 
 Under **Chat**, press Enter or leave the box to save your line. The addon keeps the text and drops colors, icons, and line breaks. If there's no text left, the line uses its default. Click **Reset** to restore the default for that line alone.
 
@@ -227,6 +230,8 @@ Both Extras start off. Thank Buffers can thank players while you're solo or in a
 Thank Buffers also skips group effects such as Trueshot Aura and Tranquility. It can still thank the caster of Fortitude, Battle Shout or Bloodlust.
 
 During combat, Thank Buffers remembers each caster it can identify for up to 30 seconds and tries /thank when combat ends. After each attempt, it waits at least five minutes before trying again for that player.
+
+**Show Fortitude Icon.** The icon appears inside the top-right corner of each buffed player's Blizzard raid-style party frame. Hover over the icon to see WoW's buff tooltip, with time left when available.
 
 ## Feedback, credits and license
 

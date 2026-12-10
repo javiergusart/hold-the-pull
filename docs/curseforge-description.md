@@ -179,6 +179,8 @@ Thank Buffers also skips group effects such as Trueshot Aura and Tranquility. It
 
 During combat, Thank Buffers remembers each caster it can identify for up to 30 seconds and tries /thank when combat ends. After each attempt, it waits at least five minutes before trying again for that player.
 
+**Show Fortitude Icon.** The icon appears inside the top-right corner of each buffed player's Blizzard raid-style party frame. Hover over the icon to see WoW's buff tooltip, with time left when available.
+
 ## Feedback, credits and license
 
 Leave a comment on this project or report a problem on GitHub. [Report an issue](https://github.com/javiergusart/hold-the-pull/issues)

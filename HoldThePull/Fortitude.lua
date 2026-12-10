@@ -29,14 +29,16 @@ local function match(aura, expectedSpell, previous, secretSpell)
     if secretSpell and restricted(secretSpell, spell) then return end
     local id = aura.auraInstanceID
     if isSecret(id) or type(id) ~= "number" or not (id > 0 and id < math.huge) then id = nil end
+    local sameAura = previous and previous.spell == spell and (not id or not previous.id or id == previous.id)
     local expires = aura.expirationTime
     if isSecret(expires) or type(expires) ~= "number" or not (expires > 0 and expires < math.huge) then
-        expires = nil
-        if previous and previous.spell == spell and (not id or not previous.id or id == previous.id) then
-            expires = previous.expires
-        end
+        expires = sameAura and previous.expires or nil
     end
-    if expired(expires) then return false end
+    if expired(expires) then
+        -- A still-listed expired buff can hide its timer later. Retain its elapsed deadline until it disappears.
+        if sameAura and expired(previous.expires) then return end
+        return false
+    end
     return spell, id, expires
 end
 
@@ -238,8 +240,7 @@ function updateMember(member, icon, unit, update, assignmentOnly)
                 local observation = { spell = spell, id = id, expires = expires }
                 known[guid] = observation
                 if expires then scheduleExpiry(guid, observation) end
-            -- Keep an elapsed deadline in case a later read obscures it on the same aura.
-            elseif spell == false and not (previous and expired(previous.expires)) then
+            elseif spell == false then
                 known[guid] = false
             end
         end
