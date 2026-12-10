@@ -98,10 +98,19 @@ local function suspendFinish(pending)
     savedHomeFinishes[key] = delivery
 end
 
+local function finishEnabled(delivery)
+    local db = HoldThePullDB
+    if delivery.interrupted then return db.announceInterrupted end
+    return db.ready
+end
+
 local function finishDelivery(owner, channel, zoneEnabled, now)
-    if not HoldThePullDB.ready then owner.delivery = nil end
     local delivery = owner.delivery
     if delivery then
+        if not finishEnabled(delivery) then
+            owner.delivery = nil
+            return
+        end
         if delivery.route == "INSTANCE_CHAT" and delivery.away then
             if not delivery.instance then owner.delivery = nil end
             return
@@ -1488,26 +1497,24 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
-        if next(suspendedFinishes) then
-            if not db.ready then
-                suspendedFinishes, savedHomeFinishes = {}, {}
-            else
-                for key, pending in pairs(suspendedFinishes) do
-                    observeDeferred(pending, readings, event, now, combat)
-                    local home = pending.delivery.home
-                    if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
-                        and not (state and state.delivery and state.delivery.holdFrame) then
-                        finishDelivery(pending, channel, zoneEnabled, now)
-                        if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
-                    end
+        for key, pending in pairs(suspendedFinishes) do
+            if finishEnabled(pending.delivery) then
+                observeDeferred(pending, readings, event, now, combat)
+                local home = pending.delivery.home
+                if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
+                    and not (state and state.delivery and state.delivery.holdFrame) then
+                    finishDelivery(pending, channel, zoneEnabled, now)
                 end
+            else
+                pending.delivery = nil
             end
+            if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
         end
         if state and state.delivery then
             if active and state.auraCleared then
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
-                if db.ready then
+                if finishEnabled(state.delivery) then
                     local pending = { delivery = state.delivery, zone = state.zone, auraCleared = true }
                     suspendFinish(pending)
                     observeDeferred(pending, readings, event, now, combat)

@@ -71,7 +71,8 @@ test("native settings are in their approved sections with their labels and defau
         { "enabled", "Enable HoldThePull", true },
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
-        { "ready", "Announce When Done", true }, { "chatTime", "Include Time to Full", true },
+        { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
+        { "chatTime", "Include Time to Full", true },
         { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
@@ -92,7 +93,8 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Include Time to Full", "Only Announce Below Mana %", "Only When Low on a Key Heal", "Key Heal",
+        "Announce When Interrupted", "Include Time to Full", "Only Announce Below Mana %",
+        "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line",
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
@@ -470,6 +472,29 @@ test("v1.1.0 break messages upgrade once and preserve the custom suffix within t
             w = reloadUpgrade(w)
             assert(w.api.HoldThePullDB.message == expected, case[1])
         end
+    end
+end)
+
+test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
+    for _, ready in ipairs({ false, true }) do
+        local w = new({ ready = ready, message = "Hold the pull, short drink.", chatTime = false })
+        local option = w.option.settings
+        assert(option.ready:GetValue() == ready and option.announceInterrupted:GetValue() == ready)
+        w:buffs(w:drink())
+        w:nextFrame()
+        setCombat(w, true)
+        w:buffs()
+        local first = "PARTY Hold the pull. short drink."
+        if ready then expect(w.chat, first, "PARTY Break interrupted, back in the fight.")
+        else expect(w.chat, first) end
+        setCombat(w, false)
+
+        w:set("ready", not ready)
+        w = reloadUpgrade(w)
+        option = w.option.settings
+        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == ready)
+        option.announceInterrupted:SetValueToDefault()
+        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == true)
     end
 end)
 
@@ -2404,4 +2429,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 170)
+report("Settings and messaging scenarios", 171)

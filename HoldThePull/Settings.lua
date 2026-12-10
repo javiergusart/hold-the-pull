@@ -18,6 +18,9 @@ local function load()
     db.onlyGrouped = nil
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
+    if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
+        db.announceInterrupted = db.ready
+    end
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)

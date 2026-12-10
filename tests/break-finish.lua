@@ -2040,8 +2040,8 @@ end)
 
 for _, chatLocked in ipairs({ false, true }) do
     local restricted = chatLocked and "chat and the silent clear" or "the silent clear"
-    test("combat break loss sends chat once when " .. restricted .. " must wait through reload", function()
-        local w = immediate()
+    test("combat break loss with Done off waits through reload for " .. restricted, function()
+        local w = party({ chatTime = false, bannerCountdown = false, ready = false, announceInterrupted = true })
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
         local start, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
@@ -2715,4 +2715,33 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
 end
 assert(interruptionCases == 96)
 
-report("Break finish scenarios", 229 + interruptionCases)
+test("Done and Interrupted settings independently control chat and finish markers", function()
+    for _, ready in ipairs({ false, true }) do
+        for _, inCombat in ipairs({ false, true }) do
+            local w = immediate()
+            w:buffs(w:drink(81, 30))
+            w:nextFrame()
+            w:set("ready", ready)
+            w:set("announceInterrupted", not ready)
+            local start = assert(w.markers[1])
+            local id = assert(start:match("^PARTY D3:(%x+):0$"))
+            if inCombat then client.setCombat(w, true) end
+            w:buffs()
+            if inCombat then client.setCombat(w, false) end
+            fullUpdate(w)
+            w:advance(6)
+            if inCombat and not ready then
+                expect(w.chat, hold, "PARTY " .. interrupted)
+                expect(w.markers, start, "PARTY I1:" .. id)
+            elseif not inCombat and ready then
+                expect(w.chat, hold, done)
+                expect(w.markers, start)
+            else
+                expect(w.chat, hold)
+                expect(w.markers, start)
+            end
+        end
+    end
+end)
+
+report("Break finish scenarios", 230 + interruptionCases)
