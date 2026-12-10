@@ -16,7 +16,8 @@ files["HoldThePull/WhatsNew.lua"].read_globals = {
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
     "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
-    "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "GetHomePartyInfo", "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "UnitGUID", "C_PartyInfo.IsGUIDInGroup",
     "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
     "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
@@ -38,7 +39,7 @@ files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePu
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendChatMessage",
-    "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted",
+    "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted", "LE_PARTY_CATEGORY_INSTANCE",
 }
 files["HoldThePull/ThankBuffers.lua"].globals = { "HoldThePullDB.thankBufferCooldowns", "HoldThePullDB.thankBufferServerCooldowns" }
 files["HoldThePull/ThankBuffers.lua"].read_globals = {

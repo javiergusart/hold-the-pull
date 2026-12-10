@@ -1550,20 +1550,55 @@ test("roster observations count INSTANCE first and HOME otherwise", function()
     assert(w.addon.channels.observeRoster(w.addon.channels.route()) == nil)
 end)
 
-test("overlap does not use numbered unit tokens to identify a home sender", function()
+test("overlapping groups recognize only the roster for the incoming banner channel", function()
     for _, channel in ipairs({ "PARTY", "RAID" }) do
         local w = categoryClient(channel, channel)
-        local fullName = w.api.GetUnitName
-        w.api.GetUnitName = function(unit)
-            assert(unit == "player", "uncategorized unit used for HOME identity")
-            return fullName(unit)
-        end
-        w.addon.channels.observeRoster(channel)
+        w.zone = "party"
+        w.homeNames = { "Nox" }
+        w.api.GetNumGroupMembers = function() return 2 end
         w:receive("D3:a1:0", "Lin", channel)
-        w:receive("D3:a2:0", "LIN", channel)
+        w:receive("D3:a1:0", "Nox", "INSTANCE_CHAT")
+        w:receive("D3:a1:0", "Mira", "INSTANCE_CHAT")
         expect(w.warnings)
-        expect(w.sounds)
+        w:receive("D3:a1:0", "Nox", channel)
+        w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+        w:receive("D3:a1:0", "LIN", "INSTANCE_CHAT")
+        w:receive("F1:a1", "Lin", channel)
+        w:receive("F1:a1", "Nox", "INSTANCE_CHAT")
+        expect(w.warnings, "Hold the pull. Nox is eating or drinking.", "Hold the pull. Lin is eating or drinking.")
+        w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
+        expect(w.warnings,
+            "Hold the pull. Nox is eating or drinking.", "Hold the pull. Lin is eating or drinking.", done)
     end
+end)
+
+test("an unavailable group roster never authorizes a banner from the other group's slots", function()
+    local w = categoryClient("PARTY", "PARTY")
+    w.zone = "party"
+    w.instanceTokens = {}
+    w:receive("D3:a1:0", "Lin", "PARTY")
+    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    expect(w.warnings)
+    w.homeNames = { secret }
+    w:receive("D3:a1:0", "Lin", "PARTY")
+    w.api.C_PartyInfo = nil
+    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    expect(w.warnings)
+end)
+
+test("a replaced instance group ignores a previous group's finish and replay", function()
+    local w = categoryClient(nil, "PARTY")
+    w.zone = "party"
+    w:event("GROUP_JOINED", 2, "Instance-A")
+    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    w:event("GROUP_JOINED", 2, "Instance-B")
+    w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    expect(w.warnings, "Hold the pull. Lin is eating or drinking.")
+    w:advance(11)
+    w:receive("D3:a2:0", "Lin", "INSTANCE_CHAT")
+    w:receive("F1:a2", "Lin", "INSTANCE_CHAT")
+    expect(w.warnings, "Hold the pull. Lin is eating or drinking.", "Hold the pull. Lin is eating or drinking.", done)
 end)
 
 test("the lead-or-assist setting falls back to ordinary raid chat for members", function()
@@ -2492,4 +2527,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 173)
+report("Settings and messaging scenarios", 175)

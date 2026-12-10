@@ -126,7 +126,14 @@ local function client(db, change, startup)
         LE_PARTY_CATEGORY_HOME = 1,
         LE_PARTY_CATEGORY_INSTANCE = 2,
         GetNumGroupMembers = function() return 3 end,
+        GetHomePartyInfo = function() return w.homeNames end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
+        UnitGUID = function(unit) if w.roster[unit] then return unit end end,
+        C_PartyInfo = { IsGUIDInGroup = function(guid, category)
+            assert(category == 2)
+            return w.api.IsInGroup(category) == true
+                and (not w.instanceTokens or w.instanceTokens[guid] == true)
+        end },
         UnitName = unitName,
         GetUnitName = getUnitName,
         NameUtil = { GetUnitFirstName = function(unit) return (unitName(unit)) end },
