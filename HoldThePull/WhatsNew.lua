@@ -78,7 +78,9 @@ local changes = {
             .. " still send its finish.",
         "WoW's AddOns list shows 1.1.0 even when you install the files directly from GitHub.",
         "Standing up or canceling early outside combat still sends normal Done when the break ends,"
-            .. " even with mana missing." },
+            .. " even with mana missing.",
+        "The addon does less work when unrelated buffs change, a Hold banner repeats, or a raid roster"
+            .. " has many active Holds." },
     { "Fixed",
         "Entering combat could send Done too soon. Hold now stays active if your buff lasts through"
             .. " the fight, and ending the break afterward still uses Done.",
@@ -148,7 +150,9 @@ local changes = {
         "Show in Addon Compartment could miss your shortcut when WoW hid a list that already had"
             .. " entries. The shortcut can now join that list.",
         "Turning off Show in Addon Compartment could leave a shortcut that ignored clicks. It now"
-            .. " works until you reload." },
+            .. " works until you reload.",
+        "The minimap tooltip could stay open after combat if another addon also showed the shortcut."
+            .. " It now closes after combat if you've moved away." },
     { "Extras",
         "Find Extras at the bottom of Settings.",
         "Your Thank Buffers choice carries over from 1.0.0.",

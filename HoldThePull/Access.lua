@@ -1,70 +1,59 @@
 local _, addon = ...
 local strings = addon.strings
 local L = strings.enUS
-local pendingOpen, pendingPreview, pendingToggle
+local pending
 
 local function inCombat()
     local combat = InCombatLockdown and InCombatLockdown()
     return addon.isSecret(combat) or not not combat
 end
 
-local function openOptions()
-    if inCombat() then
-        pendingOpen = true
-    elseif addon.settings.category then
-        Settings.OpenToCategory(addon.settings.category:GetID())
-    end
-end
+local commands = {
+    [""] = function()
+        local category = addon.settings.category
+        if category then Settings.OpenToCategory(category:GetID()) end
+    end,
+    test = function()
+        if not (RaidWarningUtil and RaidWarningUtil.AddMessage) then return end
+        local name = addon.channels.displayName("player") or L.fallbackPlayer
+        addon.banner.show(strings.warningMessage(name))
+    end,
+    whatsnew = function() addon.whatsNew.show() end,
+    toggle = function()
+        local enabled = not HoldThePullDB.enabled
+        addon.settings.set("enabled", enabled)
+        strings.localMessage(enabled and L.enabled or L.disabled)
+    end,
+}
 
-local function preview()
-    if inCombat() then
-        pendingPreview = true
-        return
-    end
-    local renderer = RaidWarningUtil and RaidWarningUtil.AddMessage
-    if not renderer then return end
-    local name = addon.channels.displayName("player") or L.fallbackPlayer
-    addon.banner.show(strings.warningMessage(name))
-end
-
-local function toggle()
-    if inCombat() then
-        pendingToggle = not pendingToggle
-        return
-    end
-    local enabled = not HoldThePullDB.enabled
-    addon.settings.set("enabled", enabled)
-    strings.localMessage(enabled and L.enabled or L.disabled)
-end
-
-local function afterCombat()
-    local open, test, flip = pendingOpen, pendingPreview, pendingToggle
-    pendingOpen, pendingPreview, pendingToggle = nil, nil, nil
-    if flip then toggle() end
-    if open then openOptions() end
-    if test then preview() end
-end
-
-local function slashCommand(input)
-    local command = input:match("^%s*(.-)%s*$"):lower()
-    if command == "" then
-        openOptions()
-    elseif command == "test" then
-        preview()
-    elseif command == "toggle" then
-        toggle()
-    elseif command == "whatsnew" then
-        addon.whatsNew.show()
-    else
+local function run(command)
+    local action = commands[command]
+    if not action then
         strings.localMessage(L.slashHelp)
+    elseif command ~= "whatsnew" and inCombat() then
+        pending = pending or {}
+        pending[command] = command ~= "toggle" or not pending[command]
+    else
+        action()
+    end
+end
+
+local replayOrder = { "toggle", "", "test" }
+local function afterCombat()
+    local queued = pending
+    pending = nil
+    if queued then
+        for _, command in ipairs(replayOrder) do
+            if queued[command] then run(command) end
+        end
     end
 end
 
 addon.access = {
     inCombat = inCombat,
-    openOptions = openOptions,
-    preview = preview,
-    toggle = toggle,
+    openOptions = function() run("") end,
+    preview = function() run("test") end,
+    toggle = function() run("toggle") end,
     afterCombat = afterCombat,
-    slashCommand = slashCommand,
+    slashCommand = function(input) run(input:match("^%s*(.-)%s*$"):lower()) end,
 }

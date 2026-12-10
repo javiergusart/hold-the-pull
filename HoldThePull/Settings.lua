@@ -2,48 +2,6 @@ local _, addon = ...
 local strings, access = addon.strings, addon.access
 local L, isSecret = strings.enUS, addon.isSecret
 
-local sections = {
-    { name = L.sections.general,
-        { "enabled", true },
-        { "showWhatsNew", true },
-    },
-    { name = L.sections.announcements,
-        { "drinks", true },
-        { "foods", true },
-        { "ready", true },
-        { "chatTime", true },
-        { "manaPercent", 60 },
-        { "needMana", false },
-        { "heal", 0 },
-    },
-    { name = L.sections.chat,
-        { "partyChat", true },
-        { "raidChat", true },
-        { "raidWarning", false },
-        { "message", L.defaultHold },
-        { "doneMessage", L.finishMessage },
-        { "interruptedMessage", L.interruptedMessage },
-    },
-    { name = L.sections.banners, preview = true,
-        { "sendBanner", true },
-        { "showBanners", true },
-        { "bannerCountdown", true },
-        { "sound", true },
-    },
-    { name = L.sections.zones,
-        { "dungeons", true },
-        { "raids", true },
-        { "openWorld", true },
-    },
-    { name = L.sections.access,
-        { "minimap", false },
-        { "showCompartment", true },
-    },
-    { name = L.sections.extras,
-        { "thankBuffers", false },
-        { "fortitude", false },
-    },
-}
 local registered = {}
 local legacyHeal
 
@@ -60,7 +18,7 @@ local function load()
     db.onlyGrouped = nil
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
-    for _, section in ipairs(sections) do
+    for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
             if type(default) == "boolean" and key ~= "minimap" and type(db[key]) ~= "boolean" then
@@ -172,12 +130,11 @@ local function spellChoices()
     return container:GetData()
 end
 
-local function registerControl(category, layout, key, default)
-    local label, tooltip = unpack(L.options[key])
+local function registerControl(category, layout, key, default, label, tooltip)
     local variable = "HoldThePull" .. key:sub(1, 1):upper() .. key:sub(2)
     local setting
     if key == "minimap" then
-        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, not default,
+        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
             function() return not HoldThePullDB.minimap.hide end,
             function(show) HoldThePullDB.minimap.hide = not show end)
     else
@@ -210,7 +167,7 @@ local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local category, layout = Settings.RegisterVerticalLayoutCategory(L.title)
-    for _, section in ipairs(sections) do
+    for _, section in ipairs(L.sections) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name))
         for _, option in ipairs(section) do registerControl(category, layout, unpack(option)) end
         if section.preview then

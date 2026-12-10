@@ -1,5 +1,28 @@
 local installMinimapAPI = dofile("tests/minimap-api.lua")
 
+local entries
+local function readEntries()
+    local result = {}
+    for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
+        local path = line:match("^%s*([^#%s][^%s]+)%s*$")
+        if path then
+            path = path:gsub("\\", "/")
+            if path:match("%.lua$") then
+                local chunk = assert(loadfile("HoldThePull/" .. path))
+                result[#result + 1] = { chunk = chunk, library = path:match("^Libs/") }
+            else
+                assert(path == "SettingsMessage.xml", "unexpected TOC entry " .. path)
+                local xml = assert(io.open("HoldThePull/" .. path))
+                local source = xml:read("*a")
+                xml:close()
+                assert(source:find('mixin="HoldThePullMessageControlMixin"', 1, true))
+                result[#result + 1] = { template = source:gsub("<!%-%-.-%-%->", "") }
+            end
+        end
+    end
+    return result
+end
+
 return function(env)
     local addon = {}
     local onLoaded
@@ -16,22 +39,15 @@ return function(env)
     end
     local createAddonFrame = env.CreateFrame
     local createMinimapFrame = installMinimapAPI(env)
-    for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
-        local path = line:match("^%s*([^#%s][^%s]+)%s*$")
-        if path then
-            path = path:gsub("\\", "/")
-            if path:match("%.lua$") then
-                env.CreateFrame = path:match("^Libs/") and createMinimapFrame or createAddonFrame
-                setfenv(assert(loadfile("HoldThePull/" .. path)), env)("HoldThePull", addon)
-            else
-                assert(path == "SettingsMessage.xml", "unexpected TOC entry " .. path)
-                local xml = assert(io.open("HoldThePull/" .. path))
-                local source = xml:read("*a")
-                xml:close()
-                assert(source:find('mixin="HoldThePullMessageControlMixin"', 1, true))
-                assert(env.HoldThePullMessageControlMixin)
-                env.HoldThePullMessageControlTemplate = source:gsub("<!%-%-.-%-%->", "")
-            end
+    if not entries then entries = readEntries() end
+    for _, entry in ipairs(entries) do
+        if entry.chunk then
+            env.CreateFrame = entry.library and createMinimapFrame or createAddonFrame
+            setfenv(entry.chunk, env)("HoldThePull", addon)
+            setfenv(entry.chunk, _G)
+        else
+            assert(env.HoldThePullMessageControlMixin)
+            env.HoldThePullMessageControlTemplate = entry.template
         end
     end
     return addon, assert(onLoaded)

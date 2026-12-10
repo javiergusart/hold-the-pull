@@ -1,4 +1,4 @@
-return function(test, client, immediate, namedHome)
+return function(test, property, client, immediate, namedHome)
     local assert, expect, done = client.assert, client.expect, client.done
     local healer, partner = "Mira", "Lin"
     local banner = "Hold the pull. Mira is eating/drinking."
@@ -37,7 +37,15 @@ return function(test, client, immediate, namedHome)
         w.roster.raid2 = w.roster.party1
     end
 
-    local function visit(channel, secondPartner)
+    local function finishLocked(w, draw)
+        w.locked = true
+        local signal = draw(3)
+        if signal == 1 then w:event("PLAYER_STARTED_MOVING")
+        elseif signal == 2 then w:power(100) end
+        w:buffs()
+    end
+
+    local function visit(channel, draw, secondPartner)
         local function player(name, other, db, configure)
             return immediate(db or { partyChat = false, raidChat = false }, function(w)
                 w.group = channel
@@ -85,12 +93,11 @@ return function(test, client, immediate, namedHome)
         end
         connect(w)
         w:event("GROUP_FORMED", 1, "A")
-        w:buffs(w:drink(1, 30))
+        w:buffs(w:drink(draw(100000), 30 + draw(20)))
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
-        w.locked = true
-        w:advance(0.25)
-        w:buffs()
-        w:advance(7.5)
+        w:advance(draw(12) / 32)
+        finishLocked(w, draw)
+        w:advance(7.75 - w.now)
         w.peer = b
         local function reload(lockedOnLogin)
             w:event("PLAYER_LOGOUT")
@@ -125,12 +132,25 @@ return function(test, client, immediate, namedHome)
         w:buffs(w:drink(2, 30))
     end
 
+    local function expectDone(peer, channel, id, text)
+        if text then
+            expect(peer.chat, channel .. " " .. done)
+            expect(peer.finishes)
+            expect(peer.warnings, banner)
+        else
+            expect(peer.chat)
+            expect(peer.finishes, id)
+            expect(peer.warnings, banner, done)
+        end
+        expect(peer.sounds, 8959)
+    end
+
     for _, channel in ipairs({ "PARTY", "RAID" }) do
         for _, schedule in ipairs({ "early unlock in A", "unlock after B leaves", "delayed A while in B",
             "fresh B confirmation", "copied save with fresh B confirmation" }) do
             for _, transport in ipairs({ "chat", "marker" }) do
-                test(channel .. " " .. schedule .. " sends one " .. transport .. " Done per home", function()
-                    local w, a, b, idA, reload = visit(channel, "Paz")
+                property(("MEAL-HOME %s %s %s Done per home"):format(channel, schedule, transport), function(draw)
+                    local w, a, b, idA, reload = visit(channel, draw, "Paz")
                     local copied = schedule == "copied save with fresh B confirmation"
                     local confirmed = copied or schedule == "fresh B confirmation"
                     local inB = confirmed or schedule == "delayed A while in B"
@@ -145,8 +165,7 @@ return function(test, client, immediate, namedHome)
                     w:advance(0.625)
                     local db = w.api.HoldThePullDB
                     db.partyChat, db.raidChat = text, text
-                    w.locked = true
-                    w:buffs()
+                    finishLocked(w, draw)
                     if copied then w = reload(true) end
                     w:advance(0.25)
                     if confirmed then w:event("GROUP_JOINED", 1, "B") end
@@ -177,23 +196,8 @@ return function(test, client, immediate, namedHome)
                     local bTime = confirmed and 14.5 or inB and 14.625 or 20
                     expect(a.doneTimes, 15)
                     expect(b.doneTimes, bTime)
-                    if text then
-                        expect(a.chat, channel .. " " .. done)
-                        expect(b.chat, channel .. " " .. done)
-                        expect(a.finishes)
-                        expect(b.finishes)
-                        expect(a.warnings, banner)
-                        expect(b.warnings, banner)
-                    else
-                        expect(a.chat)
-                        expect(b.chat)
-                        expect(a.finishes, idA)
-                        expect(b.finishes, idB)
-                        expect(a.warnings, banner, done)
-                        expect(b.warnings, banner, done)
-                    end
-                    expect(a.sounds, 8959)
-                    expect(b.sounds, 8959)
+                    expectDone(a, channel, idA, text)
+                    expectDone(b, channel, idB, text)
                 end)
             end
         end
@@ -201,8 +205,8 @@ return function(test, client, immediate, namedHome)
             "A join before first B leave", "solo before first B leave" }
         if channel == "RAID" then transports[#transports + 1] = "native" end
         for _, mode in ipairs(transports) do
-            test(channel .. " returns each blocked finish to its own home with " .. mode, function()
-                local w, a, b, idA, reload = visit(channel)
+            property("MEAL-HOME " .. channel .. " returns each blocked finish with " .. mode, function(draw)
+                local w, a, b, idA, reload = visit(channel, draw)
                 local db = w.api.HoldThePullDB
                 local native, text = mode == "native", mode == "ordinary"
                 db.raidWarning, w.leader = native, native
@@ -222,8 +226,7 @@ return function(test, client, immediate, namedHome)
                 end
                 w:advance(0.625)
                 db.partyChat, db.raidChat = text, text
-                w.locked = true
-                w:buffs()
+                finishLocked(w, draw)
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)
                     if mode == "copied save" then w:event("GROUP_JOINED", 1, "B") end
@@ -244,16 +247,7 @@ return function(test, client, immediate, namedHome)
                 end
                 unlock(w, 15)
                 expect(a.doneTimes, 15)
-                if text then
-                    expect(a.chat, channel .. " " .. done)
-                    expect(a.finishes)
-                    expect(a.warnings, banner)
-                else
-                    expect(a.chat)
-                    expect(a.finishes, idA)
-                    expect(a.warnings, banner, done)
-                end
-                expect(a.sounds, 8959)
+                expectDone(a, channel, idA, text)
                 w:advance(2)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(3)
@@ -287,8 +281,8 @@ return function(test, client, immediate, namedHome)
             { "requires fresh A confirmation when B reconfirms", "GROUP_JOINED", false, true },
         }) do
             local name, event, locked, renewedB = unpack(scenario)
-            test(channel .. " " .. name, function()
-                local w, a, b, id = visit(channel)
+            property("MEAL-HOME " .. channel .. " " .. name, function(draw)
+                local w, a, b, id = visit(channel, draw)
                 w:event("GROUP_JOINED", 1, "B")
                 w:event("GROUP_LEFT", 1, "A")
                 unlock(w, 12.5)
@@ -325,8 +319,8 @@ return function(test, client, immediate, namedHome)
         for _, repeated in ipairs({ false, true }) do
             local clue = repeated and " on the first readable roster" or " after B left"
             local event = repeated and "GROUP_JOINED" or "GROUP_FORMED"
-            test(channel .. " finishes both short visits with a repeated B " .. event .. clue, function()
-                local w, a, b, idA = visit(channel)
+            property("MEAL-HOME " .. channel .. " finishes both short visits on " .. event .. clue, function(draw)
+                local w, a, b, idA = visit(channel, draw)
                 -- The fixture keeps the solo reading available.
                 local grouped = w.api.IsInGroup
                 w.api.IsInGroup = function(category)

@@ -170,6 +170,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - /htp toggle tells you whether new alerts are on or off. A break you already announced can still send its finish.
 - WoW's AddOns list shows 1.1.0 even when you install the files directly from GitHub.
 - Standing up or canceling early outside combat still sends normal Done when the break ends, even with mana missing.
+- The addon does less work when unrelated buffs change, a Hold banner repeats, or a raid roster has many active Holds.
 
 ### Fixed
 
@@ -209,6 +210,7 @@ Type `/htp whatsnew` for the full notes. A fresh install skips the pop-up. After
 - A repeat Hold could sound again after a matching Done banner. Once the addon matches the finish, repeats stay quiet for ten seconds, even across a reload in the same group.
 - Show in Addon Compartment could miss your shortcut when WoW hid a list that already had entries. The shortcut can now join that list.
 - Turning off Show in Addon Compartment could leave a shortcut that ignored clicks. It now works until you reload.
+- The minimap tooltip could stay open after combat if another addon also showed the shortcut. It now closes after combat if you've moved away.
 
 ### Extras
 

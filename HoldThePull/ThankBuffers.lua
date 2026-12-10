@@ -69,15 +69,15 @@ local deliberateAreaCasts = {
     [416863] = true, -- Aura Mastery
 }
 
-local cooldown = 300
+local cooldown, combatThankAge, maxDeferredIDs, maxRecheckAge = 300, 30, 12, 1
 -- A saved server tick may precede the actual attempt by nearly a second.
 local restoredCooldown = cooldown + 1
-local maxDeferredIDs, maxPendingAge, maxRecheckAge = 12, 30, 1
-local pending, pendingKeys = {}, {}
+local combatThanks, combatCasters = {}, {}
 local deferredIDs = {}
 local casterRechecks = {}
 local cooldownUntil, serverAttempts = {}, {}
-local nextExpiry, nextServerExpiry = math.huge, math.huge
+local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
+local legacyServerExpiry = 0
 
 local function enabled()
     local db = HoldThePullDB
@@ -86,13 +86,33 @@ end
 
 local function nameWithoutRealm(raw)
     if not channels.validName(raw) then return end
-    local name = raw:match("^(.-)%-[^%s]+$") or raw
-    if not name:find("-", 1, true) then return channels.validName(name) end
+    if not raw:find("-", 1, true) then return raw end
+    return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
-local function casterName(source, inCombat)
-    local ok, raw, surname = pcall(UnitName, source)
-    if not ok or isSecret(raw) or isSecret(surname) then return nil, true end
+local function unitCheck(fn, ...)
+    if type(fn) ~= "function" then return end
+    local value = fn(...)
+    if not isSecret(value) and type(value) == "boolean" then return value end
+end
+
+local function combatUnitCheck(fn, ...)
+    local ok, value = pcall(unitCheck, fn, ...)
+    if ok then return value end
+end
+
+local function caster(source, inCombat)
+    local check = inCombat and combatUnitCheck or unitCheck
+    local self = check(UnitIsUnit, "player", source)
+    if self then return end
+    local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
+    if controlled then return end
+    local player = check(UnitIsPlayer, source)
+    if player == false then return end
+    if self == nil or controlled == nil or player == nil then return nil, true end
+
+    local raw, surname = UnitName(source)
+    if isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
     if not name then
         local placeholder = UNKNOWNOBJECT
@@ -116,29 +136,22 @@ local function legacyKey(key)
     end
 end
 
-local function unitCheck(fn, ...)
-    if type(fn) ~= "function" then return end
-    local ok, result = pcall(fn, ...)
-    if ok and not isSecret(result) and type(result) == "boolean" then return result end
-end
-
-local function caster(source, inCombat)
-    local self = unitCheck(UnitIsUnit, "player", source)
-    if self then return end
-    local controlled = unitCheck(UnitIsOwnerOrControllerOfUnit, "player", source)
-    if controlled then return end
-    local player = unitCheck(UnitIsPlayer, source)
-    if player == false then return end
-    if self == nil or controlled == nil or player == nil then return nil, true end
-
-    return casterName(source, inCombat)
-end
-
 local function ready(key, now)
     local expires = cooldownUntil[key]
     if expires then return now >= expires end
     local at = serverAttempts[key]
     return not at or GetServerTime() >= at + restoredCooldown
+end
+
+local function legacyReady(key)
+    if legacyServerExpiry == 0 then return true end
+    local serverNow = GetServerTime()
+    if serverNow >= legacyServerExpiry then
+        legacyServerExpiry = 0
+        return true
+    end
+    local at = serverAttempts[legacyKey(key)]
+    return not at or serverNow >= at + restoredCooldown
 end
 
 local function validKey(key)
@@ -157,8 +170,12 @@ local function loadCooldowns()
         for key, at in pairs(saved) do
             if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
                 and at % 1 == 0 and serverNow < at + restoredCooldown and validKey(key) then
+                local expires = at + restoredCooldown
                 serverAttempts[key] = at
-                nextServerExpiry = math.min(nextServerExpiry, at + restoredCooldown)
+                nextServerExpiry = math.min(nextServerExpiry, expires)
+                if key:find("-", 1, true) then
+                    legacyServerExpiry = math.max(legacyServerExpiry, expires)
+                end
             end
         end
     end
@@ -166,35 +183,51 @@ local function loadCooldowns()
 end
 
 local function pruneCooldowns(now, serverNow)
-    if now < nextExpiry and serverNow < nextServerExpiry then return end
-    nextExpiry, nextServerExpiry = math.huge, math.huge
+    nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
     for key, at in pairs(serverAttempts) do
         local expires = cooldownUntil[key]
         local serverExpiry = at + restoredCooldown
         if (expires and now >= expires) or (not expires and serverNow >= serverExpiry) then
             cooldownUntil[key], serverAttempts[key] = nil, nil
         elseif expires then
-            nextExpiry = math.min(nextExpiry, expires)
+            nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
         else
             nextServerExpiry = math.min(nextServerExpiry, serverExpiry)
         end
     end
 end
 
-local function attempt(key, name, now)
+local function thank(key, name, now)
     local serverNow = GetServerTime()
-    pruneCooldowns(now, serverNow)
+    if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
     local expires = now + cooldown
     cooldownUntil[key], serverAttempts[key] = expires, serverNow
-    nextExpiry = math.min(nextExpiry, expires)
+    nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
     pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
 
-local function prunePending(now)
-    while pending[1] and now - pending[1].receivedAt > maxPendingAge do
-        local entry = table.remove(pending, 1)
-        pendingKeys[entry.key] = nil
+local function pruneCombatThanks(now)
+    local first = 1
+    while combatThanks[first] and now - combatThanks[first].receivedAt > combatThankAge do
+        combatCasters[combatThanks[first].key] = nil
+        first = first + 1
+    end
+    if first == 1 then return end
+    local remaining = {}
+    for index = first, #combatThanks do
+        remaining[#remaining + 1] = combatThanks[index]
+    end
+    combatThanks = remaining
+end
+
+local function finishCombatThanks(now)
+    local thanks = combatThanks
+    combatThanks, combatCasters = {}, {}
+    for _, entry in ipairs(thanks) do
+        if now - entry.receivedAt <= combatThankAge and ready(entry.key, now) then
+            thank(entry.key, entry.name, now)
+        end
     end
 end
 
@@ -277,7 +310,9 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
 
     local name, hiddenCaster
     if not hiddenSource then
-        name, hiddenCaster = caster(source, inCombat)
+        local ok
+        ok, name, hiddenCaster = pcall(caster, source, inCombat)
+        hiddenCaster = not ok or hiddenCaster
         if not name and not hiddenCaster then return end
     end
     if hiddenAura or hiddenSource or hiddenCaster then
@@ -289,12 +324,12 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
         return
     end
     local key = name:lower()
-    if not ready(key, now) or not ready(legacyKey(key), now) then return end
+    if not ready(key, now) or not legacyReady(key) then return end
     if not inCombat then
-        attempt(key, name, now)
-    elseif not pendingKeys[key] then
-        pendingKeys[key] = true
-        pending[#pending + 1] = { key = key, name = name, receivedAt = now }
+        thank(key, name, now)
+    elseif not combatCasters[key] then
+        combatCasters[key] = true
+        combatThanks[#combatThanks + 1] = { key = key, name = name, receivedAt = now }
     end
 end
 
@@ -310,6 +345,11 @@ function handleAuraByID(id, now, inCombat, retrySpell)
     end
 end
 
+local empty = {}
+local function items(list)
+    return ipairs(not isSecret(list) and type(list) == "table" and list or empty)
+end
+
 local function onAura(updateInfo, inCombat)
     if isSecret(updateInfo) or type(updateInfo) ~= "table" or not enabled() then return end
     local full = updateInfo.isFullUpdate
@@ -317,35 +357,30 @@ local function onAura(updateInfo, inCombat)
 
     local now = GetTime()
     inCombat = inCombat or addon.access.inCombat()
-    if inCombat then prunePending(now) end
-    local removed = updateInfo.removedAuraInstanceIDs
-    if not isSecret(removed) and type(removed) == "table" then
-        for _, id in ipairs(removed) do
-            local index = deferredIndex(id)
-            if index then table.remove(deferredIDs, index) end
-            if readableID(id) then casterRechecks[id] = nil end
-        end
+    if #combatThanks > 0 then
+        if inCombat then pruneCombatThanks(now) else finishCombatThanks(now) end
     end
-    local added, updated = updateInfo.addedAuras, updateInfo.updatedAuraInstanceIDs
-    if not isSecret(added) and type(added) == "table" then
-        for _, aura in ipairs(added) do handleAura(aura, now, inCombat) end
+    local hasTrackedIDs = deferredIDs[1] or next(casterRechecks)
+    for _, id in items(hasTrackedIDs and updateInfo.removedAuraInstanceIDs) do
+        local index = deferredIndex(id)
+        if index then table.remove(deferredIDs, index) end
+        if readableID(id) then casterRechecks[id] = nil end
     end
-    if not isSecret(updated) and type(updated) == "table" then
-        for _, id in ipairs(updated) do handleAuraByID(id, now, inCombat) end
-    end
+    for _, aura in items(updateInfo.addedAuras) do handleAura(aura, now, inCombat) end
+    for _, id in items(updateInfo.updatedAuraInstanceIDs) do handleAuraByID(id, now, inCombat) end
 end
 
 local function afterCombat()
-    if addon.access.inCombat() then return end
+    if (#combatThanks == 0 and #deferredIDs == 0) or addon.access.inCombat() then return end
     local now = GetTime()
-    prunePending(now)
-    local entries, ids = pending, deferredIDs
-    pending, pendingKeys, deferredIDs = {}, {}, {}
-    if not enabled() then return end
-    for _, entry in ipairs(entries) do
-        if ready(entry.key, now) then attempt(entry.key, entry.name, now) end
+    local ids = deferredIDs
+    deferredIDs = {}
+    if enabled() then
+        if #combatThanks > 0 then finishCombatThanks(now) end
+        for _, id in ipairs(ids) do handleAuraByID(id, now, false) end
+    else
+        combatThanks, combatCasters = {}, {}
     end
-    for _, id in ipairs(ids) do handleAuraByID(id, now, false) end
 end
 
 addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, afterCombat = afterCombat }

@@ -1,6 +1,7 @@
 local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
+local chatSettings = { PARTY = "partyChat", RAID = "raidChat" }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
@@ -17,25 +18,26 @@ local function zoneEnabled(zoneKey)
     return zoneKey and HoldThePullDB[zoneKey]
 end
 
+local function readableBoolean(value)
+    if not isSecret(value) and type(value) == "boolean" then return value end
+end
+
 local function instanceMembership()
-    if LE_PARTY_CATEGORY_INSTANCE then
-        local instance = IsInGroup(LE_PARTY_CATEGORY_INSTANCE)
-        if not isSecret(instance) and type(instance) == "boolean" then return instance end
-    else
-        return false
-    end
+    if not LE_PARTY_CATEGORY_INSTANCE then return false end
+    return readableBoolean(IsInGroup(LE_PARTY_CATEGORY_INSTANCE))
 end
 
 local function groupRoute(allowPartialDeparture, ...)
-    local grouped = IsInGroup(...)
-    if isSecret(grouped) or type(grouped) ~= "boolean" then return end
-    local raid = IsInRaid(...)
-    if isSecret(raid) or type(raid) ~= "boolean" then
+    local grouped = readableBoolean(IsInGroup(...))
+    if grouped == nil then return end
+    local raid = readableBoolean(IsInRaid(...))
+    if raid == nil then
         if allowPartialDeparture and not grouped then return "LOCAL" end
-        return
+    elseif grouped then
+        return raid and "RAID" or "PARTY"
+    elseif not raid then
+        return "LOCAL"
     end
-    if raid and not grouped then return end
-    return raid and "RAID" or grouped and "PARTY" or "LOCAL"
 end
 
 local function route()
@@ -62,16 +64,17 @@ local function validHomeID(id)
     return not isSecret(id) and type(id) == "string" and #id > 0 and #id <= 128
 end
 
-local function updateInstanceDeliveries(delivery, deferred, joined)
-    local function update(owner)
-        if owner and owner.route == "INSTANCE_CHAT" then
-            owner.away = not joined or joined ~= owner.instance or nil
-            return true
-        end
+local function updateInstanceDelivery(delivery, joined)
+    if delivery and delivery.route == "INSTANCE_CHAT" then
+        delivery.away = not joined or joined ~= delivery.instance or nil
+        return true
     end
-    local changed = update(delivery)
+end
+
+local function updateInstanceDeliveries(delivery, deferred, joined)
+    local changed = updateInstanceDelivery(delivery, joined)
     for _, pending in pairs(deferred) do
-        if update(pending.delivery) then changed = true end
+        if updateInstanceDelivery(pending.delivery, joined) then changed = true end
     end
     return changed
 end
@@ -86,18 +89,15 @@ local function observeInstanceRoster(delivery, member, deferred)
 end
 
 local function observeSenderInstance(event, id, delivery, member, deferred)
+    if not validHomeID(id) then id = nil end
     if event == "GROUP_LEFT" then
-        if validHomeID(id) and senderInstanceID and id ~= senderInstanceID then return end
-        if member ~= false and not validHomeID(id) then return end
-        senderInstanceID = nil
-        instanceJoinPendingRoster = nil
-    elseif validHomeID(id) then
-        senderInstanceID = id
-        instanceJoinPendingRoster = member ~= true
-    else
+        if (id and senderInstanceID and id ~= senderInstanceID) or (not id and member ~= false) then return end
+        id = nil
+    elseif not id then
         return
     end
-    return updateInstanceDeliveries(delivery, deferred, senderInstanceID)
+    senderInstanceID, instanceJoinPendingRoster = id, id and member ~= true
+    return updateInstanceDeliveries(delivery, deferred, id)
 end
 
 local function restoreInstanceDelivery(delivery, instance, pendingRoster)
@@ -119,8 +119,7 @@ local function identifyDelivery(id)
 end
 
 local function outsideHome()
-    local grouped = IsInGroup()
-    return (not isSecret(grouped) and grouped == false) or instanceMembership() == true
+    return readableBoolean(IsInGroup()) == false or instanceMembership() == true
 end
 
 local function rememberHomeDeparture(delivery)
@@ -168,8 +167,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
         restoredHomeID = nil
         return true
     end
-    local solo = (event == "GROUP_LEFT" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
-        or event == "LOADING_SCREEN_DISABLED") and roster == "LOCAL" and outside
+    local solo = roster == "LOCAL" and outside
     local departure = event == "GROUP_LEFT" and explicitHome and validHomeID(id)
     if departure and id == returnHomeID then returnHomeID = nil end
     local leaving = current
@@ -210,14 +208,12 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
     end
 end
 
-local function homeBreakAvailable(channel)
-    -- Use a solo reading to separate breaks when the new home GUID is still unknown.
-    return (senderHomeID or senderSawSolo) and (channel == "PARTY" or channel == "RAID")
-        and homeRosterRoute() == channel
+local function matchesHomeRoute(channel)
+    return chatSettings[channel] and homeRosterRoute() == channel
 end
 
 local function senderHome(channel)
-    if senderHomeID and homeBreakAvailable(channel) then return senderHomeID end
+    if senderHomeID and matchesHomeRoute(channel) then return senderHomeID end
 end
 
 local function admitDelivery(delivery)
@@ -226,13 +222,12 @@ local function admitDelivery(delivery)
         instanceJoinPendingRoster = nil
     elseif delivery.home then
         returnHomeID = nil
-    elseif senderSawSolo and homeBreakAvailable(delivery.route) then
-        -- A late leave could name the previous unidentified home instead of this Hold's group.
-        if unidentifiedDelivery and unidentifiedDelivery.laterHomes then delivery.needsJoin = true end
-        delivery.afterHome = lastDepartedHomeID or true
-        unidentifiedDelivery = delivery
-    elseif senderHomeID == nil and (delivery.route == "PARTY" or delivery.route == "RAID")
-        and homeRosterRoute() == delivery.route then
+    elseif (senderSawSolo or senderHomeID == nil) and matchesHomeRoute(delivery.route) then
+        if senderSawSolo then
+            -- A late leave could name the previous unidentified home instead of this Hold's group.
+            if unidentifiedDelivery and unidentifiedDelivery.laterHomes then delivery.needsJoin = true end
+            delivery.afterHome = lastDepartedHomeID or true
+        end
         unidentifiedDelivery = delivery
     end
 end
@@ -277,32 +272,32 @@ local function inDeliveryHome(delivery)
     if not delivery.home then return not (delivery.away or delivery.needsName or delivery.needsJoin) end
     if senderHomeID == nil then return not delivery.away end
     delivery.needsName = nil
-    if senderHomeID == delivery.home then delivery.away = nil else delivery.away = true end
+    delivery.away = senderHomeID ~= delivery.home or nil
     return not delivery.away
 end
 
 local function textEnabled(channel)
     if channel == "INSTANCE_CHAT" then
-        local raid = IsInRaid(LE_PARTY_CATEGORY_INSTANCE)
-        if isSecret(raid) or type(raid) ~= "boolean" then return end
+        local raid = readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE))
+        if raid == nil then return end
         channel = raid and "RAID" or "PARTY"
     end
-    if channel == "PARTY" then return HoldThePullDB.partyChat end
-    if channel == "RAID" then return HoldThePullDB.raidChat end
+    return HoldThePullDB[chatSettings[channel]]
 end
 
 local function raidOfficer()
     local leader = UnitIsGroupLeader and UnitIsGroupLeader("player", _G.LE_PARTY_CATEGORY_HOME)
-    if not isSecret(leader) and leader == true then return true end
-    local assist = UnitIsGroupAssistant and UnitIsGroupAssistant("player")
-    return not isSecret(assist) and assist == true
+    return readableBoolean(leader) == true
+        or readableBoolean(UnitIsGroupAssistant and UnitIsGroupAssistant("player")) == true
 end
 
+local space, hyphen = string.byte(" "), string.byte("-")
 local function validName(name)
-    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c")
-        or name:find("^[ %-]") or name:find("[ %-]$") then return end
+    if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c") then return end
+    local first, last = name:byte(1), name:byte(-1)
+    if first == space or first == hyphen or last == space or last == hyphen then return end
     local placeholder = UNKNOWNOBJECT
-    if not isSecret(placeholder) and type(placeholder) == "string"
+    if not isSecret(placeholder) and type(placeholder) == "string" and #name == #placeholder
         and name:lower() == placeholder:lower() then return end
     return name
 end
@@ -338,42 +333,55 @@ local function displayName(unit, full)
     return name
 end
 
-local function groupSize(raid)
+local function rosterSlots(channel)
+    local raid = channel == "RAID"
     local instance = instanceMembership()
     if instance == nil then return end
     local category = instance and LE_PARTY_CATEGORY_INSTANCE or _G.LE_PARTY_CATEGORY_HOME
     local count = GetNumGroupMembers and GetNumGroupMembers(category)
     if instance then
-        raid = IsInRaid(category)
-        if isSecret(raid) or type(raid) ~= "boolean" then return end
+        raid = readableBoolean(IsInRaid(category))
+        if raid == nil then return end
     end
     if not isSecret(count) and type(count) == "number" and count >= 1 and count <= (raid and 40 or 5)
-        and count % 1 == 0 then return count, instance end
+        and count % 1 == 0 then
+        -- Numbered unit tokens have no category argument. Only the instance count can be trusted in overlap.
+        if instance then return count end
+        return count, raid and "raid" or "party", raid and count or count - 1
+    end
 end
 
-local function observeRoster(channel, previous)
-    if not (channel == "PARTY" or channel == "RAID" or channel == "INSTANCE_CHAT") then return end
-    local raid = channel == "RAID"
-    local count, instance = groupSize(raid)
+local function slotName(prefix, index)
+    local unit = prefix .. index
+    local name = unitFullName(unit)
+    return name and name:lower(), unit, name
+end
+
+local function observeRoster(channel, previous, viewer)
+    if not chatSettings[channel] and channel ~= "INSTANCE_CHAT" then return end
+    local count, prefix, slots = rosterSlots(channel)
     if not count then return previous, false end
-    -- The count is category-specific. Skip numbered unit tokens here because they take no category argument.
-    if instance then return { count = count }, not previous or previous.count ~= count end
-    local slots = raid and count or count - 1
-    local members, visible = { count = count }, {}
+    if not prefix then return { count = count }, not previous or previous.count ~= count end
+    local visible = {}
+    local members = { count = count, complete = true }
     for index = 1, slots do
-        local name = unitFullName((raid and "raid" or "party") .. index)
-        if name then
-            local key = name:lower()
-            if not visible[key] then
-                members[#members + 1] = key
-                visible[key] = true
-            end
+        local key = slotName(prefix, index)
+        if key then
+            local unique = visible[key] == nil
+            if unique then members[#members + 1] = key end
+            visible[key] = unique
+        else
+            members.complete = false
         end
+    end
+    if viewer then
+        members.viewer, members.visible = viewer:lower(), visible
+        visible[members.viewer] = false
     end
     if previous and previous.count == count then
         -- A missing name confirms a departure only when no unreadable slot can account for it.
         for _, key in ipairs(previous) do
-            if not visible[key] then
+            if visible[key] == nil then
                 if #members == slots then return members, true end
                 members[#members + 1] = key
             end
@@ -389,25 +397,22 @@ local function senderKey(sender)
     return sender and sender:lower()
 end
 
--- A false result confirms absence. An unreadable roster leaves an existing Hold paired.
 local function rosterMember(key, channel)
-    local player = unitFullName("player")
-    if not player or key == player:lower() then return end
-    local raid = channel == "RAID"
-    local count, instance = groupSize(raid)
-    if not count or instance then return end
-    local matchedUnit, matchedName, unresolved
-    for index = 1, raid and count or count - 1 do
-        local unit = (raid and "raid" or "party") .. index
-        local member = unitFullName(unit)
-        if not member then
+    local viewer = unitFullName("player")
+    if not viewer or key == viewer:lower() then return end
+    local _, prefix, slots = rosterSlots(channel)
+    if not prefix then return end
+    local unit, fullName, unresolved
+    for index = 1, slots do
+        local candidate, token, name = slotName(prefix, index)
+        if not candidate then
             unresolved = true
-        elseif key == member:lower() then
-            if matchedUnit then return end
-            matchedUnit, matchedName = unit, member
+        elseif candidate == key then
+            if unit then return end
+            unit, fullName = token, name
         end
     end
-    if matchedUnit then return matchedUnit, matchedName end
+    if unit then return unit, fullName end
     if not unresolved then return false end
 end
 

@@ -27,64 +27,78 @@ local enUS = {
     previewTooltip = "Show a Hold banner on your screen. It plays a sound if Play Sound With Banner is on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
-    sections = {
-        general = "General",
-        announcements = "Announcements",
-        chat = "Chat",
-        banners = "Banners",
-        zones = "Where It's Active",
-        extras = "Extras",
-        access = "Access",
-    },
     options = {
-        enabled = { "Enable HoldThePull",
+        message = { "Group Chat Line", "Choose what your group reads when a break starts." },
+        doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
+        interruptedMessage = { "Interrupted Chat Line",
+            "Choose what your group reads if your last food or drink buff ends in combat." },
+    },
+}
+
+enUS.sections = {
+    { name = "General",
+        { "enabled", true, "Enable HoldThePull",
             "Announce new breaks, show groupmates' banners and use the Extras you turned on."
-            .. " Turning this off lets a break you already announced send its finish." },
-        showWhatsNew = { "Show What's New",
+                .. " Turning this off lets a break you already announced send its finish." },
+        { "showWhatsNew", true, "Show What's New",
             "Show unread notes after an update. You can always ask to read them with /htp whatsnew." },
-        drinks = { "Announce When Drinking", "Tell your group when you start a drink that meets your mana settings." },
-        foods = { "Announce When Eating", "Tell your group when you start eating a food the addon recognizes." },
-        ready = { "Announce When Done",
+    },
+    { name = "Announcements",
+        { "drinks", true, "Announce When Drinking",
+            "Tell your group when you start a drink that meets your mana settings." },
+        { "foods", true, "Announce When Eating", "Tell your group when you start eating a food the addon recognizes." },
+        { "ready", true, "Announce When Done",
             "Announce the end of your break. Use Interrupted Chat Line if your last meal buff ends in combat." },
-        chatTime = { "Include Time to Full",
+        { "chatTime", true, "Include Time to Full",
             "Add the estimated wait to your Hold line if it fits, up to the time left on your meal buff." },
-        manaPercent = { "Only Announce Below Mana %",
+        { "manaPercent", 60, "Only Announce Below Mana %",
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
-        needMana = { "Only When Low on a Key Heal",
+        { "needMana", false, "Only When Low on a Key Heal",
             "Announce a drink only if WoW also says you lack the power to cast your Key Heal." },
-        heal = { "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
-        partyChat = { "Party Chat Line", "Send break messages in party chat, or instance chat for an instance party." },
-        raidChat = { "Raid Chat in Raids", "Send break messages in raid chat, or instance chat for an instance raid." },
-        raidWarning = { "Raid Warning When Lead or Assist",
+        { "heal", 0, "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
+    },
+    { name = "Chat",
+        { "partyChat", true, "Party Chat Line",
+            "Send break messages in party chat, or instance chat for an instance party." },
+        { "raidChat", true, "Raid Chat in Raids",
+            "Send break messages in raid chat, or instance chat for an instance raid." },
+        { "raidWarning", false, "Raid Warning When Lead or Assist",
             "Use a raid warning for Hold when you lead or assist your regular raid and a warning is available." },
-        sendBanner = { "Send Banner to Group",
+        { "message", enUS.defaultHold, unpack(enUS.options.message) },
+        { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
+        { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
+    },
+    { name = "Banners", preview = true,
+        { "sendBanner", true, "Send Banner to Group",
             "Send a banner to players who use Hold the Pull in your regular party or raid." },
-        showBanners = { "Show Banners From Others",
+        { "showBanners", true, "Show Banners From Others",
             "Show banners sent by other Hold the Pull users in your regular party or raid." },
-        bannerCountdown = { "Banner Countdown",
+        { "bannerCountdown", true, "Banner Countdown",
             "Show the estimated wait on Hold banners you send or receive. The time shown stays the same." },
-        sound = { "Play Sound With Banner", "Play a sound when you see a new Hold banner." },
-        dungeons = { "Dungeons", "Allow group break alerts in dungeons." },
-        raids = { "Raids", "Allow group break alerts in raid instances." },
-        openWorld = { "Open World", "Allow group break alerts outside instances." },
-        thankBuffers = { "Thank Buffers",
+        { "sound", true, "Play Sound With Banner", "Play a sound when you see a new Hold banner." },
+    },
+    { name = "Where It's Active",
+        { "dungeons", true, "Dungeons", "Allow group break alerts in dungeons." },
+        { "raids", true, "Raids", "Allow group break alerts in raid instances." },
+        { "openWorld", true, "Open World", "Allow group break alerts outside instances." },
+    },
+    { name = "Access",
+        { "minimap", true, "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
+        { "showCompartment", true, "Show in Addon Compartment",
+            "Adds HoldThePull to the list that opens from the numbered button below the minimap's day/night icon."
+                .. " Turning this off takes effect after you reload your UI." },
+    },
+    { name = "Extras",
+        { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " Skips nearby auras, totem buffs, battlegrounds and arenas." },
-        fortitude = { "Show Fortitude Icon",
+        { "fortitude", false, "Show Fortitude Icon",
             "See who has Power Word: Fortitude or Prayer of Fortitude. This setting starts off."
                 .. " The icon appears inside the top-right corner of each buffed player's Blizzard"
                 .. " raid-style party frame."
                 .. " Hover over the icon to see WoW's buff tooltip, with time left when available."
                 .. " The icon can stay visible if WoW can't show the tooltip in combat." },
-        minimap = { "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
-        showCompartment = { "Show in Addon Compartment",
-            "Adds HoldThePull to the list that opens from the numbered button below the minimap's day/night icon."
-                .. " Turning this off takes effect after you reload your UI." },
-        message = { "Group Chat Line", "Choose what your group reads when a break starts." },
-        doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
-        interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads if your last food or drink buff ends in combat." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
@@ -134,19 +148,14 @@ local function cleanMessage(text, default)
     return text:find("%S") and text or default
 end
 
-local function holdLine()
-    local message = HoldThePullDB and HoldThePullDB.message
-    if type(message) ~= "string" or message == "" then return enUS.defaultHold end
-    return message
-end
-
 local function warningMessage(name, seconds)
     if seconds then return enUS.timedWarning:format(name, seconds) end
     return enUS.warning:format(name)
 end
 
 local function chatHold(seconds)
-    local message = holdLine()
+    local message = HoldThePullDB and HoldThePullDB.message
+    if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
     if not seconds or not HoldThePullDB.chatTime then return message end
     local withTime = message .. enUS.timedChatSuffix:format(seconds)
     if #withTime > chatVisibleBytes then return message end

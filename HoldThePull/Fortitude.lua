@@ -43,7 +43,7 @@ local function match(aura, expectedSpell, previous, secretSpell)
 end
 
 local function findSpellAura(unit, spell, bySpell, secretSpell, previous)
-    if restricted(secretSpell, spell) then return end
+    if secretSpell and restricted(secretSpell, spell) then return end
     local aura = bySpell(unit, spell)
     if not isSecret(aura) and aura == nil then return false end
     return match(aura, spell, previous)
@@ -64,7 +64,7 @@ local function findAura(unit, expectedSpell, previous)
     elseif C_UnitAuras.GetBuffDataByIndex then
         local secretIndex = C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret
         for index = 1, 255 do
-            if restricted(secretIndex, unit, index, helpful) then
+            if secretIndex and restricted(secretIndex, unit, index, helpful) then
                 uncertain = true
             else
                 local aura = C_UnitAuras.GetBuffDataByIndex(unit, index, helpful)

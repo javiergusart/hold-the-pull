@@ -1,6 +1,7 @@
 local client = dofile("tests/client.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
+local generator = dofile("tests/generator.lua")
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
 local copySave = client.copySave
 local hold = "Hold the pull. Lin is eating/drinking."
@@ -27,21 +28,41 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end)
 end
 
-test("namesakes keep separate Hold intervals and Done pairings when both banners show the first name", function()
-    local w = new(nil, names)
-    w.regionalNames = true
-    local warning = "Hold the pull. Fern-Ash is eating/drinking."
-    w:receive("D3:a1:0", "Fern-Ash West-Wind")
-    w:receive("D3:a2:0", "Fern-Ash West-Wind")
-    w:receive("F1:a1", "Fern-Ash East")
-    w:receive("D3:b1:0", "Fern-Ash East")
-    expect(w.warnings, warning, warning)
-    w:receive("F1:b1", "Fern-Ash West-Wind")
-    w.showSurname = true
-    w:receive("F1:b1", "Fern-Ash East")
-    w:receive("F1:a1", "Fern-Ash West-Wind")
-    expect(w.warnings, warning, warning, done, done)
-    expect(w.sounds, 8959, 8959)
+test("198d4bf namesake Hold intervals and Done belong to the full roster identity", function()
+    local random = generator()
+    for _, route in ipairs({ "PARTY", "RAID" }) do
+        for flags = 0, 7 do
+            local same, show, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
+            local first = ({ "Fern-Ash", "Ana-Mai", "Ada" })[random(3)]
+            local west, east = { first, "West-Wind" }, { first, same and "West-Wind" or "East" }
+            local w = new(nil, function(world)
+                world.group, world.regionalNames, world.showSurname = route, true, show
+                world.roster.party1, world.roster.raid2 = west, west
+                world.roster.party2, world.roster.raid3 = east, east
+            end)
+            local a, b = table.concat(west, " "), table.concat(east, " ")
+            if reverse then a, b = b, a end
+            w:receive("D3:a1:0", a)
+            w:receive("D3:a2:0", a)
+            w:receive("F1:a1", b)
+            w:receive("D3:b1:0", b)
+            w:receive("F1:b1", a)
+            w.showSurname = not show
+            if same then
+                expect(w.warnings)
+                expect(w.sounds)
+            else
+                local warning = "Hold the pull. %s is eating/drinking."
+                local firstBanner = warning:format(show and a or first)
+                local secondBanner = warning:format(show and b or first)
+                expect(w.warnings, firstBanner, secondBanner)
+                w:receive("F1:b1", b)
+                w:receive("F1:a1", a)
+                expect(w.warnings, firstBanner, secondBanner, done, done)
+                expect(w.sounds, 8959, 8959)
+            end
+        end
+    end
 end)
 
 test("sender normalization happens before roster matching and cannot change a queued Done", function()
@@ -59,41 +80,38 @@ test("sender normalization happens before roster matching and cannot change a qu
     expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.", done)
 end)
 
-test("the viewer chooses surnames for peer banners and slash previews", function()
-    for _, row in ipairs({
-        { false, false, "Fern-Ash East", "Fern-Ash Vale" },
-        { false, true, "Fern-Ash East", "Fern-Ash Vale" },
-        { true, false, "Fern-Ash", "Fern-Ash" },
-        { true, true, "Fern-Ash East", "Fern-Ash Vale" },
-    }) do
-        local w = new(nil, names)
-        w.regionalNames, w.showSurname = row[1], row[2]
-        w:receive("D3:b1:7", "Fern-Ash East")
-        w.api.SlashCmdList.HTP("test")
-        expect(w.warnings, "Hold the pull. " .. row[3] .. " is eating/drinking, ready in about 7s.",
-            "Hold the pull. " .. row[4] .. " is eating/drinking.")
-        expect(w.markers)
-        expect(w.chat)
+for _, regional in ipairs({ false, true }) do
+    for _, show in ipairs({ false, true }) do
+        for _, combined in ipairs({ false, true }) do
+            local fix = "198d4bf surname preference"
+            if combined and regional then
+                fix = show and "c4a03b5 empty full lookup" or "d265ded combined first name"
+            end
+            test(("%s (regional=%s shown=%s combined=%s)"):format(fix, tostring(regional), tostring(show),
+                tostring(combined)), function()
+                local random = generator()
+                local w = new(nil, names)
+                local first = ({ "Fern-Ash", "Ana-Mai", "Ash" })[random(3)]
+                local suffix = ({ "West-Wind", "East", "Vale" })[random(3)]
+                w.roster.player, w.roster.party2 = { first, "Grey" }, { first, suffix }
+                w.roster.party1 = { first, "North" }
+                local fullPeer, fullSelf = first .. " " .. suffix, first .. " Grey"
+                w.regionalNames, w.showSurname = regional, show
+                if combined then w.api.NameUtil.GetUnitFirstName = w.api.GetUnitName end
+                local eta = random(60)
+                w:receive("D3:b1:" .. eta, fullPeer:upper())
+                if combined and regional and show then w.api.GetUnitName = function() return nil end end
+                w.api.SlashCmdList.HTP("test")
+                local full = not regional or show
+                local warning = ("Hold the pull. %s is eating/drinking, ready in about %ds."):format(
+                    full and fullPeer or first, eta)
+                expect(w.warnings, warning, "Hold the pull. " .. (full and fullSelf or first) .. " is eating/drinking.")
+                expect(w.markers)
+                expect(w.chat)
+            end)
+        end
     end
-end)
-
-test("a combined name from the first-name helper still respects hidden surnames", function()
-    local w = new(nil, names)
-    w.regionalNames = true
-    w.api.NameUtil.GetUnitFirstName = w.api.GetUnitName
-    w:receive("D3:b1:0", "Fern-Ash East")
-    w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash is eating/drinking.", "Hold the pull. Fern-Ash is eating/drinking.")
-end)
-
-test("the preview keeps a readable surname when the viewer requests full names", function()
-    local w = new(nil, names)
-    w.regionalNames, w.showSurname = true, true
-    w.api.NameUtil.GetUnitFirstName = w.api.GetUnitName
-    w.api.GetUnitName = function() return nil end
-    w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash Vale is eating/drinking.")
-end)
+end
 
 test("missing first-name helpers split a readable full name on the literal client separator", function()
     local w = new(nil, names)
@@ -138,19 +156,11 @@ test("a readable full roster match can receive while a different slot is unreada
     expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating/drinking.")
 end)
 
-test("a duplicate full roster identity cannot admit a Hold", function()
-    local w = new(nil, names)
-    w.roster.party2 = w.roster.party1
-    w:receive("D3:a1:0", "Fern-Ash West-Wind")
-    expect(w.warnings)
-    expect(w.sounds)
-end)
-
 test("unreadable sender or local identity cannot admit a Hold", function()
     local w = new(nil, names)
     local normalize = w.api.Ambiguate
-    for _, bad in ipairs({ secret, "", " ", " Fern-Ash East", "Fern-Ash East ", "Fern-Ash\tEast",
-        "Placeholder", ("a"):rep(129) }) do
+    for _, bad in ipairs({ secret, "", " ", "-", " Fern-Ash East", "Fern-Ash East ", "-Fern-Ash East",
+        "Fern-Ash East-", "Fern-Ash\tEast", "Fern-Ash\0East", "Placeholder", ("a"):rep(129) }) do
         w.roster.party2 = { bad }
         w.api.Ambiguate = function() return bad end
         w:receive("D3:a1:0", "Fern-Ash East")
@@ -281,7 +291,7 @@ local function taggedBreak(channel, home)
 end
 
 local function savedHold(channel, home, queued)
-    local payload, id = taggedBreak(channel, "Party-A")
+    local payload, id = taggedBreak(channel, home or "Party-A")
     local peer = new(nil, function(w) w.group = channel end)
     if home then peer:event("GROUP_JOINED", 1, home) end
     peer:receive(payload, "Lin")
@@ -295,15 +305,18 @@ local function savedHold(channel, home, queued)
     return copySave(peer.api.HoldThePullDB), "F1:" .. id, payload
 end
 
-test("receiver reload in the same named party preserves one silent Done", function()
-    local sender, payload, id = startTaggedBreak("PARTY", "Party-A")
+test("41ba0a2 open Hold survives reload before the original sender finishes", function()
+    local random = generator()
+    local home = "Party-" .. random(10000)
+    local sender, payload, id = startTaggedBreak("PARTY", home)
     local peer = new()
-    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:event("GROUP_JOINED", 1, home)
     peer:receive(payload, "Lin")
     expect(peer.warnings, hold)
     expect(peer.sounds, 8959)
+    peer:advance(random(30) / 8)
     peer:event("PLAYER_LOGOUT")
-    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading, w.serverNow = true, peer.serverNow end)
     sender:nextFrame()
     sender:buffs()
     local finish = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
@@ -312,7 +325,7 @@ test("receiver reload in the same named party preserves one silent Done", functi
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
     expect(peer.warnings)
-    peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:event("GROUP_JOINED", 1, home)
     peer:receive(finish, "Paz Other")
     peer:receive("F1:bad", "Lin")
     peer:receive(finish, "Lin", "RAID")
@@ -326,10 +339,13 @@ test("receiver reload in the same named party preserves one silent Done", functi
 end)
 
 for _, queued in ipairs({ false, true }) do
-    test("receiver reload honors combat when F1 arrives " .. (queued and "before" or "after") .. " reload", function()
-        local db, finish, payload = savedHold("RAID", "Party-A", queued)
+    local arrival = queued and "before" or "after"
+    test("41ba0a2 silent Done after combat when F1 arrives " .. arrival .. " reload", function()
+        local random = generator()
+        local home = "Party-" .. random(10000)
+        local db, finish, payload = savedHold("RAID", home, queued)
         local peer = new(db, function(w) w.group, w.combat = "RAID", true end, function(w, loaded)
-            w:event("GROUP_FORMED", 1, "Party-A")
+            w:event("GROUP_FORMED", 1, home)
             loaded()
             w:event("PLAYER_LOGIN")
             w:event("PLAYER_ENTERING_WORLD", false, true)
@@ -338,6 +354,8 @@ for _, queued in ipairs({ false, true }) do
         expect(peer.warnings)
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
+        expect(peer.warnings, done)
+        expect(peer.sounds)
         peer:receive(payload, "Lin")
         peer:receive(finish, "Lin")
         expect(peer.warnings, done)
@@ -347,22 +365,24 @@ end
 
 for _, change in ipairs({ "another home", "another route", "absent sender", "another receiver",
     "ordinary login", "unnamed original home", "departed during reload" }) do
-    test("receiver reload discards the receipt after " .. change, function()
-        local db, finish = savedHold("PARTY", change ~= "unnamed original home" and "Party-A")
+    test("416b193 receiver reload discards the receipt after " .. change, function()
+        local random = generator()
+        local home = "Party-" .. random(5000)
+        local db, finish = savedHold("PARTY", change ~= "unnamed original home" and home)
         local peer = new(db, function(w)
             if change == "another route" then w.group = "RAID" end
             if change == "absent sender" then w.roster.party1 = { "Lin", "South" } end
-            if change == "another receiver" then w.roster.player = { "Nox" } end
+            if change == "another receiver" then w.roster.player = { "Mira", "North" } end
         end, function(w, loaded)
-            if change == "departed during reload" then w:event("GROUP_LEFT", 1, "Party-A") end
-            w:event("GROUP_JOINED", 1, change == "another home" and "Party-B" or "Party-A")
+            if change == "departed during reload" then w:event("GROUP_LEFT", 1, home) end
+            w:event("GROUP_JOINED", 1, change == "another home" and "Party-B" or home)
             loaded()
             w:event("PLAYER_LOGIN")
             w:event("PLAYER_ENTERING_WORLD", change == "ordinary login", change ~= "ordinary login")
         end)
         peer:receive(finish, "Lin")
         peer.group, peer.roster.party1 = "PARTY", { "Lin" }
-        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:event("GROUP_JOINED", 1, home)
         peer:receive(finish, "Lin")
         expect(peer.warnings)
         expect(peer.sounds)
@@ -428,66 +448,51 @@ test("receiver reload saves no character names and consumes the open receipt", f
 end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
-    test(channel .. " receiver reload keeps a finished Hold quiet until its replay window ends", function()
-        local payload, _, finish = taggedBreak(channel, "Party-A")
-        local peer = new(nil, function(w) w.group = channel end)
-        peer:event("GROUP_JOINED", 1, "Party-A")
-        peer:receive(payload, "Lin")
-        peer:advance(5)
-        peer:receive(finish, "Lin")
-        peer:receive(payload, "Lin")
-        expect(peer.warnings, hold, done)
-        expect(peer.sounds, 8959)
-        peer:event("PLAYER_LOGOUT")
-        peer = new(copySave(peer.api.HoldThePullDB), function(w)
-            w.group, w.reloading, w.serverNow = channel, true, peer.serverNow + 2
-        end)
-        peer:event("GROUP_JOINED", 1, "Party-A")
-        peer:receive(finish, "Lin")
-        peer:receive(payload, "Lin")
-        expect(peer.sounds)
-        expect(peer.warnings)
-        peer:advance(8)
-        peer:receive(finish, "Lin")
-        expect(peer.warnings)
-        peer:receive(payload, "Lin")
-        peer:receive(finish, "Lin")
-        expect(peer.warnings, hold, done)
-        expect(peer.sounds, 8959)
-    end)
-
-    test(channel .. " receiver reload preserves the finished Hold interval across server clock ticks", function()
-        local payload, _, finish = taggedBreak(channel, "Party-A")
-        local function clock(w, now)
-            w.group, w.now, w.serverNow = channel, now, 1000000 + now
-            w.api.GetServerTime = function() return math.floor(w.serverNow) end
-        end
-        local function replay(logoutAt, reloadAt)
+    for _, gap in ipairs({ "same tick", "next tick", "clock reset" }) do
+        local fix = gap == "clock reset" and "616e2ec" or "95420f3"
+        test(channel .. " " .. fix .. " finished Hold replay at ten seconds after " .. gap, function()
+            local random = generator()
+            local payload, _, finish = taggedBreak(channel, "Party-A")
+            local finishedAt = gap == "clock reset" and random(5) or random(40) / 8
+            local whole = math.ceil(finishedAt) + 1
+            local logoutAt = gap == "clock reset" and finishedAt or whole + (gap == "next tick" and 7 or 1) / 8
+            local reloadAt = logoutAt + (gap == "clock reset" and 2 or 0.25)
+            local function clock(w, now)
+                w.group, w.now, w.serverNow = channel, now, 1000000 + now
+                w.api.GetServerTime = function() return math.floor(w.serverNow) end
+            end
             local peer = new(nil, function(w) clock(w, 0) end)
             peer:event("GROUP_JOINED", 1, "Party-A")
             peer:receive(payload, "Lin")
-            peer:advance(2.75)
+            peer:advance(finishedAt)
             peer:receive(finish, "Lin")
+            peer:receive(payload, "Lin")
             expect(peer.warnings, hold, done)
-            peer:advance(logoutAt - 2.75)
+            expect(peer.sounds, 8959)
+            peer:advance(logoutAt - finishedAt)
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w)
                 clock(w, reloadAt)
+                if gap == "clock reset" then w.now = 0 end
                 w.reloading = true
             end)
             peer:event("GROUP_JOINED", 1, "Party-A")
-            peer:advance(12.625 - reloadAt)
+            peer:receive(payload, "Lin")
+            expect(peer.warnings)
+            peer:advance(finishedAt + 9.875 - reloadAt)
+            peer:receive(finish, "Lin")
             peer:receive(payload, "Lin")
             expect(peer.warnings)
             expect(peer.sounds)
             peer:advance(0.125)
+            peer:receive(finish, "Lin")
+            expect(peer.warnings)
             peer:receive(payload, "Lin")
-            expect(peer.warnings, hold)
+            peer:receive(finish, "Lin")
+            expect(peer.warnings, hold, done)
             expect(peer.sounds, 8959)
-        end
-        replay(3.875, 4.125)
-        replay(3.125, 3.875)
-    end)
+        end)
+    end
 end
 
 test("receiver reload restores a late sender's finished Hold alongside another sender's open Hold", function()
@@ -515,18 +520,22 @@ test("receiver reload restores a late sender's finished Hold alongside another s
     expect(peer.sounds)
 end)
 
-test("learning the home keeps live replay protection and saves only Holds seen in the named group", function()
-    local first, second = "D3:dd0123456789abcdef:0", "D3:dd0123456789abcdee:0"
+test("ac3b93b learning the home keeps live replay and saves only named-group Holds", function()
+    local random = generator()
+    local prefix = ("dd%d%012x"):format(random(8), random(100000))
+    local first, secondID = "D3:" .. prefix .. "01:0", prefix .. "02"
+    local second = "D3:" .. secondID .. ":0"
     local peer = new()
     peer:receive(first, "Lin")
     peer:event("GROUP_JOINED", 1, "Party-A")
+    peer:advance(random(8) / 8)
     peer:receive(second, "Lin")
     peer:receive(first, "Lin")
     expect(peer.sounds, 8959, 8959)
-    peer:receive("F1:dd0123456789abcdee", "Lin")
+    peer:receive("F1:" .. secondID, "Lin")
     expect(peer.warnings, hold, hold, done)
     peer:event("PLAYER_LOGOUT")
-    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
+    peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading, w.serverNow = true, peer.serverNow end)
     peer:event("GROUP_JOINED", 1, "Party-A")
     peer:receive(second, "Lin")
     expect(peer.warnings)
@@ -569,7 +578,8 @@ test("receiver reload retains the sender's remaining capacity for distinct Holds
     expect(peer.sounds, 8959, 8959)
 end)
 
-test("receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
+test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
+    local random = generator()
     local sender, first = startTaggedBreak("PARTY", "Party-A")
     sender:nextFrame()
     sender:buffs()
@@ -588,14 +598,14 @@ test("receiver reload keeps the current Hold when a recent earlier Hold repeats"
     peer:receive(second, "Lin")
     expect(peer.warnings, hold, done, hold)
     peer:event("PLAYER_LOGOUT")
-    for _, elapsed in ipairs({ 2, 11 }) do
+    for _, elapsed in ipairs({ random(7), 10 + random(9) }) do
         local fresh = new(copySave(peer.api.HoldThePullDB), function(w)
             w.reloading, w.serverNow = true, peer.serverNow + elapsed
         end)
         fresh:event("GROUP_JOINED", 1, "Party-A")
         fresh:receive(first, "Lin")
         fresh:receive(secondDone, "Lin")
-        if elapsed == 2 then
+        if elapsed < 8 then
             expect(fresh.warnings, done)
             expect(fresh.sounds)
         else
@@ -1089,4 +1099,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 77)
+report("Roster security scenarios", 83)

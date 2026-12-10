@@ -1,4 +1,5 @@
 local client = dofile("tests/client.lua")
+local generator = dofile("tests/generator.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local function noop() end
@@ -948,4 +949,123 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     end
 end)
 
-report("What's New", 45)
+for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
+    test("9d6abd1 What's New shows each read version once across " .. initial .. " saves", function()
+        local random = generator()
+        local versions = { "1.1.0", "1.1.1", ("1.%d.%d"):format(1 + random(6), random(20)) }
+        local last = initial ~= "fresh" and versions[1] or nil
+        local seen, db = {}, nil
+        if last then
+            seen[last] = true
+            db = { lastSeenVersion = last }
+        end
+        if initial == "version history" then
+            db.seenVersions = { [versions[3]] = true }
+            seen[versions[3]] = true
+        end
+
+        local function login(version, hidden, combat, reveal)
+            local w = session(db, version)
+            if hidden then w.api.UIParent:Hide() end
+            w.load()
+            if combat then client.setCombat(w, true) end
+            if not db then
+                db = w.api.HoldThePullDB
+                seen[version], last = true, version
+            end
+            w:login()
+            w:advance(5)
+            assert(w:visible() == (not seen[version] and not hidden and not combat))
+            assert(db.lastSeenVersion == last)
+            if combat then client.setCombat(w, false) end
+            if hidden and reveal then w.api.UIParent:Show() end
+
+            local visible = not seen[version] and (not hidden or reveal)
+            w:advance(1)
+            assert(w:visible() == visible)
+            assert(db.lastSeenVersion == last)
+            w:advance(5)
+            if visible then seen[version], last = true, version end
+            assert(db.lastSeenVersion == last)
+            for _, candidate in ipairs(versions) do
+                assert((db.seenVersions[candidate] == true) == (seen[candidate] == true))
+            end
+            w:event("PLAYER_LOGOUT")
+            db = client.copySave(db)
+        end
+
+        local initialDB, initialSeen, initialLast = client.copySave(db), client.copySave(seen), last
+        for _, first in ipairs({ versions[1], versions[2] }) do
+            for _, second in ipairs({ versions[1], versions[2] }) do
+                for _, third in ipairs({ versions[1], versions[2] }) do
+                    db, seen, last = client.copySave(initialDB), client.copySave(initialSeen), initialLast
+                    login(first, false, false)
+                    login(second, false, false)
+                    login(third, false, false)
+                end
+            end
+        end
+        db, seen, last = initialDB, initialSeen, initialLast
+        login(versions[1], false, false)
+        login(versions[2], true, true, false)
+        login(versions[1], false, false)
+        login(versions[2], true, true, true)
+        login(versions[2], false, false)
+        login(versions[1], false, false)
+        for _ = 1, 12 do login(versions[random(#versions)], random(2) == 1, random(2) == 1, random(2) == 1) end
+    end)
+end
+
+local interruptions = {
+    { "combat", function(w) client.setCombat(w, true) end, function(w) client.setCombat(w, false) end },
+    { "loading", function(w) w:event("LOADING_SCREEN_ENABLED") end,
+        function(w) w:event("LOADING_SCREEN_DISABLED") end },
+    { "hidden UI", function(w) w.api.UIParent:Hide() end, function(w) w.api.UIParent:Show() end },
+    { "Settings close", function(w)
+        w.api.SlashCmdList.HTP("")
+        w:closeSettings()
+    end, function(w) w.api.GameMenuFrame:Hide() end },
+    { "game closes special windows", function(w) assert(w:closeSpecialWindows()) end,
+        function(w)
+            w:event("PLAYER_ENTERING_WORLD", false, false)
+            w:advance(5)
+        end },
+}
+
+local readingCases = 0
+for _, mode in ipairs({ "automatic", "manual" }) do
+    for _, elapsed in ipairs({ 0, 2.5, 4.875 }) do
+        for _, interruption in ipairs(interruptions) do
+            readingCases = readingCases + 1
+            local cause, blockReading, restoreReading = unpack(interruption)
+            test(("NOTES-READING %s / %gs / %s"):format(mode, elapsed, cause), function()
+                local w = upgrade()
+                w:login()
+                if mode == "manual" then w:manual() else w:advance(5) end
+                w:advance(elapsed)
+                assert(w:visible())
+                assertUnseen(w, "1.1.0", "1.0.0")
+
+                blockReading(w)
+                w:advance(6)
+                assert(not w:visible())
+                assertUnseen(w, "1.1.0", "1.0.0")
+
+                restoreReading(w)
+                local delay = 0
+                while not w:visible() and delay < 1 do
+                    w:advance(0.125)
+                    delay = delay + 0.125
+                end
+                assert(w:visible() and #w.windows == 1)
+                w:advance(4.75)
+                assertUnseen(w, "1.1.0", "1.0.0")
+                w:advance(0.25)
+                assertSeen(w, "1.1.0")
+            end)
+        end
+    end
+end
+assert(readingCases == 30)
+
+report("What's New", 48 + readingCases)
