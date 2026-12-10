@@ -1484,9 +1484,10 @@ local function observe(event, setting, update, readings)
         or (state and state.delivery)
     local boundary = boundaries[event]
     local db = HoldThePullDB
-    if (next(suspendedFinishes) or (state and state.delivery and state.delivery.route == "INSTANCE_CHAT"))
-        and not groupEvents[event] then
-        channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership(), suspendedFinishes)
+    local currentDelivery = state and state.delivery
+    if not groupEvents[event] and (next(suspendedFinishes)
+        or (currentDelivery and (currentDelivery.markerRoute or currentDelivery.route) == "INSTANCE_CHAT")) then
+        channels.observeInstanceRoster(currentDelivery, channels.instanceMembership(), suspendedFinishes)
     end
     if not state and not scan and not (retiredDrink and boundary) then return end
     if not state and event == "SETTINGS" and not next(suspendedFinishes) then return end
@@ -1801,6 +1802,7 @@ save = function(watchWindow)
     if delivery then delivery.tracked.breakExpiry = state.expiry or false end
     local route = delivery and delivery.route
     local markerRoute, markerInstance = delivery and delivery.markerRoute, delivery and delivery.markerInstance
+    local markerRoster = markerInstance and delivery.markerRoster
     local marker = delivery and delivery.marker
     if (markerRoute or route) == "INSTANCE_CHAT" and not markerInstance then marker = nil end
     local bannerOnly = delivery and delivery.bannerOnly
@@ -1831,6 +1833,7 @@ save = function(watchWindow)
     local observedSpells = retiredDrink and drinkSpellObservations
     if previous and previous.finished == finished and previous.route == route and previous.marker == marker
         and previous.markerRoute == markerRoute and previous.markerInstance == markerInstance
+        and previous.markerRoster == markerRoster
         and previous.bannerOnly == bannerOnly
         and previous.native == native and previous.home == home and previous.away == away
         and previous.interrupted == interrupted and previous.mealCombat == mealCombat
@@ -1860,7 +1863,7 @@ save = function(watchWindow)
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
-        bannerOnly = bannerOnly, native = native, home = home, away = away,
+        markerRoster = markerRoster, bannerOnly = bannerOnly, native = native, home = home, away = away,
         interrupted = interrupted, mealCombat = mealCombat,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -2249,6 +2252,9 @@ local function restoreDelivery(resume)
     end
     if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
+    end
+    if delivery.markerInstance and not delivery.away and comms.validId(resume.markerRoster) then
+        delivery.markerRoster, delivery.markerRestored = resume.markerRoster, true
     end
     if route == "INSTANCE_CHAT" then
         channels.restoreInstanceDelivery(delivery, resume.instance, resume.pendingInstanceJoin)
