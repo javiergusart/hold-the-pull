@@ -272,6 +272,28 @@ test("an eventless renewal keeps the icon until the refreshed deadline", functio
     check(not w:visible(2))
 end)
 
+test("a removed Fortitude and its replacement can arrive in one update", function()
+    for _, lookup in ipairs({ "direct", "indexed" }) do
+        for _, added in ipairs({ false, true }) do
+            local w = world()
+            if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+            w.units.party1.auras = { aura(1243, 42, 2) }
+            w.refresh()
+            w.game:advance(2)
+            check(not w:visible(2))
+            local recast = aura(1243, secret, secret)
+            w.units.party1.auras = { recast }
+            w.event("UNIT_AURA", "party1", {
+                removedAuraInstanceIDs = { 17, 42 },
+                addedAuras = added and { recast } or nil,
+            })
+            check(w:visible(2))
+            w:icon(2):OnEnter()
+            check(w.tooltip.owner == nil)
+        end
+    end
+end)
+
 test("an expired row cannot mask a live replacement rank", function()
     for _, lookup in ipairs({ "direct", "indexed" }) do
         local w = world()
@@ -836,4 +858,4 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 29)
+report(("Fortitude scenarios (%d checks)"):format(checks), 30)
