@@ -25,7 +25,6 @@ Comms.lua
 ThankBuffers.lua
 Runtime.lua
 Access.lua
-Fortitude.lua
 Minimap.lua
 SettingsMessage.lua
 SettingsMessage.xml

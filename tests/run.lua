@@ -80,7 +80,7 @@ test("native settings are in their approved sections with their labels and defau
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        { "thankBuffers", "Thank Buffers", false }, { "fortitude", "Show Fortitude Icon", false },
+        { "thankBuffers", "Thank Buffers", false },
     }
     local option = w.option
     expect(w.registeredCategories, "HoldThePull")
@@ -97,7 +97,7 @@ test("native settings are in their approved sections with their labels and defau
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
         "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Thank Buffers", "Show Fortitude Icon")
+        "[Extras]", "Thank Buffers")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
     assert(count == #approved)
@@ -130,12 +130,6 @@ test("native settings are in their approved sections with their labels and defau
     local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
     assert(compartment:find("below the minimap's day/night icon", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
-    local fortitude = settings.findRow(option, "Show Fortitude Icon").tooltip
-    assert(fortitude:find("Power Word: Fortitude or Prayer of Fortitude", 1, true)
-        and fortitude:find("inside the top-right corner", 1, true)
-        and fortitude:find("Blizzard raid-style party frame", 1, true)
-        and fortitude:find("WoW's buff tooltip, with time left when available.", 1, true)
-        and fortitude:find("The icon can stay visible if WoW can't show the tooltip in combat.", 1, true))
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()
@@ -374,6 +368,18 @@ local function reloadUpgrade(w)
     end)
 end
 
+test("upgrading clears the retired Fortitude setting on load and reload", function()
+    for _, enabled in ipairs({ false, true }) do
+        local w = new({ fortitude = enabled, thankBuffers = true })
+        assert(w.api.HoldThePullDB.fortitude == nil)
+        assert(w.option.settings.thankBuffers:GetValue() == true)
+
+        w = reloadUpgrade(w)
+        assert(w.api.HoldThePullDB.fortitude == nil)
+        assert(w.option.settings.thankBuffers:GetValue() == true)
+    end
+end)
+
 test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
     local w = new(client.copySave(v100Save), function(world)
         world.group, world.insufficient = nil, true
@@ -382,9 +388,7 @@ test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on
         expectUpgradedSettings(world, false, false)
         expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
         assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
-        assert(settings.findRow(world.option, "Show Fortitude Icon").kind == "checkbox")
         assert(world.option.settings.showWhatsNew:GetValue() == true)
-        assert(world.option.settings.fortitude:GetValue() == false)
     end
 
     checkSettings(w)
@@ -412,7 +416,6 @@ test("v1.0.0 upgrade keeps edited controls and chat lines across reload", functi
         row.Editor:ClearFocus()
     end
     w:set("showWhatsNew", false)
-    w:set("fortitude", true)
     w:set("minimap", true)
 
     w = reloadUpgrade(w)
@@ -424,7 +427,6 @@ test("v1.0.0 upgrade keeps edited controls and chat lines across reload", functi
     expectUpgradedSettings(w, false, true)
     expectUpgradeChatEditors(w, doneText, interruptedText)
     assert(w.option.settings.showWhatsNew:GetValue() == false)
-    assert(w.option.settings.fortitude:GetValue() == true)
 
     w:buffs(w:drink(1, 30))
     w:nextFrame()
@@ -2365,4 +2367,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 169)
+report("Settings and messaging scenarios", 170)

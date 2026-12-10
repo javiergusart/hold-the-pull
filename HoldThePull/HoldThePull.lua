@@ -75,14 +75,11 @@ if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
     addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
 end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
-addon.registerOptionalEvent(frame, "UNIT_IN_RANGE_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
     whatsNew.onEvent(event)
     if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
-    addon.fortitude.onEvent(event, arg1, ...)
-    if event == "UNIT_IN_RANGE_UPDATE" then return end
     if startup then
         if event == "GROUP_ROSTER_UPDATE" then
             startup.sawRoster, startup.roster = true, addon.channels.route()
@@ -122,7 +119,6 @@ end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
     local freshInstall = settings.load()
-    addon.fortitude.refresh()
     whatsNew.load(freshInstall)
     runtime.initialize()
     SLASH_HTP1 = "/htp"

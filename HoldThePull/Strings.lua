@@ -93,12 +93,6 @@ enUS.sections = {
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " Skips battlegrounds and ignores buffs from nearby auras and totems." },
-        { "fortitude", false, "Show Fortitude Icon",
-            "See who has Power Word: Fortitude or Prayer of Fortitude. This setting starts off."
-                .. " The icon appears inside the top-right corner of each buffed player's Blizzard"
-                .. " raid-style party frame."
-                .. " Hover over the icon to see WoW's buff tooltip, with time left when available."
-                .. " The icon can stay visible if WoW can't show the tooltip in combat." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes. The saved line is visible text, so this is the cap.
