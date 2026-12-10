@@ -1511,6 +1511,7 @@ local function categoryClient(home, instance, db, change, startup)
     return new(db, function(w)
         w.group = home or (instance and "INSTANCE_CHAT")
         local groups = { [1] = home, [2] = instance }
+        w.groups = groups
         w.api.IsInGroup = function(category) return groups[category or 1] ~= nil end
         w.api.IsInRaid = function(category) return groups[category or 1] == "RAID" end
         w.api.GetNumGroupMembers = function(category)
@@ -1576,6 +1577,31 @@ test("instance banner finishes after a reload with the same instance audience", 
     end
 end)
 
+test("leaving the home party before reload preserves the instance finish", function()
+    for _, interrupted in ipairs({ false, true }) do
+        local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        w:nextFrame()
+        w.groups[1], w.group = nil, "INSTANCE_CHAT"
+        w:event("GROUP_LEFT", 1, "Home")
+        w:event("GROUP_ROSTER_UPDATE")
+        w:event("PLAYER_LOGOUT")
+        w = categoryClient(nil, "PARTY", w.api.HoldThePullDB, function(world)
+            world.zone, world.reloading, world.auras = "party", true, { world:drink() }
+        end)
+        w:nextFrame()
+        if interrupted then setCombat(w, true) end
+        w:buffs()
+        if interrupted then setCombat(w, false) end
+        w:advance(2)
+        expect(w.markers, "INSTANCE_CHAT " .. (interrupted and "I1:" or "F1:") .. id)
+        expect(w.chat)
+    end
+end)
+
 test("inside an instance, public Hold and Done stay at home and the banners go to the instance", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
@@ -1592,7 +1618,7 @@ end)
 
 test("a restricted instance banner finish stays pending after home Done", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
-        "reload during next break" }) do
+        "reload during next break", "roster becomes readable" }) do
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
         w:event("GROUP_JOINED", 1, "Home")
         w:event("GROUP_JOINED", 2, "Instance-A")
@@ -1619,10 +1645,11 @@ test("a restricted instance banner finish stays pending after home Done", functi
             lines[#lines + 1] = "PARTY " .. hold
             w:nextFrame()
         end
-        if path == "reload" or path == "reload during next break" then
+        if path == "reload" or path == "reload during next break" or path == "roster becomes readable" then
             w:event("PLAYER_LOGOUT")
             w = categoryClient("PARTY", "PARTY", w.api.HoldThePullDB, function(world)
                 world.zone, world.reloading, world.addonRestricted = "party", true, true
+                if path == "roster becomes readable" then world.roster.party1 = { secret } end
                 if nextBreak then world.auras = { world:drink(2) } end
             end)
             lines, markers = {}, {}
@@ -1637,6 +1664,11 @@ test("a restricted instance banner finish stays pending after home Done", functi
         expect(w.markers, unpack(markers))
         w.addonRestricted, w.markerFailure = false, nil
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if path == "roster becomes readable" then
+            expect(w.markers)
+            w.roster.party1 = { "Lin" }
+            w:event("GROUP_ROSTER_UPDATE")
+        end
         w:advance(2)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         if path ~= "different instance" and path ~= "lockdown result" then
@@ -2825,4 +2857,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 191)
+report("Settings and messaging scenarios", 192)

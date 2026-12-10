@@ -2275,7 +2275,7 @@ local function restoreDelivery(resume)
     if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
-    if (delivery.markerRoute or route) == "INSTANCE_CHAT" and not delivery.away
+    if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then
         delivery.markerRoster, delivery.markerRestored = resume.markerRoster, true
     end

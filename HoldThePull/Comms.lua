@@ -203,20 +203,30 @@ local function retryHold(delivery, active)
 end
 
 local function pairedMarkerRoute(delivery, channel)
-    if not delivery.marker or (not delivery.interrupted and not HoldThePullDB.sendBanner) then return end
+    if not delivery.marker or (not delivery.interrupted and not HoldThePullDB.sendBanner) then return false end
     local route = delivery.markerRoute or delivery.route
     if route ~= "INSTANCE_CHAT" then
         if route == channel and group.homeRosterRoute() == route then return route end
-    elseif group.instanceMembership() == true and not instanceJoinPending then
-        if knownInstance and delivery.markerInstance == knownInstance then return route end
-        -- A reload can lack a join event. Use the original roster until an instance change is observed.
-        local needsRoster = not delivery.markerInstance and delivery.markerGeneration == instanceGeneration
-            or (delivery.markerRestored and not knownInstance and instanceGeneration == 0)
-        if needsRoster and delivery.markerRoster
-            and rosterFingerprint(route) == delivery.markerRoster then
-            return route
-        end
+        return false
     end
+    local member = group.instanceMembership()
+    if member == nil or instanceJoinPending then return end
+    if not member then return false end
+    if knownInstance and delivery.markerInstance then
+        if delivery.markerInstance == knownInstance then return route end
+        return false
+    end
+    -- A reload can lack a join event. Use the original roster until an instance change is observed.
+    local needsRoster = not delivery.markerInstance and delivery.markerGeneration == instanceGeneration
+        or (delivery.markerRestored and not knownInstance and instanceGeneration == 0)
+    if needsRoster and delivery.markerRoster then
+        local roster = rosterFingerprint(route)
+        if not roster then return end
+        if roster == delivery.markerRoster then return route end
+        return false
+    end
+    if delivery.markerInstance and not knownInstance and instanceGeneration == 0 then return end
+    return false
 end
 
 local function finishSeparateBanner(delivery)
@@ -225,7 +235,7 @@ local function finishSeparateBanner(delivery)
     if route then
         return sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
     end
-    return false, false
+    if route == false then return false, false end
 end
 
 local function clearInterrupted(delivery, channel)
@@ -237,6 +247,7 @@ local function clearInterrupted(delivery, channel)
     if markerRoute then
         return sendMarker(markerRoute, "I1:" .. delivery.marker)
     end
+    if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
 local function done(delivery, channel)
@@ -256,7 +267,7 @@ local function done(delivery, channel)
         return true
     end
     if marker then return sendMarker(markerRoute, "F1:" .. marker) end
-    if delivery.route == "INSTANCE_CHAT" and delivery.marker then return false, false end
+    if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
 local function recipientBannersEnabled()
