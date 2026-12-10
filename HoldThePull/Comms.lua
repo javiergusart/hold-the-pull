@@ -182,7 +182,7 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estima
 end
 
 local function interruptChat(delivery, channel, liveCombat)
-    if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
+    if delivery.bannerOnly or (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage)
         or not group.textEnabled(channel) or not restrictionAllows("InChatMessagingLockdown") then return end
     local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage

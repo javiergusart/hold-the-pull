@@ -1823,9 +1823,9 @@ save = function(watchWindow)
     if delivery then delivery.tracked.breakExpiry = state.expiry or false end
     local route = delivery and delivery.route
     local markerRoute, markerInstance = delivery and delivery.markerRoute, delivery and delivery.markerInstance
-    local markerRoster = markerInstance and delivery.markerRoster
+    local markerRoster = delivery and delivery.markerRoster
     local marker = delivery and delivery.marker
-    if (markerRoute or route) == "INSTANCE_CHAT" and not markerInstance then marker = nil end
+    if (markerRoute or route) == "INSTANCE_CHAT" and not (markerInstance or markerRoster) then marker = nil end
     local bannerOnly = delivery and delivery.bannerOnly
     local native = delivery and delivery.native
     local interrupted, mealCombat = delivery and delivery.interrupted, delivery and delivery.mealCombat
@@ -1938,12 +1938,12 @@ local function importBreak(db)
     end
 end
 
-local function validDelivery(route, marker, native, markerInstance)
+local function validDelivery(route, marker, native, markerInstance, markerRoster)
     if isSecret(route) or isSecret(marker) or isSecret(native) or not routes[route]
         or not (native == nil or type(native) == "boolean") then return end
     if native then return route == "RAID" and marker == nil end
-    return marker == nil
-        or ((route ~= "INSTANCE_CHAT" or channels.validHomeID(markerInstance)) and comms.validId(marker))
+    return marker == nil or (comms.validId(marker) and
+        (route ~= "INSTANCE_CHAT" or channels.validHomeID(markerInstance) or comms.validId(markerRoster)))
 end
 
 local function loadResume(db)
@@ -1965,7 +1965,7 @@ local function loadResume(db)
         resume.finished, resume.rearm = true, "clear"
         return resume
     end
-    if validDelivery(route, marker, native, resume.markerInstance) then return resume end
+    if validDelivery(route, marker, native, resume.markerInstance, resume.markerRoster) then return resume end
 end
 
 local function initialize()
@@ -2275,7 +2275,8 @@ local function restoreDelivery(resume)
     if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
     end
-    if delivery.markerInstance and not delivery.away and comms.validId(resume.markerRoster) then
+    if (delivery.markerRoute or route) == "INSTANCE_CHAT" and not delivery.away
+        and comms.validId(resume.markerRoster) then
         delivery.markerRoster, delivery.markerRestored = resume.markerRoster, true
     end
     if route == "INSTANCE_CHAT" then
@@ -2343,7 +2344,8 @@ local function restore(reloading)
     if not isSecret(deferred) and type(deferred) == "table" then
         for _, record in pairs(deferred) do
             if not isSecret(record) and type(record) == "table"
-                and validDelivery(record.route, record.marker, record.native, record.markerInstance) then
+                and validDelivery(record.route, record.marker, record.native,
+                    record.markerInstance, record.markerRoster) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
                 local pending, expiry = restoreDelivery(record)
                 local doneAt = localDeadline(record.doneServerAt, record.doneAt)
