@@ -32,11 +32,11 @@ Groupmates on 1.1.0 can see the matching Hold banner disappear without a new ban
 
 ## Who sees the alert
 
-Hold uses party or raid chat for your regular group. It uses instance chat when that's your only group. Under **Where It's Active**, **Open World**, **Dungeons**, and **Raids** start on. They control the alerts you send and the addon banners you see in each zone. Break alerts stay quiet in battlegrounds and arenas.
+Hold can use enabled party or raid chat in your regular group. If an instance group is your only group, the same settings control whether Hold goes to instance chat. Under **Where It's Active**, **Open World**, **Dungeons**, and **Raids** start on. They control the alerts you send and the addon banners you see in each zone. Break alerts stay quiet in battlegrounds and arenas.
 
 If WoW allows it, groupmates with the addon can see a Hold banner in your regular party or raid. Under **Banners**, **Send Banner to Group**, **Show Banners From Others**, **Banner Countdown**, and **Play Sound With Banner** start on. A Hold that reaches you during combat skips the banner and sound. If you saw the Hold earlier, a matching Done banner can appear silently after combat when the sender has ordinary group chat off and uses banners for Done.
 
-Under **Chat**, **Party Chat Line** and **Raid Chat in Raids** start on. **Raid Warning When Lead or Assist** starts off. Turn it on to use an available raid warning if you lead or assist a regular raid.
+Under **Chat**, **Party Chat Line** and **Raid Chat in Raids** start on. **Raid Warning When Lead or Assist** starts off. If you turn it on and lead or assist a regular raid, Hold can use a raid warning. That Hold skips ordinary raid chat and the addon banner. Done uses ordinary raid chat when it's on. With raid chat off, Done can follow the original warning if you still lead or assist that raid.
 
 ![An illustrated Hold banner above the party chat message.](https://media.forgecdn.net/attachments/description/null/description_4d901122-316d-40b7-925a-323cd0939f02.png)
 
