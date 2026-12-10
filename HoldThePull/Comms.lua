@@ -223,9 +223,7 @@ local function finishSeparateBanner(delivery)
     if not delivery.markerRoute or not restrictionAllows("InChatMessagingLockdown") then return end
     local route = pairedMarkerRoute(delivery)
     if route then
-        local sent, result = sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
-        if result and result == Enum.SendAddonMessageResult.AddOnMessageLockdown then return end
-        return sent, result
+        return sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
     end
     return false, false
 end

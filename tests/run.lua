@@ -1632,7 +1632,9 @@ test("a restricted instance banner finish stays pending after home Done", functi
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(2)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if path ~= "different instance" then markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id end
+        if path ~= "different instance" and path ~= "lockdown result" then
+            markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id
+        end
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
         assert(w.blockedCalls == 0)
