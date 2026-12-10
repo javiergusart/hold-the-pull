@@ -1815,6 +1815,38 @@ end)
 
 local interrupted = "Break interrupted, back in the fight."
 
+for _, restrictionFirst in ipairs({ true, false }) do
+    local first = restrictionFirst and "restriction update" or "combat exit"
+    test("OPEN-WORLD REPRO hidden loss with " .. first .. " first stays quiet", function()
+        local w = immediate()
+        w.zone = "none"
+        w:buffs(w:drink(81, 30))
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        w.aurasSecret = true
+        client.setCombat(w, true)
+        w:buffs()
+        w:advance(4)
+        expect(w.chat, hold)
+
+        w.combat = false
+        if restrictionFirst then
+            w.aurasSecret = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        w:event("PLAYER_REGEN_ENABLED")
+        if not restrictionFirst then
+            w.aurasSecret = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        fullUpdate(w)
+        w:advance(1)
+        expect(w.chat, hold)
+        expect(w.markers, start, "PARTY I1:" .. id)
+    end)
+end
+
 test("the natural expiry check confirms readable loss once without an aura event", function()
     for _, evidence in ipairs({ "gone", "expired slot", "hidden", "unreported renewal", "reported renewal" }) do
         local w = immediate()
@@ -2744,4 +2776,4 @@ test("Done and Interrupted settings independently control chat and finish marker
     end
 end)
 
-report("Break finish scenarios", 230 + interruptionCases)
+report("Break finish scenarios", 232 + interruptionCases)
