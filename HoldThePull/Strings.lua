@@ -21,6 +21,7 @@ local enUS = {
     manaPercent = "%d%%",
     resetMessage = "Reset",
     resetMessageTooltip = "Restore the default text for this chat line outside combat.",
+    skippedNotesHint = "Turning this off skips the current version. Turn it back on for the next unread update.",
     preview = "Preview Banner",
     previewButton = "Test",
     previewTooltip = "Show a Hold banner on your screen. It plays a sound if Play Sound With Banner is on.",
@@ -40,8 +41,7 @@ enUS.sections = {
             "Announce new breaks, show groupmates' banners and use the Extras you turned on."
                 .. " Turning this off lets a break you already announced send its finish." },
         { "showWhatsNew", true, "Show What's New",
-            "Show unread notes after an update. Turning this off skips the current version."
-                .. " Turn it back on for the next unread update. Read the current notes anytime with /htp whatsnew." },
+            "Show unread notes after an update. You can always ask to read them with /htp whatsnew." },
     },
     { name = "Announcements",
         { "drinks", true, "Announce When Drinking",
