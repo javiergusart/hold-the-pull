@@ -99,7 +99,8 @@ enUS.sections = {
     { name = "Extras",
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
-                .. " Skips battlegrounds and ignores buffs from nearby auras and totems." },
+                .. " Skips battlegrounds and ignores buffs from nearby auras and totems."
+                .. " If /thank gives an error, Thank Buffers can try again on the next buff from that player." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.

@@ -36,6 +36,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Find the addon compartment under the minimap's day/night icon. Left-click either shortcut for Settings. Right-click to toggle new alerts.
 - **Show What's New** starts on and opens unread notes after an update. A fresh install skips the pop-up.
 - **Thank Buffers** starts off. Turn it on to try `/thank` when another player buffs you, even when you're solo. It skips nearby auras, totem buffs, and battlegrounds.
+- If /thank gives an error, Thank Buffers can try again on the next buff from that player.
 
 ## See your Fortitude on raid-style frames
 
