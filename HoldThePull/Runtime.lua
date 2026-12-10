@@ -1240,12 +1240,14 @@ local function checkEnd(owner, readings, event, now, combat)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
+    local hiddenBeforeCombat = delivery.hiddenBeforeCombat
+    delivery.hiddenBeforeCombat = combat == false and not clearScan or nil
     local combatBoundary = event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
     local mealCombat = delivery.mealCombat
     if combat ~= false or combatBoundary or mealCombat then
         if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
             confirmInterruption(owner)
-            return combat == true and event ~= "PLAYER_REGEN_ENABLED" and mealCombat ~= "gap"
+            return combat == true and event ~= "PLAYER_REGEN_ENABLED" and mealCombat ~= "gap" and not hiddenBeforeCombat
         end
         -- A readable active meal establishes a new baseline after a restriction or combat exit.
         if clearScan and observation.live then
@@ -2226,7 +2228,8 @@ end
 local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
-    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
+    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked,
+        hiddenBeforeCombat = true }
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
@@ -2478,6 +2481,7 @@ local function onEvent(event, unit, detail)
             state.resuming, state.proofRetryUntil, state.refill = true, nil, nil
         end
         local delivery = state and state.delivery
+        if delivery then delivery.hiddenBeforeCombat = true end
         if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end
         return
     elseif event == "PLAYER_ENTERING_WORLD" then

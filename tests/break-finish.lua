@@ -1865,6 +1865,24 @@ for _, restrictionFirst in ipairs({ true, false }) do
     end)
 end
 
+test("a meal lost during a visibility gap before combat stays quiet at entry", function()
+    for _, entryFirst in ipairs({ false, true }) do
+        local w = startedDrink(81, 30)
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^PARTY D3:(%x+):0$"))
+        w.aurasSecret = true
+        w:buffs()
+        w:advance(1)
+        w.combat, w.aurasSecret = true, false
+        if entryFirst then w:event("PLAYER_REGEN_DISABLED") end
+        fullUpdate(w)
+        if not entryFirst then w:event("PLAYER_REGEN_DISABLED") end
+        client.setCombat(w, false)
+        expect(w.chat, hold)
+        expect(w.markers, start, "PARTY I1:" .. id)
+    end
+end)
+
 for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwing lockdown",
     "Interrupted toggle", "chat toggle", "missing send", "throwing send" }) do
     test("confirmed combat loss expires while blocked by " .. gate, function()
@@ -2903,4 +2921,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 246 + interruptionCases)
+report("Break finish scenarios", 247 + interruptionCases)
