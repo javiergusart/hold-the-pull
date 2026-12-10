@@ -111,6 +111,19 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
             owner.delivery = nil
             return
         end
+        if delivery.markerRoute and not delivery.interrupted and zoneEnabled and owner.endConfirmed
+            and (not owner.doneAt or now >= owner.doneAt)
+            and (delivery.bannerOnly or not channel or channel == "LOCAL" or channel == "INSTANCE_CHAT"
+                or not channels.inDeliveryHome(delivery)) then
+            local sent, result = comms.finishSeparateBanner(delivery)
+            if sent or result ~= nil then
+                delivery.marker = nil
+                if delivery.bannerOnly then
+                    owner.delivery = nil
+                    return
+                end
+            end
+        end
         if delivery.route == "INSTANCE_CHAT" and delivery.away then
             if not delivery.instance then owner.delivery = nil end
             return
@@ -1501,7 +1514,8 @@ local function observe(event, setting, update, readings)
             if finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
-                if pending.endConfirmed and (not home or channels.senderHome(channel) == home)
+                if pending.endConfirmed and (pending.delivery.markerRoute or not home
+                    or channels.senderHome(channel) == home)
                     and not (state and state.delivery and state.delivery.holdFrame) then
                     finishDelivery(pending, channel, zoneEnabled, now)
                 end
@@ -1679,7 +1693,8 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
         if delivery.recheck then refresh("TIMER") end
     end)
     watchRefill(state, now)
-    if channel == "PARTY" and db.sendBanner then
+    if db.sendBanner and (channel == "PARTY"
+        or (delivery.marker and (delivery.markerRoute or channel) == "INSTANCE_CHAT")) then
         local name = channels.displayName("player") or strings.enUS.fallbackPlayer
         addon.banner.show(strings.warningMessage(name, db.bannerCountdown and bannerSeconds))
     end
@@ -1735,7 +1750,10 @@ local function save(watchWindow)
     local delivery = not watching and state.delivery or nil
     if delivery then delivery.tracked.breakExpiry = state.expiry or false end
     local route = delivery and delivery.route
+    local markerRoute, markerInstance = delivery and delivery.markerRoute, delivery and delivery.markerInstance
     local marker = delivery and delivery.marker
+    if (markerRoute or route) == "INSTANCE_CHAT" and not markerInstance then marker = nil end
+    local bannerOnly = delivery and delivery.bannerOnly
     local native = delivery and delivery.native
     local interrupted, chatSent = delivery and delivery.interrupted, delivery and delivery.chatSent
     local home, away = delivery and delivery.home, delivery and delivery.away
@@ -1762,6 +1780,8 @@ local function save(watchWindow)
     local occupancyGeneration = retiredDrink and retiredDrink.occupied and retiredDrink.occupied.generation
     local observedSpells = retiredDrink and drinkSpellObservations
     if previous and previous.finished == finished and previous.route == route and previous.marker == marker
+        and previous.markerRoute == markerRoute and previous.markerInstance == markerInstance
+        and previous.bannerOnly == bannerOnly
         and previous.native == native and previous.home == home and previous.away == away
         and previous.interrupted == interrupted and previous.chatSent == chatSent
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
@@ -1789,7 +1809,8 @@ local function save(watchWindow)
 
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
-    db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
+    db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
+        bannerOnly = bannerOnly, native = native, home = home, away = away,
         interrupted = interrupted, chatSent = chatSent,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -1843,11 +1864,12 @@ local function importBreak(db)
     end
 end
 
-local function validDelivery(route, marker, native)
+local function validDelivery(route, marker, native, markerInstance)
     if isSecret(route) or isSecret(marker) or isSecret(native) or not routes[route]
         or not (native == nil or type(native) == "boolean") then return end
     if native then return route == "RAID" and marker == nil end
-    return marker == nil or ((route == "PARTY" or route == "RAID") and comms.validId(marker))
+    return marker == nil
+        or ((route ~= "INSTANCE_CHAT" or channels.validHomeID(markerInstance)) and comms.validId(marker))
 end
 
 local function loadResume(db)
@@ -1869,7 +1891,7 @@ local function loadResume(db)
         resume.finished, resume.rearm = true, "clear"
         return resume
     end
-    if validDelivery(route, marker, native) then return resume end
+    if validDelivery(route, marker, native, resume.markerInstance) then return resume end
 end
 
 local function initialize()
@@ -2157,6 +2179,14 @@ local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
     local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
+    if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
+        and route ~= "INSTANCE_CHAT" then
+        delivery.markerRoute = resume.markerRoute
+        delivery.bannerOnly = not isSecret(resume.bannerOnly) and resume.bannerOnly == true or nil
+    end
+    if (delivery.markerRoute or route) == "INSTANCE_CHAT" and channels.validHomeID(resume.markerInstance) then
+        delivery.markerInstance = resume.markerInstance
+    end
     if not isSecret(resume.interrupted) and resume.interrupted == true then
         delivery.interrupted = true
         if not isSecret(resume.chatSent) and resume.chatSent == true then delivery.chatSent = true end
@@ -2229,7 +2259,7 @@ local function restore(reloading)
     if not isSecret(deferred) and type(deferred) == "table" then
         for _, record in pairs(deferred) do
             if not isSecret(record) and type(record) == "table"
-                and validDelivery(record.route, record.marker, record.native) then
+                and validDelivery(record.route, record.marker, record.native, record.markerInstance) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
                 local pending, expiry = restoreDelivery(record)
                 local doneAt = localDeadline(record.doneServerAt, record.doneAt)

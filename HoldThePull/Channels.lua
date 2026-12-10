@@ -60,6 +60,18 @@ local function homeRosterRoute()
     if instanceMembership() == false then return groupRoute(true) end
 end
 
+local function bannerRoute()
+    local instance = instanceMembership()
+    if instance == nil then return end
+    if instance then
+        local inside = IsInInstance and readableBoolean(IsInInstance())
+        if inside == nil then return end
+        if inside then return "INSTANCE_CHAT" end
+    end
+    local home = homeRosterRoute()
+    if chatSettings[home] then return home end
+end
+
 local function validHomeID(id)
     return not isSecret(id) and type(id) == "string" and #id > 0 and #id <= 128
 end
@@ -421,6 +433,7 @@ local function observeRoster(channel, previous, viewer)
     end
     if viewer then
         members.viewer, members.visible = viewer:lower(), visible
+        members.complete = members.complete and #members == slots
         visible[members.viewer] = false
     end
     if previous and previous.count == count then
@@ -455,7 +468,8 @@ local function rosterMember(key, channel)
     if not unresolved then return false end
 end
 
-addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEnabled = textEnabled,
+addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, bannerRoute = bannerRoute,
+    textEnabled = textEnabled,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,
