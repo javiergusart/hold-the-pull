@@ -1194,9 +1194,9 @@ prove("T1 Thank Buffers filters auras and thanks each eligible caster as soon as
         w:event("UNIT_AURA", "player", { addedAuras = { buff } })
         w:advance(age)
         w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == 3)
         w:advance(2)
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == 3)
     end
 end)
 

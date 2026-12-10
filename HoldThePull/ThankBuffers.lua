@@ -198,13 +198,13 @@ local function pruneCooldowns(now, serverNow)
 end
 
 local function thank(key, name, now)
+    if not pcall(C_ChatInfo.PerformEmote, "THANK", name) then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
     local expires = now + cooldown
     cooldownUntil[key], serverAttempts[key] = expires, serverNow
     nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
-    pcall(C_ChatInfo.PerformEmote, "THANK", name)
 end
 
 local function pruneCombatThanks(now)

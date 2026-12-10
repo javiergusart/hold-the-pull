@@ -511,6 +511,29 @@ test("the caster cooldown starts at the combat-end attempt even when the API ret
     expect(times, 30, 30, 330)
 end)
 
+test("a later buff can retry after THANK throws and a return with no value starts the cooldown", function()
+    local w = world()
+    local performEmote = w.api.C_ChatInfo.PerformEmote
+    w.api.C_ChatInfo.PerformEmote = function() error("restricted") end
+    added(w, buff("target", 1243, 1))
+    expect(w.emotes)
+    assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+
+    w:advance(15)
+    w.api.C_ChatInfo.PerformEmote = function(emote, name)
+        performEmote(emote, name)
+    end
+    added(w, buff("target", 1243, 2))
+    expect(w.emotes, "THANK Lin")
+    assert(w.api.HoldThePullDB.thankBufferServerCooldowns.lin == w.serverNow)
+    w:advance(299)
+    added(w, buff("target", 1243, 3))
+    expect(w.emotes, "THANK Lin")
+    w:advance(1)
+    added(w, buff("target", 1243, 4))
+    expect(w.emotes, "THANK Lin", "THANK Lin")
+end)
+
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
     local w = world()
     w.combat = true
@@ -825,7 +848,7 @@ test("three refreshed casters stay on their original five-minute cooldowns", fun
     expect(times, 0, 0, 0, 300, 300, 300)
 end)
 
-test("reload retains failed caster attempts and discards unattempted combat entries", function()
+test("reload retains cooldowns after a false emote return and discards unattempted combat entries", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
     w.roster.target = { "Lin", "Vale" }
     w.emoteResult = false
@@ -1048,4 +1071,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 58)
+report("Thank Buffers security scenarios", 59)
