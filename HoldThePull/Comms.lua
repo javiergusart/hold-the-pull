@@ -14,6 +14,7 @@ local recentPeerHolds, recentInstanceHolds = {}, {}
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
 local instanceGeneration = 0
+local pendingRetry
 local originHome, originFingerprint
 
 -- Older senders start their hex IDs with decimal time. They treat this prefix as part of the ID.
@@ -122,6 +123,26 @@ local function rosterFingerprint(route)
     return fingerprint(table.concat(members, "\0"))
 end
 
+local function sameRetryAudience(retry)
+    return group.bannerRoute() == retry.route and channelGroup(retry.route) == retry.audience
+        and rosterFingerprint(retry.route) == retry.roster
+end
+
+local function recordMarker(delivery, route, id, audience, text)
+    delivery.marker = id
+    if route ~= delivery.route then
+        delivery.markerRoute = route
+        delivery.bannerOnly = not text or nil
+    end
+    if route == "INSTANCE_CHAT" then
+        delivery.markerInstance = audience
+        if not audience then
+            delivery.markerRoster = rosterFingerprint(route)
+            delivery.markerGeneration = instanceGeneration
+        end
+    end
+end
+
 local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estimateDeadline)
     local db = HoldThePullDB
     local text, banner = holdOutputs(channel, markerAttempted)
@@ -144,25 +165,35 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estima
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
         local id = newMarkerID(GetTime(), banner, overlapsDone and "cd" or "dd", audience)
+        local payload = "D3:" .. id .. ":" .. (db.bannerCountdown and bannerSeconds or 0)
         local sent
-        sent, result = sendMarker(banner, "D3:" .. id .. ":" .. (db.bannerCountdown and bannerSeconds or 0))
+        sent, result = sendMarker(banner, payload)
         if sent then
-            delivery.marker = id
-            if banner ~= channel then
-                delivery.markerRoute = banner
-                delivery.bannerOnly = not text or nil
-            end
-            if banner == "INSTANCE_CHAT" then
-                delivery.markerInstance = audience
-                if not audience then
-                    delivery.markerRoster = rosterFingerprint(banner)
-                    delivery.markerGeneration = instanceGeneration
-                end
+            recordMarker(delivery, banner, id, audience, text)
+        elseif result == 3 or result == 8 then
+            local roster = rosterFingerprint(banner)
+            if roster then
+                pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
+                    audience = channelGroup(banner), text = text }
+                delivery.retry, delivery.retryOnly = true, not text or nil
             end
         end
     end
-    if text or delivery.marker then return delivery, result end
+    if text or delivery.marker or delivery.retry then return delivery, result end
     return nil, result
+end
+
+local function retryHold(delivery, active)
+    delivery.retry = nil
+    local retry = pendingRetry
+    if not retry or retry.delivery ~= delivery then return end
+    pendingRetry = nil
+    if not active or not HoldThePullDB.sendBanner or not restrictionAllows("InChatMessagingLockdown")
+        or not sameRetryAudience(retry) then return end
+    if sendMarker(retry.route, retry.payload) then
+        recordMarker(delivery, retry.route, retry.id, retry.audience, retry.text)
+        return true
+    end
 end
 
 local function pairedMarkerRoute(delivery, channel)
@@ -591,16 +622,25 @@ local function onEvent(event, ...)
         else
             observeHome(event, ...)
         end
+        if pendingRetry and event == "GROUP_LEFT" and not isSecret(category)
+            and ((pendingRetry.route == "INSTANCE_CHAT" and category == LE_PARTY_CATEGORY_INSTANCE)
+                or (pendingRetry.route ~= "INSTANCE_CHAT" and category == _G.LE_PARTY_CATEGORY_HOME)) then
+            pendingRetry = nil
+        end
+    elseif event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
+        pendingRetry = nil
+        return false
     elseif event ~= "PLAYER_ENTERING_WORLD" and event ~= "PLAYER_REGEN_ENABLED" and event ~= "GROUP_ROSTER_UPDATE"
         and event ~= "LOADING_SCREEN_DISABLED" then
         return false
     else
         observeInstance(nil, nil, group.instanceMembership())
     end
+    if pendingRetry and not sameRetryAudience(pendingRetry) then pendingRetry = nil end
     refreshRecipients()
     return false
 end
 
-addon.comms = { hold = hold, done = done, finishSeparateBanner = finishSeparateBanner,
+addon.comms = { hold = hold, retryHold = retryHold, done = done, finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }
