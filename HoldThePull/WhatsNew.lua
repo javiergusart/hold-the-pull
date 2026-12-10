@@ -24,7 +24,8 @@ local changes = {
         "Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Edit Mode, then"
             .. " Cooldown Settings. On the Group Buffs tab, choose Group Frame Buffs.",
         "The Thank Buffers tooltip now says it skips battlegrounds.",
-        "If /thank gives an error, Thank Buffers can try again on the next buff from that player." },
+        "If /thank gives an error, Thank Buffers can try again on the next buff from that player.",
+        "Thank Buffers can look up the caster when a buff doesn't name the player directly." },
 }
 
 local function rememberVersion()
