@@ -1507,7 +1507,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-local function categoryClient(home, instance, db)
+local function categoryClient(home, instance, db, change, startup)
     return new(db, function(w)
         w.group = home or (instance and "INSTANCE_CHAT")
         local groups = { [1] = home, [2] = instance }
@@ -1517,8 +1517,57 @@ local function categoryClient(home, instance, db)
             assert(category == 1 or category == 2, "missing roster category")
             return groups[category] == "RAID" and 12 or groups[category] and 2 or 0
         end
-    end)
+        if change then change(w) end
+    end, startup)
 end
+
+test("instance banner finishes after a reload with the same instance audience", function()
+    for _, home in ipairs({ false, "PARTY" }) do
+        for _, interrupted in ipairs({ false, true }) do
+            for _, audience in ipairs({ "same roster", "changed roster", "different group", "unreadable at Hold",
+                "departed during reload", "departed before reload" }) do
+                local w = categoryClient(home or nil, "PARTY", { partyChat = home ~= false }, function(world)
+                    world.zone = "party"
+                    if audience == "unreadable at Hold" then world.roster.party1 = { secret } end
+                end)
+                if home then w:event("GROUP_JOINED", 1, "Home") end
+                w:event("GROUP_JOINED", 2, "Instance-A")
+                w:buffs(w:drink())
+                local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+                w:nextFrame()
+                if interrupted then
+                    w.locked = true
+                    setCombat(w, true)
+                    w:buffs()
+                end
+                if audience == "departed before reload" then w:event("GROUP_LEFT", 2, "Instance-A") end
+                w:event("PLAYER_LOGOUT")
+
+                w = categoryClient(home or nil, "PARTY", w.api.HoldThePullDB, function(world)
+                    world.zone = "party"
+                    if not interrupted then world.auras = { world:drink() } end
+                    if audience == "changed roster" then world.roster.party1 = { "Nox" } end
+                end, function(world, loaded)
+                    loaded()
+                    if audience == "different group" then world:event("GROUP_JOINED", 2, "Instance-B") end
+                    if audience == "departed during reload" then world:event("GROUP_LEFT", 2, "Instance-A") end
+                    world:event("GROUP_ROSTER_UPDATE")
+                    world:event("PLAYER_ENTERING_WORLD", false, true)
+                end)
+                w:nextFrame()
+                if not interrupted then w:event("PLAYER_STARTED_MOVING") end
+                w:advance(2)
+                if audience == "same roster" then
+                    expect(w.markers, "INSTANCE_CHAT " .. (interrupted and "I1:" or "F1:") .. id)
+                else
+                    expect(w.markers)
+                end
+                if home and not interrupted then expect(w.chat, home .. " " .. done) else expect(w.chat) end
+                assert(w.blockedCalls == 0)
+            end
+        end
+    end
+end)
 
 test("inside an instance, public Hold and Done stay at home and the banners go to the instance", function()
     local w = categoryClient("PARTY", "PARTY")
@@ -2693,4 +2742,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 188)
+report("Settings and messaging scenarios", 189)

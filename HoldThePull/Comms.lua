@@ -136,10 +136,8 @@ local function recordMarker(delivery, route, id, audience, text)
     end
     if route == "INSTANCE_CHAT" then
         delivery.markerInstance = audience
-        if not audience then
-            delivery.markerRoster = rosterFingerprint(route)
-            delivery.markerGeneration = instanceGeneration
-        end
+        delivery.markerRoster = rosterFingerprint(route)
+        if not audience then delivery.markerGeneration = instanceGeneration end
     end
 end
 
@@ -210,9 +208,11 @@ local function pairedMarkerRoute(delivery, channel)
     if route ~= "INSTANCE_CHAT" then
         if route == channel and group.homeRosterRoute() == route then return route end
     elseif group.instanceMembership() == true and not instanceJoinPending then
-        if delivery.markerInstance then
-            if delivery.markerInstance == knownInstance then return route end
-        elseif delivery.markerGeneration == instanceGeneration and delivery.markerRoster
+        if knownInstance and delivery.markerInstance == knownInstance then return route end
+        -- A reload can lack a join event. Use the original roster until an instance change is observed.
+        local needsRoster = not delivery.markerInstance and delivery.markerGeneration == instanceGeneration
+            or (delivery.markerRestored and not knownInstance and instanceGeneration == 0)
+        if needsRoster and delivery.markerRoster
             and rosterFingerprint(route) == delivery.markerRoster then
             return route
         end
