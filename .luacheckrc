@@ -7,14 +7,6 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
 }
 files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
-files["HoldThePull/Fortitude.lua"].read_globals = {
-    "HoldThePullDB", "CompactPartyFrame", "PartyFrame", "UIParent", "GameTooltip",
-    "GetTime", "C_Timer.After",
-    "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID", "IsInGroup", "IsInRaid",
-    "UnitIsVisible", "UnitIsConnected", "UnitInRange", "C_Secrets.ShouldAurasBeSecret",
-    "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
-    "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetBuffDataByIndex",
-}
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",

@@ -18,6 +18,7 @@ local function load()
     db.onlyGrouped = nil
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
+    db.fortitude = nil
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
@@ -57,10 +58,7 @@ local function changed(key)
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
         return
     end
-    if key == "fortitude" or key == "enabled" then
-        addon.fortitude.refresh()
-        if key == "fortitude" or HoldThePullDB.enabled then return end
-    end
+    if key == "enabled" and HoldThePullDB.enabled then return end
     if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
