@@ -260,6 +260,32 @@ test("a timed buff disappears at its absolute expiry without an aura event or ho
     end
 end)
 
+test("a new Fortitude can show after a confirmed loss even when its timer is hidden", function()
+    for _, lookup in ipairs({ "direct", "indexed" }) do
+        for _, oldID in ipairs({ 42, secret }) do
+            for _, newID in ipairs({ 43, secret }) do
+                for _, update in ipairs({ "added", "scan" }) do
+                    local w = world()
+                    if lookup == "indexed" then w.env.C_UnitAuras.GetUnitAuraBySpellID = nil end
+                    w.units.party1.auras = { aura(1243, oldID, 100) }
+                    w.refresh()
+                    check(w:visible(2))
+                    w.units.party1.auras = {}
+                    w.game:advance(100)
+                    check(not w:visible(2))
+
+                    w.game:advance(20)
+                    local recast = aura(1243, newID, secret)
+                    w.units.party1.auras = { recast }
+                    local delta = update == "added" and { addedAuras = { recast } } or { isFullUpdate = true }
+                    w.event("UNIT_AURA", "party1", delta)
+                    check(w:visible(2))
+                end
+            end
+        end
+    end
+end)
+
 test("an eventless renewal keeps the icon until the refreshed deadline", function()
     local w = world()
     w.units.party1.auras = { aura(1243, 42, 100) }
@@ -865,4 +891,4 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 29)
+report(("Fortitude scenarios (%d checks)"):format(checks), 30)
