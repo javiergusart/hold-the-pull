@@ -1016,4 +1016,56 @@ for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
     end)
 end
 
-report("What's New", 48)
+local interruptions = {
+    { "combat", function(w) client.setCombat(w, true) end, function(w) client.setCombat(w, false) end },
+    { "loading", function(w) w:event("LOADING_SCREEN_ENABLED") end,
+        function(w) w:event("LOADING_SCREEN_DISABLED") end },
+    { "hidden UI", function(w) w.api.UIParent:Hide() end, function(w) w.api.UIParent:Show() end },
+    { "Settings close", function(w)
+        w.api.SlashCmdList.HTP("")
+        w:closeSettings()
+    end, function(w) w.api.GameMenuFrame:Hide() end },
+    { "game closes special windows", function(w) assert(w:closeSpecialWindows()) end,
+        function(w)
+            w:event("PLAYER_ENTERING_WORLD", false, false)
+            w:advance(5)
+        end },
+}
+
+local readingCases = 0
+for _, mode in ipairs({ "automatic", "manual" }) do
+    for _, elapsed in ipairs({ 0, 2.5, 4.875 }) do
+        for _, interruption in ipairs(interruptions) do
+            readingCases = readingCases + 1
+            local cause, blockReading, restoreReading = unpack(interruption)
+            test(("NOTES-READING %s / %gs / %s"):format(mode, elapsed, cause), function()
+                local w = upgrade()
+                w:login()
+                if mode == "manual" then w:manual() else w:advance(5) end
+                w:advance(elapsed)
+                assert(w:visible())
+                assertUnseen(w, "1.1.0", "1.0.0")
+
+                blockReading(w)
+                w:advance(6)
+                assert(not w:visible())
+                assertUnseen(w, "1.1.0", "1.0.0")
+
+                restoreReading(w)
+                local delay = 0
+                while not w:visible() and delay < 1 do
+                    w:advance(0.125)
+                    delay = delay + 0.125
+                end
+                assert(w:visible() and #w.windows == 1)
+                w:advance(4.75)
+                assertUnseen(w, "1.1.0", "1.0.0")
+                w:advance(0.25)
+                assertSeen(w, "1.1.0")
+            end)
+        end
+    end
+end
+assert(readingCases == 30)
+
+report("What's New", 48 + readingCases)
