@@ -234,7 +234,7 @@ def export_preview(ground, archivo, eczar):
     draw = ImageDraw.Draw(preview)
     draw.rectangle((32, 22, 1167, 297), outline="#3a4a63")
 
-    warning = "Hold the pull. Elowen is eating/drinking."
+    warning = "Hold the pull. Elowen is eating or drinking."
     title_face = face(eczar, 48, 550)
     draw.text((601, 71), warning, fill="#000000", font=title_face, anchor="mt")
     draw.text((600, 70), warning, fill="#edaa75", font=title_face, anchor="mt")
@@ -247,7 +247,7 @@ def export_preview(ground, archivo, eczar):
     draw.text((207, 166), "General", fill="#000000", font=text_face, anchor="mt")
     draw.text((206, 165), "General", fill="#ffd100", font=text_face, anchor="mt")
     chat_face = face(archivo, 32, 520)
-    line = "[Party] [Elowen]: Hold the pull, eating/drinking (food/mana break)."
+    line = "[Party] [Elowen]: Hold the pull. Eating or drinking."
     draw.text((168, 223), line, fill="#000000", font=chat_face, anchor="lt")
     draw.text((167, 222), line, fill="#c9c9ec", font=chat_face, anchor="lt")
     preview.convert("RGB").save(IMAGES / "hold-the-pull-preview.png", optimize=True)
