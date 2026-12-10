@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: HoldThePull
-## Notes: When the addon recognizes your food or drink buff, it can send a Hold.
+## Notes: Tell your group when you stop to eat or drink.
 ## Author: javiergusart
-## Version: 1.1.0
+## Version: 1.2.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon
 ## Category: Chat
 ## X-License: All Rights Reserved
