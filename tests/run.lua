@@ -1534,6 +1534,24 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
 end)
 
+test("a blocked interruption clears its instance banner without sending a late home chat line", function()
+    local w = categoryClient("PARTY", "PARTY")
+    w.zone = "party"
+    w:event("GROUP_JOINED", 1, "Home")
+    w:event("GROUP_JOINED", 2, "Instance")
+    w:buffs(w:drink())
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w:nextFrame()
+    setCombat(w, true)
+    w.locked = true
+    w:buffs()
+    w.locked = false
+    setCombat(w, false)
+    w:advance(2)
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
+end)
+
 test("while outside an instance, a home group gets both messages even with instance membership", function()
     local w = categoryClient("RAID", "PARTY")
     w:buffs(w:drink())
@@ -2578,4 +2596,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 179)
+report("Settings and messaging scenarios", 180)
