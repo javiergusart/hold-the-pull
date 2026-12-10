@@ -133,10 +133,11 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function holdSuffix(text)
+local function holdSuffix(text, legacyLine)
     local lower = text:lower()
-    if lower == "hold the pull" then return "" end
-    local suffixStart = lower:match("^hold the pull%s*[.,!?:;]+%s*()") or lower:match("^hold the pull%s+()")
+    if lower:match("^hold the pull%s*$") then return "" end
+    local suffixStart = lower:match("^hold the pull%s*[.,!?:;]+%s*()")
+    if not suffixStart and legacyLine then suffixStart = lower:match("^hold the pull%s+()") end
     return suffixStart and text:sub(suffixStart)
 end
 
@@ -159,11 +160,12 @@ local function cleanMessage(key, text, editingSuffix)
     text = text:gsub("|", "")
     if key == "message" then
         text = text:gsub("^%s+", "")
-        if not editingSuffix then
-            if text == "Hold the pull, eating/drinking (food/mana break)." then return default end
-            local suffix = holdSuffix(text)
+        if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
+        local suffix = holdSuffix(text, not editingSuffix)
+        while suffix do
             if suffix == "" then return "Hold the pull." end
-            text = suffix or text
+            text = suffix
+            suffix = holdSuffix(text, false)
         end
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
