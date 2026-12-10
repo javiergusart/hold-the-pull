@@ -7,8 +7,7 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        "Use Announce When Interrupted to tell your group when your last food or drink buff ends in"
-            .. " combat. You can turn this on or off separately from Announce When Done.",
+        "Turn Announce When Interrupted on or off separately from Announce When Done.",
         "On upgrade, Announce When Interrupted starts with your Announce When Done setting. Both start on"
             .. " for new installs." },
     { "Improved",
@@ -17,6 +16,8 @@ local changes = {
         "Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you"
             .. " where to find the shortcut." },
     { "Fixed",
+        "Groupmates in dungeon finder groups can now see your break banner.",
+        "The Interrupted message now has one chance to post while you're still in combat.",
         "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
         "Include Time to Full could give the time left on your buff even when you needed longer to reach"
             .. " full. Your group now gets the usual break message without an estimate in that case." },

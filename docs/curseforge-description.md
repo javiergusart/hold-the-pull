@@ -1,4 +1,4 @@
-Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Members of your regular party or raid who also use the addon can see a banner with your name.
+Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Groupmates who also use the addon can see a banner with your name.
 
 ## Break alerts
 
@@ -7,15 +7,16 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - Pick a **Key Heal** and turn on **Only When Low on a Key Heal** to announce drinks only when you're also short on mana for that spell. This check starts off.
 - **Include Time to Full** adds a chat estimate if it fits in the message and your current food or drink can get you to full. The setting starts on.
 - **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
-- **Announce When Done** tells the same group when you finish or end a break outside combat. You can finish while seated if the meal fills the bars it tracks.
-- **Announce When Interrupted** can tell the same group if your last food or drink buff disappears during combat. A matching break banner can close quietly.
+- **Announce When Done** tells the same group when you finish a break normally. You can finish while seated if the meal fills the bars it tracks.
+- The Interrupted message now has one chance to post while you're still in combat. **Announce When Interrupted** can tell the same group right away if the addon confirms your last food or drink buff ended. A matching break banner can close quietly.
 - Both finish settings start on for new installs. When you upgrade, **Announce When Interrupted** starts with your existing **Announce When Done** choice. You can then set each one on its own.
 
 ## Chat and banners
 
-- **Party Chat Line** and **Raid Chat in Raids** start on. If your instance group is your only group, the matching setting uses instance chat.
+- **Party Chat Line** and **Raid Chat in Raids** start on. Chat goes to your regular party or raid if you have one. Otherwise, the matching setting uses instance chat.
 - **Raid Warning When Lead or Assist** starts off. In your regular raid, it lets a leader or assistant send your break message as a raid warning in place of the chat line and addon banner. Interruptions use group chat when enabled.
-- **Send Banner to Group** and **Show Banners From Others** start on. They work with addon users in your regular party or raid.
+- Groupmates in dungeon finder groups can now see your break banner. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular party or raid.
+- **Send Banner to Group** and **Show Banners From Others** start on.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 - **Play Sound With Banner** starts on. Incoming break banners and their sounds are muted during combat. **Preview Banner** lets you try both on your own screen.
 - **Where It's Active** lets you choose **Open World**, **Dungeons**, and **Raids**. All three start on. Break alerts stay quiet while solo and in battlegrounds.

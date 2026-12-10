@@ -33,7 +33,7 @@ local enUS = {
             "Write the words after \"Hold the pull.\" An empty box leaves just the opening and any time estimate." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads if your last food or drink buff ends in combat." },
+            "Choose what your group reads when the addon confirms your last food or drink buff ended in combat." },
     },
 }
 
@@ -53,7 +53,8 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when your break ends normally." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Tell your group if your last food or drink buff ends in combat." },
+            "Tell your group right away if the addon confirms your last food or drink buff ended"
+                .. " while you're still in combat." },
         { "chatTime", true, "Include Time to Full",
             "Add an estimate to your break message if it fits and your current food or drink can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",
@@ -65,9 +66,9 @@ enUS.sections = {
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",
-            "Send break messages in party chat, or instance chat for an instance party." },
+            "Send break messages to your regular party. If your only group is an instance party, use instance chat." },
         { "raidChat", true, "Raid Chat in Raids",
-            "Send break messages in raid chat, or instance chat for an instance raid." },
+            "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
         { "raidWarning", false, "Raid Warning When Lead or Assist",
             "Use a raid warning for your break message when you lead or assist your regular raid." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
@@ -76,11 +77,12 @@ enUS.sections = {
     },
     { name = "Banners", preview = true,
         { "sendBanner", true, "Send Banner to Group",
-            "Send a banner to players who use Hold the Pull in your regular party or raid."
+            "Send a banner to players who use Hold the Pull. Inside an instance, banners go to your instance group"
+                .. " if you have one. Otherwise, they go to your regular party or raid."
                 .. " With Send Banner to Group on, you see your own banner when you announce a break"
                 .. " in a regular party." },
         { "showBanners", true, "Show Banners From Others",
-            "Show banners sent by other Hold the Pull users in your regular party or raid." },
+            "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
         { "bannerCountdown", true, "Banner Countdown",
             "Show the estimated wait on break banners you send or receive. The number stays the same." },
         { "sound", true, "Play Sound With Banner", "Play a sound when a new break banner appears." },
