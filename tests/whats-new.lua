@@ -277,33 +277,42 @@ local function visibleNotes(w)
     return notes
 end
 
-test("the upgrade notes match every 1.1.0 changelog heading and item in order", function()
-    local w = upgrade()
+test("the upgrade notes match the published version, headings and items in order", function()
+    local version
+    for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
+        version = line:match("^## Version: (%d+%.%d+%.%d+)$") or version
+    end
+    assert(version, "missing version in the addon manifest")
+    local w = session({ lastSeenVersion = "1.0.0" }, version)
+    w.load()
     w:login()
     w:advance(5)
 
-    local expected = { "What's New in Hold the Pull 1.1.0" }
+    local expected = { "What's New in Hold the Pull " .. version }
     local inRelease = false
     for line in io.lines("CHANGELOG.md") do
         if line:match("^## ") then
             if inRelease then break end
-            inRelease = line == "## v1.1.0" or line:match("^## v1%.1%.0 ") ~= nil
+            inRelease = line:match("^## v(%S+)") == version
         elseif inRelease and line ~= "" then
             expected[#expected + 1] = assert(line:match("^### (.+)$") or line:match("^- (.+)$"), line)
         end
     end
-    assert(#expected > 1, "missing 1.1.0 notes in CHANGELOG.md")
+    assert(#expected > 1, "missing " .. version .. " notes in CHANGELOG.md")
     client.expect(visibleNotes(w), unpack(expected))
     for _, path in ipairs({ "README.md", "docs/curseforge-description.md" }) do
         local guide, inNotes = { expected[1] }, false
+        local titleMatches = path ~= "README.md"
         for line in io.lines(path) do
+            if line == "# Hold the Pull " .. version then titleMatches = true end
             if line:match("^## ") then
-                inNotes = line == "## What's new in 1.1.0"
+                inNotes = line == "## What's new in " .. version
             elseif inNotes then
                 local item = line:match("^### (.+)$") or line:match("^- (.+)$")
                 if item then guide[#guide + 1] = item end
             end
         end
+        assert(titleMatches, "README title does not match the addon version " .. version)
         client.expect(guide, unpack(expected))
     end
 end)

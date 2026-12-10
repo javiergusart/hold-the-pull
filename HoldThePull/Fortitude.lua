@@ -94,7 +94,8 @@ local function scan(unit, previous, knownInstanceRemoved)
     return false
 end
 
-local function readUpdate(unit, update, previous)
+local function readUpdate(unit, update, guid)
+    local previous = known[guid]
     if restricted(C_Secrets and C_Secrets.ShouldAurasBeSecret) or isSecret(update) then return end
     if not update then return scan(unit, previous) end
     local full = update.isFullUpdate
@@ -106,7 +107,10 @@ local function readUpdate(unit, update, previous)
         for _, id in ipairs(removed) do
             if not isSecret(id) and (not previous.id or previous.id == id) then
                 checkRemoval, knownRemoval = true, previous.id ~= nil
-                if knownRemoval then previous = nil end
+                if knownRemoval then
+                    known[guid] = false
+                    previous = nil
+                end
                 break
             end
         end
@@ -234,9 +238,9 @@ function updateMember(member, icon, unit, update, assignmentOnly)
     local guid = memberGUID(unit)
     local changed = unit ~= icon.unit or guid ~= icon.guid
     if guid and (changed or not assignmentOnly) then
-        local previous = known[guid]
-        local ok, spell, id, expires = pcall(readUpdate, unit, update, previous)
+        local ok, spell, id, expires = pcall(readUpdate, unit, update, guid)
         if ok then
+            local previous = known[guid]
             if not id and expires and previous and previous.spell == spell and previous.expires == expires then
                 id = previous.id
             end

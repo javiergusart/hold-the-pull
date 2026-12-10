@@ -326,6 +326,27 @@ test("a removed Fortitude and its replacement can arrive in one update", functio
     end
 end)
 
+test("confirmed Fortitude removal clears the old icon when another slot is unreadable", function()
+    local w = world()
+    w.env.C_UnitAuras.GetUnitAuraBySpellID = nil
+    local shield = aura(17, 95, 600)
+    w.units.party1.auras = { aura(1243, 42, secret), shield }
+    w.refresh()
+    check(w:visible(2))
+    w.units.party1.auras = { shield }
+    w.env.C_Secrets.ShouldUnitAuraIndexBeSecret = function(_, slot) return slot == 1 end
+    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 99 } })
+    check(w:visible(2))
+    w.event("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 42 } })
+    check(not w:visible(2))
+    w.game:advance(300)
+    check(not w:visible(2))
+    local recast = aura(1243, 43, 600)
+    w.units.party1.auras[2] = recast
+    w.event("UNIT_AURA", "party1", { addedAuras = { recast } })
+    check(w:visible(2))
+end)
+
 test("an expired row cannot mask a live replacement rank", function()
     for _, lookup in ipairs({ "direct", "indexed" }) do
         local w = world()
@@ -913,4 +934,4 @@ test("hover sends only an instance ID from a fresh API lookup", function()
     check(w:visible(5) and w.tooltip.owner == nil and w.tooltipCalls == 1)
 end)
 
-report(("Fortitude scenarios (%d checks)"):format(checks), 31)
+report(("Fortitude scenarios (%d checks)"):format(checks), 32)
