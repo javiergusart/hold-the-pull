@@ -1818,6 +1818,21 @@ end)
 
 local interrupted = "Break interrupted, back in the fight."
 
+test("a readable loss with live combat gets one announcement in either entry event order", function()
+    for _, entryFirst in ipairs({ false, true }) do
+        local w = startedDrink(81, 30)
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^PARTY D3:(%x+):0$"))
+        w.combat, w.auras = true, {}
+        if entryFirst then w:event("PLAYER_REGEN_DISABLED") end
+        fullUpdate(w)
+        if not entryFirst then w:event("PLAYER_REGEN_DISABLED") end
+        client.setCombat(w, false)
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.markers, start, "PARTY I1:" .. id)
+    end
+end)
+
 for _, restrictionFirst in ipairs({ true, false }) do
     local first = restrictionFirst and "restriction update" or "combat exit"
     test("OPEN-WORLD REPRO hidden loss with " .. first .. " first stays quiet", function()
@@ -2888,4 +2903,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 245 + interruptionCases)
+report("Break finish scenarios", 246 + interruptionCases)

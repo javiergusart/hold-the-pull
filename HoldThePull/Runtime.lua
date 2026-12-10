@@ -1245,7 +1245,7 @@ local function checkEnd(owner, readings, event, now, combat)
     if combat ~= false or combatBoundary or mealCombat then
         if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
             confirmInterruption(owner)
-            return combat == true and not combatBoundary and mealCombat ~= "gap"
+            return combat == true and event ~= "PLAYER_REGEN_ENABLED" and mealCombat ~= "gap"
         end
         -- A readable active meal establishes a new baseline after a restriction or combat exit.
         if clearScan and observation.live then
