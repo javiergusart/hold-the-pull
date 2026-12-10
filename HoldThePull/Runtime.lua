@@ -99,44 +99,49 @@ local function suspendFinish(pending)
 end
 
 local function finishEnabled(delivery)
-    local db = HoldThePullDB
-    if delivery.interrupted then return db.announceInterrupted end
-    return db.ready
+    if delivery.interrupted then return delivery.marker ~= nil end
+    return HoldThePullDB.ready
+end
+
+local function finishChannel(delivery, channel, zoneEnabled)
+    if delivery.home and channel == "INSTANCE_CHAT" then
+        if channels.route() == channel then delivery.away = true end
+        return
+    end
+    local returning = channels.pendingReturnHome()
+    if returning and (homeFinish(returning) or delivery.previousHome == returning) then return end
+    if not channels.inDeliveryHome(delivery) then return end
+    return zoneEnabled and channel and channel ~= "LOCAL"
 end
 
 local function finishDelivery(owner, channel, zoneEnabled, now)
     local delivery = owner.delivery
-    if delivery then
-        if not finishEnabled(delivery) then
-            owner.delivery = nil
-            return
-        end
-        if delivery.route == "INSTANCE_CHAT" and delivery.away then
-            if not delivery.instance then owner.delivery = nil end
-            return
-        end
-        if delivery.home and channel == "INSTANCE_CHAT" then
-            if channels.route() ~= channel then return end
-            delivery.away = true
-            return
-        end
-        local returning = channels.pendingReturnHome()
-        if returning and (homeFinish(returning) or delivery.previousHome == returning) then return end
-        if not channels.inDeliveryHome(delivery) then return end
-        if not zoneEnabled or not channel or channel == "LOCAL" or not owner.endConfirmed then return end
-        if owner.doneAt and now < owner.doneAt then
-            waitUntil(owner.doneAt)
-            return
-        end
-        local sent, result = comms.done(delivery, channel)
-        if sent or result ~= nil then owner.delivery = nil end
+    if not delivery then return end
+    if not finishEnabled(delivery) then
+        owner.delivery = nil
+        return
     end
+    if delivery.route == "INSTANCE_CHAT" and delivery.away then
+        if not delivery.instance then owner.delivery = nil end
+        return
+    end
+    if not finishChannel(delivery, channel, zoneEnabled) or not owner.endConfirmed then return end
+    if owner.doneAt and now < owner.doneAt then
+        waitUntil(owner.doneAt)
+        return
+    end
+    local sent, result = comms.done(delivery, channel)
+    if sent or result ~= nil then owner.delivery = nil end
+end
+
+local function livePlayerCombat()
+    local ok, combat = pcall(UnitAffectingCombat, "player")
+    if ok and not isSecret(combat) and type(combat) == "boolean" then return combat end
 end
 
 local function playerCombat()
     if inCombat then return true end
-    local combat = UnitAffectingCombat("player")
-    if not isSecret(combat) and type(combat) == "boolean" then return combat end
+    return livePlayerCombat()
 end
 
 local function unsafe(combat)
@@ -1194,7 +1199,7 @@ local function confirmInterruption(owner)
     owner.doneAt = nil
 end
 
-local function checkEnd(owner, readings, event, now, combat, canInterrupt)
+local function checkEnd(owner, readings, event, now, combat)
     local delivery = owner.delivery
     if delivery.interrupted then
         confirmInterruption(owner)
@@ -1202,7 +1207,6 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
     end
     -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
     if combat ~= false then owner.refill, owner.refillUnconfirmed = nil, nil end
-    if event == "PLAYER_REGEN_DISABLED" or combat == nil then return end
     local tracked = delivery.tracked
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
@@ -1222,16 +1226,26 @@ local function checkEnd(owner, readings, event, now, combat, canInterrupt)
     local expiryClockOffset = not owner.signalEnd and (tracked.clockOffset or GetServerTime() - now)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
-    if combat and ended and canInterrupt and owner.phase == "holding" and not owner.auraCleared
-        and not owner.doneAt then
-        confirmInterruption(owner)
-        return
+    local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
+    local combatBoundary = event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
+    local mealCombat = delivery.mealCombat
+    if combat ~= false or combatBoundary or mealCombat then
+        if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
+            confirmInterruption(owner)
+            return combat == true and not combatBoundary and mealCombat ~= "gap"
+        end
+        -- A readable active meal establishes a new baseline after a restriction or combat exit.
+        if clearScan and observation.live then
+            delivery.mealCombat = combat ~= false and "visible" or nil
+        else
+            delivery.mealCombat = "gap"
+        end
     end
+    if event == "PLAYER_REGEN_DISABLED" or combat == nil then return end
     if owner.signalEnd and observation.live
         and (tracked.anonymous or not auras.allVisible(tracked.ids, observation.ids)) then
         finishUncertain = true
     end
-    local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     local visible = spellsReadable and observation.live
     local allKinds = (observation.drink or not needsResource(tracked, "drink"))
         and (observation.food or not needsResource(tracked, "food"))
@@ -1520,8 +1534,9 @@ local function observe(event, setting, update, readings)
                     observeDeferred(pending, readings, event, now, combat)
                 end
                 state = nil
-            else
-                checkEnd(state, readings, event, now, combat, true)
+            elseif checkEnd(state, readings, event, now, combat)
+                and db.announceInterrupted and finishChannel(state.delivery, channel, zoneEnabled) then
+                comms.interruptChat(state.delivery, channel, livePlayerCombat)
             end
         end
     end
@@ -1737,7 +1752,7 @@ local function save(watchWindow)
     local route = delivery and delivery.route
     local marker = delivery and delivery.marker
     local native = delivery and delivery.native
-    local interrupted, chatSent = delivery and delivery.interrupted, delivery and delivery.chatSent
+    local interrupted, mealCombat = delivery and delivery.interrupted, delivery and delivery.mealCombat
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
     local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
@@ -1763,7 +1778,7 @@ local function save(watchWindow)
     local observedSpells = retiredDrink and drinkSpellObservations
     if previous and previous.finished == finished and previous.route == route and previous.marker == marker
         and previous.native == native and previous.home == home and previous.away == away
-        and previous.interrupted == interrupted and previous.chatSent == chatSent
+        and previous.interrupted == interrupted and previous.mealCombat == mealCombat
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1790,7 +1805,7 @@ local function save(watchWindow)
     local doneServerAt = previous and savedDoneAt == doneAt and previous.doneServerAt or nil
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, native = native, home = home, away = away,
-        interrupted = interrupted, chatSent = chatSent,
+        interrupted = interrupted, mealCombat = mealCombat,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -2159,7 +2174,12 @@ local function restoreDelivery(resume)
     local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
     if not isSecret(resume.interrupted) and resume.interrupted == true then
         delivery.interrupted = true
-        if not isSecret(resume.chatSent) and resume.chatSent == true then delivery.chatSent = true end
+    else
+        local mealCombat = resume.mealCombat
+        local savedCombat = not isSecret(mealCombat) and (mealCombat == "visible" or mealCombat == "gap")
+        if savedCombat or playerCombat() ~= false then
+            delivery.mealCombat = "gap"
+        end
     end
     if not isSecret(resume.away) and resume.away == true then
         delivery.away = true
@@ -2394,6 +2414,8 @@ local function onEvent(event, unit, detail)
         if state then
             state.resuming, state.proofRetryUntil, state.refill = true, nil, nil
         end
+        local delivery = state and state.delivery
+        if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end
         return
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = nil
@@ -2403,6 +2425,10 @@ local function onEvent(event, unit, detail)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
         if not inCombat then thankBuffers.afterCombat() end
+        if leaving or loading then
+            local delivery = state and state.delivery
+            if delivery then delivery.mealCombat = "gap" end
+        end
     end
     refresh(event, nil, event == "UNIT_AURA" and detail)
 end
