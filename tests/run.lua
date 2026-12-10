@@ -1583,6 +1583,62 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
 end)
 
+test("a restricted instance banner finish stays pending after home Done", function()
+    for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
+        "reload during next break" }) do
+        local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:buffs(w:drink())
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        w:nextFrame()
+        if path == "lockdown result" then
+            w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown = 11
+            w.markerFailure = function(payload)
+                assert(payload == "F1:" .. id)
+                return 11
+            end
+        else
+            w.addonRestricted = true
+        end
+        w:buffs()
+        local lines, markers = { "PARTY " .. hold, "PARTY " .. done }, { start }
+        expect(w.chat, unpack(lines))
+        expect(w.markers, unpack(markers))
+        local nextBreak = path == "next break" or path == "reload during next break"
+        if nextBreak then
+            w:buffs(w:drink(2))
+            lines[#lines + 1] = "PARTY " .. hold
+            w:nextFrame()
+        end
+        if path == "reload" or path == "reload during next break" then
+            w:event("PLAYER_LOGOUT")
+            w = categoryClient("PARTY", "PARTY", w.api.HoldThePullDB, function(world)
+                world.zone, world.reloading, world.addonRestricted = "party", true, true
+                if nextBreak then world.auras = { world:drink(2) } end
+            end)
+            lines, markers = {}, {}
+        elseif path == "different instance" then
+            w:event("GROUP_JOINED", 2, "Instance-B")
+        end
+        if nextBreak then
+            w:buffs()
+            lines[#lines + 1] = "PARTY " .. done
+        end
+        expect(w.chat, unpack(lines))
+        expect(w.markers, unpack(markers))
+        w.addonRestricted, w.markerFailure = false, nil
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if path ~= "different instance" then markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id end
+        expect(w.chat, unpack(lines))
+        expect(w.markers, unpack(markers))
+        assert(w.blockedCalls == 0)
+    end
+end)
+
 test("a blocked interruption clears its instance banner without sending a late home chat line", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
@@ -1594,9 +1650,13 @@ test("a blocked interruption clears its instance banner without sending a late h
     setCombat(w, true)
     w.locked = true
     w:buffs()
-    w.locked = false
+    w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+    w.addonRestricted = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
 end)
@@ -2742,4 +2802,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 189)
+report("Settings and messaging scenarios", 190)

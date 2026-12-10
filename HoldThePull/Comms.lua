@@ -224,7 +224,7 @@ local function finishSeparateBanner(delivery)
     local route = pairedMarkerRoute(delivery)
     if route then
         local sent, result = sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
-        if sent or result ~= nil then delivery.marker = nil end
+        if result and result == Enum.SendAddonMessageResult.AddOnMessageLockdown then return end
         return sent, result
     end
     return false, false
@@ -246,10 +246,6 @@ local function done(delivery, channel)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
     if delivery.interrupted then return clearInterrupted(delivery, channel) end
-    if delivery.markerRoute then
-        local sent, result = finishSeparateBanner(delivery)
-        if delivery.bannerOnly then return sent, result end
-    end
     local markerRoute = not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
     local marker = markerRoute and delivery.marker
     if group.textEnabled(channel) then

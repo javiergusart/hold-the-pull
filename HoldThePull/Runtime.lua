@@ -80,6 +80,7 @@ local function stop(rearm, doneAt)
 end
 
 local function audienceKey(delivery)
+    if delivery.homeDone then return "banner:" .. delivery.marker end
     if delivery.route == "INSTANCE_CHAT" then return "instance:" .. (delivery.instance or "") end
     if delivery.home then return "home:" .. delivery.home end
     return delivery.laterHomes and unnamedHome or "home"
@@ -93,7 +94,7 @@ local function suspendFinish(pending)
     local delivery = pending.delivery
     local key = audienceKey(delivery)
     delivery.zone = pending.zone
-    pending.phase = "holding"
+    pending.phase = delivery.homeDone and "finished" or "holding"
     suspendedFinishes[key] = pending
     savedHomeFinishes[key] = delivery
 end
@@ -121,30 +122,32 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         owner.delivery = nil
         return
     end
-    if delivery.markerRoute and zoneEnabled and owner.endConfirmed
-        and (not owner.doneAt or now >= owner.doneAt)
-        and (delivery.interrupted or delivery.bannerOnly or not channel or channel == "LOCAL"
-            or channel == "INSTANCE_CHAT" or not channels.inDeliveryHome(delivery)) then
-        local sent, result = comms.finishSeparateBanner(delivery)
-        if sent or result ~= nil then
-            delivery.marker = nil
-            if delivery.interrupted or delivery.bannerOnly then
-                owner.delivery = nil
-                return
-            end
-        end
-    end
     if delivery.route == "INSTANCE_CHAT" and delivery.away then
         if not delivery.instance then owner.delivery = nil end
         return
     end
-    if not finishChannel(delivery, channel, zoneEnabled) or not owner.endConfirmed then return end
+    if not owner.endConfirmed then return end
     if owner.doneAt and now < owner.doneAt then
         waitUntil(owner.doneAt)
         return
     end
+    if delivery.markerRoute then
+        if delivery.marker and zoneEnabled then
+            local sent, result = comms.finishSeparateBanner(delivery)
+            if sent or result ~= nil then delivery.marker = nil end
+        end
+        if delivery.interrupted or delivery.bannerOnly or delivery.homeDone then
+            if not delivery.marker then owner.delivery = nil end
+            return
+        end
+    end
+    if not finishChannel(delivery, channel, zoneEnabled) then return end
     local sent, result = comms.done(delivery, channel)
-    if sent or result ~= nil then owner.delivery = nil end
+    if delivery.markerRoute and delivery.marker and sent then
+        delivery.homeDone = true
+    elseif sent or result ~= nil then
+        owner.delivery = nil
+    end
 end
 
 local function livePlayerCombat()
@@ -1463,6 +1466,10 @@ end
 
 local function observeDeferred(pending, readings, event, now, combat)
     local delivery = pending.delivery
+    if delivery.homeDone then
+        pending.endConfirmed = true
+        return
+    end
     local previousDeadline = pending.doneAt
     if not delivery.interrupted and pending.auraCleared and (observation.drink or observation.food) then
         delivery.tracked = { ids = {} }
@@ -1527,6 +1534,7 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
+        local completedHomes
         for key, pending in pairs(suspendedFinishes) do
             if finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
@@ -1539,7 +1547,16 @@ local function observe(event, setting, update, readings)
             else
                 pending.delivery = nil
             end
-            if not pending.delivery then suspendedFinishes[key], savedHomeFinishes[key] = nil, nil end
+            if not pending.delivery or (pending.delivery.homeDone and key ~= audienceKey(pending.delivery)) then
+                suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
+                if pending.delivery then
+                    completedHomes = completedHomes or {}
+                    completedHomes[#completedHomes + 1] = pending
+                end
+            end
+        end
+        if completedHomes then
+            for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
             if active and state.auraCleared then
@@ -1618,6 +1635,10 @@ local function observe(event, setting, update, readings)
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
         finishDelivery(state, channel, zoneEnabled, now)
+        if state.delivery and state.delivery.homeDone then
+            suspendFinish({ delivery = state.delivery, zone = state.zone })
+            state.delivery = nil
+        end
         if state.delivery or state.rearm ~= "clear" then return end
         state, rearmed = nil, true
     end
@@ -2237,6 +2258,7 @@ local function restoreDelivery(resume)
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
         delivery.bannerOnly = not isSecret(resume.bannerOnly) and resume.bannerOnly == true or nil
+        delivery.homeDone = delivery.marker and not isSecret(resume.homeDone) and resume.homeDone == true or nil
     end
     if (delivery.markerRoute or route) == "INSTANCE_CHAT" and channels.validHomeID(resume.markerInstance) then
         delivery.markerInstance = resume.markerInstance
@@ -2363,7 +2385,14 @@ local function restore(reloading)
             end
         end
     end
-    if delivery and delivery.home and next(suspendedFinishes) then delivery.away, delivery.needsName = true, true end
+    if delivery and delivery.home then
+        for _, pending in pairs(suspendedFinishes) do
+            if not pending.delivery.homeDone then
+                delivery.away, delivery.needsName = true, true
+                break
+            end
+        end
+    end
     local rearm = resume.rearm
     if isSecret(rearm) or (rearm ~= "clear" and rearm ~= "awaiting-clear") then rearm = nil end
     local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
