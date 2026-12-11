@@ -148,18 +148,20 @@ local function cleanMessage(key, text, editingSuffix)
     if type(text) ~= "string" then return default end
     if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
     text = text:gsub("[%z\r\n]", "")
-    local previous
-    repeat
-        previous = text
-        text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
-        text = text:gsub("|r", "")
-        text = text:gsub("|n", "")
-        text = text:gsub("|H.-|h(.-)|h", "%1")
-        text = text:gsub("|T.-|t", "")
-        text = text:gsub("|A.-|a", "")
-        text = text:gsub("|K.-|k", "")
-    until text == previous
-    text = text:gsub("|", "")
+    if text:find("|", 1, true) then
+        local previous
+        repeat
+            previous = text
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+            text = text:gsub("|r", "")
+            text = text:gsub("|n", "")
+            text = text:gsub("|H.-|h(.-)|h", "%1")
+            text = text:gsub("|T.-|t", "")
+            text = text:gsub("|A.-|a", "")
+            text = text:gsub("|K.-|k", "")
+        until text == previous
+        text = text:gsub("|", "")
+    end
     if key == "message" then
         text = text:gsub("^%s+", "")
         if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
