@@ -1,6 +1,6 @@
 # Publishing a release
 
-Run `scripts/check.sh` before tagging the approved commit. Pushing the tag creates the GitHub release. [Release workflow](../.github/workflows/release.yml)
+Run `scripts/check.sh` before tagging the approved commit. Pushing a stable version tag runs the workflow. It verifies the ZIP and creates the GitHub release with that version’s changelog entry. [Release workflow](../.github/workflows/release.yml)
 
 To build the ZIP locally, set `tag` to the release tag in your checkout. The command requires Bash 4.3+, Git, curl, zip, unzip and Python 3.9+ with PyYAML.
 
