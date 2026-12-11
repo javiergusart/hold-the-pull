@@ -1,14 +1,14 @@
 local _, addon = ...
 
-local holdPrefix = "Hold the pull. "
+local holdPrefix = "Hold the pull, "
 local enUS = {
     title = "HoldThePull",
-    defaultHold = holdPrefix .. "Eating or drinking.",
-    finishMessage = "Done eating/drinking.",
+    defaultHold = holdPrefix .. "eating/drinking.",
+    finishMessage = "Done eating/drinking, ready.",
     interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
-    warning = "Hold the pull. %s is eating or drinking.",
-    timedWarning = "Hold the pull. %s is eating or drinking, ready in about %ds.",
+    warning = "Hold the pull, %s is eating/drinking.",
+    timedWarning = "Hold the pull, %s is eating/drinking, ready in about %ds.",
     timedChatSuffix = " (ready in about %ds)",
     fallbackPlayer = "Player",
     enabled = "New alerts are on.",
@@ -30,7 +30,8 @@ local enUS = {
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
         message = { "Group Chat Line",
-            "Write the words after \"Hold the pull.\" An empty box leaves just the opening and any time estimate." },
+            'Edit the words after "Hold the pull," or clear them to send "Hold the pull."'
+                .. " Any time estimate still appears." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads when Announce When Interrupted sends a message." },
