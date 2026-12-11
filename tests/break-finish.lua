@@ -3164,11 +3164,8 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
             if inCombat then
                 if ready then expect(w.chat, hold) else expect(w.chat, hold, "PARTY " .. interrupted) end
                 expect(w.markers, start, "PARTY I1:" .. id)
-            elseif not inCombat and ready then
-                expect(w.chat, hold, done)
-                expect(w.markers, start)
             else
-                expect(w.chat, hold)
+                expect(w.chat, hold, ready and done or nil)
                 expect(w.markers, start)
             end
         end
