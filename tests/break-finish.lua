@@ -1919,15 +1919,23 @@ test("COMBAT-ACTION only the first action posts across aura and combat entry ord
     end
 end)
 
-test("COMBAT-ACTION a later move cannot interrupt a meal that visibly expired during the fight", function()
-    local w = startedDrink(81, 5)
-    client.setCombat(w, true)
-    w:advance(6)
-    w:buffs()
-    w:advance(75)
-    w:event("PLAYER_STARTED_MOVING")
-    client.setCombat(w, false)
-    expect(w.chat, hold)
+test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired during the fight", function()
+    for _, removeAura in ipairs({ false, true }) do
+        for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_START" }) do
+            for _, delay in ipairs({ 5.25, 81 }) do
+                local w = startedDrink(81, 5)
+                client.setCombat(w, true)
+                w:advance(delay)
+                if removeAura then w:buffs() end
+                if event == "PLAYER_STARTED_MOVING" then w:event(event)
+                else w:event(event, "player", "Cast-1", 585, 1) end
+                client.setCombat(w, false)
+                w:buffs()
+                w:advance(2)
+                expect(w.chat, hold)
+            end
+        end
+    end
 end)
 
 test("COMBAT-ACTION an unspent interruption cannot post after combat", function()

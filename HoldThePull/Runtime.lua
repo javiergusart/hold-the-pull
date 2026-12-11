@@ -1255,16 +1255,17 @@ local function checkEnd(owner, readings, event, now, combat)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
+    local expired = clearScan and observation.expired and not observation.live
     local combatBoundary = event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
     local mealCombat = delivery.mealCombat
     if combat ~= false or combatBoundary or mealCombat then
-        if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
-            if combatBreak and combatBreak.delivery == delivery and owner.expiry
-                and now >= owner.expiry and not tracked.pendingUpdates then
+        if (ended or expired) and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
+            local natural = expired or (owner.expiry and now >= owner.expiry and not tracked.pendingUpdates)
+            if natural and combatBreak and combatBreak.delivery == delivery then
                 combatBreak = nil
             end
             confirmInterruption(owner)
-            owner.auraCleared = true
+            owner.auraCleared = ended
             return
         end
         -- A readable active meal establishes a new baseline after a restriction or combat exit.
@@ -1282,7 +1283,6 @@ local function checkEnd(owner, readings, event, now, combat)
     local visible = spellsReadable and observation.live
     local allKinds = (observation.drink or not needsResource(tracked, "drink"))
         and (observation.food or not needsResource(tracked, "food"))
-    local expired = clearScan and observation.expired and not observation.live
     if owner.phase == "holding" and not owner.signalEnd then
         if (expired and not combat) or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
@@ -2525,7 +2525,13 @@ local function restoreEntry(entry)
 end
 
 local function combatAction()
-    local delivery = combatBreak.delivery
+    local pending = combatBreak
+    local delivery = pending.delivery
+    if state and state.delivery == delivery and state.expiry and GetTime() >= state.expiry then
+        -- The normal finish timer may still be waiting its extra second.
+        refresh("TIMER")
+        if combatBreak ~= pending then return end
+    end
     combatBreak = nil
     if livePlayerCombat() ~= true then return end
     local db = HoldThePullDB
