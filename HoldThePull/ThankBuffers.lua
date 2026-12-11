@@ -84,10 +84,9 @@ local function enabled()
     return db.enabled and db.thankBuffers and channels.zone() ~= nil
 end
 
-local function nameWithoutRealm(raw)
-    if not channels.validName(raw) then return end
-    if not raw:find("-", 1, true) then return raw end
-    return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
+local fullNamePattern = "^[^%s%-]+ [^%s%-]+$"
+local function fullCasterName(name)
+    if channels.validName(name) and name:find(fullNamePattern) then return name end
 end
 
 local function unitCheck(fn, ...)
@@ -113,17 +112,13 @@ local function caster(source, inCombat)
 
     local raw, surname = UnitName(source)
     if isSecret(raw) or isSecret(surname) then return nil, true end
-    local name = nameWithoutRealm(raw)
-    if not name then
+    if not channels.validName(raw) then
         local placeholder = UNKNOWNOBJECT
         return nil, not inCombat and (raw == nil or (not isSecret(placeholder) and raw == placeholder))
     end
-    if surname ~= nil and surname ~= "" then
-        surname = nameWithoutRealm(surname)
-        if not surname then return end
-        name = channels.validName(name .. " " .. surname)
-    end
-    return name
+    if raw:find(" ", 1, true) then return fullCasterName(raw) end
+    if surname == nil or surname == "" then return nil, true end
+    if channels.validName(surname) then return fullCasterName(raw .. " " .. surname) end
 end
 
 local function readableGUID(guid)
@@ -140,20 +135,10 @@ local function casterByGUID(id)
     if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
 
     local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
-    local name = gotInfo and nameWithoutRealm(raw)
+    local name = gotInfo and fullCasterName(raw)
     if name then return name end
     local gotName, unitName = pcall(UnitNameFromGUID, guid)
-    if gotName then return nameWithoutRealm(unitName) end
-end
-
--- Version 1.0 stored first-surname, or first-localrealm for a single name.
-local function legacyKey(key)
-    local first, surname = key:match("^(%S+) (.+)$")
-    if first then return first .. "-" .. surname:gsub(" ", "") end
-    local ok, realm = pcall(GetNormalizedRealmName)
-    if ok and not isSecret(realm) and type(realm) == "string" and realm ~= "" then
-        return key .. "-" .. realm:lower()
-    end
+    if gotName then return fullCasterName(unitName) end
 end
 
 local function ready(key, now)
@@ -170,13 +155,14 @@ local function legacyReady(key)
         legacyServerExpiry = 0
         return true
     end
-    local at = serverAttempts[legacyKey(key)]
+    local legacyKey = key:gsub(" ", "-")
+    local at = serverAttempts[legacyKey]
     return not at or serverNow >= at + restoredCooldown
 end
 
 local function validKey(key)
     if not channels.validName(key) or key ~= key:lower() then return false end
-    if not key:find("-", 1, true) then return true end
+    if key:find(fullNamePattern) then return true end
     local first = key:match("^([^%s%-]+)%-[^%s]+$")
     return channels.validName(first)
 end
@@ -193,7 +179,7 @@ local function loadCooldowns()
                 local expires = at + restoredCooldown
                 serverAttempts[key] = at
                 nextServerExpiry = math.min(nextServerExpiry, expires)
-                if key:find("-", 1, true) then
+                if not key:find(" ", 1, true) then
                     legacyServerExpiry = math.max(legacyServerExpiry, expires)
                 end
             end

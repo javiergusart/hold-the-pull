@@ -185,7 +185,7 @@ end)
 
 local function thankWorld(db, change)
     return new(db, function(w)
-        w.roster.target, w.roster.focus = { "Lin" }, { "Paz", "Other" }
+        w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Paz", "Other" }
         w.playerUnits.target, w.playerUnits.focus = true, true
         if change then change(w) end
     end)
@@ -218,7 +218,7 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     w:event("UNIT_AURA", "target", { addedAuras = { buff } })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources", function()
@@ -237,7 +237,7 @@ test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources
         { sourceUnit = "target", isHelpful = false }, { sourceUnit = "target", isHelpful = secret })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers skips unusable names and addresses a caster by first name and surname", function()
@@ -247,14 +247,14 @@ test("Thank Buffers skips unusable names and addresses a caster by first name an
         addedBuffs(w, buffFrom("target"))
     end
     expect(w.emotes)
-    w.roster.target = { "Unknown" }
+    w.roster.target = { "Unknown", "Vale" }
     addedBuffs(w, buffFrom("target"))
-    expect(w.emotes, "THANK Unknown")
+    expect(w.emotes, "THANK Unknown Vale")
 
     w:advance(2)
     w.api.UNKNOWNOBJECT = nil
     addedBuffs(w, buffFrom("focus"))
-    expect(w.emotes, "THANK Unknown", "THANK Paz Other")
+    expect(w.emotes, "THANK Unknown Vale", "THANK Paz Other")
 end)
 
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
@@ -2329,7 +2329,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " Hold and Done use ordinary chat independently of Thank Buffers", function()
         local w = new({ sendBanner = false, chatTime = false, bannerCountdown = false }, function(w)
             w.group = channel
-            w.roster.party2 = nil
+            w.roster.party1, w.roster.party2 = { "Lin", "Vale" }, nil
             w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, nil
             w.playerUnits.party1, w.playerUnits.raid2 = true, true
             w.api.GetNumGroupMembers = function() return 2 end
@@ -2349,7 +2349,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs()
         w:set("thankBuffers", true)
         addedBuffs(w, buff)
-        expect(w.emotes, "THANK Lin")
+        expect(w.emotes, "THANK Lin Vale")
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         expect(w.markers)
         assert(w.blockedCalls == 0)
