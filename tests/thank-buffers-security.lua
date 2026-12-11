@@ -214,11 +214,11 @@ test("caster property resolves only eligible identities and uses realm-free name
         { name = "controlled unit", unit = "target", controlled = true },
     }
     for _, case in ipairs(cases) do
-        for mode = 0, 3 do
-            local inCombat, isUpdate = mode >= 2, mode % 2 == 1
+        for mode = 0, case.unit and 3 or 7 do
+            local inCombat, isUpdate = mode % 4 >= 2, mode % 2 == 1
             local w = world()
             local id = random(10000)
-            local source = case.unit or (mode % 2 == math.floor(mode / 2) and client.secret or nil)
+            local source = case.unit or (mode >= 4 and client.secret or nil)
             w.roster.target = { case.first or "Lin-FirstRealm", case.surname or "Vale-SecondRealm" }
             w.selfUnits.target, w.controlledUnits.target = case.self, case.controlled
             mockGUIDLookups(w, {
@@ -246,7 +246,7 @@ test("caster property resolves only eligible identities and uses realm-free name
             local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
             if case.target then
                 expect(w.emotes, "THANK " .. case.target)
-                assert(saved[case.target:lower()] == serverNow, case.name)
+                assert(saved and saved[case.target:lower()] == serverNow, case.name)
             else
                 assert(saved == nil, case.name)
             end
@@ -740,8 +740,10 @@ test("emote property retries only after a throw and keeps nonthrowing cooldowns"
             local inCombat, isUpdate = mode >= 2, mode % 2 == 1
             local w = world()
             local times = {}
+            local performEmote = w.api.C_ChatInfo.PerformEmote
             w.api.C_ChatInfo.PerformEmote = function(emote, name)
-                if emote == "THANK" and name == "Lin" then times[#times + 1] = w.now end
+                times[#times + 1] = w.now
+                performEmote(emote, name)
                 if #times == 1 then
                     if outcome == "throw" then error("restricted emote") end
                     if outcome == "false" then return false end
@@ -785,6 +787,9 @@ test("emote property retries only after a throw and keeps nonthrowing cooldowns"
             w:advance(1)
             deliverBuff(w, buff("target", 1243, id + 3), not isUpdate)
             assert(#times == attempts + 1 and times[#times] == cooldownAt + 300)
+            local expected = { "THANK Lin", "THANK Lin" }
+            if threw then expected[3] = "THANK Lin" end
+            expect(w.emotes, unpack(expected))
         end
     end
 end)

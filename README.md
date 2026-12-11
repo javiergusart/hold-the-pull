@@ -133,7 +133,7 @@ Type `/htp whatsnew` for the installed version's notes. Automatic notes open aft
 
 ## Feedback, credits, and license
 
-jeglr (javiergusart on GitHub) maintains Hold the Pull. Report a bug or suggest a change. [GitHub Issues](https://github.com/javiergusart/hold-the-pull/issues) · [CurseForge project](https://www.curseforge.com/wow/addons/hold-the-pull)
+jeglr (javiergusart on GitHub) maintains Hold the Pull. Report a bug or suggest a change. [Bug report form](https://github.com/javiergusart/hold-the-pull/issues/new?template=bug.yml) · [GitHub Issues](https://github.com/javiergusart/hold-the-pull/issues) · [CurseForge project](https://www.curseforge.com/wow/addons/hold-the-pull)
 
 You can support jeglr on Ko-fi. [Support jeglr on Ko-fi](https://ko-fi.com/jeglr)
 
@@ -141,4 +141,4 @@ AI wrote most of the code, tests, and documentation and assisted with the art. j
 
 The code and original artwork are **All Rights Reserved**. You may download, install, and use Hold the Pull in your game. Get written permission before copying, modifying, redistributing, or reuploading it. Bundled libraries have their own licenses. [Project license](LICENSE) · [Artwork sources and font notices](docs/art/README.md) · [Library notices](HoldThePull/Libs/NOTICES.txt)
 
-[Testing and WoW Forever compatibility](tests/README.md) · [Publishing a release](docs/curseforge.md)
+[Test runner](scripts/check.sh) · [Publishing a release](docs/curseforge.md)

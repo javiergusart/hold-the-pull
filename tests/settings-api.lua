@@ -1,5 +1,6 @@
 local function install(env, world)
     world.registeredCategories, world.openedCategories = {}, {}
+    local category
     env.SettingsControlMixin = {
         Init = function(self, initializer)
             self.data = initializer.data
@@ -43,7 +44,7 @@ local function install(env, world)
         VarType = { Boolean = "boolean" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, id = 41 }
-            local category = { name = name, GetID = function() return world.option.id end }
+            category = { name = name, GetID = function() return world.option.id end }
             local layout = { AddInitializer = function(_, initializer)
                 local rows = world.option.rows
                 rows[#rows + 1] = initializer
@@ -86,8 +87,12 @@ local function install(env, world)
         CreateSettingInitializer = function(template, data)
             return { template = template, data = data, AddSearchTags = function() end }
         end,
-        RegisterAddOnCategory = function(category)
-            world.registeredCategories[#world.registeredCategories + 1] = category.name
+        -- luacheck: push ignore 631
+        -- https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L134-L138
+        -- luacheck: pop
+        RegisterAddOnCategory = function(registered)
+            assert(registered and registered == category, "expected the Settings category returned with the layout")
+            world.registeredCategories[#world.registeredCategories + 1] = registered.name
         end,
         OpenToCategory = function(categoryID)
             world.openedCategories[#world.openedCategories + 1] = categoryID

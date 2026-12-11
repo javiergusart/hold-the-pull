@@ -8,7 +8,9 @@ usage() {
         '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
         '  --lua ENGINE  Run all Lua suites and proofs with one interpreter.' \
         '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
-        '  --help        Show this help.'
+        '  --help        Show this help.' \
+        '' \
+        'On Debian and Ubuntu, install python3-pil and python3-yaml for the Python checks.'
 }
 
 require_command() {
@@ -87,6 +89,7 @@ case "$#:${1-}" in
         for check in \
             tests/test_package_preflight.py \
             tests/test_publish_config.py \
+            tests/test_doc_links.py \
             tests/test_changelog_section.py \
             tests/test_banner_copy.py \
             docs/art/check_assets.py

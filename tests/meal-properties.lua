@@ -35,21 +35,55 @@ local function recordSends(w, method, times)
     end
 end
 
+-- Forever SpellEffect records show each parent triggering both children (Effect 64).
+-- Each child applies an aura to the caster (Effect 6, ImplicitTarget_0 1). SpellName supplies deDE names.
+local biscuits = {
+    {
+        -- Alterac Manna Biscuit (23692)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=23692
+        -- Food (aura 84)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=26260
+        -- https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&filter%5BID%5D=26260&locale=deDE
+        food = { spellId = 26260, name = "Essen" },
+        -- Drink (aura 85)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=26261
+        -- https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&filter%5BID%5D=26261&locale=deDE
+        drink = { spellId = 26261, name = "Trinken" },
+    },
+    {
+        -- Enriched Manna Biscuit (1226814)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=1226814
+        -- Food (aura 84)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=25695
+        -- https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&filter%5BID%5D=25695&locale=deDE
+        food = { spellId = 25695, name = "Nahrungsmittel" },
+        -- Drink (aura 85)
+        -- https://wago.tools/db2/SpellEffect/csv?build=1.60.1.71139&filter%5BSpellID%5D=25696
+        -- https://wago.tools/db2/SpellName/csv?build=1.60.1.71139&filter%5BID%5D=25696&locale=deDE
+        drink = { spellId = 25696, name = "Trinken" },
+    },
+}
+
 local spells = {
     food = { 433, 434, 435, 18233, 1127, 1129, 1131, 2639, 5004, 5007, 6410, 7737, 10256, 24005,
-        24707, 24869, 25660, 25695, 26260, 29008, 29073, 470362, 470369, 1225769, 1225771, 1225772 },
-    drink = { 430, 431, 432, 1133, 1135, 1137, 22734, 24355, 25696, 26261, 26475, 29007,
-        1226814, 23692, 25990, 468767, 1330734 },
+        24707, 24869, 25660, 29008, 29073, 470362, 470369, 1225769, 1225771, 1225772 },
+    drink = { 430, 431, 432, 1133, 1135, 1137, 22734, 24355, 26475, 29007, 1226814, 23692, 25990, 468767, 1330734 },
 }
-local localized = { [26260] = "Essen", [26261] = "Trinken", [25695] = "Nahrungsmittel" }
 
 for _, kind in ipairs({ "food", "drink" }) do
-    property("MEAL-ID " .. kind, #spells[kind] + 1, function(i, draw)
+    local ids = spells[kind]
+    for _, biscuit in ipairs(biscuits) do ids[#ids + 1] = biscuit[kind].spellId end
+    property("MEAL-ID " .. kind, #ids + #biscuits + 1, function(i, draw)
         local w = immediate()
-        local spell = spells[kind][i]
         local aura = w[kind](w, draw(100000), 15 + draw(60))
-        aura.spellId = spell or (2000000 + draw(1000))
-        if spell then aura.name = localized[spell] or "Localized aura" end
+        local biscuit = biscuits[i - #ids]
+        if biscuit then
+            aura.spellId, aura.name = biscuit[kind].spellId, biscuit[kind].name
+        elseif ids[i] then
+            aura.spellId, aura.name = ids[i], "Fixture aura"
+        else
+            aura.spellId = 2000000 + draw(1000) -- Keep the English Food or Drink name for fallback.
+        end
         w:set(kind .. "s", false)
         w:buffs(aura)
         expect(w.chat)
@@ -74,12 +108,22 @@ for _, kind in ipairs({ "food", "drink" }) do
     end)
 end
 
--- Both biscuit bars must read full, and at least one must have actually refilled.
-property("MEAL-REFILL", 48, function(i, draw)
+test("MEAL-NAME unrelated auras stay quiet with localized meal names", function()
+    local w = immediate()
+    for i, name in ipairs({ "Essen", "Nahrungsmittel", "Trinken" }) do
+        w:buffs({ spellId = 2000000 + i, name = name, auraInstanceID = i, expires = 30 })
+        expect(w.chat)
+        expect(w.markers)
+    end
+end)
+
+local function checkRefill(i, draw, localized)
     local w = immediate()
     local id, expires = draw(100000), 10 + draw(60)
     local food, drink = w:food(id, expires), w:drink(id + 1, expires)
-    food.spellId, drink.spellId = 25695, 25696
+    local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
+    food.spellId, drink.spellId = biscuit.food.spellId, biscuit.drink.spellId
+    if localized then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
     local first, last = w.heal, w.power
     local firstBar, lastBar = "health", "mana"
     if i % 2 == 0 then first, last, firstBar, lastBar = last, first, lastBar, firstBar end
@@ -109,7 +153,13 @@ property("MEAL-REFILL", 48, function(i, draw)
     update(w)
     w:buffs()
     expect(w.chat, hold, done)
+end
+
+property("MEAL-REFILL", 48, function(i, draw)
+    checkRefill(i, draw, true)
 end)
+
+property("MEAL-REFILL English Enriched Manna Biscuit", 48, checkRefill)
 
 property("MEAL-FRAME", 48, function(i, draw)
     local w = immediate()
@@ -136,8 +186,6 @@ property("MEAL-FRAME", 48, function(i, draw)
     expect(w.chat, hold, done)
 end)
 
--- A second gain before the deadline supplies the rate. Duplicate and unrelated
--- observations do not count, and a second gain after the deadline cannot revise Hold.
 property("MEAL-ETA", 96, function(i, draw)
     local food, lateRoute = i % 2 == 0, math.floor((i - 1) / 2) % 2 == 1
     local secondGain = math.floor((i - 1) / 4) % 2 == 0
@@ -346,8 +394,6 @@ property("MEAL-GRACE", 96, function(i, draw)
     expect(w.chat, unpack(prior))
 end)
 
--- A hidden or unknown second aura can still belong to the meal. Only a verified
--- unrelated buff releases the queued Done before the second aura disappears.
 property("MEAL-COMPANION", 64, function(i, draw)
     local kind = ({ "food", "drink", "unknown", "shield" })[(i - 1) % 4 + 1]
     local reload = math.floor((i - 1) / 4) % 2 == 1
@@ -390,8 +436,6 @@ property("MEAL-COMPANION", 64, function(i, draw)
     expect(w.chat, done)
 end)
 
--- Different spell removals can be combined, repeated and delivered in either order.
--- Their spell restrictions still apply after a slot disappears.
 property("MEAL-REMOVAL", 96, function(i, draw)
     local w = immediate()
     local id = draw(100000)
@@ -483,4 +527,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 549)
+report("Meal properties", 602)

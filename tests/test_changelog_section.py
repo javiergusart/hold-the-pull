@@ -1,5 +1,3 @@
-"""Check that scripts/changelog-section.sh extracts one version literally."""
-
 from pathlib import Path
 import os
 import re

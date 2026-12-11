@@ -47,6 +47,10 @@ return function(env)
     function compartment:UpdateDisplay()
         self.shown = #self.registeredAddons > 0 and (self.isTestBuild or not self.userAddonsDisabled)
     end
+    -- luacheck: push ignore 631
+    -- Registration fields: https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Minimap/Mainline/AddonCompartment.lua#L152-L164
+    -- Click input: https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Minimap/Mainline/AddonCompartment.lua#L127-L129
+    -- luacheck: pop
     function compartment:RegisterAddon(entry)
         self.registeredAddons[#self.registeredAddons + 1] = entry
         self:UpdateDisplay()
