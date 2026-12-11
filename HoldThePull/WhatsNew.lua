@@ -26,7 +26,6 @@ local changes = {
             .. " If your break ends without either action, the message stays quiet.",
         "If WoW blocks your Interrupted Chat Line, your group won't see it after the fight.",
         "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
-        "Break banners leave out vertical bars from player names.",
         "If your food or drink would wear off too soon to fill your health or mana, Include Time to Full"
             .. " leaves the estimate out of your break message." },
     { "Extras",
