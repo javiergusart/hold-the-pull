@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 - Your group gets a message when you stop to eat or drink. Food can trigger a message at full health. Drinks normally trigger one below 60% mana. A cutoff of 0% turns off drink alerts.
 - When you finish a break normally, the same group can hear that you're done. You can also finish while seated if the meal fills the bars it tracks.
-- If combat starts during your break, the first time you move or cast a spell apart from the meal can send one Interrupted message to the same group. The matching break banner can close quietly.
+- If a fight starts during a break you announced, moving or casting a spell can tell the same group you were interrupted. Food and drink spells don't count. The matching break banner can close quietly.
 
 **Announce When Done** and **Announce When Interrupted** start on for new installs. On upgrade, **Announce When Interrupted** takes your existing **Announce When Done** setting. You can then change them independently.
 
@@ -45,7 +45,7 @@ A full bar at the start doesn't count as a refill. If a biscuit is replenishing 
 
 Gains during combat do not count as a refill. Staying still without casting leaves the Interrupted line quiet, even if a food or drink buff wears off.
 
-If chat is unavailable on your first move or spell cast apart from the meal in combat, the Interrupted line stays quiet for the rest of the break, even after you reload.
+The addon tries once, on your first move or cast in combat. It skips food and drink spells. If group chat is off or WoW blocks chat at that moment, the message stays quiet for the rest of the break, even after a reload.
 
 The addon checks incoming banners against the group they were sent to, even when you're in two groups. If WoW throttles a break banner, the addon can retry once after about one second. The retry follows WoW's restrictions on addon messages.
 
@@ -80,7 +80,7 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 | Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
 | Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Announcements | **Announce When Done** | On | Tells your group when an announced break ends normally. |
-| Announcements | **Announce When Interrupted** | On | With group chat available, sends one Interrupted message the first time you move or cast a spell apart from the meal after combat starts during an announced break. On upgrade, starts with your existing Announce When Done setting. |
+| Announcements | **Announce When Interrupted** | On | If a fight starts during your break, tells your group the first time you move or cast a spell. Food and drink spells don't count. On upgrade, starts with your existing Announce When Done setting. |
 | Announcements | **Include Time to Full** | On | Adds the estimated wait to your break message when it fits and the meal can fill the bar. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the drink cutoff from 0% to 100%, in steps of 5 percentage points. |
 | Announcements | **Only When Low on a Key Heal** | Off | Checks whether WoW says you need more mana for your chosen heal. |
@@ -125,7 +125,7 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 ## What's new in 1.2.0
 
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
-- Once combat starts during an announced food or drink break, your first move or spell cast apart from the meal can send one Interrupted message. Announce When Interrupted and group chat must be on, and WoW must allow chat at that moment.
+- If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell. Food and drink spells don't count.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 
 Type `/htp whatsnew` for the installed version's notes. Automatic notes open after an update once loading is finished and you're outside combat and instances, with Settings and the game menu closed. Turning off **Show What's New** skips the current version. [Full 1.2.0 changelog](CHANGELOG.md#v120)
