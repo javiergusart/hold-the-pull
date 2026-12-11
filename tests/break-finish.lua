@@ -1847,6 +1847,9 @@ test("COMBAT-ACTION a player spell being sent interrupts a meal without inspecti
     w:event("UNIT_SPELLCAST_SENT", "player", target, "Cast-1", 585)
     expect(w.chat, hold, "PARTY " .. interrupted)
     client.assert(not w.checkedTarget)
+    w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1)
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, "PARTY " .. interrupted)
 end)
 
 test("COMBAT-ACTION only a non-meal player spell start interrupts a drink", function()
@@ -1863,6 +1866,9 @@ test("COMBAT-ACTION only a non-meal player spell start interrupts a drink", func
     expect(w.chat, hold)
 
     w:event("UNIT_SPELLCAST_START", "player", "Cast-3", 585, 3)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    w:event("UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-4", 585)
+    w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, hold, "PARTY " .. interrupted)
 end)
 
