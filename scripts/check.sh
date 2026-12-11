@@ -8,7 +8,9 @@ usage() {
         '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
         '  --lua ENGINE  Run all Lua suites and proofs with one interpreter.' \
         '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
-        '  --help        Show this help.'
+        '  --help        Show this help.' \
+        '' \
+        'On Debian and Ubuntu, install python3-pil and python3-yaml for the Python checks.'
 }
 
 require_command() {
