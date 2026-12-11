@@ -135,8 +135,17 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
+local legacySeparators = { ["—"] = true, ["–"] = true, ["…"] = true, [" "] = true, [" "] = true }
+
 local function legacySuffixStart(suffix, lastLetter)
-    local afterDash = suffix:match("^%s*—%s*()") or suffix:match("^%s*–%s*()") or suffix:match("^%s*%-%s+()")
+    local pos = 1
+    while true do
+        local char, nextPos = suffix:match("^%s*([\194-\244][\128-\191]+)%s*()", pos)
+        if not legacySeparators[char] then break end
+        pos = nextPos
+    end
+    if pos > 1 then return pos end
+    local afterDash = suffix:match("^%s*%-%s+()")
     if afterDash then return afterDash end
 
     local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"

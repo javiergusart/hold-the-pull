@@ -554,6 +554,9 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
             { "-Quick drink.", "Quick drink." },
             { "- AFK,  back soon.", "AFK,  back soon." },
             { "–quick drink.", "quick drink." },
+            { "…Quick drink.", "Quick drink." },
+            { " Quick drink.", "Quick drink." }, -- nonbreaking space
+            { " — Quick drink.", "Quick drink." }, -- narrow and ordinary nonbreaking spaces
             { "[Wait  " .. seconds .. "s]", "[Wait  " .. seconds .. "s]" },
             { seconds .. "s,  back Soon!", seconds .. "s,  back Soon!" },
             { "-" .. seconds .. "s", "-" .. seconds .. "s" },
