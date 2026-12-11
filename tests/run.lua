@@ -504,7 +504,6 @@ local function expectLegacyHold(w, suffix, ready)
     assert(db.manaPercent == 45 and db.chatTime == false and db.sendBanner == false)
     if ready then expect(w.chat, "PARTY " .. expected, "PARTY Ready  NOW!")
     else expect(w.chat, "PARTY " .. expected) end
-    return row.Editor
 end
 
 local function newWithHoldMessage(message, ready, announceInterrupted)
@@ -554,6 +553,7 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
             { "(quick drink)", "(quick drink)" },
             { "-Quick drink.", "Quick drink." },
             { "- AFK,  back soon.", "AFK,  back soon." },
+            { "–quick drink.", "quick drink." },
             { "[Wait  " .. seconds .. "s]", "[Wait  " .. seconds .. "s]" },
             { seconds .. "s,  back Soon!", seconds .. "s,  back Soon!" },
             { "-" .. seconds .. "s", "-" .. seconds .. "s" },
@@ -572,6 +572,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
             { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
             { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
+            { suffix = "Hold the pull_up position." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
             { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
