@@ -633,6 +633,8 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "Hold the pull-Quick drink." },
             { suffix = "Hold the Pull-Hold the pulley." },
             { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
+            { suffix = "Hold the pullʼs handle." }, { suffix = "Hold the pull＇s handle." },
+            { suffix = "Hold the pull‘s handle." },
             { suffix = "Hold the pull_up position." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },

@@ -143,6 +143,12 @@ local legacySeparators = {
     ["\226\128\175"] = true, ["\226\129\159"] = true, ["\227\128\128"] = true,
 }
 
+-- Apostrophes and hyphens can continue the player's word directly after "pull".
+local legacyWordJoiners = {
+    ["‘"] = true, ["’"] = true, ["ʼ"] = true, ["＇"] = true,
+    ["‐"] = true, ["‑"] = true,
+}
+
 local function legacySeparatorEnd(suffix, pos)
     local char, after = suffix:match("^([\194-\244][\128-\191]+)()", pos)
     if char and (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then return after end
@@ -174,7 +180,7 @@ local function legacySuffixStart(suffix, lastLetter)
     if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
     -- Keep a joined UTF-8 suffix byte-for-byte, except apostrophes and hyphens inside a word.
     local firstChar = suffix:match("^([\194-\244][\128-\191]+)")
-    if firstChar and firstChar ~= "’" and firstChar ~= "‐" and firstChar ~= "‑" then return 1 end
+    if firstChar and not legacyWordJoiners[firstChar] then return 1 end
     if suffix:match("^[-'_][A-Za-z]") then return end
     if suffix:match("^[%d%p]") then return 1 end
 end
