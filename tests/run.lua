@@ -568,6 +568,12 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
         local seconds = tostring(draw(99))
         for _, case in ipairs({
             { "(quick drink)", "(quick drink)" },
+            { ": (Hold the pull) is the call.", "(Hold the pull) is the call." },
+            { ': "Hold the pull" is the call.', '"Hold the pull" is the call.' },
+            { ": [Hold the pull] is the call.", "[Hold the pull] is the call." },
+            { "-—Quick drink.", "Quick drink." },
+            { "- Quick drink.", "Quick drink." },
+            { "-：Quick drink.", "Quick drink." },
             { "- AFK,  back soon.", "AFK,  back soon." },
             { "–quick drink.", "quick drink." },
             { "…Quick drink.", "Quick drink." },
@@ -625,6 +631,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "HOLD THE PULL-UP BAR." }, { suffix = "HOLD THE PULL-DOWN MENU." },
             { suffix = "Hold the Pull-Up Bar." }, { suffix = "Hold the Pull-Down Menu." },
             { suffix = "Hold the pull-Quick drink." },
+            { suffix = "Hold the Pull-Hold the pulley." },
             { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
             { suffix = "Hold the pull_up position." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },

@@ -143,9 +143,13 @@ local legacySeparators = {
     ["\226\128\175"] = true, ["\226\129\159"] = true, ["\227\128\128"] = true,
 }
 
+local function legacySeparatorEnd(suffix, pos)
+    local char, after = suffix:match("^([\194-\244][\128-\191]+)()", pos)
+    if char and (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then return after end
+end
+
 local function legacySuffixStart(suffix, lastLetter)
-    local nextOpening = suffix:lower():find("hold the pull", 1, true)
-    if nextOpening and not suffix:sub(1, nextOpening - 1):find("[^%p%s]") then return nextOpening end
+    if suffix:lower():match("^hold the pull") then return 1 end
     local pos = 1
     while true do
         local nextPos = suffix:match("^[%s.,!?:;]+()", pos)
@@ -155,11 +159,11 @@ local function legacySuffixStart(suffix, lastLetter)
             local nextByte = suffix:sub(pos + 1, pos + 1)
             -- Preserve negative numbers and word-internal hyphens, such as "pull-up".
             if nextByte:match("%d") then break end
-            if pos == 1 and nextByte:match("[%a\194-\244]") then return end
+            if pos == 1 and nextByte:match("[%a\194-\244]") and not legacySeparatorEnd(suffix, pos + 1) then return end
             pos = pos + 1
         else
-            local char, afterChar = suffix:match("^([\194-\244][\128-\191]+)()", pos)
-            if not char or not (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then break end
+            local afterChar = legacySeparatorEnd(suffix, pos)
+            if not afterChar then break end
             pos = afterChar
         end
     end
