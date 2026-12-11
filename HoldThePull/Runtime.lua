@@ -2488,10 +2488,15 @@ local function restore(reloading)
     end
 end
 
+local runtimeOnlyEvents = {
+    PLAYER_DEAD = true, PLAYER_STARTED_MOVING = true,
+    UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_START = true,
+    UNIT_AURA = true, UNIT_POWER_FREQUENT = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true,
+}
+
 local function registerEvents(frame)
-    for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_STARTED_MOVING",
-        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START",
-        "UNIT_AURA", "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
+    for event in pairs(runtimeOnlyEvents) do
         frame:RegisterEvent(event)
     end
     addon.registerOptionalEvent(frame, restriction)
@@ -2607,6 +2612,7 @@ local function onEvent(event, unit, detail, ...)
 end
 
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
+    runtimeOnlyEvents = runtimeOnlyEvents,
     save = function() save(saveWatchWindow()) end,
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
