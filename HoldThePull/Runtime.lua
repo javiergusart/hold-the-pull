@@ -95,6 +95,13 @@ end
 local function suspendFinish(pending)
     local delivery = pending.delivery
     local key = audienceKey(delivery)
+    if not suspendedFinishes[key] then
+        local count = 0
+        for _ in pairs(suspendedFinishes) do
+            count = count + 1
+            if count == 40 then return end
+        end
+    end
     delivery.zone = pending.zone
     pending.phase = delivery.homeDone and "finished" or "holding"
     suspendedFinishes[key] = pending

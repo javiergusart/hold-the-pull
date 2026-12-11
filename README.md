@@ -51,6 +51,8 @@ The addon checks incoming banners against the group they were sent to, even when
 
 Incoming break banners stay quiet and hidden during combat. A break banner can clear quietly after an interruption. If group chat is off, a normal finish can use the same banner or raid warning as the start. A groupmate can see a silent finish banner if their addon remembers the break. That banner can wait until combat ends.
 
+If you switch groups, the addon can remember up to 40 pending finishes from earlier breaks.
+
 If you leave before your break ends, the normal Done message can wait until you rejoin the group in a zone with alerts on. Each group you told about the break can hear when it ends normally. If a party becomes a raid or a raid becomes a party, turn on chat for the new group type to send that message.
 
 </details>

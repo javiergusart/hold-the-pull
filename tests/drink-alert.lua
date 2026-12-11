@@ -1382,6 +1382,30 @@ test("removing a saved solo delivery keeps the original party's pending finish",
     expect(w.printed)
 end)
 
+test("at most forty pending group finishes survive repeated reloads", function()
+    for _, groups in ipairs({ 1, 39, 40, 41, 64 }) do
+        local deferred = {}
+        for n = 1, groups do
+            local home = "group-" .. n
+            deferred["home:" .. home] = { route = "PARTY", home = home, marker = ("%x"):format(n),
+                zone = "openWorld", away = true, auraCleared = true }
+        end
+        local db = { resumeBreak = { finished = true, deferredFinishes = deferred } }
+        for _ = 1, 2 do
+            local w = immediate(db, function(world) world.group, world.reloading = nil, true end)
+            w:event("PLAYER_LOGOUT")
+            db = copySave(w.api.HoldThePullDB)
+            local count = 0
+            for key, delivery in pairs(db.resumeBreak.deferredFinishes) do
+                assert(deferred[key].marker == delivery.marker)
+                count = count + 1
+            end
+            assert(count == math.min(groups, 40), "unexpected number of remembered finishes: " .. count)
+            expectQuiet(w)
+        end
+    end
+end)
+
 test("a marker-only Hold saved by the addon resumes with its original ID", function()
     local w = immediate({ raidChat = false }, function(clientWorld) clientWorld.group = "RAID" end)
     w:buffs(w:drink(1, 30))
@@ -5164,4 +5188,4 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
 end
 assert(estimateCases == 12)
 
-report("Drink and food scenarios", 625 + estimateCases)
+report("Drink and food scenarios", 626 + estimateCases)
