@@ -60,7 +60,7 @@ function HoldThePullMessageControlMixin:OnEditorBlur()
         return
     end
     local key = self.data.messageKey
-    local value = strings.cleanMessage(key, text, true)
+    local value = strings.cleanMessage(key, text, "editor")
     if inCombat() then
         pendingDrafts[key] = value
     else
@@ -87,7 +87,7 @@ end
 function addon.readPendingMessage(key)
     if activeEditor and activeEditor.data.messageKey == key then
         local draft = readEditorDraft(activeEditor)
-        if draft then return strings.cleanMessage(key, draft, true) end
+        if draft then return strings.cleanMessage(key, draft, "editor") end
     end
     return pendingDrafts[key]
 end

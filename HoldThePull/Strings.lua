@@ -135,17 +135,37 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function holdSuffix(text, legacyLine)
-    local lower = text:lower()
-    if lower:match("^hold the pull%s*$") then return "" end
-    local suffixStart = lower:match("^hold the pull%s*[.,!?:;]+%s*()")
-    if not suffixStart and legacyLine then suffixStart = lower:match("^hold the pull%s+()") end
-    return suffixStart and text:sub(suffixStart)
+local function legacySuffixStart(suffix, lastLetter)
+    local afterDash = suffix:match("^%s*—%s*()") or suffix:match("^%s*–%s*()") or suffix:match("^%s*%-%s+()")
+    if afterDash then return afterDash end
+
+    local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
+    if suffix:match(joinedWord) then return 1 end
+    local afterHyphen = suffix:match("^%s*%-()")
+    if afterHyphen and suffix:find(joinedWord, afterHyphen) then return afterHyphen end
+
+    if suffix:match("^[-'_][A-Za-z]") then return end
+    if suffix:match("^[%d%p]") then return 1 end
 end
 
-local function cleanMessage(key, text, editingSuffix)
+local function holdSuffix(text, upgradingLegacy, allowBareOpening)
+    local openingEnd = text:lower():match("^hold the pull()")
+    if not openingEnd then return end
+    local suffix = text:sub(openingEnd)
+    if suffix:match("^%s*$") then return "" end
+
+    local suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
+    if not suffixStart and upgradingLegacy then
+        suffixStart = legacySuffixStart(suffix, text:sub(openingEnd - 1, openingEnd - 1))
+    end
+    if not suffixStart and allowBareOpening then suffixStart = suffix:match("^%s+()") end
+    return suffixStart and suffix:sub(suffixStart)
+end
+
+local function cleanMessage(key, text, source)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
+    local editingSuffix = source == "editor"
     if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
     text = text:gsub("[%z\r\n]", "")
     if text:find("|", 1, true) then
@@ -165,11 +185,12 @@ local function cleanMessage(key, text, editingSuffix)
     if key == "message" then
         text = text:gsub("^%s+", "")
         if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
-        local suffix = holdSuffix(text, not editingSuffix)
+        local upgradingLegacy = source == "legacy"
+        local suffix = holdSuffix(text, upgradingLegacy, not editingSuffix)
         while suffix do
             if suffix == "" then return "Hold the pull." end
             text = suffix
-            suffix = holdSuffix(text, false)
+            suffix = holdSuffix(text, upgradingLegacy)
         end
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
