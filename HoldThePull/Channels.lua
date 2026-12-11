@@ -366,12 +366,6 @@ local function rosterSlots(channel)
     end
 end
 
-local function slotName(prefix, index)
-    local unit = prefix .. index
-    local name = unitFullName(unit)
-    return name and name:lower(), unit, name
-end
-
 local function senderKey(sender)
     if not validName(sender) then return end
     if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
@@ -412,7 +406,8 @@ local function bannerSlot(channel, prefix, index, names)
             return
         end
     end
-    return slotName(prefix, index)
+    local name = unitFullName(unit)
+    return name and name:lower(), unit, name
 end
 
 local function observeRoster(channel, previous, viewer)
