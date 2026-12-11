@@ -31,7 +31,7 @@ local changes = {
             .. " Cooldown Settings. On the Group Buffs tab, right-click Fortitude under Not Displayed"
             .. " and move it to Group Frame Buffs.",
         "The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.",
-        "If /thank gives an error, Thank Buffers can try again on the next buff from that player.",
+        "If Thank Buffers gets an error when it tries to thank someone, it can try again the next time that player buffs you.",
         "Thank Buffers can look up the caster when a buff doesn't name the player directly." },
 }
 
