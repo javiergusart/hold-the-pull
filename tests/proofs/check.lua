@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 242,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 160,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 800,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 330,
@@ -885,35 +885,37 @@ prove("C5 Hold packet envelope and countdown", function(check)
         end)
 end)
 
-prove("C6 Interrupted chat requires fresh evidence and live combat", function(check)
+prove("C6 Interrupted chat requires a player action and live combat", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
     local throws = {}
     local combatReadings = { absent, false, true, secret, throws }
-    cases({ booleans, combatReadings, booleans, booleans }, function(gap, combat, chatLocked, markerLocked)
+    local actions = { "none", "move", "sent", "start" }
+    local domains = { actions, booleans, combatReadings, booleans, booleans }
+    cases(domains, function(action, gap, combat, chatLocked, markerLocked)
         local w = client.new({ chatTime = false, bannerCountdown = false })
         w:buffs(w:drink(81, 30))
         w:nextFrame()
+        w.aurasSecret = gap
         client.setCombat(w, true)
-        if gap then
-            w.aurasSecret = true
-            w:buffs()
-            w.aurasSecret = false
-        end
         local readCombat = w.api.UnitAffectingCombat
         w.api.UnitAffectingCombat = function()
             if combat == throws then error("combat unavailable") end
             return value(combat)
         end
         w.locked, w.addonRestricted = chatLocked, markerLocked
+        if action == "move" then w:event("PLAYER_STARTED_MOVING") end
+        if action == "sent" then w:event("UNIT_SPELLCAST_SENT", "player", secret, "Cast-1", 585) end
+        if action == "start" then w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1) end
+        local expected = action ~= "none" and combat == true and not chatLocked and hold .. "|" .. interrupted or hold
+        check(table.concat(w.chat, "|") == expected, action)
         w:buffs()
-        local expected = not gap and combat == true and not chatLocked and hold .. "|" .. interrupted or hold
-        check(table.concat(w.chat, "|") == expected)
+        check(table.concat(w.chat, "|") == expected, action)
 
-        w.locked, w.addonRestricted = false, false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w.locked, w.addonRestricted, w.aurasSecret = false, false, false
         w.api.UnitAffectingCombat = readCombat
         client.setCombat(w, false)
+        w:event("PLAYER_STARTED_MOVING")
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(2)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")

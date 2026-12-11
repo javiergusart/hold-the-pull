@@ -440,6 +440,7 @@ test("v1.0.0 upgrade keeps edited controls and chat lines across reload", functi
     w:buffs(w:drink(2, 30))
     w:nextFrame()
     setCombat(w, true)
+    w:event("PLAYER_STARTED_MOVING")
     w:buffs()
     expect(w.chat, "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. doneText,
         "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. interruptedText)
@@ -497,6 +498,7 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
         w:buffs(w:drink())
         w:nextFrame()
         setCombat(w, true)
+        w:event("PLAYER_STARTED_MOVING")
         w:buffs()
         local first = "PARTY Hold the pull. short drink."
         if ready then expect(w.chat, first, "PARTY Break interrupted, back in the fight.")

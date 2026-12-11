@@ -967,6 +967,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             client.setCombat(peer, true)
             if chatEnabled then sender.addonRestricted = true end
             sender:buffs()
+            sender:event("PLAYER_STARTED_MOVING")
             if chatEnabled then
                 expect(sender.markers, origin .. " " .. start)
                 expect(sender.chat, destination .. " Break interrupted, back in the fight.")
