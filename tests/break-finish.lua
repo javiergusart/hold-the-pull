@@ -1859,7 +1859,7 @@ test("COMBAT-ACTION only a non-meal player spell start interrupts a drink", func
         w:event("UNIT_SPELLCAST_SENT", unit, client.secret, "Cast-1", 585)
         w:event("UNIT_SPELLCAST_START", unit, "Cast-1", 585, 1)
     end
-    for _, spell in ipairs({ 430, 433, 23692, 26261 }) do
+    for _, spell in ipairs({ 430, 433, 23692, 1226814, 26261 }) do
         w:event("UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-2", spell)
         w:event("UNIT_SPELLCAST_START", "player", "Cast-2", spell, 2)
     end
