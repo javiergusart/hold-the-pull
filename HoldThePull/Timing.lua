@@ -1,13 +1,14 @@
 local _, addon = ...
 
 local function observe(sample, now, current, maximum)
-    if not current or maximum ~= sample.maximum or not sample.current or current < sample.current then
+    local previous = sample.current
+    if not current or maximum ~= sample.maximum or not previous or current < previous then
         sample.current, sample.maximum = current, maximum
         sample.gainAt, sample.rate = nil, nil
-    elseif current > sample.current then
+    elseif current > previous then
         local previousGain = sample.gainAt
         if previousGain and now > previousGain then
-            sample.rate = (current - sample.current) / (now - previousGain)
+            sample.rate = (current - previous) / (now - previousGain)
         else
             sample.rate = nil
         end
@@ -22,13 +23,15 @@ end
 local function estimate(samples, now, gainDeadline)
     local chatSeconds, bannerSeconds, waiting = 0, 0, false
     for _, sample in pairs(samples) do
-        if not sample.current then return end
-        local missing = sample.maximum - sample.current
+        local current = sample.current
+        if not current then return end
+        local missing = sample.maximum - current
         if missing > 0 then
             local expires = sample.expires
             if not expires or expires <= now then return end
-            if sample.rate and (not gainDeadline or sample.gainAt <= gainDeadline) then
-                local projected, remaining = missing / sample.rate, expires - now
+            local rate = sample.rate
+            if rate and (not gainDeadline or sample.gainAt <= gainDeadline) then
+                local projected, remaining = missing / rate, expires - now
                 local seconds = math.floor(projected + 0.5)
                 bannerSeconds = math.max(bannerSeconds, math.min(seconds, math.floor(remaining)))
                 if projected > remaining then
