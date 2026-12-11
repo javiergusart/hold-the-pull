@@ -483,7 +483,8 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
 end
 
 local function matchUnidentifiedGroup(record, aura, expired, unclear)
-    if not aura then return true, unclear and record or nil end
+    if unclear then return true, record end
+    if not aura then return true, nil end
     local slots, hidden = {}, {}
     for spell, amount in pairs(aura.spells) do hidden[spell] = amount end
     for id, spell in pairs(aura.byID or {}) do
@@ -494,7 +495,6 @@ local function matchUnidentifiedGroup(record, aura, expired, unclear)
         for _ = 1, amount do slots[#slots + 1] = { spell = spell } end
     end
     local _, survivors = classifyDrinks({}, slots, record, expired)
-    if unclear then return true, record end
     if survivors == 0 then return true end
     local witness = record.slots
     if survivors == aura.size and record.count == 0 and not witness.revealed then
