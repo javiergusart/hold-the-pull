@@ -507,9 +507,10 @@ local function expectLegacyHold(w, suffix, ready)
     return row.Editor
 end
 
-local function legacyHoldSave(message, ready)
+local function newWithHoldMessage(message, ready, announceInterrupted)
     return new({ message = message, ready = ready, manaPercent = 45, chatTime = false, sendBanner = false,
-        doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight." })
+        doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight.",
+        announceInterrupted = announceInterrupted })
 end
 
 for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
@@ -518,16 +519,17 @@ for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
         local openings = { "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }
         local starts = { "Quick drink", "Wait", "Heal", "Ready" }
         for _, ready in ipairs({ false, true }) do
-            local w = legacyHoldSave("Hold the pull" .. separator[2] .. "Quick drink.", ready)
+            local w = newWithHoldMessage("Hold the pull" .. separator[2] .. "Quick drink.", ready)
             expectLegacyHold(w, "Quick drink.", ready)
             expectLegacyHold(reloadUpgrade(w), "Quick drink.", ready)
 
             for _, opening in ipairs(openings) do
-                for _ = 1, 4 do
+                for i = 1, 4 do
                     local join, start = separator[2], starts[draw(#starts)]
                     if join ~= "" and draw(2) == 1 then join, start = " — ", "Élune waits" end
                     local suffix = ("%s,  %d?! Élune—NOW."):format(start, draw(999))
-                    w = legacyHoldSave(opening .. join .. suffix, ready)
+                    local initial = i % 2 == 0 and holdPrefix or ""
+                    w = newWithHoldMessage(initial .. opening .. join .. suffix, ready)
                     expectLegacyHold(w, suffix, ready)
                     expectLegacyHold(reloadUpgrade(w), suffix, ready)
                 end
@@ -536,21 +538,37 @@ for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
     end)
 end
 
-test("v1.1.0 legacy Hold upgrade preserves deliberate suffixes", function()
+test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms", function()
+    for _, ready in ipairs({ false, true }) do
+        local w = newWithHoldMessage("Hold the pull. Hold the pull—Hold the pullAFK,  back Soon!", ready)
+        expectLegacyHold(w, "AFK,  back Soon!", ready)
+        expectLegacyHold(reloadUpgrade(w), "AFK,  back Soon!", ready)
+    end
+end)
+
+test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes", function()
     local draw = generator()
     for _, ready in ipairs({ false, true }) do
         for _, case in ipairs({
-            { suffix = "Hold the pulley." }, { suffix = "Hold the pullout line." },
+            { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
+            { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
             { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
         }) do
             local text = case.suffix
-            local w = legacyHoldSave(case.alreadyPrefixed and holdPrefix .. text or text, ready)
+            local w
+            if case.alreadyPrefixed then
+                w = newWithHoldMessage(holdPrefix .. text, ready, ready)
+            else
+                w = newWithHoldMessage(text, ready)
+            end
+            expectLegacyHold(w, text, ready)
+            w = reloadUpgrade(w)
             expectLegacyHold(w, text, ready)
             expectLegacyHold(reloadUpgrade(w), text, ready)
 
-            w = legacyHoldSave("Wait here.", ready)
+            w = newWithHoldMessage("Wait here.", ready)
             local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
             editor:SetFocus()
             editor:TypeText(text)
@@ -2930,4 +2948,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 195)
+report("Settings and messaging scenarios", 196)
