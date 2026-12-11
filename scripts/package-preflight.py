@@ -129,7 +129,7 @@ def verify_zip(archive, source, commit, version):
     print(f"Source commit {commit}")
 
 
-def build_zip(commit, output):
+def build_zip(commit, output, tag):
     repo = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
     if git("ls-tree", "--name-only", commit, "--", ".env", cwd=repo):
         raise ValueError("The selected commit contains .env")
@@ -145,9 +145,10 @@ def build_zip(commit, output):
         temp = Path(temp)
         source = temp / "source"
         git("init", "--quiet", "--template=", source)
-        git("fetch", "--quiet", "--depth=1", "--no-tags", repo, commit, cwd=source)
+        refspec = f"refs/tags/{tag}:refs/tags/{tag}" if tag else commit
+        git("fetch", "--quiet", "--depth=1", "--no-tags", repo, refspec, cwd=source)
         git("checkout", "--quiet", "--detach", commit, cwd=source)
-        version = git("rev-parse", "--short=7", "HEAD", cwd=source).decode("ascii").strip()
+        version = tag or git("rev-parse", "--short=7", "HEAD", cwd=source).decode("ascii").strip()
 
         packager = temp / "release.sh"
         url = f"https://raw.githubusercontent.com/BigWigsMods/packager/{packager_pin}/release.sh"
@@ -178,16 +179,18 @@ def build_zip(commit, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build or verify a Hold the Pull ZIP with uploads off.")
-    parser.add_argument("commit", help="source Git commit SHA")
+    parser.add_argument("source", help="source Git commit SHA or stable tag (vMAJOR.MINOR.PATCH)")
     parser.add_argument("archive", type=Path, help="path to the .zip file to create or verify")
     parser.add_argument("--verify-version", metavar="VERSION", help="verify an existing ZIP against this TOC version")
     args = parser.parse_args()
-    if not re.fullmatch(r"[0-9a-f]{7,40}", args.commit) or args.archive.suffix != ".zip":
-        parser.error("pass a Git commit SHA and a .zip path")
+    tag = args.source if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.source) else None
+    if (not tag and not re.fullmatch(r"[0-9a-f]{7,40}", args.source)) or args.archive.suffix != ".zip":
+        parser.error("pass a Git commit SHA or stable tag and a .zip path")
     try:
-        commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").decode("ascii").strip()
+        ref = f"refs/tags/{tag}" if tag else args.source
+        commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").decode("ascii").strip()
         if args.verify_version is None:
-            build_zip(commit, args.archive)
+            build_zip(commit, args.archive, tag)
         else:
             verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
     except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
