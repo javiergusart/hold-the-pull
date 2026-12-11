@@ -2021,12 +2021,12 @@ local function readDrinkIDs(ids, allowEmpty, generation, excluded)
     return { ids = ids, count = count, generation = generation }
 end
 
-local function readSlotCount(slots)
+local function readSlotCount(slots, capacities)
     if isSecret(slots) or not (type(slots) == "table" and next(slots)) then return end
     local count = 0
     for spell, amount in pairs(slots) do
         if isSecret(spell) or not (spell == 0 or positiveInteger(spell))
-            or not positiveInteger(amount) then return end
+            or not positiveInteger(amount) or (capacities and amount > (capacities[spell] or 0)) then return end
         count = count + amount
         if count > maxDrinkIDs then return end
     end
@@ -2100,59 +2100,41 @@ end
 local function readDrinkRecord(ids, slots, bindings, generation)
     local size = not isSecret(slots) and type(slots) == "table" and readSlotCount(slots.spells)
     local record = readDrinkIDs(ids, size)
-    if record and size and size >= record.count then
-        local witness = { spells = slots.spells, size = size,
-            ages = readAnonymousAges(slots.ages, slots.spells, generation) }
-        for _, key in ipairs({ "expired", "revealed" }) do
-            local savedIDs = slots[key]
-            if isSecret(savedIDs) or not (savedIDs == nil or type(savedIDs) == "table") then
-                witness = nil
-                break
-            end
-            if savedIDs then
-                local known = readDrinkIDs(savedIDs.ids, nil, nil, key == "revealed" and record.ids)
-                if not known or (key == "revealed" and known.count + record.count > size) then
-                    witness = nil
-                    break
-                end
-                witness[key] = known
-            end
-        end
-        if witness then
-            local byID = readDrinkSpells(slots.byID, record.ids, witness.revealed, size)
-            local used, unnamed = {}, slots.spells[0] or 0
-            for _, spell in pairs(byID or {}) do
-                used[spell] = (used[spell] or 0) + 1
-                if used[spell] > (slots.spells[spell] or 0) then unnamed = unnamed - 1 end
-            end
-            if unnamed < 0 then
-                witness = nil
-            else
-                record.byID, witness.byID = byID, byID
-            end
-        end
-        record.slots = witness
-        if record.slots then
-            local masked = readDrinkIDs(slots.masked)
-            witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
-            witness.possible = readPossibleSpells(slots.possible, witness.spells)
-            if not isSecret(slots.limits) and readSlotCount(slots.limits) then
-                local limits = {}
-                for spell, amount in pairs(slots.limits) do
-                    if not slots.spells[spell] or amount > slots.spells[spell] then
-                        limits = nil
-                        break
-                    end
-                    limits[spell] = amount
-                end
-                record.slots.limits = limits
-            end
-            local limit = slots.limit
-            if positiveInteger(limit) and limit < size then record.slots.limit = limit end
-        elseif record.count == 0 then return end
-    elseif record then
+    if not record then return end
+    if not size or size < record.count then
         record.byID = readDrinkSpells(bindings, record.ids, nil, record.count)
+        return record
     end
+
+    local knownOnly = record.count > 0 and record or nil
+    local witness = { spells = slots.spells, size = size,
+        ages = readAnonymousAges(slots.ages, slots.spells, generation) }
+    for _, key in ipairs({ "expired", "revealed" }) do
+        local savedIDs = slots[key]
+        if isSecret(savedIDs) then return knownOnly end
+        if savedIDs ~= nil then
+            if type(savedIDs) ~= "table" then return knownOnly end
+            local revealed = key == "revealed"
+            local known = readDrinkIDs(savedIDs.ids, nil, nil, revealed and record.ids)
+            if not known or (revealed and known.count + record.count > size) then return knownOnly end
+            witness[key] = known
+        end
+    end
+    local byID = readDrinkSpells(slots.byID, record.ids, witness.revealed, size)
+    local used, unnamed = {}, witness.spells[0] or 0
+    for _, spell in pairs(byID or {}) do
+        used[spell] = (used[spell] or 0) + 1
+        if used[spell] > (witness.spells[spell] or 0) then unnamed = unnamed - 1 end
+    end
+    if unnamed < 0 then return knownOnly end
+
+    local masked = readDrinkIDs(slots.masked)
+    witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
+    witness.possible = readPossibleSpells(slots.possible, witness.spells)
+    if readSlotCount(slots.limits, witness.spells) then witness.limits = auras.copy(slots.limits) end
+    local limit = slots.limit
+    if positiveInteger(limit) and limit < size then witness.limit = limit end
+    record.byID, record.slots, witness.byID = byID, witness, byID
     return record
 end
 
@@ -2230,13 +2212,11 @@ local function restoreTracked(record)
         restored.ids[id] = spell
     end
     local expiry
-    local pendingUpdates = readDrinkIDs(tracked.pendingUpdates)
-    if pendingUpdates and auras.allVisible(pendingUpdates.ids, restored.ids) then
-        restored.pendingUpdates = pendingUpdates.ids
-    end
-    local disabledRefills = readDrinkIDs(tracked.disabledRefills)
-    if disabledRefills and auras.allVisible(disabledRefills.ids, restored.ids) then
-        restored.disabledRefills = disabledRefills.ids
+    for _, field in ipairs({ "pendingUpdates", "disabledRefills" }) do
+        local subset = readDrinkIDs(tracked[field])
+        if subset and auras.allVisible(subset.ids, restored.ids) then
+            restored[field] = subset.ids
+        end
     end
     local offset, deadlines = tracked.clockOffset, tracked.signalExpires
     if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
