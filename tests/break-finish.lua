@@ -2316,31 +2316,77 @@ for _, inCombat in ipairs({ false, true }) do
     end)
 end
 
-for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
-    test("a combat action uses the allowed " .. route .. " chat route", function()
-        for _, chatEnabled in ipairs(route == "RAID" and { false, true } or { true }) do
-            local w = client.new({ chatTime = false, bannerCountdown = false, raidWarning = true,
-                partyChat = chatEnabled, raidChat = chatEnabled, sendBanner = false }, function(world)
+local combatActions = {
+    { "PLAYER_STARTED_MOVING" },
+    { "UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-1", 585 },
+    { "UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1 },
+}
+local combatRoutes = {
+    { route = "PARTY", text = false },
+    { route = "PARTY", text = true, banner = "INSTANCE_CHAT" },
+    { route = "RAID", text = true },
+    { route = "RAID", text = true, native = true },
+    { route = "RAID", text = false, native = true },
+    { route = "INSTANCE_CHAT", text = true },
+    { route = "INSTANCE_CHAT", text = false },
+}
+for _, delivery in ipairs(combatRoutes) do
+    local route, text, native = delivery.route, delivery.text, delivery.native
+    local holdRoute = native and "RAID_WARNING" or route
+    local bannerRoute = delivery.banner or route
+    for _, action in ipairs(combatActions) do
+        test(("COMBAT-ROUTE %s on %s with %s banners and group chat %s")
+            :format(action[1], holdRoute, native and "native" or bannerRoute, tostring(text)), function()
+            local w = client.new({ chatTime = false, bannerCountdown = false, raidWarning = native,
+                partyChat = text, raidChat = text }, function(world)
                 world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
+                if delivery.banner then
+                    local member = world.api.IsInGroup
+                    world.api.IsInGroup = function(category) return category == 2 or member(category) end
+                end
             end)
+            if delivery.banner then
+                w:event("GROUP_JOINED", 1, "Home")
+                w:event("GROUP_JOINED", 2, "Instance")
+            end
             w:buffs(w:drink(81, 30))
-            local first = (route == "RAID" and "RAID_WARNING" or route) .. " " .. client.hold
-            expect(w.chat, first)
+            local chat = (text or native) and { holdRoute .. " " .. client.hold } or {}
+            local chatTimes = (text or native) and { 0 } or {}
+            local markers, markerID = {}, nil
+            if not native then
+                markers[1] = assert(w.markers[1])
+                markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+):0$"))
+            end
             w:nextFrame()
             client.setCombat(w, true)
-            w:event("PLAYER_STARTED_MOVING")
+            w:advance(0.25)
+            expect(w.chat, unpack(chat))
+            expect(w.markers, unpack(markers))
+
+            w:event(unpack(action))
+            if text then chat[2], chatTimes[2] = route .. " " .. interrupted, w.now end
+            if markerID then markers[2] = bannerRoute .. " I1:" .. markerID end
+            expect(w.chat, unpack(chat))
+            expect(w.chatTimes, unpack(chatTimes))
+            expect(w.markers, unpack(markers))
+
+            for _, replay in ipairs(combatActions) do w:event(unpack(replay)) end
             w:buffs()
-            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
-            else expect(w.chat, first) end
             client.setCombat(w, false)
             w:advance(6)
             fullUpdate(w)
-            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
-            else expect(w.chat, first) end
-            expect(w.markers)
+            expect(w.chat, unpack(chat))
+            expect(w.markers, unpack(markers))
+            if route == "PARTY" then
+                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.sounds, 8959)
+            else
+                expect(w.warnings)
+                expect(w.sounds)
+            end
             assert(w.blockedCalls == 0)
-        end
-    end)
+        end)
+    end
 end
 
 test("combat break loss clears only the matching peer receipt without a banner or sound", function()
@@ -3129,4 +3175,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 257 + interruptionCases)
+report("Break finish scenarios", 276 + interruptionCases)
