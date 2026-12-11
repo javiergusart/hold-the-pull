@@ -47,7 +47,7 @@ Gains during combat do not count as a refill. Staying still without casting leav
 
 The addon tries once, on your first move or cast in combat. It skips food and drink spells. If group chat is off or WoW blocks chat at that moment, the message stays quiet for the rest of the break, even after a reload.
 
-The addon checks incoming banners against the group they were sent to, even when you're in two groups. If WoW throttles a break banner, the addon can retry once after about one second. The retry follows WoW's restrictions on addon messages.
+The addon checks incoming banners against the group they were sent to, even when you're in two groups. If WoW asks the addon to slow down, it can try sending your break banner once more about a second later. The retry follows WoW's restrictions on addon messages.
 
 Incoming break banners stay quiet and hidden during combat. A break banner can clear quietly after an interruption. If group chat is off, a normal finish can use the same banner or raid warning as the start. A groupmate can see a silent finish banner if their addon remembers the break. That banner can wait until combat ends.
 
@@ -69,6 +69,8 @@ Use `/htp` or `/holdthepull` to open Settings. Both accept the same commands. Op
 Under **Chat**, edit the words after the fixed `Hold the pull.` prefix in **Group Chat Line**. The default full line is `Hold the pull. Eating or drinking.` Press Enter or leave the box to save. An edit made during combat takes effect when combat ends or you reload your UI. Outside combat, **Reset** restores the default for that line. An empty box leaves just the opening and any time estimate. A blank **Done Chat Line** or **Interrupted Chat Line** restores its default. Your full custom text stays saved, even when only the first 255 bytes fit in chat.
 
 Left-click the minimap button or Addon Compartment shortcut to open Settings. Right-click either to toggle new alerts. The Addon Compartment is the numbered list below the minimap's day/night icon. When you turn off its shortcut, it stays available until `/reload`.
+
+When you upgrade, an old line starting with “Hold the pull” uses the fixed opening, even if you left out the period. The remaining words appear in **Group Chat Line**.
 
 <details>
 <summary>All settings and their defaults</summary>

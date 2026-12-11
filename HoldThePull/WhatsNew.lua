@@ -11,14 +11,16 @@ local changes = {
         "On upgrade, Announce When Interrupted starts with your Announce When Done setting. Both start on"
             .. " for new installs." },
     { "Improved",
-        "Your break message always starts with “Hold the pull.” Edit the rest under Group Chat Line. Your"
-            .. " custom wording carries over without repeating the opening.",
+        "Your break message always starts with “Hold the pull.” If your old line began with those words,"
+            .. " even without a period, the rest becomes your Group Chat Line.",
         "Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you"
             .. " where to find the shortcut." },
     { "Fixed",
         "Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.",
+        "If WoW asks the addon to slow down, it can try sending your break banner once more about a second later.",
         "If a fight starts during your break, your group can now get your Interrupted message the first time"
             .. " you move or cast a spell while you're still in combat. Food and drink spells don't count.",
+        "If WoW blocks your Interrupted message, it stays quiet after the fight.",
         "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
         "Include Time to Full could give the time left on your buff even when you needed longer to reach"
             .. " full. Your group now gets the usual break message without an estimate in that case." },
