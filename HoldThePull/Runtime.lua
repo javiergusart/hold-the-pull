@@ -689,13 +689,18 @@ local function qualifiesDrink(breakState, aura, current, maximum, setting, now)
     return qualifiedDrinkExpiry(breakState, aura, admit, now)
 end
 
+local resourceIndex = { drink = 1, food = 4 }
+
 local function resource(readings, kind)
-    local pair = readings[kind]
-    if not pair then
-        pair = { power.resource(kind) }
-        readings[kind] = pair
+    local index = resourceIndex[kind]
+    local current = readings[index]
+    if current == nil then
+        local maximum, noPool
+        current, maximum, noPool = power.resource(kind)
+        readings[index], readings[index + 1], readings[index + 2] = current or false, maximum, noPool
+        return current, maximum, noPool
     end
-    return pair[1], pair[2], pair[3]
+    return current or nil, readings[index + 1], readings[index + 2]
 end
 
 local function resourceFull(readings, kind)
