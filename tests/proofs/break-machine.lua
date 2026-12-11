@@ -335,7 +335,7 @@ local function receiver(elapsed, first, second)
     w:event("GROUP_JOINED", 1, "A")
     w:receive(packet, "Mira")
     w:receive(finish, "Mira")
-    local banner = "Hold the pull. Mira is eating or drinking."
+    local banner = "Hold the pull, Mira is eating/drinking."
     local expected, sounds = { banner, client.done }, 1
     client.expect(w.warnings, unpack(expected))
     client.expect(w.sounds, 8959)

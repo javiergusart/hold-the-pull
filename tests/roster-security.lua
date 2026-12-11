@@ -5,7 +5,7 @@ local assert = client.assert
 local generator = dofile("tests/generator.lua")
 local new, expect, secret, done = client.new, client.expect, client.secret, client.done
 local copySave = client.copySave
-local hold = "Hold the pull. Lin is eating or drinking."
+local hold = "Hold the pull, Lin is eating/drinking."
 
 local function names(w)
     w.roster.player = { "Fern-Ash", "Vale" }
@@ -28,7 +28,7 @@ local function rosterTextCases()
 end
 
 local function holdText(name, seconds)
-    local text = "Hold the pull. " .. name .. " is eating or drinking"
+    local text = "Hold the pull, " .. name .. " is eating/drinking"
     return text .. (seconds and (", ready in about %ds."):format(seconds) or ".")
 end
 
@@ -93,7 +93,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                 w:power(100)
                 w:advance(1)
                 expect(w[output], expected)
-                expect(w.chat, "PARTY Hold the pull. Eating or drinking.", "PARTY " .. done)
+                expect(w.chat, "PARTY Hold the pull, eating/drinking.", "PARTY " .. done)
             end
         end)
     end
@@ -125,9 +125,9 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         end
         expect(w.warnings)
         w:receive("D3:a1:0", "fERN-aSH wEST-wIND")
-        expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating or drinking.")
+        expect(w.warnings, "Hold the pull, Fern-Ash West-Wind is eating/drinking.")
         w:receive("F1:a1", "Fern-Ash West-Wind")
-        expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating or drinking.", done)
+        expect(w.warnings, "Hold the pull, Fern-Ash West-Wind is eating/drinking.", done)
     end)
 end
 
@@ -155,7 +155,7 @@ test("198d4bf namesake Hold intervals and Done belong to the full roster identit
                 expect(w.warnings)
                 expect(w.sounds)
             else
-                local warning = "Hold the pull. %s is eating or drinking."
+                local warning = "Hold the pull, %s is eating/drinking."
                 local firstBanner = warning:format(show and a or first)
                 local secondBanner = warning:format(show and b or first)
                 expect(w.warnings, firstBanner, secondBanner)
@@ -180,7 +180,7 @@ test("sender normalization happens before roster matching and cannot change a qu
     w:event("GROUP_ROSTER_UPDATE")
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
-    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating or drinking.", done)
+    expect(w.warnings, "Hold the pull, Fern-Ash West-Wind is eating/drinking.", done)
 end)
 
 for _, regional in ipairs({ false, true }) do
@@ -206,9 +206,9 @@ for _, regional in ipairs({ false, true }) do
                 if combined and regional and show then w.api.GetUnitName = function() return nil end end
                 w.api.SlashCmdList.HTP("test")
                 local full = not regional or show
-                local warning = ("Hold the pull. %s is eating or drinking, ready in about %ds."):format(
+                local warning = ("Hold the pull, %s is eating/drinking, ready in about %ds."):format(
                     full and fullPeer or first, eta)
-                local preview = "Hold the pull. " .. (full and fullSelf or first) .. " is eating or drinking."
+                local preview = "Hold the pull, " .. (full and fullSelf or first) .. " is eating/drinking."
                 expect(w.warnings, warning, preview)
                 expect(w.markers)
                 expect(w.chat)
@@ -226,7 +226,7 @@ test("missing first-name helpers split a readable full name on the literal clien
     w:receive("D3:a1:0", "Fern-Ash.West-Wind")
     w.api.Constants = nil
     w.api.SlashCmdList.HTP("test")
-    local banner = "Hold the pull. Fern-Ash is eating or drinking."
+    local banner = "Hold the pull, Fern-Ash is eating/drinking."
     expect(w.warnings, banner, banner)
 end)
 
@@ -235,11 +235,11 @@ test("missing name and preference APIs keep preview local and require a readable
     w.api.Ambiguate, w.api.RegionalUniqueNamesEnabled, w.api.C_PlayerInfo = nil, nil, nil
     w.api.NameUtil, w.api.Constants = nil, nil
     w:receive("D3:b1:0", "Fern-Ash East")
-    expect(w.warnings, "Hold the pull. Fern-Ash is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Fern-Ash is eating/drinking.")
     w.api.GetUnitName, w.api.UnitName = nil, nil
     w:receive("D3:a1:0", "Fern-Ash West-Wind")
     w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash is eating or drinking.", "Hold the pull. Player is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Fern-Ash is eating/drinking.", "Hold the pull, Player is eating/drinking.")
 end)
 
 test("the full-name formatter can supply roster and preview names when GetUnitName is unavailable", function()
@@ -248,8 +248,8 @@ test("the full-name formatter can supply roster and preview names when GetUnitNa
     w.api.GetUnitName = nil
     w:receive("D3:a1:0", "Fern-Ash West-Wind")
     w.api.SlashCmdList.HTP("test")
-    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating or drinking.",
-        "Hold the pull. Fern-Ash Vale is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Fern-Ash West-Wind is eating/drinking.",
+        "Hold the pull, Fern-Ash Vale is eating/drinking.")
 end)
 
 test("a readable full roster match can receive while a different slot is unreadable", function()
@@ -258,7 +258,7 @@ test("a readable full roster match can receive while a different slot is unreada
     w:receive("D3:a1:0", "Fern-Ash East")
     expect(w.warnings)
     w:receive("D3:a1:0", "Fern-Ash West-Wind")
-    expect(w.warnings, "Hold the pull. Fern-Ash West-Wind is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Fern-Ash West-Wind is eating/drinking.")
 end)
 
 test("unreadable sender or local identity cannot admit a Hold", function()
@@ -286,7 +286,7 @@ test("secret viewer preferences and first-name results keep the surname hidden",
     w.api.Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = secret } }
     w:receive("D3:b1:0", "Fern-Ash East")
     w.api.SlashCmdList.HTP("test")
-    local banner = "Hold the pull. Fern-Ash is eating or drinking."
+    local banner = "Hold the pull, Fern-Ash is eating/drinking."
     expect(w.warnings, banner, banner)
 end)
 
@@ -306,12 +306,12 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.group, w.combat = "PARTY", false
         w:receive("F1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, hold, "Hold the pull. Paz Other is eating or drinking.")
+        expect(w.warnings, hold, "Hold the pull, Paz Other is eating/drinking.")
 
         w:receive("D3:a3:0", "Lin")
         w:advance(10)
         w:receive("F1:a3", "Lin")
-        expect(w.warnings, hold, "Hold the pull. Paz Other is eating or drinking.", hold, done)
+        expect(w.warnings, hold, "Hold the pull, Paz Other is eating/drinking.", hold, done)
         expect(w.sounds, 8959, 8959, 8959)
     end)
 
@@ -329,7 +329,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.combat = false
         w:receive("F1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, hold, "Hold the pull. Paz Other is eating or drinking.")
+        expect(w.warnings, hold, "Hold the pull, Paz Other is eating/drinking.")
         expect(w.sounds, 8959, 8959)
     end)
 end
@@ -361,7 +361,7 @@ test("a sender leaving the roster preserves another sender's Hold", function()
     w:advance(10)
     w:receive("F1:a1", "Lin")
     w:receive("F1:a2", "Paz Other")
-    expect(w.warnings, hold, "Hold the pull. Paz Other is eating or drinking.", done)
+    expect(w.warnings, hold, "Hold the pull, Paz Other is eating/drinking.", done)
     expect(w.sounds, 8959, 8959)
 end)
 
@@ -609,7 +609,7 @@ test("receiver reload restores a late sender's finished Hold alongside another s
     peer:advance(12)
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
-    expect(peer.warnings, "Hold the pull. Paz Other is eating or drinking.", hold, done)
+    expect(peer.warnings, "Hold the pull, Paz Other is eating/drinking.", hold, done)
     peer:event("PLAYER_LOGOUT")
     peer = new(copySave(peer.api.HoldThePullDB), function(w)
         w.reloading, w.serverNow, w.roster.party1 = true, peer.serverNow + 2, { secret }
@@ -875,7 +875,7 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
         inHome, inInstance, homeRaid, w.combat = true, false, false, false
         w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, "Hold the pull. Paz Other is eating or drinking.", hold)
+        expect(w.warnings, "Hold the pull, Paz Other is eating/drinking.", hold)
         expect(w.sounds, 8959, 8959)
     end
 end)
@@ -1053,7 +1053,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             peer:receive("D3:a1:0", "Paz Other", origin)
             local original, other = frame.slots[1], frame.slots[2]
             local native = frame:add()
-            local otherHold = "Hold the pull. Paz Other is eating or drinking."
+            local otherHold = "Hold the pull, Paz Other is eating/drinking."
             assert(not original.hidden and not other.hidden and not native.hidden)
 
             sender:nextFrame()
@@ -1161,7 +1161,7 @@ test("interruption hides just the matching player's native Hold", function()
     w:receive("I1:a1", "Lin")
     w:receive("F1:a1", "Lin")
     assert(lin.hidden and not paz.hidden and not other.hidden)
-    expect(w.warnings, hold, "Hold the pull. Paz Other is eating or drinking.")
+    expect(w.warnings, hold, "Hold the pull, Paz Other is eating/drinking.")
     expect(w.sounds, 8959, 8959)
 end)
 

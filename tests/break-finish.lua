@@ -2391,7 +2391,7 @@ for _, delivery in ipairs(combatRoutes) do
             expect(w.chat, unpack(chat))
             expect(w.markers, unpack(markers))
             if route == "PARTY" then
-                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
                 expect(w.sounds, 8959)
             else
                 expect(w.warnings)
@@ -2414,7 +2414,7 @@ test("combat break loss clears only the matching peer receipt without a banner o
         sender:buffs(sender:drink(81, 30))
         local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
-        local warning = "Hold the pull. Mira is eating or drinking."
+        local warning = "Hold the pull, Mira is eating/drinking."
         peer:receive(start, "Mira")
         expect(peer.warnings, warning)
 
