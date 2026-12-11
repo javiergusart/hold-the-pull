@@ -205,14 +205,14 @@ end
 local function pruneCooldowns(now, serverNow)
     nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
     for key, at in pairs(serverAttempts) do
-        local expires = cooldownUntil[key]
-        local serverExpiry = at + restoredCooldown
-        if (expires and now >= expires) or (not expires and serverNow >= serverExpiry) then
+        local sessionExpiry = cooldownUntil[key]
+        local expires = sessionExpiry or at + restoredCooldown
+        if (sessionExpiry and now or serverNow) >= expires then
             cooldownUntil[key], serverAttempts[key] = nil, nil
-        elseif expires then
+        elseif sessionExpiry then
             nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
         else
-            nextServerExpiry = math.min(nextServerExpiry, serverExpiry)
+            nextServerExpiry = math.min(nextServerExpiry, expires)
         end
     end
 end
@@ -252,7 +252,7 @@ local function finishCombatThanks(now)
 end
 
 local function deferredIndex(id)
-    if not readableID(id) then return end
+    if not deferredIDs[1] or not readableID(id) then return end
     for i, stored in ipairs(deferredIDs) do
         if stored == id then return i end
     end
@@ -311,18 +311,18 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
     local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
     local hiddenTiming
     if not hiddenSpell and not deliberateAreaCasts[spell] then
+        if expiration == 0 then return end
         local duration, hiddenDuration = readAuraField(aura, "duration")
         if duration == 0 then return end
-        if expiration == 0 then return end
         hiddenTiming = hiddenDuration or hiddenExpiration
     end
     if retrySpell and not activeForRecheck(spell, expiration, now) then return end
 
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
-    local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
     local hiddenAura = hiddenHelpful or hiddenSpell or hiddenTiming
     if hiddenAura and not inCombat then return end
+    local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
 
     local name, hiddenCaster
     if source == nil then
@@ -379,8 +379,7 @@ local function onAura(updateInfo, inCombat)
     if #combatThanks > 0 then
         if inCombat then pruneCombatThanks(now) else finishCombatThanks(now) end
     end
-    local hasTrackedIDs = deferredIDs[1] or next(casterRechecks)
-    for _, id in items(hasTrackedIDs and updateInfo.removedAuraInstanceIDs) do
+    for _, id in items((deferredIDs[1] or next(casterRechecks)) and updateInfo.removedAuraInstanceIDs) do
         local index = deferredIndex(id)
         if index then table.remove(deferredIDs, index) end
         if readableID(id) then casterRechecks[id] = nil end
