@@ -117,7 +117,6 @@ test("MEAL-NAME unrelated auras stay quiet with localized meal names", function(
     end
 end)
 
--- Both biscuit bars must read full, and at least one must have actually refilled.
 property("MEAL-REFILL", 48, function(i, draw)
     local w = immediate()
     local id, expires = draw(100000), 10 + draw(60)
@@ -181,8 +180,6 @@ property("MEAL-FRAME", 48, function(i, draw)
     expect(w.chat, hold, done)
 end)
 
--- A second gain before the deadline supplies the rate. Duplicate and unrelated
--- observations do not count, and a second gain after the deadline cannot revise Hold.
 property("MEAL-ETA", 96, function(i, draw)
     local food, lateRoute = i % 2 == 0, math.floor((i - 1) / 2) % 2 == 1
     local secondGain = math.floor((i - 1) / 4) % 2 == 0
@@ -253,8 +250,6 @@ property("MEAL-ETA", 96, function(i, draw)
     expect(markerTimes, postAt)
 end)
 
--- The known expiration starts the grace period, even if the loss is observed later.
--- Another observation, a party conversion or a reload cannot restart that clock.
 property("MEAL-GRACE", 96, function(i, draw)
     local deferred = i % 2 == 0
     local boundary = ({ "combat", "settings", "raid", "reload" })[math.floor((i - 1) / 2) % 4 + 1]
@@ -343,8 +338,6 @@ property("MEAL-GRACE", 96, function(i, draw)
     expect(w.chat, unpack(prior))
 end)
 
--- A hidden or unknown second aura can still belong to the meal. Only a verified
--- unrelated buff releases the queued Done before the second aura disappears.
 property("MEAL-COMPANION", 64, function(i, draw)
     local kind = ({ "food", "drink", "unknown", "shield" })[(i - 1) % 4 + 1]
     local reload = math.floor((i - 1) / 4) % 2 == 1
@@ -387,8 +380,6 @@ property("MEAL-COMPANION", 64, function(i, draw)
     expect(w.chat, done)
 end)
 
--- Different spell removals can be combined, repeated and delivered in either order.
--- Their spell restrictions still apply after a slot disappears.
 property("MEAL-REMOVAL", 96, function(i, draw)
     local w = immediate()
     local id = draw(100000)

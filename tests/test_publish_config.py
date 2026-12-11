@@ -1,5 +1,3 @@
-"""Check that the CurseForge publish job rejects a missing project ID or API key."""
-
 import os
 from pathlib import Path
 import subprocess
