@@ -5,7 +5,7 @@ local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 1050, S2 = 19976,
-    P1 = 38439, P2 = 492,
+    P1 = 38439, P2 = 492, P3 = 128,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 800,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
@@ -226,6 +226,41 @@ prove("P2 resource readings are paired and bounded", function(check)
                 check(actual == nil and cap == nil and noManaPool == nil, field)
             end
             w.api[field] = get
+        end
+    end
+end)
+
+prove("P3 mixed estimates require every unfinished bar to reach full", function(check)
+    local estimate = client.new().addon.timing.estimate
+    -- At four points per second, one resource point straddles the seven-second cutoff.
+    -- The expected values are independently specified for each observation.
+    local observations = {
+        { current = 100, chat = 0, banner = 0 },
+        { current = 90, rate = 4, chat = 3, banner = 3 },
+        { current = 73, rate = 4, chat = 7, banner = 7 },
+        { current = 72, rate = 4, chat = 7, banner = 7 },
+        { current = 71, rate = 4, banner = 7 },
+        { current = 60, rate = 4, banner = 7 },
+        { current = 80, waiting = true },
+        { unreadable = true },
+    }
+    local function sample(observation)
+        return { current = observation.current, maximum = 100, rate = observation.rate, gainAt = 2, expires = 9 }
+    end
+    for _, food in ipairs(observations) do
+        for _, drink in ipairs(observations) do
+            local chat, banner, waiting = estimate({ food = sample(food), drink = sample(drink) }, 2, 2)
+            local missingReading = food.unreadable or drink.unreadable
+            local pending = not missingReading and (food.waiting or drink.waiting) or nil
+            check(waiting == pending)
+            local expectedChat, expectedBanner
+            if not missingReading and not pending then
+                if food.chat and drink.chat and food.chat + drink.chat > 0 then
+                    expectedChat = math.max(food.chat, drink.chat)
+                end
+                if food.banner + drink.banner > 0 then expectedBanner = math.max(food.banner, drink.banner) end
+            end
+            check(chat == expectedChat and banner == expectedBanner)
         end
     end
 end)
