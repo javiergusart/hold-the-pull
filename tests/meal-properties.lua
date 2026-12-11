@@ -208,6 +208,54 @@ property("MEAL-ETA", 96, function(i, draw)
     expect(markerTimes, postAt)
 end)
 
+local etaRoutes = { "PARTY", "RAID", "INSTANCE_CHAT", "RAID_WARNING" }
+local expiryOffsets = { -1 / 16, 0, 1 / 16 }
+
+property("MEAL-ETA-EXPIRY", #etaRoutes * #expiryOffsets * 2, function(i, draw)
+    local route = etaRoutes[math.floor((i - 1) / (2 * #expiryOffsets)) + 1]
+    local offset = expiryOffsets[math.floor((i - 1) / 2) % #expiryOffsets + 1]
+    local kind = i % 2 == 0 and "food" or "drink"
+    local native = route == "RAID_WARNING"
+    local w = client.new({ raidWarning = native, manaPercent = 100 }, function(world)
+        world.group = native and "RAID" or route
+        world.zone = route == "INSTANCE_CHAT" and "party" or "none"
+        world.leader = native
+    end)
+    local seconds = 2 + draw(5)
+    local projected = seconds + 1 / 8
+    local current = 100 - 8 * projected
+    local sampleAt = 0.75
+    local field, refill = "mana", w.power
+    if kind == "food" then field, refill = "health", w.heal end
+    w[field] = current - 8
+    w:buffs(w[kind](w, draw(100000), sampleAt + projected + offset))
+    w:advance(0.25)
+    refill(w, current - 4)
+    w:advance(0.5)
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings)
+    expect(w.sounds)
+
+    refill(w, current)
+    local suffix = (" (ready in about %ds)"):format(seconds)
+    expect(w.chat, route .. " " .. client.hold .. (offset >= 0 and suffix or ""))
+    expect(w.chatTimes, sampleAt)
+    if native then
+        expect(w.markers)
+    else
+        check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:" .. seconds .. "$"))
+    end
+    if route == "PARTY" then
+        expect(w.warnings, ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds))
+        expect(w.sounds, 8959)
+    else
+        expect(w.warnings)
+        expect(w.sounds)
+    end
+    check(w.blockedCalls == 0)
+end)
+
 -- The known expiration starts the grace period, even if the loss is observed later.
 -- Another observation, a party conversion or a reload cannot restart that clock.
 property("MEAL-GRACE", 96, function(i, draw)
@@ -435,4 +483,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 525)
+report("Meal properties", 549)
