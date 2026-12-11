@@ -16,7 +16,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 ## Chat and banners
 
 - **Party Chat Line** and **Raid Chat in Raids** send your break message to your party or raid. Both start on.
-- **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist a raid. It starts off.
+- **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist your regular raid. It starts off.
 - Groupmates who also use the addon see an orange banner with your name, in parties, raids and Dungeon Finder groups.
 - **Send Banner to Group**, **Show Banners From Others**, **Banner Countdown** and **Play Sound With Banner** all start on. **Preview Banner** shows the banner on your screen.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Alerts stay quiet when you're solo or in a battleground.

@@ -34,7 +34,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 ## Chat and banners
 
 - **Party Chat Line** and **Raid Chat in Raids** send your break message to your party or raid. Both start on.
-- **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist a raid. It starts off.
+- **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist your regular raid. It starts off.
 - Groupmates who also use the addon see an orange banner with your name, in parties, raids and Dungeon Finder groups.
 - **Send Banner to Group**, **Show Banners From Others**, **Banner Countdown** and **Play Sound With Banner** all start on. **Preview Banner** shows the banner on your screen.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Alerts stay quiet when you're solo or in a battleground.
@@ -70,7 +70,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 | Announcements | **Key Heal** | None Selected | The heal used by Only When Low on a Key Heal. |
 | Chat | **Party Chat Line** | On | Sends your break message to party chat. |
 | Chat | **Raid Chat in Raids** | On | Sends your break message to raid chat. |
-| Chat | **Raid Warning When Lead or Assist** | Off | Sends it as a raid warning when you lead or assist a raid. |
+| Chat | **Raid Warning When Lead or Assist** | Off | Sends it as a raid warning when you lead or assist your regular raid. |
 | Chat | **Group Chat Line** | `Hold the pull. Eating or drinking.` | The words after `Hold the pull.` |
 | Chat | **Done Chat Line** | `Done eating/drinking.` | The message when your break is over. |
 | Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when a fight interrupts your break. |
@@ -102,4 +102,4 @@ AI wrote most of the code, tests, and documentation and assisted with the art. j
 
 The code and original artwork are **All Rights Reserved**. You may download, install, and use Hold the Pull in your game. Get written permission before copying, modifying, redistributing, or reuploading it. Bundled libraries have their own licenses. [Project license](LICENSE) · [Artwork sources and font notices](docs/art/README.md) · [Library notices](HoldThePull/Libs/NOTICES.txt)
 
-[Test runner](scripts/check.sh) · [Publishing a release](docs/curseforge.md)
+[Publishing a release](docs/curseforge.md)
