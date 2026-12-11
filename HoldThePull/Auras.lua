@@ -893,11 +893,11 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     return readable and (complete or tracked.removed), readable
 end
 
-local function mealExpired(now, tracked)
+local function mealExpired(now, tracked, expiry)
     local _, _, _, _, _, _, current = scanAuras(now)
     if not current.complete or current.missingIdentity or current.live then return false end
     local ended, readable = observeEnd(tracked, current, false)
-    return readable and (ended or current.expired)
+    return readable and (current.expired or (ended and expiry and now >= expiry))
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)

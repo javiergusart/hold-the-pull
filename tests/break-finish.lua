@@ -1938,6 +1938,21 @@ test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired 
     end
 end)
 
+test("COMBAT-ACTION an expired meal with a previously hidden duration stays quiet", function()
+    for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_START" }) do
+        local w = immediate()
+        local readDuration = hideDuration(w, 81)
+        w:buffs(w:drink(81, 5))
+        w:nextFrame()
+        client.setCombat(w, true)
+        w:advance(6)
+        w.api.C_UnitAuras.GetAuraDuration = readDuration
+        if event == "PLAYER_STARTED_MOVING" then w:event(event)
+        else w:event(event, "player", "Cast-1", 585, 1) end
+        expect(w.chat, hold)
+    end
+end)
+
 test("COMBAT-ACTION a renewed drink can still be interrupted without reading health or mana", function()
     local w, meal = startedDrink(81, 5)
     client.setCombat(w, true)
@@ -3081,4 +3096,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 254 + interruptionCases)
+report("Break finish scenarios", 255 + interruptionCases)

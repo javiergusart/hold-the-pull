@@ -2530,8 +2530,7 @@ local function combatAction()
     combatBreak = nil
     if livePlayerCombat() ~= true then return end
     local now = GetTime()
-    local expired = state and state.delivery == delivery and state.expiry and now >= state.expiry
-        and auras.mealExpired(now, delivery.tracked)
+    local expired = state and state.delivery == delivery and auras.mealExpired(now, delivery.tracked, state.expiry)
     local db = HoldThePullDB
     local channel, zoneEnabled = channels.route(), channels.zoneEnabled(channels.zone())
     if not expired and db.enabled and db.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
