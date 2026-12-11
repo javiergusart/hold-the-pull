@@ -5,6 +5,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -55,8 +56,19 @@ def workflow_packager_pin(repo, commit):
     return pins[0]
 
 
+def verify_member_headers(stream, info):
+    # The pinned packager uses zip -X. Neither header needs alternate names or extra fields.
+    stream.seek(info.header_offset)
+    header = stream.read(30)
+    if len(header) != 30 or header[:4] != b"PK\x03\x04":
+        raise ValueError("Invalid ZIP local header")
+    name_length, extra_length = struct.unpack_from("<HH", header, 26)
+    if (extra_length or info.extra or info.orig_filename != info.filename
+            or stream.read(name_length) != info.filename.encode("ascii")):
+        raise ValueError(f"Unexpected ZIP name or metadata for {info.orig_filename!r}")
+
+
 def verify_zip(archive, source, commit, version):
-    subprocess.run(("unzip", "-tq", archive), env=CLEAN_ENV, check=True)
     source_toc = git("cat-file", "blob", f"{commit}:{source_path(TOC)}", cwd=source).replace(b"\r\n", b"\n")
     load_entries = []
     for line in source_toc.decode("utf-8").splitlines():
@@ -85,7 +97,15 @@ def verify_zip(archive, source, commit, version):
     expected_manifest = Counter(("HoldThePull/", "HoldThePull/Libs/", "HoldThePull/Media/"))
     expected_manifest.update(f"HoldThePull/{name}" for name in shipped_files)
 
-    with zipfile.ZipFile(archive) as package:
+    originals = {name: git("cat-file", "blob", f"{commit}:{source_path(name)}", cwd=source)
+                 for name in payload_files}
+    originals[TOC] = source_toc.replace(b"@project-version@", version.encode("utf-8"))
+    max_sizes = {f"{ADDON}/{name}": len(data) + data.count(b"\n") for name, data in originals.items()}
+    # Allow the source with CRLF, plus room for local and central headers.
+    if archive.stat().st_size > sum(max_sizes.values()) + 1024 * len(expected_manifest):
+        raise ValueError("ZIP exceeds the size budget for this source revision")
+
+    with archive.open("rb") as stream, zipfile.ZipFile(stream) as package:
         actual_manifest = Counter(info.orig_filename for info in package.infolist())
         if actual_manifest != expected_manifest:
             missing = sorted((expected_manifest - actual_manifest).elements())
@@ -93,10 +113,17 @@ def verify_zip(archive, source, commit, version):
             raise ValueError(f"ZIP manifest mismatch. Missing {missing!r}. Unexpected {unexpected!r}.")
 
         for info in package.infolist():
+            verify_member_headers(stream, info)
+            if info.file_size > max_sizes.get(info.filename, 0):
+                raise ValueError(f"ZIP entry exceeds the source size for {info.filename!r}")
+            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise ValueError(f"Unexpected ZIP compression for {info.filename!r}")
             file_type = stat.S_IFDIR if info.is_dir() else stat.S_IFREG
             if stat.S_IFMT(info.external_attr >> 16) not in (0, file_type):
                 raise ValueError(f"Unexpected ZIP entry type for {info.filename!r}")
 
+        # Info-ZIP also verifies the local records, compressed streams and CRCs.
+        subprocess.run(("unzip", "-tq", archive), env=CLEAN_ENV, check=True, timeout=15)
         toc = package.read(f"HoldThePull/{TOC}").replace(b"\r\n", b"\n")
         version_bytes = version.encode("utf-8")
         if toc != source_toc.replace(b"@project-version@", version_bytes):
@@ -115,7 +142,7 @@ def verify_zip(archive, source, commit, version):
                 raise ValueError(f"Unexpected TOC {field.decode('ascii')} field")
 
         for name in payload_files:
-            original = git("cat-file", "blob", f"{commit}:{source_path(name)}", cwd=source)
+            original = originals[name]
             shipped = package.read(f"HoldThePull/{name}")
             # The packager writes CRLF in these text formats.
             if Path(name).suffix in (".lua", ".xml", ".txt"):
@@ -193,5 +220,5 @@ if __name__ == "__main__":
             build_zip(commit, args.archive, tag)
         else:
             verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
-    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Preflight failed. {error}\n")

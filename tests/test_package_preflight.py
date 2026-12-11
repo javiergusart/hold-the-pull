@@ -190,6 +190,17 @@ class PackagePreflightTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
 
+    def test_directory_records_must_be_empty_before_integrity_check(self):
+        commit = self.package_fixture("1.2.0", "1.2.0")
+        with zipfile.ZipFile(self.archive) as package:
+            members = [(entry, package.read(entry)) for entry in package.infolist()]
+        with zipfile.ZipFile(self.archive, "w") as package:
+            for entry, data in members:
+                package.writestr(entry, b"fixture" if entry.filename == "HoldThePull/" else data)
+        result = self.preflight(commit, "--verify-version", "1.2.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exceeds the source size", result.stderr)
+
     def test_numeric_toc_version_accepts_matching_tags_and_commit_builds(self):
         rng = random.Random(0x1FE2263)
         for prefix_length in (7, rng.randrange(8, 40), 40):
