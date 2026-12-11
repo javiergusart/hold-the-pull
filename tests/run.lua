@@ -3,7 +3,7 @@ local settings = dofile("tests/settings-api.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
-local holdPrefix = "Hold the pull. "
+local holdPrefix = "Hold the pull, "
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -261,7 +261,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     local w = new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
-    assert(row.Editor:GetText() == "Eating or drinking.")
+    assert(row.Editor:GetText() == "eating/drinking.")
     row.Editor:SetFocus()
     local suffix = string.rep("Wait for mana. ", 16)
     row.Editor:TypeText(suffix)
@@ -291,7 +291,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
-    assert(row.Editor:GetText() == "Eating or drinking.")
+    assert(row.Editor:GetText() == "eating/drinking.")
     w.option.settings.manaPercent:SetValueToDefault()
     w.option.settings.drinks:SetValueToDefault()
     assert(w.option.settings.manaPercent:GetValue() == 60)
@@ -450,7 +450,7 @@ end)
 test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat limit", function()
     local nearLimit = string.rep("a", 238)
     local cases = {
-        { "Hold the pull, eating/drinking (food/mana break).", "Eating or drinking." },
+        { "Hold the pull, eating/drinking (food/mana break).", "eating/drinking." },
         { "Hold the pull. HOLD THE PULL. Quick drink.", "Quick drink.", nil, "Hold the pull. Quick drink." },
         { "Hold the pull. Hold the pull.", "", nil, "HOLD THE PULL. " },
         { "Hold the pull Quick drink.", "Quick drink." },
@@ -532,7 +532,7 @@ for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
                     local join, start = separator[2], starts[draw(#starts)]
                     if join ~= "" and draw(2) == 1 then join, start = " — ", "Élune waits" end
                     local suffix = ("%s,  %d?! Élune—NOW."):format(start, draw(999))
-                    local initial = i % 2 == 0 and holdPrefix or ""
+                    local initial = i % 2 == 0 and "Hold the pull. " or ""
                     w = newWithHoldMessage(initial .. opening .. join .. suffix, ready)
                     expectLegacyHold(w, suffix, ready)
                     expectLegacyHold(reloadUpgrade(w), suffix, ready)
@@ -684,7 +684,7 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
                 local option = w.option.settings
                 assert(option.ready:GetValue() == ready, case)
                 assert(option.announceInterrupted:GetValue() == interrupted, case)
-                local first = "PARTY Hold the pull. short drink."
+                local first = "PARTY Hold the pull, short drink."
                 local expected = { first }
                 if ready then expected[#expected + 1] = "PARTY " .. done end
                 w:buffs(w:drink(1))
@@ -716,10 +716,86 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
     end
 end)
 
+local function expectUpgradedLines(w, message, suffix, doneText)
+    local db = w.api.HoldThePullDB
+    expect({ db.message, db.doneMessage }, message, doneText)
+    for _, line in ipairs({
+        { "Group Chat Line", suffix, message },
+        { "Done Chat Line", doneText, doneText },
+    }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
+        local tooltip
+        w.api.Settings.InitTooltip = function(_, body) tooltip = body end
+        row.Editor:SetFocus()
+        row.tooltipFunc()
+        expect({ row.Editor:GetText(), tooltip:match("\n\n(.*)$") }, line[2], line[3])
+        row.Editor:ClearFocus()
+    end
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. message, "PARTY " .. doneText)
+end
+
+test("v1.2.0 upgrade replaces exact old break and Done defaults across reload", function()
+    for _, message in ipairs({
+        "Hold the pull. Eating or drinking.",
+        "Eating or drinking.",
+        "Hold the pull, eating/drinking (food/mana break).",
+    }) do
+        local w = new({ announceInterrupted = true, chatTime = false,
+            message = message, doneMessage = "Done eating/drinking." })
+        expectUpgradedLines(w, hold, "eating/drinking.", done)
+        expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", done)
+    end
+end)
+
+test("v1.2.0 upgrade preserves custom lines and an empty suffix across reload", function()
+    local customDone = "  Done eating/drinking.  Prêt?!  "
+    for _, suffix in ipairs({
+        "  Élune  waits?!  休憩  ",
+        "Eating or drinking. ",
+        "Eating or drinking!",
+        "Hold the pull timer until I refill.",
+        "",
+    }) do
+        local message = suffix == "" and "Hold the pull." or "Hold the pull. " .. suffix
+        local w = new({ announceInterrupted = false, chatTime = false, message = message, doneMessage = customDone })
+        expectUpgradedLines(w, message, suffix, customDone)
+        expectUpgradedLines(reloadUpgrade(w), message, suffix, customDone)
+    end
+end)
+
+test("v1.2.0 upgrade replaces each default independently of the other chat line", function()
+    local customDone = "Done eating/drinking. "
+    local w = new({ announceInterrupted = false, chatTime = false,
+        message = "Hold the pull. Eating or drinking.", doneMessage = customDone })
+    expectUpgradedLines(w, hold, "eating/drinking.", customDone)
+    expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", customDone)
+
+    local customHold = "Hold the pull. Quick drink."
+    w = new({ announceInterrupted = true, chatTime = false,
+        message = customHold, doneMessage = "Done eating/drinking." })
+    expectUpgradedLines(w, customHold, "Quick drink.", done)
+    expectUpgradedLines(reloadUpgrade(w), customHold, "Quick drink.", done)
+end)
+
+test("v1.2.0 edits use a comma for a new suffix and a period when cleared", function()
+    local w = new({ announceInterrupted = true, chatTime = false,
+        message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
+    for _, edit in ipairs({ { "A moment!", "Hold the pull, A moment!" }, { "", "Hold the pull." } }) do
+        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+        editor:SetFocus()
+        editor:TypeText(edit[1])
+        w = reloadUpgrade(w)
+        expectUpgradedLines(w, edit[2], edit[1], "Ready!")
+    end
+end)
+
 test("all three chat editors clean, preview and reset only their own line", function()
     local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
     local lines = {
-        { "Group Chat Line", "Old Hold", hold, "Eating or drinking." },
+        { "Group Chat Line", "Old Hold", hold, "eating/drinking." },
         { "Done Chat Line", done, done },
         { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
     }
@@ -823,7 +899,7 @@ test("combat UI ignores Reset and saves a blurred chat draft once after combat",
 
     row.Reset:Click()
     assert(setting:GetValue() == hold and setting.notifications == 2)
-    assert(editor:GetText() == "Eating or drinking.")
+    assert(editor:GetText() == "eating/drinking.")
 end)
 
 test("combat UI preserves an active chat draft when the setting changes", function()
@@ -859,7 +935,7 @@ for _, sound in ipairs({ false, true }) do
                 world.warnings[#world.warnings + 1] = message
             end
         end)
-        local warning = "Hold the pull. Mira is eating or drinking."
+        local warning = "Hold the pull, Mira is eating/drinking."
         settings.findRow(w.option, "Preview Banner").buttonClick()
         expect(w.warnings, warning)
         w.api.SlashCmdList.HTP("test")
@@ -1062,7 +1138,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     assert(option.settings.enabled:GetValue() == false and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
     expect(w.printed, "[HoldThePull] New alerts are off.")
 
@@ -1071,7 +1147,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     assert(w.option == option and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
     expect(w.printed, "[HoldThePull] New alerts are off.")
     expect(w.chat)
@@ -1228,7 +1304,7 @@ for _, row in ipairs(zoneCases) do
         sender:buffs(sender:drink(12))
         local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
         local start = "D3:" .. id .. ":0"
-        local warning = "Hold the pull. Lin is eating or drinking."
+        local warning = "Hold the pull, Lin is eating/drinking."
         peer:receive(start, "Lin")
         expect(peer.warnings, warning)
         expect(peer.sounds, 8959)
@@ -1817,7 +1893,7 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
-    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
 end)
 
 test("a restricted instance banner finish stays pending after home Done", function()
@@ -2002,10 +2078,10 @@ test("overlapping groups recognize only the roster for the incoming banner chann
         w:receive("D3:a1:0", "LIN", "INSTANCE_CHAT")
         w:receive("F1:a1", "Lin", channel)
         w:receive("F1:a1", "Nox", "INSTANCE_CHAT")
-        expect(w.warnings, "Hold the pull. Nox is eating or drinking.", "Hold the pull. Lin is eating or drinking.")
+        expect(w.warnings, "Hold the pull, Nox is eating/drinking.", "Hold the pull, Lin is eating/drinking.")
         w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
         expect(w.warnings,
-            "Hold the pull. Nox is eating or drinking.", "Hold the pull. Lin is eating or drinking.", done)
+            "Hold the pull, Nox is eating/drinking.", "Hold the pull, Lin is eating/drinking.", done)
     end
 end)
 
@@ -2031,11 +2107,11 @@ test("a replaced instance group ignores a previous group's finish and replay", f
     w:event("GROUP_JOINED", 2, "Instance-B")
     w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
     w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
-    expect(w.warnings, "Hold the pull. Lin is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     w:advance(11)
     w:receive("D3:a2:0", "Lin", "INSTANCE_CHAT")
     w:receive("F1:a2", "Lin", "INSTANCE_CHAT")
-    expect(w.warnings, "Hold the pull. Lin is eating or drinking.", "Hold the pull. Lin is eating or drinking.", done)
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.", done)
 end)
 
 test("the lead-or-assist setting falls back to ordinary raid chat for members", function()
@@ -2053,7 +2129,7 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
 end)
 
 test("the PARTY sender banner follows Send Banner to Group", function()
-    local warning = "Hold the pull. Mira is eating or drinking."
+    local warning = "Hold the pull, Mira is eating/drinking."
     local sender = new({ partyChat = false, showBanners = false })
     sender:buffs(sender:drink())
     local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
@@ -2282,7 +2358,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
                 w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
                 w.roster.raid1, w.roster.raid2 = { "Lin" }, { "Mira" }
             end)
-            local warning = "Hold the pull. Mira is eating or drinking."
+            local warning = "Hold the pull, Mira is eating/drinking."
             sender:buffs(sender:drink(1, 60))
             local first, id = sender.markers[1]:match("^" .. origin .. " (D3:(%x+):0)$")
             assert(first)
@@ -2362,7 +2438,7 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating or drinking."
+    local warning = "Hold the pull, Mira is eating/drinking."
     sender:buffs(sender:drink())
     expect(sender.chat, "PARTY " .. message)
     local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
@@ -2387,7 +2463,7 @@ test("banner-only Hold waits for banner sending to return and gets one silent Do
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating or drinking."
+    local warning = "Hold the pull, Mira is eating/drinking."
     sender:buffs(sender:drink(1, 60))
     local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
     assert(start)
@@ -2507,7 +2583,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:buffs()
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
             if channel == "PARTY" then
-                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
                 expect(w.sounds, 8959)
             else
                 expect(w.warnings)
@@ -2560,7 +2636,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                 if kind == "D3" then expect(attempts, "D3") else expect(attempts, "D3", "F1") end
                 expect(w.chat)
                 if channel == "PARTY" and kind == "F1" then
-                    expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
                 else
                     expect(w.warnings)
                 end
@@ -2595,7 +2671,7 @@ test("throttled public Holds retry the same marker at one second without repeati
         expect(attempts, payload, payload)
         expect(times, 0, 1)
         expect(w.chat, "PARTY " .. hold)
-        expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         expect(w.sounds, 8959)
         w:event("PLAYER_STARTED_MOVING")
         expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
@@ -2668,7 +2744,7 @@ end)
 
 test("only incoming Holds use the sender interval through its expiry", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(9.5)
     w:receive("F1:a1", "Lin")
@@ -2686,7 +2762,7 @@ test("only incoming Holds use the sender interval through its expiry", function(
 end)
 
 test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", function()
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     for _, elapsed in ipairs({ 2, 9.5 }) do
         local w = new(nil, function(world)
             world.api.C_EventUtils.IsEventValid = function(event)
@@ -2707,7 +2783,7 @@ end)
 
 test("an incoming Done inside the Hold interval displays once after combat", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(2)
     setCombat(w, true)
@@ -2738,14 +2814,14 @@ test("ineligible incoming payloads leave the sender interval available", functio
     expect(w.warnings)
     expect(w.sounds)
     w:receive("D3:a1:0", "Lin")
-    expect(w.warnings, "Hold the pull. Lin is eating or drinking.")
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     expect(w.sounds, 8959)
 end)
 
 for _, row in ipairs(zoneCases) do
     local zone, toggle, channel = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
-        local warning = "Hold the pull. Lin is eating or drinking, ready in about 5s."
+        local warning = "Hold the pull, Lin is eating/drinking, ready in about 5s."
         for _, renderer in ipairs({ true, false }) do
             local w = new(nil, function(world)
                 world.zone, world.group = zone, channel
@@ -2777,7 +2853,7 @@ end
 
 test("recipient discards a combat-deferred Done on entry to a disabled zone", function()
     local w = new({ dungeons = false })
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("D3:a1:0", "Lin")
     setCombat(w, true)
     w:receive("F1:a1", "Lin")
@@ -2797,7 +2873,7 @@ end)
 
 test("recipient Done requires the displayed Hold's sender, route and ID", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("F1:a1", "Lin")
     expect(w.warnings)
     w:receive("D3:A1:0", "LIN")
@@ -2815,7 +2891,7 @@ end)
 
 test("a finished combat-blocked Hold stays quiet and preserves the displayed Hold's Done", function()
     local w = new()
-    local warning = "Hold the pull. Lin is eating or drinking."
+    local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("D3:a1:0", "Lin")
     w:advance(10)
     w.combat = true
@@ -2848,7 +2924,7 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     w:receive("D3:a1:0", "Lin")
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    expect(w.printed, "[HoldThePull] Hold the pull. Lin is eating or drinking.", "[HoldThePull] " .. done)
+    expect(w.printed, "[HoldThePull] Hold the pull, Lin is eating/drinking.", "[HoldThePull] " .. done)
     expect(w.sounds, 8959)
 end)
 
@@ -2869,8 +2945,8 @@ test("recipient deferral keeps one Done per sender and route", function()
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
     w:receive("F1:b1", "Lin")
-    expect(w.warnings, "Hold the pull. Lin is eating or drinking.", "Hold the pull. Lin is eating or drinking.",
-        "Hold the pull. Paz Other is eating or drinking.", done, done)
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.",
+        "Hold the pull, Paz Other is eating/drinking.", done, done)
     expect(w.sounds, 8959, 8959, 8959)
 end)
 
@@ -2883,7 +2959,7 @@ local function receiveCombatDone(channel)
         join(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    local warning = "Hold the pull. Mira is eating or drinking."
+    local warning = "Hold the pull, Mira is eating/drinking."
     sender:buffs(sender:drink())
     local start, id = sender.markers[1]:match("^" .. channel .. " (D3:(%x+):0)$")
     assert(start)
@@ -2913,7 +2989,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         local peer, warning = receiveCombatDone(channel)
         local senderWarning, senderSound
         if channel == "PARTY" then
-            senderWarning, senderSound = "Hold the pull. Lin is eating or drinking.", 8959
+            senderWarning, senderSound = "Hold the pull, Lin is eating/drinking.", 8959
         end
         peer:buffs(peer:drink())
         expect(peer.markers)
@@ -3061,4 +3137,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 198)
+report("Settings and messaging scenarios", 202)
