@@ -70,7 +70,7 @@ Under **Chat**, edit the words after the fixed `Hold the pull.` prefix in **Grou
 
 Left-click the minimap button or Addon Compartment shortcut to open Settings. Right-click either to toggle new alerts. The Addon Compartment is the numbered list below the minimap's day/night icon. When you turn off its shortcut, it stays available until `/reload`.
 
-When you upgrade, an old line starting with “Hold the pull” uses the fixed opening, even if you left out the period. The remaining words appear in **Group Chat Line**.
+Your break message starts with “Hold the pull.” If those words appear twice after you upgrade, remove the extra opening from **Group Chat Line**.
 
 <details>
 <summary>All settings and their defaults</summary>

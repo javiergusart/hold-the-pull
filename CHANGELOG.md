@@ -9,7 +9,7 @@
 
 ### Improved
 
-- Your break message always starts with “Hold the pull.” If your old line began with those words, even without a period, the rest becomes your Group Chat Line.
+- Your break message starts with “Hold the pull.” If those words appear twice after you upgrade, remove the extra opening from Group Chat Line.
 - Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you where to find the shortcut.
 
 ### Fixed
