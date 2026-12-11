@@ -143,14 +143,14 @@ local function rememberHomeDeparture(delivery)
 end
 
 local function rememberLaterHome(homes, id)
-    if homes[false] or homes[id] then return end
+    if homes[""] or homes[id] then return end
     local count = 0
     for _ in pairs(homes) do
         count = count + 1
         if count == 40 then
             -- After overflow, a missing ID can no longer identify the original group.
             for key in pairs(homes) do homes[key] = nil end
-            homes[false] = true
+            homes[""] = true
             return
         end
     end
@@ -201,7 +201,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
     local departure = event == "GROUP_LEFT" and explicitHome and validHomeID(id)
     if departure and id == returnHomeID then returnHomeID = nil end
     local leaving = current
-    local namesOldHome = departure and laterHomes and not laterHomes[false] and not laterHomes[id] and id ~= leaving
+    local namesOldHome = departure and laterHomes and not laterHomes[""] and not laterHomes[id] and id ~= leaving
         and id ~= lastDepartedHomeID and id ~= activeHome
     if namesOldHome then
         local pending = unidentifiedDelivery
@@ -274,12 +274,12 @@ end
 local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
     if laterHomes then
         local homes = {}
-        if not isSecret(laterHomes[false]) and laterHomes[false] == true then
-            homes[false] = true
+        if not isSecret(laterHomes[""]) and laterHomes[""] == true then
+            homes[""] = true
         else
             for id, seen in pairs(laterHomes) do
                 if validHomeID(id) and not isSecret(seen) and seen == true then rememberLaterHome(homes, id) end
-                if homes[false] then break end
+                if homes[""] then break end
             end
         end
         delivery.away, delivery.laterHomes = true, homes

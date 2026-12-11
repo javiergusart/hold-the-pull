@@ -109,6 +109,9 @@ local function suspendFinish(pending)
 end
 
 local function finishEnabled(delivery)
+    if delivery.laterHomes and delivery.laterHomes[""] and not (delivery.markerRoute and delivery.marker) then
+        return false
+    end
     if delivery.interrupted then return delivery.marker ~= nil end
     return HoldThePullDB.ready
 end
@@ -1769,7 +1772,9 @@ local function commitHold(candidate, delivery, zone, now, readings)
 end
 
 announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
-    if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
+    local pending = suspendedFinishes[unnamedHome]
+    local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
+    if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
     local chatSeconds, bannerSeconds, waiting
@@ -2362,9 +2367,12 @@ local function restore(reloading)
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
     channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    local remaining = 40
     local deferred = resume.deferredFinishes
     if not isSecret(deferred) and type(deferred) == "table" then
         for _, record in pairs(deferred) do
+            if remaining == 0 then break end
+            remaining = remaining - 1
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native,
                     record.markerInstance, record.markerRoster) then
@@ -2385,6 +2393,8 @@ local function restore(reloading)
     local homeFinishes = resume.homeFinishes
     if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
         for home, finishRecord in pairs(homeFinishes) do
+            if remaining == 0 then break end
+            remaining = remaining - 1
             local unnamed = not isSecret(home) and home == ""
             if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
                 and not isSecret(finishRecord) and type(finishRecord) == "table" then

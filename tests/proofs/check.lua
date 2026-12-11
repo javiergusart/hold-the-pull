@@ -629,8 +629,8 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:event("PLAYER_LOGOUT")
         local db = w.api.HoldThePullDB
         local count = 0
-        for _ in pairs(db.resumeBreak.laterHomes) do count = count + 1 end
-        check(count <= 40)
+        for _ in pairs(db.resumeBreak and db.resumeBreak.laterHomes or {}) do count = count + 1 end
+        check(count == (visits > 40 and 0 or visits))
         w = client.new(db, function(world) world.group, world.reloading = "PARTY", true end)
         w:event("GROUP_LEFT", 1, "original")
         leaveHome(w, "visit-" .. visits)
