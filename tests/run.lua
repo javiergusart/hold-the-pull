@@ -546,15 +546,36 @@ test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms",
     end
 end)
 
+test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix", function()
+    local draw = generator()
+    for _, ready in ipairs({ false, true }) do
+        local seconds = tostring(draw(99))
+        for _, case in ipairs({
+            { "(quick drink)", "(quick drink)" },
+            { "-Quick drink.", "Quick drink." },
+            { "- AFK,  back soon.", "AFK,  back soon." },
+            { "[Wait  " .. seconds .. "s]", "[Wait  " .. seconds .. "s]" },
+            { seconds .. "s,  back Soon!", seconds .. "s,  back Soon!" },
+            { "-" .. seconds .. "s", "-" .. seconds .. "s" },
+        }) do
+            local w = newWithHoldMessage("Hold the pull" .. case[1], ready)
+            expectLegacyHold(w, case[2], ready)
+            expectLegacyHold(reloadUpgrade(w), case[2], ready)
+        end
+    end
+end)
+
 test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes", function()
     local draw = generator()
     for _, ready in ipairs({ false, true }) do
         for _, case in ipairs({
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
             { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
+            { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
             { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
+            { suffix = "Hold the pull(quick drink)", alreadyPrefixed = true },
         }) do
             local text = case.suffix
             local w
@@ -2948,4 +2969,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 196)
+report("Settings and messaging scenarios", 197)
