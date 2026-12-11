@@ -9,6 +9,7 @@
 
 ### Improved
 
+- Your break message now starts with “Hold the pull.” Edit the words after it in Group Chat Line. The default is “Hold the pull. Eating or drinking.”
 - Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you where to find the shortcut.
 
 ### Fixed
