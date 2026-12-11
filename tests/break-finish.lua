@@ -1818,6 +1818,80 @@ end)
 
 local interrupted = "Break interrupted, back in the fight."
 
+test("COMBAT-ACTION movement interrupts a drink when its aura is hidden", function()
+    local w = startedDrink(81, 30)
+    w.aurasSecret = true
+    client.setCombat(w, true)
+    w:buffs()
+    expect(w.chat, hold)
+
+    w:advance(0.25)
+    local movedAt = w.now
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    expect(w.chatTimes, 0, movedAt)
+end)
+
+test("COMBAT-ACTION a player spell being sent interrupts a meal without inspecting its target", function()
+    local target = setmetatable({}, {
+        __tostring = function() error("the target was converted to text") end,
+        __index = function() error("the target was read") end,
+    })
+    local w = client.new({ chatTime = false, bannerCountdown = false }, function(world)
+        local isSecret = world.api.issecretvalue
+        world.api.issecretvalue = function(value)
+            if value == target then world.checkedTarget = true end
+            return value == target or isSecret(value)
+        end
+    end)
+    w:buffs(w:food(82, 30))
+    w:nextFrame()
+    w.aurasSecret = true
+    client.setCombat(w, true)
+    expect(w.chat, hold)
+
+    w:event("UNIT_SPELLCAST_SENT", "player", target, "Cast-1", 585)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    client.assert(not w.checkedTarget)
+end)
+
+test("COMBAT-ACTION only a non-meal player spell start interrupts a drink", function()
+    local w = startedDrink(81, 30)
+    client.setCombat(w, true)
+    for _, unit in ipairs({ "party1", "pet", client.secret }) do
+        w:event("UNIT_SPELLCAST_SENT", unit, client.secret, "Cast-1", 585)
+        w:event("UNIT_SPELLCAST_START", unit, "Cast-1", 585, 1)
+    end
+    for _, spell in ipairs({ 430, 433, 23692, 26261 }) do
+        w:event("UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-2", spell)
+        w:event("UNIT_SPELLCAST_START", "player", "Cast-2", spell, 2)
+    end
+    expect(w.chat, hold)
+
+    w:event("UNIT_SPELLCAST_START", "player", "Cast-3", 585, 3)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+end)
+
+test("COMBAT-ACTION ordinary casts while idle and before combat do not interrupt", function()
+    local w = immediate()
+    local function cast()
+        w:event("UNIT_SPELLCAST_SENT", "player", "Wolf", "Cast-1", 585)
+        w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1)
+    end
+    cast()
+    client.setCombat(w, true)
+    cast()
+    w:event("PLAYER_STARTED_MOVING")
+    expect(w.chat)
+    client.setCombat(w, false)
+
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    cast()
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
 test("a readable loss with live combat gets one announcement in either entry event order", function()
     for _, entryFirst in ipairs({ false, true }) do
         local w = startedDrink(81, 30)
@@ -2921,4 +2995,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 247 + interruptionCases)
+report("Break finish scenarios", 251 + interruptionCases)
