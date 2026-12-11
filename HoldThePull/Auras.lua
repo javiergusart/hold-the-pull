@@ -60,14 +60,8 @@ local function mealKind(spell, name)
     return drinks[spell] and "drink" or foods[spell] and "food" or names[name]
 end
 
-local function isMealSpell(spell, tracked)
-    if drinks[spell] or foods[spell] or (tracked.anonymousSpells and tracked.anonymousSpells[spell]) then
-        return true
-    end
-    for _, trackedSpell in pairs(tracked.ids) do
-        if trackedSpell == spell then return true end
-    end
-    return false
+local function isMealSpell(spell)
+    return drinks[spell] or foods[spell]
 end
 
 local function classify(aura, observation)
