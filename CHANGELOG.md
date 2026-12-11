@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.1
+
+### New
+
+- Group Chat Line now shows "Hold the pull," inside the box. Edit only the words after it.
+
+### Improved
+
+- The default break message is "Hold the pull, eating/drinking." Clear the words after the comma to send "Hold the pull."
+- Done Chat Line now defaults to "Done eating/drinking, ready."
+- Break banners now say "is eating/drinking" after the player's name.
+
+### Fixed
+
+- If you used the old defaults, you get the new chat lines automatically. Your custom messages stay as you wrote them.
+
 ## v1.2.0
 
 ### New

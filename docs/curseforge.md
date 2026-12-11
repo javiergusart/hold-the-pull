@@ -5,7 +5,7 @@ Run `scripts/check.sh` before tagging the approved commit. Pushing a stable vers
 To build the ZIP locally, set `tag` to the release tag in your checkout. The command requires Bash 4.3+, Git, curl, zip, unzip and Python 3.9+ with PyYAML.
 
 ```sh
-tag=v1.2.0
+tag=v1.2.1
 release_dir=$(mktemp -d)
 python3 scripts/package-preflight.py "$tag" "$release_dir/HoldThePull-$tag-forever.zip"
 ```

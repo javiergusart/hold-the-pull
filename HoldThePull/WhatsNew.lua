@@ -7,36 +7,15 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        "Turn Announce When Interrupted on or off separately from Announce When Done.",
-        "When you upgrade, Announce When Interrupted starts with the same setting as Announce When Done."
-            .. " Both are on for new installs." },
+        'Group Chat Line now shows "Hold the pull," inside the box. Edit only the words after it.' },
     { "Improved",
-        'Your break message now starts with "Hold the pull." Edit the words after it in Group Chat Line.'
-            .. ' The default is "Hold the pull. Eating or drinking."',
-        "Settings and /htp help use clearer wording. The Show in Addon Compartment tooltip tells you"
-            .. " where to find the shortcut." },
+        'The default break message is "Hold the pull, eating/drinking."'
+            .. ' Clear the words after the comma to send "Hold the pull."',
+        'Done Chat Line now defaults to "Done eating/drinking, ready."',
+        'Break banners now say "is eating/drinking" after the player\'s name.' },
     { "Fixed",
-        'If you wrote your own break message before 1.2.0, the upgrade removes repeated "Hold the pull"'
-            .. " openings it finds. You can edit the remaining words in Group Chat Line.",
-        "Players in your Dungeon Finder group who use Hold the Pull can now see your break banner"
-            .. " when WoW allows addon messages.",
-        "If WoW asks Hold the Pull to slow down, it can try to send your break banner once more about a second later.",
-        "If a fight starts during a break you've announced, your group can see your Interrupted Chat Line"
-            .. " the first time you move or start casting during that fight. Food and drink spells don't count."
-            .. " If your break ends without either action, the message stays quiet.",
-        "If WoW blocks your Interrupted Chat Line, your group won't see it after the fight.",
-        "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
-        "If your food or drink would wear off too soon to fill your health or mana, Include Time to Full"
-            .. " leaves the estimate out of your break message." },
-    { "Extras",
-        "Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Cooldown Settings"
-            .. " in Edit Mode. On the Group Buffs tab, right-click Fortitude under Not Displayed"
-            .. " and move it to Group Frame Buffs.",
-        "The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.",
-        "If an automatic /thank gives an error, Thank Buffers can try again the next time that player buffs you.",
-        "Thank Buffers can still try to thank a player if the buff doesn't show who cast it.",
-        "Thank Buffers needs the player's first and last name to try a /thank. Players who share a first name"
-            .. " have separate cooldowns." },
+        "If you used the old defaults, you get the new chat lines automatically."
+            .. " Your custom messages stay as you wrote them." },
 }
 
 local function rememberVersion()
