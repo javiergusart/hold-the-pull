@@ -459,7 +459,7 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         { "HOLD THE PULL: Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
         { "Hold the pull lever until I get back.", "lever until I get back." },
-        { "Hold the pull. Hold the pull timer until I refill.", "Hold the pull timer until I refill." },
+        { "Hold the pull. Hold the pull timer until I refill.", "timer until I refill." },
         { "Hold the pull.", "" },
         { "Hold the pulley.", "Hold the pulley." },
         { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
@@ -550,6 +550,8 @@ test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms",
             { "Hold the pull . Hold the pull. Quick drink.", "Quick drink." },
             { "Hold the pullŁukasz waits.", "Łukasz waits." },
             { "Hold the pull. Hold the pull Élune waits.", "Élune waits." },
+            { "Hold the pull. Hold the pull quick drink.", "quick drink." },
+            { "Hold the pull - Hold the pull. Quick drink.", "Quick drink." },
         }) do
             w = newWithHoldMessage(case[1], ready)
             expectLegacyHold(w, case[2], ready)
@@ -582,11 +584,11 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
 end)
 
 test("v1.1.0 separator pairs normalize once and preserve unrelated text", function()
-    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　" }
+    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　", " ", " - ", " - " }
     local w = new()
     for _, left in ipairs(separators) do
         for _, right in ipairs(separators) do
-            for _, suffix in ipairs({ "Łukasz waits.", "Élune!", "休憩", "Quick  drink." }) do
+            for _, suffix in ipairs({ "Łukasz waits.", "Élune!", "休憩", "Quick  drink.", "quick drink." }) do
                 local pair = left .. right
                 for _, case in ipairs({
                     { "HOLD THE PULL" .. pair .. "hold the pull" .. pair .. suffix, suffix },
@@ -625,6 +627,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
             { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
             { suffix = "Hold the pull(quick drink)", alreadyPrefixed = true },
+            { suffix = "Hold the pull timer until I refill.", alreadyPrefixed = true },
         }) do
             local text = case.suffix
             local w

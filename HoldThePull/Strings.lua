@@ -144,29 +144,28 @@ local legacySeparators = {
 local function legacySuffixStart(suffix, lastLetter)
     local pos = 1
     while true do
-        local punctuation = suffix:match("^%s*[.,!?:;]+%s*()", pos) or suffix:match("^%s*%-%s+()", pos)
-        if punctuation then
-            pos = punctuation
-        else
-            local char, nextPos = suffix:match("^%s*([\194-\244][\128-\191]+)%s*()", pos)
-            if not char or not (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then break end
+        local nextPos = suffix:match("^[%s.,!?:;]+()", pos)
+        if nextPos then
             pos = nextPos
+        elseif suffix:sub(pos, pos) == "-" then
+            local nextByte = suffix:sub(pos + 1, pos + 1)
+            -- Preserve negative numbers and word-internal hyphens, such as "pull-up".
+            if nextByte:match("%d") or (pos == 1 and nextByte:match("%l")) then break end
+            pos = pos + 1
+        else
+            local char, afterChar = suffix:match("^([\194-\244][\128-\191]+)()", pos)
+            if not char or not (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then break end
+            pos = afterChar
         end
     end
     if pos > 1 then return pos end
 
-    -- A capital after a space can begin another sentence even after a repeated opening.
-    local newSentence = suffix:match("^%s+()[%u\194-\244]")
-    if newSentence then return newSentence end
     local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
     -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
     if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
     -- Keep a joined UTF-8 suffix byte-for-byte, except apostrophes and hyphens inside a word.
     local firstChar = suffix:match("^([\194-\244][\128-\191]+)")
     if firstChar and firstChar ~= "’" and firstChar ~= "‐" and firstChar ~= "‑" then return 1 end
-    local afterHyphen = suffix:match("^%s*%-()")
-    if afterHyphen and suffix:find(joinedWord, afterHyphen) then return afterHyphen end
-
     if suffix:match("^[-'_][A-Za-z]") then return end
     if suffix:match("^[%d%p]") then return 1 end
 end
