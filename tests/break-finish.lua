@@ -62,6 +62,12 @@ local function unlock(w)
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
 end
 
+local function expectQueuedFinish(w, reload, finished)
+    local chat = reload and {} or { hold }
+    if finished then chat[#chat + 1] = done end
+    expect(w.chat, unpack(chat))
+end
+
 for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed duration" }) do
     test("MEAL-REFILL-OWNER revealing a " .. change .. " after mana reached full", function()
         local w = immediate()
@@ -1152,12 +1158,9 @@ test("MEAL-SAME-ID a same-instance refresh cancels a blocked finish live and aft
             end
             if refreshed then w:buffs(w:drink(81, w.now + 60)) end
             unlock(w)
-            if refreshed then
-                if reload then expect(w.chat) else expect(w.chat, hold) end
-            elseif reload then expect(w.chat, done)
-            else expect(w.chat, hold, done) end
+            expectQueuedFinish(w, reload, not refreshed)
             w:buffs()
-            if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+            expectQueuedFinish(w, reload, true)
         end
     end
 end)
@@ -1497,8 +1500,7 @@ test("MEAL-UPDATED-RELOAD a queued finish earned after a meal update survives it
                     w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                         world.now, world.serverNow, world.reloading, world.locked = w.now, w.serverNow, true, true
                         world.auras, world.mana = { meal }, w.mana
-                        readDuration = world.api.C_UnitAuras.GetAuraDuration
-                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                        readDuration = hideDuration(world)
                     end)
                 else
                     w.chat = {}
@@ -1659,20 +1661,16 @@ test("MEAL-HIDDEN-DURATION a queued finish needs a readable duration for the sam
                     w = client.new(w.api.HoldThePullDB, function(world)
                         world.reloading, world.now, world.serverNow, world.locked = true, w.now, w.serverNow, true
                         world.mana, world.auras = w.mana, { world:drink(81, expires) }
-                        readDuration = world.api.C_UnitAuras.GetAuraDuration
-                        world.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
+                        readDuration = hideDuration(world)
                     end)
                 end
                 unlock(w)
-                if reload then expect(w.chat) else expect(w.chat, hold) end
+                expectQueuedFinish(w, reload, false)
                 w.api.C_UnitAuras.GetAuraDuration = readDuration
                 fullUpdate(w)
-                if renew then
-                    if reload then expect(w.chat) else expect(w.chat, hold) end
-                elseif reload then expect(w.chat, done)
-                else expect(w.chat, hold, done) end
+                expectQueuedFinish(w, reload, not renew)
                 w:buffs()
-                if reload then expect(w.chat, done) else expect(w.chat, hold, done) end
+                expectQueuedFinish(w, reload, true)
             end
         end
     end
@@ -1716,24 +1714,42 @@ test("MEAL-OLD-COMPANION a queued finish waits for the mixed meal's hidden compa
     end
 end)
 
+local function checkFinishWithHiddenDuration(signal, expiry, foodExpiry, reuseID)
+    local w = immediate()
+    if foodExpiry then w.health = 100 end
+    w:buffs(w:drink(81, reuseID and 45 or 30))
+    w:advance(2)
+    if not foodExpiry then w:buffs(w:drink(81, 45)) end
+    w.locked = true
+    if foodExpiry then w:event("PLAYER_STARTED_MOVING") end
+
+    local food, shield
+    if foodExpiry then food = w:food(82, foodExpiry) end
+    if reuseID then
+        local stamina = { spellId = 1243, name = "Fortitude", auraInstanceID = 81 }
+        shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
+        w.secretIndex = 3
+        w:buffs(stamina, food, shield)
+        w.secretIndex = nil
+    end
+    local readDuration = hideDuration(w, food and 81)
+    if not food then finishSignal(w, signal) end
+    w:buffs(w:drink(81, expiry), food, shield)
+    if food then finishSignal(w, signal) end
+    unlock(w)
+    expect(w.chat, hold)
+    w.api.C_UnitAuras.GetAuraDuration = readDuration
+    fullUpdate(w)
+    local previousExpiry = food and 30 or 45
+    expectQueuedFinish(w, false, not reuseID and signal ~= "none" and expiry == previousExpiry)
+    w:buffs()
+    expect(w.chat, hold, done)
+end
+
 test("MEAL-LAST-DURATION the last readable expiry survives a finish with hidden duration", function()
     for _, signal in ipairs({ "movement", "refill" }) do
-        for _, after in ipairs({ 45, 60 }) do
-            local w = immediate()
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w:buffs(w:drink(81, 45))
-            w.locked = true
-            local readDuration = hideDuration(w)
-            finishSignal(w, signal)
-            w:buffs(w:drink(81, after))
-            unlock(w)
-            expect(w.chat, hold)
-            w.api.C_UnitAuras.GetAuraDuration = readDuration
-            fullUpdate(w)
-            if after == 45 then expect(w.chat, hold, done) else expect(w.chat, hold) end
-            w:buffs()
-            expect(w.chat, hold, done)
+        for _, expiry in ipairs({ 45, 60 }) do
+            checkFinishWithHiddenDuration(signal, expiry)
         end
     end
 end)
@@ -1741,23 +1757,7 @@ end)
 test("MEAL-MIXED-DURATION adding Food retains a continuing Drink's expiry for the next finish", function()
     for _, signal in ipairs({ "none", "movement", "refill" }) do
         for _, expiry in ipairs({ 30, 60 }) do
-            local w = immediate()
-            w.health = 100
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w.locked = true
-            w:event("PLAYER_STARTED_MOVING")
-            local readDuration = hideDuration(w, 81)
-            w:buffs(w:drink(81, expiry), w:food(82, 45))
-            finishSignal(w, signal)
-            unlock(w)
-            expect(w.chat, hold)
-            w.api.C_UnitAuras.GetAuraDuration = readDuration
-            fullUpdate(w)
-            if signal ~= "none" and expiry == 30 then expect(w.chat, hold, done)
-            else expect(w.chat, hold) end
-            w:buffs()
-            expect(w.chat, hold, done)
+            checkFinishWithHiddenDuration(signal, expiry, 45)
         end
     end
 end)
@@ -1785,32 +1785,21 @@ end)
 
 test("MEAL-ID-REUSE a Drink cannot inherit an expiry from before another buff used its ID", function()
     for _, signal in ipairs({ "movement", "refill" }) do
-        local w = immediate()
-        w.health = 100
-        w:buffs(w:drink(81, 45))
-        w:advance(2)
-        w.locked = true
-        w:event("PLAYER_STARTED_MOVING")
-        local food = w:food(82, 50)
-        local stamina = { spellId = 1243, name = "Fortitude", auraInstanceID = 81 }
-        local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
-        w.secretIndex = 3
-        w:buffs(stamina, food, shield)
-        w.secretIndex = nil
-        local readDuration = hideDuration(w, 81)
-        w:buffs(w:drink(81, 25), food, shield)
-        finishSignal(w, signal)
-        unlock(w)
-        expect(w.chat, hold)
-        w.api.C_UnitAuras.GetAuraDuration = readDuration
-        fullUpdate(w)
-        expect(w.chat, hold)
-        w:buffs()
-        expect(w.chat, hold, done)
+        checkFinishWithHiddenDuration(signal, 25, 50, true)
     end
 end)
 
 local interrupted = "Break interrupted, back in the fight."
+
+local function playerAction(w, event)
+    if event == "PLAYER_STARTED_MOVING" then
+        w:event(event)
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        w:event(event, "player", client.secret, "Cast-1", 585)
+    else
+        w:event(event, "player", "Cast-1", 585, 1)
+    end
+end
 
 test("COMBAT-ACTION movement interrupts a drink when its aura is hidden", function()
     local w = startedDrink(81, 30)
@@ -1859,7 +1848,7 @@ test("COMBAT-ACTION only a non-meal player spell start interrupts a drink", func
         w:event("UNIT_SPELLCAST_SENT", unit, client.secret, "Cast-1", 585)
         w:event("UNIT_SPELLCAST_START", unit, "Cast-1", 585, 1)
     end
-    for _, spell in ipairs({ 430, 433, 23692, 26261 }) do
+    for _, spell in ipairs({ 430, 433, 23692, 1226814, 26261 }) do
         w:event("UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-2", spell)
         w:event("UNIT_SPELLCAST_START", "player", "Cast-2", spell, 2)
     end
@@ -1927,8 +1916,7 @@ test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired 
                 client.setCombat(w, true)
                 w:advance(delay)
                 if removeAura then w:buffs() end
-                if event == "PLAYER_STARTED_MOVING" then w:event(event)
-                else w:event(event, "player", "Cast-1", 585, 1) end
+                playerAction(w, event)
                 client.setCombat(w, false)
                 w:buffs()
                 w:advance(2)
@@ -1950,8 +1938,7 @@ test("COMBAT-ACTION after a known deadline only a readable ongoing meal can inte
             if evidence == "removed early" then w:buffs() end
             if evidence == "renewed" then meal.expires = 15 end
             w:advance(6.25)
-            if event == "PLAYER_STARTED_MOVING" then w:event(event)
-            else w:event(event, "player", "Cast-1", 585, 1) end
+            playerAction(w, event)
             if evidence == "renewed" then expect(w.chat, hold, "PARTY " .. interrupted)
             else expect(w.chat, hold) end
         end
@@ -1967,8 +1954,7 @@ test("COMBAT-ACTION an expired meal with a previously hidden duration stays quie
         client.setCombat(w, true)
         w:advance(6)
         w.api.C_UnitAuras.GetAuraDuration = readDuration
-        if event == "PLAYER_STARTED_MOVING" then w:event(event)
-        else w:event(event, "player", "Cast-1", 585, 1) end
+        playerAction(w, event)
         expect(w.chat, hold)
     end
 end)
@@ -2343,6 +2329,79 @@ for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
     end)
 end
 
+local combatActions = {
+    { "PLAYER_STARTED_MOVING" },
+    { "UNIT_SPELLCAST_SENT", "player", client.secret, "Cast-1", 585 },
+    { "UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1 },
+}
+local combatRoutes = {
+    { route = "PARTY", text = false },
+    { route = "PARTY", text = true, banner = "INSTANCE_CHAT" },
+    { route = "RAID", text = true },
+    { route = "RAID", text = true, native = true },
+    { route = "RAID", text = false, native = true },
+    { route = "INSTANCE_CHAT", text = true },
+    { route = "INSTANCE_CHAT", text = false },
+}
+for _, delivery in ipairs(combatRoutes) do
+    local route, text, native = delivery.route, delivery.text, delivery.native
+    local holdRoute = native and "RAID_WARNING" or route
+    local bannerRoute = delivery.banner or route
+    for _, action in ipairs(combatActions) do
+        test(("COMBAT-ROUTE %s on %s with %s banners and group chat %s")
+            :format(action[1], holdRoute, native and "native" or bannerRoute, tostring(text)), function()
+            local w = client.new({ chatTime = false, bannerCountdown = false, raidWarning = native,
+                partyChat = text, raidChat = text }, function(world)
+                world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
+                if delivery.banner then
+                    local member = world.api.IsInGroup
+                    world.api.IsInGroup = function(category) return category == 2 or member(category) end
+                end
+            end)
+            if delivery.banner then
+                w:event("GROUP_JOINED", 1, "Home")
+                w:event("GROUP_JOINED", 2, "Instance")
+            end
+            w:buffs(w:drink(81, 30))
+            local chat = (text or native) and { holdRoute .. " " .. client.hold } or {}
+            local chatTimes = (text or native) and { 0 } or {}
+            local markers, markerID = {}, nil
+            if not native then
+                markers[1] = assert(w.markers[1])
+                markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+):0$"))
+            end
+            w:nextFrame()
+            client.setCombat(w, true)
+            w:advance(0.25)
+            expect(w.chat, unpack(chat))
+            expect(w.markers, unpack(markers))
+
+            w:event(unpack(action))
+            if text then chat[2], chatTimes[2] = route .. " " .. interrupted, w.now end
+            if markerID then markers[2] = bannerRoute .. " I1:" .. markerID end
+            expect(w.chat, unpack(chat))
+            expect(w.chatTimes, unpack(chatTimes))
+            expect(w.markers, unpack(markers))
+
+            for _, replay in ipairs(combatActions) do w:event(unpack(replay)) end
+            w:buffs()
+            client.setCombat(w, false)
+            w:advance(6)
+            fullUpdate(w)
+            expect(w.chat, unpack(chat))
+            expect(w.markers, unpack(markers))
+            if route == "PARTY" then
+                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.sounds, 8959)
+            else
+                expect(w.warnings)
+                expect(w.sounds)
+            end
+            assert(w.blockedCalls == 0)
+        end)
+    end
+end
+
 test("combat break loss clears only the matching peer receipt without a banner or sound", function()
     for _, matches in ipairs({ false, true }) do
         local sender = party({ chatTime = false, bannerCountdown = false, partyChat = false })
@@ -2383,6 +2442,14 @@ test("combat break loss clears only the matching peer receipt without a banner o
     end
 end)
 
+local function rejoinPartyA(world, loaded)
+    loaded()
+    world:event("PLAYER_LOGIN")
+    world:event("GROUP_JOINED", 1, "Party-A")
+    world:event("GROUP_ROSTER_UPDATE")
+    world:event("PLAYER_ENTERING_WORLD", false, true)
+end
+
 for _, chatLocked in ipairs({ false, true }) do
     local restricted = chatLocked and "chat and the silent clear" or "the silent clear"
     test("combat break loss with Done off waits through reload for " .. restricted, function()
@@ -2405,13 +2472,7 @@ for _, chatLocked in ipairs({ false, true }) do
         local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
             world.reloading, world.addonRestricted, world.combat = true, true, true
             world.locked, world.zone, world.serverNow = chatLocked, "party", w.serverNow
-        end, function(world, loaded)
-            loaded()
-            world:event("PLAYER_LOGIN")
-            world:event("GROUP_JOINED", 1, "Party-A")
-            world:event("GROUP_ROSTER_UPDATE")
-            world:event("PLAYER_ENTERING_WORLD", false, true)
-        end)
+        end, rejoinPartyA)
         expect(reloaded.chat)
         expect(reloaded.markers)
         reloaded.locked, reloaded.addonRestricted = false, false
@@ -2439,13 +2500,7 @@ test("older latched Interrupted saves only clear the peer Hold", function()
         for _, inCombat in ipairs({ false, true }) do
             local reloaded = client.new(client.copySave(saved), function(world)
                 world.reloading, world.combat, world.zone = true, inCombat, w.zone
-            end, function(world, loaded)
-                loaded()
-                world:event("PLAYER_LOGIN")
-                world:event("GROUP_JOINED", 1, "Party-A")
-                world:event("GROUP_ROSTER_UPDATE")
-                world:event("PLAYER_ENTERING_WORLD", false, true)
-            end)
+            end, rejoinPartyA)
             client.setCombat(reloaded, false)
             fullUpdate(reloaded)
             expect(reloaded.chat)
@@ -2507,13 +2562,7 @@ for _, reading in ipairs({ "gone", "gone after combat", "present", "unreadable" 
             world.now, world.serverNow = w.now, w.serverNow
             world.aurasSecret = reading == "unreadable"
             if reading == "present" then world.auras = { world:drink(81, 30) } end
-        end, function(world, loaded)
-            loaded()
-            world:event("PLAYER_LOGIN")
-            world:event("GROUP_JOINED", 1, "Party-A")
-            world:event("GROUP_ROSTER_UPDATE")
-            world:event("PLAYER_ENTERING_WORLD", false, true)
-        end)
+        end, rejoinPartyA)
         reloaded:event("PLAYER_STARTED_MOVING")
         expect(reloaded.chat)
         reloaded.aurasSecret = false
@@ -3118,15 +3167,145 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
             if inCombat then
                 if ready then expect(w.chat, hold) else expect(w.chat, hold, "PARTY " .. interrupted) end
                 expect(w.markers, start, "PARTY I1:" .. id)
-            elseif not inCombat and ready then
-                expect(w.chat, hold, done)
-                expect(w.markers, start)
             else
-                expect(w.chat, hold)
+                expect(w.chat, hold, ready and done or nil)
                 expect(w.markers, start)
             end
         end
     end
 end)
 
-report("Break finish scenarios", 257 + interruptionCases)
+local bars = {
+    { field = "mana", maximum = "manaMax", currentAPI = "UnitPower", maximumAPI = "UnitPowerMax" },
+    { field = "health", maximum = "healthMax", currentAPI = "UnitHealth", maximumAPI = "UnitHealthMax" },
+}
+
+local function gain(w, bar, value)
+    if bar.field == "mana" then w:power(value, "UNIT_POWER_FREQUENT") else w:heal(value) end
+end
+
+local function checkCompositeRead(affected, other, reading, fault, entry)
+    local w = immediate()
+    w.manaMax, w.healthMax = 100 + draw(65), 100 + draw(65)
+    local id = draw(100000)
+    w:buffs(w:drink(id, 30), w:food(id + 1, 30))
+    w:nextFrame()
+    local unavailable, reads = affected[reading], {}
+    local methods = { affected.currentAPI, affected.maximumAPI, other.currentAPI, other.maximumAPI }
+    for _, method in ipairs(methods) do
+        local read = w.api[method]
+        w.api[method] = function(...)
+            reads[method] = (reads[method] or 0) + 1
+            local value = read(...)
+            if method == unavailable and reads[method] == 1 then
+                if fault == "secret" then return client.secret end
+                if fault == "missing" then return nil end
+                if fault == "throwing" then error("resource unavailable") end
+                return -1
+            end
+            return value
+        end
+    end
+
+    local maximum, otherMaximum = w[affected.maximum], w[other.maximum]
+    w[affected.field] = maximum
+    if entry == "gain" then
+        gain(w, other, otherMaximum)
+    else
+        w[other.field] = otherMaximum
+        if entry == "poll" then
+            w:advance(0.5 - w.now)
+        else
+            w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        end
+    end
+    expect(w.chat, hold)
+    client.assert(reads[other.currentAPI] == 1 and reads[other.maximumAPI] == 1,
+        "the readable companion needs one resource pair")
+    client.assert(reads[affected.currentAPI] == 1, "the affected current value was reread")
+    local maximumReads = reading == "currentAPI" and fault == "throwing" and 0 or 1
+    client.assert((reads[affected.maximumAPI] or 0) == maximumReads, "unexpected maximum reads")
+
+    gain(w, affected, maximum)
+    expect(w.chat, hold)
+    gain(w, affected, maximum - draw(12))
+    expect(w.chat, hold)
+    gain(w, affected, maximum)
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, w.now)
+    w:buffs()
+    w:advance(2)
+    expect(w.chat, hold, done)
+    client.assert(#w.markers == 1 and w.blockedCalls == 0)
+end
+
+local resourceCases = 0
+for index, affected in ipairs(bars) do
+    local other = bars[3 - index]
+    for _, reading in ipairs({ "currentAPI", "maximumAPI" }) do
+        for _, fault in ipairs({ "secret", "missing", "throwing", "invalid" }) do
+            for _, entry in ipairs({ "gain", "aura scan", "poll" }) do
+                resourceCases = resourceCases + 1
+                test(("MEAL-COMPOSITE-READ %s %s on %s"):format(affected[reading], fault, entry), function()
+                    checkCompositeRead(affected, other, reading, fault, entry)
+                end)
+            end
+        end
+    end
+end
+assert(resourceCases == 48)
+
+local function checkFirstCombatAction(first, offset, evidence, gate)
+    local w = immediate()
+    local id, expiry = draw(100000), 4 + draw(16) / 8
+    local drink, food = w:drink(id, expiry), w:food(id + 1, expiry)
+    w:buffs(drink, food)
+    local start = assert(w.markers[1])
+    local marker = assert(start:match("^PARTY D3:(%x+):0$"))
+    w:nextFrame()
+    client.setCombat(w, true)
+    if evidence == "hidden" then w.aurasSecret = true end
+    if evidence == "renewed Food" then food.expires = expiry + draw(8) end
+    w:advance(expiry + offset - w.now)
+    w:event("UNIT_SPELLCAST_SENT", "pet", client.secret, "Foreign", 585)
+    w:event("UNIT_SPELLCAST_START", "player", "Food", 433, 1)
+    expect(w.chat, hold)
+
+    w.locked = gate == "locked"
+    if gate == "unreadable combat" then w.combat = client.secret end
+    if gate == "no live combat" then w.combat = false end
+    playerAction(w, first)
+    local sent = gate == "open" and (offset < 0 or evidence == "renewed Food")
+    local chat = sent and { hold, "PARTY " .. interrupted } or { hold }
+    expect(w.chat, unpack(chat))
+    if sent then expect(w.chatTimes, 0, expiry + offset) else expect(w.chatTimes, 0) end
+
+    w.locked, w.combat, w.aurasSecret = false, true, false
+    drink.expires, food.expires = expiry + 15, expiry + 15
+    playerAction(w, "UNIT_SPELLCAST_SENT")
+    playerAction(w, "UNIT_SPELLCAST_START")
+    playerAction(w, "PLAYER_STARTED_MOVING")
+    w:buffs()
+    client.setCombat(w, false)
+    w:advance(2)
+    expect(w.chat, unpack(chat))
+    expect(w.markers, start, "PARTY I1:" .. marker)
+    client.assert(w.blockedCalls == 0)
+end
+
+local firstActionCases = 0
+for _, first in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START" }) do
+    for _, offset in ipairs({ -1 / 64, 0, 1 / 64 }) do
+        for _, evidence in ipairs({ "hidden", "listed", "renewed Food" }) do
+            for _, gate in ipairs({ "open", "locked", "unreadable combat", "no live combat" }) do
+                firstActionCases = firstActionCases + 1
+                test(("FIRST-COMBAT-ACTION %s at %+gs / %s / %s"):format(first, offset, evidence, gate), function()
+                    checkFirstCombatAction(first, offset, evidence, gate)
+                end)
+            end
+        end
+    end
+end
+assert(firstActionCases == 108)
+
+report("Break finish scenarios", 278 + interruptionCases + resourceCases + firstActionCases)

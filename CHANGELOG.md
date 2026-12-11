@@ -5,26 +5,30 @@
 ### New
 
 - Turn Announce When Interrupted on or off separately from Announce When Done.
-- On upgrade, Announce When Interrupted starts with your Announce When Done setting. Both start on for new installs.
+- When you upgrade, Announce When Interrupted starts with the same setting as Announce When Done. Both are on for new installs.
 
 ### Improved
 
-- Your break message always starts with “Hold the pull.” Edit the rest under Group Chat Line. Your custom wording carries over without repeating the opening.
-- Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you where to find the shortcut.
+- Your break message now starts with "Hold the pull." Edit the words after it in Group Chat Line. The default is "Hold the pull. Eating or drinking."
+- Settings and /htp help use clearer wording. The Show in Addon Compartment tooltip tells you where to find the shortcut.
 
 ### Fixed
 
-- Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
-- If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
+- If you wrote your own break message before 1.2.0, the upgrade removes repeated "Hold the pull" openings it finds. You can edit the remaining words in Group Chat Line.
+- Players in your Dungeon Finder group who use Hold the Pull can now see your break banner when WoW allows addon messages.
+- If WoW asks Hold the Pull to slow down, it can try to send your break banner once more about a second later.
+- If a fight starts during a break you've announced, your group can see your Interrupted Chat Line the first time you move or start casting during that fight. Food and drink spells don't count. If your break ends without either action, the message stays quiet.
+- If WoW blocks your Interrupted Chat Line, your group won't see it after the fight.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
-- Include Time to Full could give the time left on your buff even when you needed longer to reach full. Your group now gets the usual break message without an estimate in that case.
+- If your food or drink would wear off too soon to fill your health or mana, Include Time to Full leaves the estimate out of your break message.
 
 ### Extras
 
-- Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Edit Mode, then Cooldown Settings. On the Group Buffs tab, right-click Fortitude under Not Displayed and move it to Group Frame Buffs.
-- The Thank Buffers tooltip now says it skips battlegrounds.
-- If /thank gives an error, Thank Buffers can try again on the next buff from that player.
-- Thank Buffers can look up the caster when a buff doesn't name the player directly.
+- Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Cooldown Settings in Edit Mode. On the Group Buffs tab, right-click Fortitude under Not Displayed and move it to Group Frame Buffs.
+- The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.
+- If an automatic /thank gives an error, Thank Buffers can try again the next time that player buffs you.
+- Thank Buffers can still try to thank a player if the buff doesn't show who cast it.
+- Thank Buffers needs the player's first and last name to try a /thank. Players who share a first name have separate cooldowns.
 
 ## v1.1.0
 

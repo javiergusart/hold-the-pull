@@ -1,6 +1,6 @@
 # Artwork sources and licenses
 
-The [flask underpainting](src/hold-the-pull-icon.svg) defines the bottle, glass, cork, and brass. The [export script](render.py) applies material-specific brushwork and lays out the banner, icons, sprites, and preview. The [sprite grids](src) are the editable sources for the [sprite PNGs](pixels).
+Edit the [flask SVG](src/hold-the-pull-icon.svg) or [sprite grids](src). Rebuild the images with the [export script](render.py).
 
 The original artwork, including the [listing images](../images) and [addon textures](../../HoldThePull/Media/), is covered by the [All Rights Reserved](../../LICENSE) notice.
 

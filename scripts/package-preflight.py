@@ -1,13 +1,16 @@
 import argparse
 from collections import Counter
 import hashlib
+import io
 import os
 from pathlib import Path, PurePosixPath
 import re
 import stat
+import struct
 import subprocess
 import tempfile
 import zipfile
+import zlib
 
 TOC = "HoldThePull_Camelot.toc"
 ADDON = "HoldThePull"
@@ -55,8 +58,39 @@ def workflow_packager_pin(repo, commit):
     return pins[0]
 
 
+def read_package_member(stream, info, limit):
+    # The pinned packager uses zip -X. Neither header needs alternate names or extra fields.
+    stream.seek(info.header_offset)
+    header = stream.read(30)
+    if len(header) != 30 or header[:4] != b"PK\x03\x04":
+        raise ValueError("Invalid ZIP local header")
+    name_length, extra_length = struct.unpack_from("<HH", header, 26)
+    if (extra_length or info.extra or info.orig_filename != info.filename
+            or stream.read(name_length) != info.filename.encode("ascii")):
+        raise ValueError(f"Unexpected ZIP name or metadata for {info.orig_filename!r}")
+    flags, method = struct.unpack_from("<HH", header, 6)
+    crc, compressed, size = struct.unpack_from("<III", header, 14)
+    if (flags != info.flag_bits or flags & ~0x806 or method != info.compress_type
+            or (crc, compressed, size) != (info.CRC, info.compress_size, info.file_size)):
+        raise ValueError(f"Inconsistent ZIP headers for {info.filename!r}")
+    if size > limit:
+        raise ValueError(f"ZIP entry exceeds the source size for {info.filename!r}")
+    data = stream.read(compressed)
+    if len(data) != compressed:
+        raise ValueError(f"Truncated ZIP entry {info.filename!r}")
+    if method == zipfile.ZIP_DEFLATED:
+        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+        data = decoder.decompress(data, limit + 1)
+        if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            raise ValueError(f"Invalid or oversized ZIP stream for {info.filename!r}")
+    elif method != zipfile.ZIP_STORED:
+        raise ValueError(f"Unexpected ZIP compression for {info.filename!r}")
+    if len(data) != size or zlib.crc32(data) != crc:
+        raise ValueError(f"Incorrect ZIP length or CRC for {info.filename!r}")
+    return data
+
+
 def verify_zip(archive, source, commit, version):
-    subprocess.run(("unzip", "-tq", archive), env=CLEAN_ENV, check=True)
     source_toc = git("cat-file", "blob", f"{commit}:{source_path(TOC)}", cwd=source).replace(b"\r\n", b"\n")
     load_entries = []
     for line in source_toc.decode("utf-8").splitlines():
@@ -85,19 +119,37 @@ def verify_zip(archive, source, commit, version):
     expected_manifest = Counter(("HoldThePull/", "HoldThePull/Libs/", "HoldThePull/Media/"))
     expected_manifest.update(f"HoldThePull/{name}" for name in shipped_files)
 
-    with zipfile.ZipFile(archive) as package:
+    originals = {name: git("cat-file", "blob", f"{commit}:{source_path(name)}", cwd=source)
+                 for name in payload_files}
+    originals[TOC] = source_toc.replace(b"@project-version@", version.encode("utf-8"))
+    max_sizes = {f"{ADDON}/{name}": len(data) + data.count(b"\n") for name, data in originals.items()}
+    # Allow the source with CRLF, plus room for local and central headers.
+    size_limit = sum(max_sizes.values()) + 1024 * len(expected_manifest)
+    with archive.open("rb") as source_zip:
+        raw = source_zip.read(size_limit + 1)
+    if len(raw) > size_limit:
+        raise ValueError("ZIP exceeds the size budget for this source revision")
+
+    with io.BytesIO(raw) as stream, zipfile.ZipFile(stream) as package:
         actual_manifest = Counter(info.orig_filename for info in package.infolist())
         if actual_manifest != expected_manifest:
             missing = sorted((expected_manifest - actual_manifest).elements())
             unexpected = sorted((actual_manifest - expected_manifest).elements())
             raise ValueError(f"ZIP manifest mismatch. Missing {missing!r}. Unexpected {unexpected!r}.")
 
-        for info in package.infolist():
+        contents = {}
+        next_offset = 0
+        for info in sorted(package.infolist(), key=lambda member: member.header_offset):
+            if info.header_offset != next_offset:
+                raise ValueError("Unexpected data between ZIP entries")
             file_type = stat.S_IFDIR if info.is_dir() else stat.S_IFREG
             if stat.S_IFMT(info.external_attr >> 16) not in (0, file_type):
                 raise ValueError(f"Unexpected ZIP entry type for {info.filename!r}")
-
-        toc = package.read(f"HoldThePull/{TOC}").replace(b"\r\n", b"\n")
+            contents[info.filename] = read_package_member(stream, info, max_sizes.get(info.filename, 0))
+            next_offset = stream.tell()
+        if next_offset != package.start_dir:
+            raise ValueError("Unexpected data before the ZIP directory")
+        toc = contents[f"HoldThePull/{TOC}"].replace(b"\r\n", b"\n")
         version_bytes = version.encode("utf-8")
         if toc != source_toc.replace(b"@project-version@", version_bytes):
             raise ValueError("Packaged TOC differs from the source TOC after version substitution")
@@ -115,8 +167,8 @@ def verify_zip(archive, source, commit, version):
                 raise ValueError(f"Unexpected TOC {field.decode('ascii')} field")
 
         for name in payload_files:
-            original = git("cat-file", "blob", f"{commit}:{source_path(name)}", cwd=source)
-            shipped = package.read(f"HoldThePull/{name}")
+            original = originals[name]
+            shipped = contents[f"HoldThePull/{name}"]
             # The packager writes CRLF in these text formats.
             if Path(name).suffix in (".lua", ".xml", ".txt"):
                 original = original.replace(b"\r\n", b"\n")
@@ -129,7 +181,7 @@ def verify_zip(archive, source, commit, version):
     print(f"Source commit {commit}")
 
 
-def build_zip(commit, output):
+def build_zip(commit, output, tag):
     repo = Path(os.fsdecode(git("rev-parse", "--show-toplevel").rstrip(b"\n"))).resolve()
     if git("ls-tree", "--name-only", commit, "--", ".env", cwd=repo):
         raise ValueError("The selected commit contains .env")
@@ -145,9 +197,10 @@ def build_zip(commit, output):
         temp = Path(temp)
         source = temp / "source"
         git("init", "--quiet", "--template=", source)
-        git("fetch", "--quiet", "--depth=1", "--no-tags", repo, commit, cwd=source)
+        refspec = f"refs/tags/{tag}:refs/tags/{tag}" if tag else commit
+        git("fetch", "--quiet", "--depth=1", "--no-tags", repo, refspec, cwd=source)
         git("checkout", "--quiet", "--detach", commit, cwd=source)
-        version = git("rev-parse", "--short=7", "HEAD", cwd=source).decode("ascii").strip()
+        version = tag or git("rev-parse", "--short=7", "HEAD", cwd=source).decode("ascii").strip()
 
         packager = temp / "release.sh"
         url = f"https://raw.githubusercontent.com/BigWigsMods/packager/{packager_pin}/release.sh"
@@ -178,17 +231,19 @@ def build_zip(commit, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build or verify a Hold the Pull ZIP with uploads off.")
-    parser.add_argument("commit", help="source Git commit SHA")
+    parser.add_argument("source", help="source Git commit SHA or stable tag (vMAJOR.MINOR.PATCH)")
     parser.add_argument("archive", type=Path, help="path to the .zip file to create or verify")
     parser.add_argument("--verify-version", metavar="VERSION", help="verify an existing ZIP against this TOC version")
     args = parser.parse_args()
-    if not re.fullmatch(r"[0-9a-f]{7,40}", args.commit) or args.archive.suffix != ".zip":
-        parser.error("pass a Git commit SHA and a .zip path")
+    tag = args.source if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.source) else None
+    if (not tag and not re.fullmatch(r"[0-9a-f]{7,40}", args.source)) or args.archive.suffix != ".zip":
+        parser.error("pass a Git commit SHA or stable tag and a .zip path")
     try:
-        commit = git("rev-parse", "--verify", f"{args.commit}^{{commit}}").decode("ascii").strip()
+        ref = f"refs/tags/{tag}" if tag else args.source
+        commit = git("rev-parse", "--verify", f"{ref}^{{commit}}").decode("ascii").strip()
         if args.verify_version is None:
-            build_zip(commit, args.archive)
+            build_zip(commit, args.archive, tag)
         else:
             verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
-    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile, zlib.error) as error:
         parser.exit(1, f"Preflight failed. {error}\n")

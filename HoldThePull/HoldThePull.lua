@@ -1,6 +1,7 @@
 local addonName, addon = ...
 local settings = addon.settings
 local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
+local runtimeOnlyEvents = runtime.runtimeOnlyEvents
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
@@ -78,6 +79,10 @@ frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    if not startup and runtimeOnlyEvents[event] then
+        runtime.onEvent(event, arg1, ...)
+        return
+    end
     whatsNew.onEvent(event)
     if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
     if startup then

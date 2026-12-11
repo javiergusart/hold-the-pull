@@ -102,7 +102,7 @@ enUS.sections = {
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " Skips battlegrounds and ignores buffs from nearby auras and totems."
-                .. " If /thank gives an error, Thank Buffers can try again on the next buff from that player."
+                .. " If Thank Buffers gets an error, it can try again the next time that player buffs you."
                 .. " Thank Buffers can look up the caster when a buff doesn't name the player directly." },
     },
 }
@@ -135,39 +135,107 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local function holdSuffix(text, legacyLine)
-    local lower = text:lower()
-    if lower:match("^hold the pull%s*$") then return "" end
-    local suffixStart = lower:match("^hold the pull%s*[.,!?:;]+%s*()")
-    if not suffixStart and legacyLine then suffixStart = lower:match("^hold the pull%s+()") end
-    return suffixStart and text:sub(suffixStart)
+local legacySeparators = {
+    ["—"] = true, ["–"] = true, ["…"] = true,
+    ["．"] = true, ["，"] = true, ["！"] = true, ["？"] = true, ["："] = true, ["；"] = true,
+    ["。"] = true, ["、"] = true,
+    ["\194\160"] = true, ["\225\154\128"] = true, ["\226\128\168"] = true, ["\226\128\169"] = true,
+    ["\226\128\175"] = true, ["\226\129\159"] = true, ["\227\128\128"] = true,
+}
+
+-- Apostrophes and hyphens can continue the player's word directly after "pull".
+local legacyWordJoiners = {
+    ["‘"] = true, ["’"] = true, ["ʼ"] = true, ["＇"] = true,
+    ["‐"] = true, ["‑"] = true,
+}
+
+local function legacySeparatorEnd(suffix, pos)
+    local char, after = suffix:match("^([\194-\244][\128-\191]+)()", pos)
+    if char and (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then return after end
 end
 
-local function cleanMessage(key, text, editingSuffix)
+local function legacySuffixStart(suffix, lastLetter)
+    if suffix:lower():match("^hold the pull") then return 1 end
+    local pos = 1
+    while true do
+        local nextPos = suffix:match("^[%s.,!?:;]+()", pos)
+        if nextPos then
+            pos = nextPos
+        elseif suffix:sub(pos, pos) == "-" then
+            local nextByte = suffix:sub(pos + 1, pos + 1)
+            -- Preserve negative numbers and word-internal hyphens, such as "pull-up".
+            if nextByte:match("%d") then break end
+            if pos == 1 and nextByte:match("[%a\194-\244]") and not legacySeparatorEnd(suffix, pos + 1) then return end
+            pos = pos + 1
+        else
+            local afterChar = legacySeparatorEnd(suffix, pos)
+            if not afterChar then break end
+            pos = afterChar
+        end
+    end
+    if pos > 1 then return pos end
+
+    local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
+    -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
+    if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
+    -- Keep a joined UTF-8 suffix byte-for-byte, except apostrophes and hyphens inside a word.
+    local firstChar = suffix:match("^([\194-\244][\128-\191]+)")
+    if firstChar and not legacyWordJoiners[firstChar] then return 1 end
+    if suffix:match("^[-'_][A-Za-z]") then return end
+    if suffix:match("^[%d%p]") then return 1 end
+end
+
+local function holdSuffix(text, upgradingLegacy, allowBareOpening)
+    local openingEnd = text:lower():match("^hold the pull()")
+    if not openingEnd then return end
+    local suffix = text:sub(openingEnd)
+    if suffix:match("^%s*$") then return "" end
+
+    local suffixStart
+    if upgradingLegacy then
+        suffixStart = legacySuffixStart(suffix, text:sub(openingEnd - 1, openingEnd - 1))
+    else
+        suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
+    end
+    if not suffixStart and allowBareOpening then suffixStart = suffix:match("^%s+()") end
+    return suffixStart and suffix:sub(suffixStart)
+end
+
+local function cleanMessage(key, text, source)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
+    local editingSuffix = source == "editor"
     if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
     text = text:gsub("[%z\r\n]", "")
-    local previous
-    repeat
-        previous = text
-        text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
-        text = text:gsub("|r", "")
-        text = text:gsub("|n", "")
-        text = text:gsub("|H.-|h(.-)|h", "%1")
-        text = text:gsub("|T.-|t", "")
-        text = text:gsub("|A.-|a", "")
-        text = text:gsub("|K.-|k", "")
-    until text == previous
-    text = text:gsub("|", "")
+    if text:find("|", 1, true) then
+        local previous
+        repeat
+            previous = text
+            text = text:gsub("|c%x%x%x%x%x%x%x%x", "")
+            text = text:gsub("|r", "")
+            text = text:gsub("|n", "")
+            text = text:gsub("|H.-|h(.-)|h", "%1")
+            text = text:gsub("|T.-|t", "")
+            text = text:gsub("|A.-|a", "")
+            text = text:gsub("|K.-|k", "")
+        until text == previous
+        text = text:gsub("|", "")
+    end
     if key == "message" then
-        text = text:gsub("^%s+", "")
-        if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
-        local suffix = holdSuffix(text, not editingSuffix)
+        local upgradingLegacy = source == "legacy"
+        local trimmed = text:gsub("^%s+", "")
+        if not editingSuffix and trimmed == "Hold the pull, eating/drinking (food/mana break)." then return default end
+        local suffix
+        if not source and text:sub(1, #holdPrefix) == holdPrefix then
+            suffix = text:sub(#holdPrefix + 1)
+        else
+            suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
+        end
+        if not upgradingLegacy then text = trimmed end
         while suffix do
             if suffix == "" then return "Hold the pull." end
             text = suffix
-            suffix = holdSuffix(text, false)
+            suffix = holdSuffix(text, upgradingLegacy)
         end
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
@@ -176,6 +244,7 @@ local function cleanMessage(key, text, editingSuffix)
 end
 
 local function warningMessage(name, seconds)
+    name = name:gsub("|", "")
     if seconds then return enUS.timedWarning:format(name, seconds) end
     return enUS.warning:format(name)
 end

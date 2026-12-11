@@ -15,6 +15,7 @@ local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
     local db = HoldThePullDB
     local freshInstall = next(db) == nil
+    local messageSource = db.announceInterrupted == nil and "legacy" or nil
     db.onlyGrouped = nil
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
@@ -31,7 +32,7 @@ local function load()
         end
     end
     for key in pairs(strings.messageDefaults) do
-        db[key] = strings.cleanMessage(key, db[key])
+        db[key] = strings.cleanMessage(key, db[key], messageSource)
     end
     local mana = db.manaPercent
     if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end

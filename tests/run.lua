@@ -185,7 +185,7 @@ end)
 
 local function thankWorld(db, change)
     return new(db, function(w)
-        w.roster.target, w.roster.focus = { "Lin" }, { "Paz", "Other" }
+        w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Paz", "Other" }
         w.playerUnits.target, w.playerUnits.focus = true, true
         if change then change(w) end
     end)
@@ -218,7 +218,7 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     w:event("UNIT_AURA", "target", { addedAuras = { buff } })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources", function()
@@ -237,7 +237,7 @@ test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources
         { sourceUnit = "target", isHelpful = false }, { sourceUnit = "target", isHelpful = secret })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK Lin")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers skips unusable names and addresses a caster by first name and surname", function()
@@ -247,14 +247,14 @@ test("Thank Buffers skips unusable names and addresses a caster by first name an
         addedBuffs(w, buffFrom("target"))
     end
     expect(w.emotes)
-    w.roster.target = { "Unknown" }
+    w.roster.target = { "Unknown", "Vale" }
     addedBuffs(w, buffFrom("target"))
-    expect(w.emotes, "THANK Unknown")
+    expect(w.emotes, "THANK Unknown Vale")
 
     w:advance(2)
     w.api.UNKNOWNOBJECT = nil
     addedBuffs(w, buffFrom("focus"))
-    expect(w.emotes, "THANK Unknown", "THANK Paz Other")
+    expect(w.emotes, "THANK Unknown Vale", "THANK Paz Other")
 end)
 
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
@@ -374,14 +374,15 @@ local function reloadUpgrade(w)
 end
 
 test("upgrading clears the retired Fortitude setting on load and reload", function()
-    for _, enabled in ipairs({ false, true }) do
-        local w = new({ fortitude = enabled, thankBuffers = true })
-        assert(w.api.HoldThePullDB.fortitude == nil)
-        assert(w.option.settings.thankBuffers:GetValue() == true)
-
-        w = reloadUpgrade(w)
-        assert(w.api.HoldThePullDB.fortitude == nil)
-        assert(w.option.settings.thankBuffers:GetValue() == true)
+    for _, fortitude in ipairs({ false, true }) do
+        for _, thankBuffers in ipairs({ false, true }) do
+            local w = new({ fortitude = fortitude, thankBuffers = thankBuffers })
+            for load = 1, 2 do
+                assert(w.api.HoldThePullDB.fortitude == nil)
+                assert(w.option.settings.thankBuffers:GetValue() == thankBuffers)
+                if load == 1 then w = reloadUpgrade(w) end
+            end
+        end
     end
 end)
 
@@ -448,17 +449,13 @@ end)
 
 test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat limit", function()
     local nearLimit = string.rep("a", 238)
-    for _, case in ipairs({
+    local cases = {
         { "Hold the pull, eating/drinking (food/mana break).", "Eating or drinking." },
-        { "Hold the pull, food first!", "food first!" },
-        { "HOLD THE PULL. Quick drink.", "Quick drink." },
         { "Hold the pull. HOLD THE PULL. Quick drink.", "Quick drink.", nil, "Hold the pull. Quick drink." },
         { "Hold the pull. Hold the pull.", "", nil, "HOLD THE PULL. " },
-        { "hold the pull.Quick drink.", "Quick drink." },
-        { "Hold the pull! Wait.", "Wait." },
-        { "HOLD THE PULL: Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
-        { "Hold the pull. Hold the pull timer until I refill.", "Hold the pull timer until I refill." },
+        { "Hold the pull lever until I get back.", "lever until I get back." },
+        { "Hold the pull. Hold the pull timer until I refill.", "timer until I refill." },
         { "Hold the pull.", "" },
         { "Hold the pulley.", "Hold the pulley." },
         { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
@@ -466,10 +463,19 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         { nearLimit .. "é!", nearLimit .. "é!", nearLimit .. "é" },
         { nearLimit .. "xé", nearLimit .. "xé", nearLimit .. "x" },
         { string.rep("x", 255), string.rep("x", 255), string.rep("x", 240) },
-    }) do
+    }
+    for _, opening in ipairs({ "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }) do
+        for _, separator in ipairs({ ".", ", ", "!", ": ", "\t" }) do
+            for _, suffix in ipairs({ "Quick drink.", "food first!", "Wait.", "Élune waits  15s." }) do
+                cases[#cases + 1] = { opening .. separator .. suffix, suffix }
+            end
+        end
+    end
+    for _, case in ipairs(cases) do
         local w = new({ message = case[1], chatTime = false })
         local expected = case[2] == "" and "Hold the pull." or holdPrefix .. case[2]
         local sent = case[3] and holdPrefix .. case[3] or expected
+        assert(w.api.HoldThePullDB.message == expected, case[1])
         for _ = 1, 2 do
             local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
@@ -490,27 +496,223 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
     end
 end)
 
-test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
-    for _, ready in ipairs({ false, true }) do
-        local w = new({ ready = ready, message = "Hold the pull, short drink.", chatTime = false })
-        local option = w.option.settings
-        assert(option.ready:GetValue() == ready and option.announceInterrupted:GetValue() == ready)
-        w:buffs(w:drink())
-        w:nextFrame()
-        setCombat(w, true)
-        w:event("PLAYER_STARTED_MOVING")
-        w:buffs()
-        local first = "PARTY Hold the pull. short drink."
-        if ready then expect(w.chat, first, "PARTY Break interrupted, back in the fight.")
-        else expect(w.chat, first) end
-        setCombat(w, false)
+local function expectLegacyHold(w, suffix, ready)
+    local db = w.api.HoldThePullDB
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local expected = holdPrefix .. suffix
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect({ db.message, row.Editor:GetText(), w.chat[1] }, expected, suffix, "PARTY " .. expected)
+    assert(db.ready == ready and db.announceInterrupted == ready)
+    assert(db.doneMessage == "Ready  NOW!" and db.interruptedMessage == "Back in the fight.")
+    assert(db.manaPercent == 45 and db.chatTime == false and db.sendBanner == false)
+    if ready then expect(w.chat, "PARTY " .. expected, "PARTY Ready  NOW!")
+    else expect(w.chat, "PARTY " .. expected) end
+end
 
-        w:set("ready", not ready)
-        w = reloadUpgrade(w)
-        option = w.option.settings
-        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == ready)
-        option.announceInterrupted:SetValueToDefault()
-        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == true)
+local function newWithHoldMessage(message, ready, announceInterrupted)
+    return new({ message = message, ready = ready, manaPercent = 45, chatTime = false, sendBanner = false,
+        doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight.",
+        announceInterrupted = announceInterrupted })
+end
+
+for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
+    test("v1.1.0 legacy Hold upgrade with " .. separator[1] .. " opening", function()
+        local draw = generator()
+        local openings = { "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }
+        local starts = { "Quick drink", "Wait", "Heal", "Ready" }
+        for _, ready in ipairs({ false, true }) do
+            local w = newWithHoldMessage("Hold the pull" .. separator[2] .. "Quick drink.", ready)
+            expectLegacyHold(w, "Quick drink.", ready)
+            expectLegacyHold(reloadUpgrade(w), "Quick drink.", ready)
+
+            for _, opening in ipairs(openings) do
+                for i = 1, 4 do
+                    local join, start = separator[2], starts[draw(#starts)]
+                    if join ~= "" and draw(2) == 1 then join, start = " — ", "Élune waits" end
+                    local suffix = ("%s,  %d?! Élune—NOW."):format(start, draw(999))
+                    local initial = i % 2 == 0 and holdPrefix or ""
+                    w = newWithHoldMessage(initial .. opening .. join .. suffix, ready)
+                    expectLegacyHold(w, suffix, ready)
+                    expectLegacyHold(reloadUpgrade(w), suffix, ready)
+                end
+            end
+        end
+    end)
+end
+
+test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms", function()
+    for _, ready in ipairs({ false, true }) do
+        local w = newWithHoldMessage("Hold the pull. Hold the pull—Hold the pullAFK,  back Soon!", ready)
+        expectLegacyHold(w, "AFK,  back Soon!", ready)
+        expectLegacyHold(reloadUpgrade(w), "AFK,  back Soon!", ready)
+        for _, case in ipairs({
+            { "HOLD THE PULLAFK, back soon.", "AFK, back soon." },
+            { "Hold the pullÉlune waits.", "Élune waits." },
+            { "Hold the pull. Hold the pull Quick drink.", "Quick drink." },
+            { "Hold the pull. Hold the pull. Quick drink.", "Quick drink." },
+            { "Hold the pull . Hold the pull. Quick drink.", "Quick drink." },
+            { "Hold the pullŁukasz waits.", "Łukasz waits." },
+            { "Hold the pull. Hold the pull Élune waits.", "Élune waits." },
+            { "Hold the pull. Hold the pull quick drink.", "quick drink." },
+            { "Hold the pull - Hold the pull. Quick drink.", "Quick drink." },
+            { "HOLD THE PULLHOLD THE PULL. Quick drink.", "Quick drink." },
+            { "Hold the pull. Hold the pull：Hold the pull. Quick drink.", "Quick drink." },
+        }) do
+            w = newWithHoldMessage(case[1], ready)
+            expectLegacyHold(w, case[2], ready)
+            expectLegacyHold(reloadUpgrade(w), case[2], ready)
+        end
+    end
+end)
+
+test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix", function()
+    local draw = generator()
+    for _, ready in ipairs({ false, true }) do
+        local seconds = tostring(draw(99))
+        for _, case in ipairs({
+            { "(quick drink)", "(quick drink)" },
+            { ": (Hold the pull) is the call.", "(Hold the pull) is the call." },
+            { ': "Hold the pull" is the call.', '"Hold the pull" is the call.' },
+            { ": [Hold the pull] is the call.", "[Hold the pull] is the call." },
+            { "-—Quick drink.", "Quick drink." },
+            { "- Quick drink.", "Quick drink." },
+            { "-：Quick drink.", "Quick drink." },
+            { "- AFK,  back soon.", "AFK,  back soon." },
+            { "–quick drink.", "quick drink." },
+            { "…Quick drink.", "Quick drink." },
+            { " Quick drink.", "Quick drink." }, -- nonbreaking space
+            { " — Quick drink.", "Quick drink." }, -- narrow and ordinary nonbreaking spaces
+            { "[Wait  " .. seconds .. "s]", "[Wait  " .. seconds .. "s]" },
+            { seconds .. "s,  back Soon!", seconds .. "s,  back Soon!" },
+            { "-" .. seconds .. "s", "-" .. seconds .. "s" },
+        }) do
+            local w = newWithHoldMessage("Hold the pull" .. case[1], ready)
+            expectLegacyHold(w, case[2], ready)
+            expectLegacyHold(reloadUpgrade(w), case[2], ready)
+        end
+    end
+end)
+
+test("v1.1.0 separator pairs normalize once and preserve unrelated text", function()
+    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　", " ", " - ", " - ", "：", "。" }
+    local w = new()
+    for _, left in ipairs(separators) do
+        for _, right in ipairs(separators) do
+            for _, suffix in ipairs({ "Łukasz waits.", "Élune!", "休憩", "Quick  drink.", "quick drink." }) do
+                local pair = left .. right
+                for _, case in ipairs({
+                    { "HOLD THE PULL" .. pair .. "hold the pull" .. pair .. suffix, suffix },
+                    { suffix .. pair .. "Hold the pull.", suffix .. pair .. "Hold the pull." },
+                }) do
+                    local db = { message = case[1] }
+                    w.api.HoldThePullDB = db
+                    for _ = 1, 2 do
+                        w.addon.settings.load()
+                        assert(db.message == holdPrefix .. case[2], case[1])
+                    end
+                end
+            end
+        end
+    end
+end)
+
+test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes", function()
+    local draw = generator()
+    for _, ready in ipairs({ false, true }) do
+        local padded = ("  Quick drink %d!  "):format(draw(999))
+        local saved = newWithHoldMessage(padded, ready)
+        expectLegacyHold(saved, padded, ready)
+        local untouched = settings.createMessageRow(saved.api, settings.findRow(saved.option, "Group Chat Line")).Editor
+        untouched:SetFocus()
+        assert(saved.addon.readPendingMessage("message") == holdPrefix .. padded)
+        untouched:ClearFocus()
+        expectLegacyHold(reloadUpgrade(saved), padded, ready)
+        for _, case in ipairs({
+            { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
+            { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
+            { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
+            { suffix = "HOLD THE PULL-UP BAR." }, { suffix = "HOLD THE PULL-DOWN MENU." },
+            { suffix = "Hold the Pull-Up Bar." }, { suffix = "Hold the Pull-Down Menu." },
+            { suffix = "Hold the pull-Quick drink." },
+            { suffix = "Hold the Pull-Hold the pulley." },
+            { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
+            { suffix = "Hold the pullʼs handle." }, { suffix = "Hold the pull＇s handle." },
+            { suffix = "Hold the pull‘s handle." },
+            { suffix = "Hold the pull_up position." },
+            { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
+            { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
+            { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
+            { suffix = "Hold the pull(quick drink)", alreadyPrefixed = true },
+            { suffix = "Hold the pull timer until I refill.", alreadyPrefixed = true },
+        }) do
+            local text = case.suffix
+            local w
+            if case.alreadyPrefixed then
+                w = newWithHoldMessage(holdPrefix .. text, ready, ready)
+            else
+                w = newWithHoldMessage(text, ready)
+            end
+            expectLegacyHold(w, text, ready)
+            w = reloadUpgrade(w)
+            expectLegacyHold(w, text, ready)
+            expectLegacyHold(reloadUpgrade(w), text, ready)
+
+            w = newWithHoldMessage("Wait here.", ready)
+            local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+            editor:SetFocus()
+            editor:TypeText(text)
+            editor:ClearFocus()
+            expectLegacyHold(w, text, ready)
+            expectLegacyHold(reloadUpgrade(w), text, ready)
+        end
+    end
+end)
+
+test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
+    local savedValues = { {}, { false }, { true }, { "invalid" } }
+    for _, savedReady in ipairs(savedValues) do
+        for _, savedInterrupted in ipairs(savedValues) do
+            local ready = savedReady[1] ~= false
+            local interrupted = savedInterrupted[1]
+            if type(interrupted) ~= "boolean" then interrupted = ready end
+            local w = new({ ready = savedReady[1], announceInterrupted = savedInterrupted[1],
+                message = "Hold the pull, short drink.", chatTime = false })
+            local case = ("Done %s, Interrupted %s"):format(tostring(savedReady[1]), tostring(savedInterrupted[1]))
+            for load = 1, 3 do
+                local option = w.option.settings
+                assert(option.ready:GetValue() == ready, case)
+                assert(option.announceInterrupted:GetValue() == interrupted, case)
+                local first = "PARTY Hold the pull. short drink."
+                local expected = { first }
+                if ready then expected[#expected + 1] = "PARTY " .. done end
+                w:buffs(w:drink(1))
+                w:nextFrame()
+                w:buffs()
+                expect(w.chat, unpack(expected))
+
+                w:advance(6)
+                w:buffs(w:drink(2))
+                w:nextFrame()
+                setCombat(w, true)
+                w:event("PLAYER_STARTED_MOVING")
+                w:buffs()
+                expected[#expected + 1] = first
+                if interrupted then expected[#expected + 1] = "PARTY Break interrupted, back in the fight." end
+                expect(w.chat, unpack(expected))
+                setCombat(w, false)
+
+                if load == 1 then
+                    ready = not ready
+                    w:set("ready", ready)
+                end
+                if load < 3 then w = reloadUpgrade(w) end
+            end
+            w.option.settings.announceInterrupted:SetValueToDefault()
+            assert(w.option.settings.ready:GetValue() == ready
+                and w.option.settings.announceInterrupted:GetValue() == true, case)
+        end
     end
 end)
 
@@ -2127,7 +2329,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " Hold and Done use ordinary chat independently of Thank Buffers", function()
         local w = new({ sendBanner = false, chatTime = false, bannerCountdown = false }, function(w)
             w.group = channel
-            w.roster.party2 = nil
+            w.roster.party1, w.roster.party2 = { "Lin", "Vale" }, nil
             w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, nil
             w.playerUnits.party1, w.playerUnits.raid2 = true, true
             w.api.GetNumGroupMembers = function() return 2 end
@@ -2147,7 +2349,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs()
         w:set("thankBuffers", true)
         addedBuffs(w, buff)
-        expect(w.emotes, "THANK Lin")
+        expect(w.emotes, "THANK Lin Vale")
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         expect(w.markers)
         assert(w.blockedCalls == 0)
@@ -2859,4 +3061,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 192)
+report("Settings and messaging scenarios", 198)

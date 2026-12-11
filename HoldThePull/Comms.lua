@@ -115,9 +115,6 @@ end
 local function rosterFingerprint(route)
     local members = peerRoster(route)
     if not members or not members.complete then return end
-    for _, name in ipairs(members) do
-        if name ~= members.viewer and not members.visible[name] then return end
-    end
     members[#members + 1] = members.viewer
     table.sort(members)
     return fingerprint(table.concat(members, "\0"))
@@ -471,14 +468,15 @@ local function receive(tag, payload, channel, sender)
 end
 
 local function refreshRecipients()
-    local route = group.homeRosterRoute()
+    local activeHome = next(holds.PARTY) or next(holds.RAID)
+    local activeInstance = next(holds.INSTANCE_CHAT)
+    local route = (knownHome or savedPeers or activeHome) and group.homeRosterRoute()
     if savedPeers and route and route ~= savedPeers.route then savedPeers = nil end
     if route == "LOCAL" then knownHome = nil end
     local pending = savedPeers and savedPeers.peers
-    local activeInstance = next(holds.INSTANCE_CHAT)
-    if not activeInstance and not pending and not next(holds.PARTY) and not next(holds.RAID) then return end
+    if not activeInstance and not pending and not activeHome then return end
     local enabled = recipientBannersEnabled()
-    local members = enabled ~= false and holds[route] and peerRoster(route)
+    local members = (activeHome or pending) and enabled ~= false and holds[route] and peerRoster(route)
     local instance = activeInstance and group.instanceMembership()
     local instanceMembers = instance and enabled ~= false and peerRoster("INSTANCE_CHAT")
     if pending then matchSavedPeers(route, enabled, members) end

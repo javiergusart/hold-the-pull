@@ -142,6 +142,21 @@ local function rememberHomeDeparture(delivery)
     delivery.afterHome = nil
 end
 
+local function rememberLaterHome(homes, id)
+    if homes[""] or homes[id] then return end
+    local count = 0
+    for _ in pairs(homes) do
+        count = count + 1
+        if count == 40 then
+            -- After overflow, a missing ID can no longer identify the original group.
+            for key in pairs(homes) do homes[key] = nil end
+            homes[""] = true
+            return
+        end
+    end
+    homes[id] = true
+end
+
 local function observeSenderHome(event, category, id, homeFinish, activeHome, observed)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
@@ -172,7 +187,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
             end
             if homeFinish(id) or (current and id == olderHomeID) then return end
         end
-        if laterHomes then laterHomes[id] = true else identifyDelivery(id) end
+        if laterHomes then rememberLaterHome(laterHomes, id) else identifyDelivery(id) end
         if current and current ~= id then
             lastDepartedHomeID = current
         elseif id == lastDepartedHomeID then
@@ -186,7 +201,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
     local departure = event == "GROUP_LEFT" and explicitHome and validHomeID(id)
     if departure and id == returnHomeID then returnHomeID = nil end
     local leaving = current
-    local namesOldHome = departure and laterHomes and not laterHomes[id] and id ~= leaving
+    local namesOldHome = departure and laterHomes and not laterHomes[""] and not laterHomes[id] and id ~= leaving
         and id ~= lastDepartedHomeID and id ~= activeHome
     if namesOldHome then
         local pending = unidentifiedDelivery
@@ -259,8 +274,13 @@ end
 local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
     if laterHomes then
         local homes = {}
-        for id, seen in pairs(laterHomes) do
-            if validHomeID(id) and not isSecret(seen) and seen == true then homes[id] = true end
+        if not isSecret(laterHomes[""]) and laterHomes[""] == true then
+            homes[""] = true
+        else
+            for id, seen in pairs(laterHomes) do
+                if validHomeID(id) and not isSecret(seen) and seen == true then rememberLaterHome(homes, id) end
+                if homes[""] then break end
+            end
         end
         delivery.away, delivery.laterHomes = true, homes
         senderSawSolo, unidentifiedDelivery = true, delivery
@@ -366,12 +386,6 @@ local function rosterSlots(channel)
     end
 end
 
-local function slotName(prefix, index)
-    local unit = prefix .. index
-    local name = unitFullName(unit)
-    return name and name:lower(), unit, name
-end
-
 local function senderKey(sender)
     if not validName(sender) then return end
     if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
@@ -412,7 +426,8 @@ local function bannerSlot(channel, prefix, index, names)
             return
         end
     end
-    return slotName(prefix, index)
+    local name = unitFullName(unit)
+    return name and name:lower(), unit, name
 end
 
 local function observeRoster(channel, previous, viewer)

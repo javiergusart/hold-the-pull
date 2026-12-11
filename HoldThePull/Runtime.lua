@@ -95,6 +95,13 @@ end
 local function suspendFinish(pending)
     local delivery = pending.delivery
     local key = audienceKey(delivery)
+    if not suspendedFinishes[key] then
+        local count = 0
+        for _ in pairs(suspendedFinishes) do
+            count = count + 1
+            if count == 40 then return end
+        end
+    end
     delivery.zone = pending.zone
     pending.phase = delivery.homeDone and "finished" or "holding"
     suspendedFinishes[key] = pending
@@ -102,6 +109,9 @@ local function suspendFinish(pending)
 end
 
 local function finishEnabled(delivery)
+    if delivery.laterHomes and delivery.laterHomes[""] and not (delivery.markerRoute and delivery.marker) then
+        return false
+    end
     if delivery.interrupted then return delivery.marker ~= nil end
     return HoldThePullDB.ready
 end
@@ -689,13 +699,18 @@ local function qualifiesDrink(breakState, aura, current, maximum, setting, now)
     return qualifiedDrinkExpiry(breakState, aura, admit, now)
 end
 
+local resourceIndex = { drink = 1, food = 4 }
+
 local function resource(readings, kind)
-    local pair = readings[kind]
-    if not pair then
-        pair = { power.resource(kind) }
-        readings[kind] = pair
+    local index = resourceIndex[kind]
+    local current = readings[index]
+    if current == nil then
+        local maximum, noPool
+        current, maximum, noPool = power.resource(kind)
+        readings[index], readings[index + 1], readings[index + 2] = current or false, maximum, noPool
+        return current, maximum, noPool
     end
-    return pair[1], pair[2], pair[3]
+    return current or nil, readings[index + 1], readings[index + 2]
 end
 
 local function resourceFull(readings, kind)
@@ -1757,7 +1772,9 @@ local function commitHold(candidate, delivery, zone, now, readings)
 end
 
 announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
-    if suspendedFinishes[unnamedHome] and (channel == "PARTY" or channel == "RAID")
+    local pending = suspendedFinishes[unnamedHome]
+    local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
+    if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
     local chatSeconds, bannerSeconds, waiting
@@ -2021,12 +2038,12 @@ local function readDrinkIDs(ids, allowEmpty, generation, excluded)
     return { ids = ids, count = count, generation = generation }
 end
 
-local function readSlotCount(slots)
+local function readSlotCount(slots, capacities)
     if isSecret(slots) or not (type(slots) == "table" and next(slots)) then return end
     local count = 0
     for spell, amount in pairs(slots) do
         if isSecret(spell) or not (spell == 0 or positiveInteger(spell))
-            or not positiveInteger(amount) then return end
+            or not positiveInteger(amount) or (capacities and amount > (capacities[spell] or 0)) then return end
         count = count + amount
         if count > maxDrinkIDs then return end
     end
@@ -2100,59 +2117,41 @@ end
 local function readDrinkRecord(ids, slots, bindings, generation)
     local size = not isSecret(slots) and type(slots) == "table" and readSlotCount(slots.spells)
     local record = readDrinkIDs(ids, size)
-    if record and size and size >= record.count then
-        local witness = { spells = slots.spells, size = size,
-            ages = readAnonymousAges(slots.ages, slots.spells, generation) }
-        for _, key in ipairs({ "expired", "revealed" }) do
-            local savedIDs = slots[key]
-            if isSecret(savedIDs) or not (savedIDs == nil or type(savedIDs) == "table") then
-                witness = nil
-                break
-            end
-            if savedIDs then
-                local known = readDrinkIDs(savedIDs.ids, nil, nil, key == "revealed" and record.ids)
-                if not known or (key == "revealed" and known.count + record.count > size) then
-                    witness = nil
-                    break
-                end
-                witness[key] = known
-            end
-        end
-        if witness then
-            local byID = readDrinkSpells(slots.byID, record.ids, witness.revealed, size)
-            local used, unnamed = {}, slots.spells[0] or 0
-            for _, spell in pairs(byID or {}) do
-                used[spell] = (used[spell] or 0) + 1
-                if used[spell] > (slots.spells[spell] or 0) then unnamed = unnamed - 1 end
-            end
-            if unnamed < 0 then
-                witness = nil
-            else
-                record.byID, witness.byID = byID, byID
-            end
-        end
-        record.slots = witness
-        if record.slots then
-            local masked = readDrinkIDs(slots.masked)
-            witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
-            witness.possible = readPossibleSpells(slots.possible, witness.spells)
-            if not isSecret(slots.limits) and readSlotCount(slots.limits) then
-                local limits = {}
-                for spell, amount in pairs(slots.limits) do
-                    if not slots.spells[spell] or amount > slots.spells[spell] then
-                        limits = nil
-                        break
-                    end
-                    limits[spell] = amount
-                end
-                record.slots.limits = limits
-            end
-            local limit = slots.limit
-            if positiveInteger(limit) and limit < size then record.slots.limit = limit end
-        elseif record.count == 0 then return end
-    elseif record then
+    if not record then return end
+    if not size or size < record.count then
         record.byID = readDrinkSpells(bindings, record.ids, nil, record.count)
+        return record
     end
+
+    local knownOnly = record.count > 0 and record or nil
+    local witness = { spells = slots.spells, size = size,
+        ages = readAnonymousAges(slots.ages, slots.spells, generation) }
+    for _, key in ipairs({ "expired", "revealed" }) do
+        local savedIDs = slots[key]
+        if isSecret(savedIDs) then return knownOnly end
+        if savedIDs ~= nil then
+            if type(savedIDs) ~= "table" then return knownOnly end
+            local revealed = key == "revealed"
+            local known = readDrinkIDs(savedIDs.ids, nil, nil, revealed and record.ids)
+            if not known or (revealed and known.count + record.count > size) then return knownOnly end
+            witness[key] = known
+        end
+    end
+    local byID = readDrinkSpells(slots.byID, record.ids, witness.revealed, size)
+    local used, unnamed = {}, witness.spells[0] or 0
+    for _, spell in pairs(byID or {}) do
+        used[spell] = (used[spell] or 0) + 1
+        if used[spell] > (witness.spells[spell] or 0) then unnamed = unnamed - 1 end
+    end
+    if unnamed < 0 then return knownOnly end
+
+    local masked = readDrinkIDs(slots.masked)
+    witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
+    witness.possible = readPossibleSpells(slots.possible, witness.spells)
+    if readSlotCount(slots.limits, witness.spells) then witness.limits = auras.copy(slots.limits) end
+    local limit = slots.limit
+    if positiveInteger(limit) and limit < size then witness.limit = limit end
+    record.byID, record.slots, witness.byID = byID, witness, byID
     return record
 end
 
@@ -2230,13 +2229,11 @@ local function restoreTracked(record)
         restored.ids[id] = spell
     end
     local expiry
-    local pendingUpdates = readDrinkIDs(tracked.pendingUpdates)
-    if pendingUpdates and auras.allVisible(pendingUpdates.ids, restored.ids) then
-        restored.pendingUpdates = pendingUpdates.ids
-    end
-    local disabledRefills = readDrinkIDs(tracked.disabledRefills)
-    if disabledRefills and auras.allVisible(disabledRefills.ids, restored.ids) then
-        restored.disabledRefills = disabledRefills.ids
+    for _, field in ipairs({ "pendingUpdates", "disabledRefills" }) do
+        local subset = readDrinkIDs(tracked[field])
+        if subset and auras.allVisible(subset.ids, restored.ids) then
+            restored[field] = subset.ids
+        end
     end
     local offset, deadlines = tracked.clockOffset, tracked.signalExpires
     if not isSecret(offset) and type(offset) == "number" and math.abs(offset) < math.huge
@@ -2370,9 +2367,12 @@ local function restore(reloading)
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
     channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    local remaining = 40
     local deferred = resume.deferredFinishes
     if not isSecret(deferred) and type(deferred) == "table" then
         for _, record in pairs(deferred) do
+            if remaining == 0 then break end
+            remaining = remaining - 1
             if not isSecret(record) and type(record) == "table"
                 and validDelivery(record.route, record.marker, record.native,
                     record.markerInstance, record.markerRoster) then
@@ -2393,6 +2393,8 @@ local function restore(reloading)
     local homeFinishes = resume.homeFinishes
     if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
         for home, finishRecord in pairs(homeFinishes) do
+            if remaining == 0 then break end
+            remaining = remaining - 1
             local unnamed = not isSecret(home) and home == ""
             if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
                 and not isSecret(finishRecord) and type(finishRecord) == "table" then
@@ -2488,10 +2490,15 @@ local function restore(reloading)
     end
 end
 
+local runtimeOnlyEvents = {
+    PLAYER_DEAD = true, PLAYER_STARTED_MOVING = true,
+    UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_START = true,
+    UNIT_AURA = true, UNIT_POWER_FREQUENT = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
+    UNIT_HEALTH = true, UNIT_MAXHEALTH = true,
+}
+
 local function registerEvents(frame)
-    for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_STARTED_MOVING",
-        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START",
-        "UNIT_AURA", "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
+    for event in pairs(runtimeOnlyEvents) do
         frame:RegisterEvent(event)
     end
     addon.registerOptionalEvent(frame, restriction)
@@ -2607,6 +2614,7 @@ local function onEvent(event, unit, detail, ...)
 end
 
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
+    runtimeOnlyEvents = runtimeOnlyEvents,
     save = function() save(saveWatchWindow()) end,
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,

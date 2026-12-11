@@ -1,7 +1,4 @@
--- In each target checkout run the same script and fixtures, for example:
--- HTP_BENCH_FIXTURES=/path/to/base lua5.1 /path/to/head/scripts/benchmark-events.lua 4000
--- Use an even event count, optionally followed by one case name. Alternate base and head
--- in at least five fresh processes per interpreter. Compare medians and report min/max.
+-- Compare checkouts with python3 scripts/benchmark-suites.py --events BASE HEAD.
 local count = tonumber(arg[1] or 4000)
 assert(count and count >= 2 and count % 2 == 0, "expected a positive even event count")
 local only = arg[2]

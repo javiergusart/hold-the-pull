@@ -90,6 +90,11 @@ local function nameWithoutRealm(raw)
     return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
+local function fullCasterName(raw)
+    local name = nameWithoutRealm(raw)
+    if name and name:find(" ", 1, true) then return name end
+end
+
 local function unitCheck(fn, ...)
     if type(fn) ~= "function" then return end
     local value = fn(...)
@@ -118,12 +123,10 @@ local function caster(source, inCombat)
         local placeholder = UNKNOWNOBJECT
         return nil, not inCombat and (raw == nil or (not isSecret(placeholder) and raw == placeholder))
     end
-    if surname ~= nil and surname ~= "" then
-        surname = nameWithoutRealm(surname)
-        if not surname then return end
-        name = channels.validName(name .. " " .. surname)
-    end
-    return name
+    if name:find(" ", 1, true) then return name end
+    if surname == nil or surname == "" then return nil, true end
+    surname = nameWithoutRealm(surname)
+    if surname then return channels.validName(name .. " " .. surname) end
 end
 
 local function readableGUID(guid)
@@ -140,20 +143,10 @@ local function casterByGUID(id)
     if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
 
     local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
-    local name = gotInfo and nameWithoutRealm(raw)
+    local name = gotInfo and fullCasterName(raw)
     if name then return name end
     local gotName, unitName = pcall(UnitNameFromGUID, guid)
-    if gotName then return nameWithoutRealm(unitName) end
-end
-
--- Version 1.0 stored first-surname, or first-localrealm for a single name.
-local function legacyKey(key)
-    local first, surname = key:match("^(%S+) (.+)$")
-    if first then return first .. "-" .. surname:gsub(" ", "") end
-    local ok, realm = pcall(GetNormalizedRealmName)
-    if ok and not isSecret(realm) and type(realm) == "string" and realm ~= "" then
-        return key .. "-" .. realm:lower()
-    end
+    if gotName then return fullCasterName(unitName) end
 end
 
 local function ready(key, now)
@@ -170,13 +163,14 @@ local function legacyReady(key)
         legacyServerExpiry = 0
         return true
     end
-    local at = serverAttempts[legacyKey(key)]
+    local first, surname = key:match("^(%S+) (.+)$")
+    local at = serverAttempts[first .. "-" .. surname:gsub(" ", "")]
     return not at or serverNow >= at + restoredCooldown
 end
 
 local function validKey(key)
     if not channels.validName(key) or key ~= key:lower() then return false end
-    if not key:find("-", 1, true) then return true end
+    if not key:find("-", 1, true) then return key:find(" ", 1, true) ~= nil end
     local first = key:match("^([^%s%-]+)%-[^%s]+$")
     return channels.validName(first)
 end
@@ -193,7 +187,7 @@ local function loadCooldowns()
                 local expires = at + restoredCooldown
                 serverAttempts[key] = at
                 nextServerExpiry = math.min(nextServerExpiry, expires)
-                if key:find("-", 1, true) then
+                if not key:find(" ", 1, true) then
                     legacyServerExpiry = math.max(legacyServerExpiry, expires)
                 end
             end
@@ -205,14 +199,14 @@ end
 local function pruneCooldowns(now, serverNow)
     nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
     for key, at in pairs(serverAttempts) do
-        local expires = cooldownUntil[key]
-        local serverExpiry = at + restoredCooldown
-        if (expires and now >= expires) or (not expires and serverNow >= serverExpiry) then
+        local sessionExpiry = cooldownUntil[key]
+        local expires = sessionExpiry or at + restoredCooldown
+        if (sessionExpiry and now or serverNow) >= expires then
             cooldownUntil[key], serverAttempts[key] = nil, nil
-        elseif expires then
+        elseif sessionExpiry then
             nextCooldownExpiry = math.min(nextCooldownExpiry, expires)
         else
-            nextServerExpiry = math.min(nextServerExpiry, serverExpiry)
+            nextServerExpiry = math.min(nextServerExpiry, expires)
         end
     end
 end
@@ -252,7 +246,7 @@ local function finishCombatThanks(now)
 end
 
 local function deferredIndex(id)
-    if not readableID(id) then return end
+    if not deferredIDs[1] or not readableID(id) then return end
     for i, stored in ipairs(deferredIDs) do
         if stored == id then return i end
     end
@@ -311,18 +305,18 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
     local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
     local hiddenTiming
     if not hiddenSpell and not deliberateAreaCasts[spell] then
+        if expiration == 0 then return end
         local duration, hiddenDuration = readAuraField(aura, "duration")
         if duration == 0 then return end
-        if expiration == 0 then return end
         hiddenTiming = hiddenDuration or hiddenExpiration
     end
     if retrySpell and not activeForRecheck(spell, expiration, now) then return end
 
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if not hiddenHelpful and helpful ~= true then return end
-    local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
     local hiddenAura = hiddenHelpful or hiddenSpell or hiddenTiming
     if hiddenAura and not inCombat then return end
+    local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
 
     local name, hiddenCaster
     if source == nil then
@@ -379,8 +373,7 @@ local function onAura(updateInfo, inCombat)
     if #combatThanks > 0 then
         if inCombat then pruneCombatThanks(now) else finishCombatThanks(now) end
     end
-    local hasTrackedIDs = deferredIDs[1] or next(casterRechecks)
-    for _, id in items(hasTrackedIDs and updateInfo.removedAuraInstanceIDs) do
+    for _, id in items((deferredIDs[1] or next(casterRechecks)) and updateInfo.removedAuraInstanceIDs) do
         local index = deferredIndex(id)
         if index then table.remove(deferredIDs, index) end
         if readableID(id) then casterRechecks[id] = nil end

@@ -3,6 +3,7 @@ from pathlib import Path
 import random
 import re
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -103,6 +104,15 @@ class PackagePreflightTest(unittest.TestCase):
                 self.assertIn("BigWigs Packager", result.stderr)
                 self.assertEqual(result.stdout, "")
 
+    def test_release_workflow_allows_a_local_packager_download(self):
+        release_workflow = SCRIPTS.parent / ".github/workflows/release.yml"
+        result = self.preflight(self.commit_workflow(release_workflow.read_text()))
+        self.assertRegex(
+            result.stdout,
+            rf"(?m)^https://raw\.githubusercontent\.com/{PACKAGER}/[0-9a-f]{{40}}/release\.sh$",
+            result.stderr,
+        )
+
     def package_fixture(self, source_version, packaged_version):
         toc = (
             f"## Author: javiergusart\n## Version: {source_version}\n"
@@ -128,15 +138,42 @@ class PackagePreflightTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
                 archive.writestr(f"HoldThePull/{name}", content)
-        unzip = self.root / "unzip"
-        unzip.write_text(
-            "#!/bin/sh\n"
-            "exec python3 -c 'import sys, zipfile\n"
-            "with zipfile.ZipFile(sys.argv[1]) as archive:\n"
-            "    sys.exit(archive.testzip())' \"$2\"\n"
-        )
-        unzip.chmod(0o755)
         return self.commit_fixture()
+
+    def test_build_from_a_tag_uses_the_tagged_source_and_version(self):
+        tag = "v1.2.3"
+        self.workflow.write_text(workflow(PIN, PIN))
+        commit = self.package_fixture("@project-version@", tag)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org",
+             "-c", "tag.gpgSign=false", "tag", "-am", "Release fixture", tag],
+            cwd=self.repo, check=True,
+        )
+        subprocess.run(["git", "tag", "v1.2.4"], cwd=self.repo, check=True)
+        (self.repo / "HoldThePull/Core.lua").write_text("return false\n")
+        head = self.commit_fixture()
+
+        fixture = self.archive.rename(self.root / "fixture.zip")
+        (self.root / "fixture-packager").write_text(
+            "set -eu\n"
+            f'test "$(git tag --points-at HEAD)" = "{tag}"\n'
+            'mkdir -p "$5"\n'
+            f'cp {shlex.quote(str(fixture))} "$5/package.zip"\n'
+        )
+        (self.root / "curl").write_text(
+            '#!/bin/sh\nset -eu\nwhile [ "$1" != -o ]; do shift; done\n'
+            'cp "$(dirname "$0")/fixture-packager" "$2"\n'
+        )
+
+        result = self.preflight(tag)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"TOC version {tag},", result.stdout)
+        self.assertIn(f"Source commit {commit}", result.stdout)
+        self.assertTrue(self.archive.is_file())
+        self.assertEqual(
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo, text=True).strip(),
+            head,
+        )
 
     def test_verify_version_counts_toc_entries(self):
         version = "1.2.3"
@@ -144,6 +181,17 @@ class PackagePreflightTest(unittest.TestCase):
         result = self.preflight(commit, "--verify-version", version)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
+
+    def test_directory_records_must_be_empty_before_integrity_check(self):
+        commit = self.package_fixture("1.2.0", "1.2.0")
+        with zipfile.ZipFile(self.archive) as package:
+            members = [(entry, package.read(entry)) for entry in package.infolist()]
+        with zipfile.ZipFile(self.archive, "w") as package:
+            for entry, data in members:
+                package.writestr(entry, b"fixture" if entry.filename == "HoldThePull/" else data)
+        result = self.preflight(commit, "--verify-version", "1.2.0")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("exceeds the source size", result.stderr)
 
     def test_numeric_toc_version_accepts_matching_tags_and_commit_builds(self):
         rng = random.Random(0x1FE2263)
