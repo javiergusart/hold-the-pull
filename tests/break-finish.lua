@@ -1938,6 +1938,24 @@ test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired 
     end
 end)
 
+test("COMBAT-ACTION a renewed drink can still be interrupted without reading health or mana", function()
+    local w, meal = startedDrink(81, 5)
+    client.setCombat(w, true)
+    w:advance(5.25)
+    meal.expires = 20
+    local reads = 0
+    for _, name in ipairs({ "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax" }) do
+        local read = w.api[name]
+        w.api[name] = function(...)
+            reads = reads + 1
+            return read(...)
+        end
+    end
+    w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    client.assert(reads == 0)
+end)
+
 test("COMBAT-ACTION an unspent interruption cannot post after combat", function()
     local w = startedDrink(81, 30)
     w.aurasSecret = true
@@ -3063,4 +3081,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 253 + interruptionCases)
+report("Break finish scenarios", 254 + interruptionCases)

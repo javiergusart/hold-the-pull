@@ -893,6 +893,13 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     return readable and (complete or tracked.removed), readable
 end
 
+local function mealExpired(now, tracked)
+    local _, _, _, _, _, _, current = scanAuras(now)
+    if not current.complete or current.missingIdentity or current.live then return false end
+    local ended, readable = observeEnd(tracked, current, false)
+    return readable and (ended or current.expired)
+end
+
 local function observeDrinkSpells(previous, slots, expired, unclear)
     if not (slots and slots[1]) and not (unclear and previous) then return end
     local observed, count = {}, 0
@@ -1247,7 +1254,7 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { mealPrefix = mealPrefix, isMealSpell = isMealSpell, allVisible = allVisible,
+addon.auras = { mealPrefix = mealPrefix, isMealSpell = isMealSpell, mealExpired = mealExpired, allVisible = allVisible,
     matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

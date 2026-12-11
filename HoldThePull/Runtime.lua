@@ -2526,18 +2526,15 @@ local function restoreEntry(entry)
 end
 
 local function combatAction()
-    local pending = combatBreak
-    local delivery = pending.delivery
-    if state and state.delivery == delivery and state.expiry and GetTime() >= state.expiry then
-        -- The normal finish timer may still be waiting its extra second.
-        refresh("TIMER")
-        if combatBreak ~= pending then return end
-    end
+    local delivery = combatBreak.delivery
     combatBreak = nil
     if livePlayerCombat() ~= true then return end
+    local now = GetTime()
+    local expired = state and state.delivery == delivery and state.expiry and now >= state.expiry
+        and auras.mealExpired(now, delivery.tracked)
     local db = HoldThePullDB
     local channel, zoneEnabled = channels.route(), channels.zoneEnabled(channels.zone())
-    if db.enabled and db.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
+    if not expired and db.enabled and db.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
         comms.interruptChat(delivery, channel, livePlayerCombat)
     end
     if state and state.delivery == delivery and not delivery.interrupted then
