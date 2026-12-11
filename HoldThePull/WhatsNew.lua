@@ -21,8 +21,9 @@ local changes = {
         "Players in your Dungeon Finder group who use Hold the Pull can now see your break banner"
             .. " when WoW allows addon messages.",
         "If WoW asks Hold the Pull to slow down, it can try to send your break banner once more about a second later.",
-        "If a fight starts during your break, your group can now see your Interrupted Chat Line the first time"
-            .. " you move or cast a spell during that fight. Food and drink spells don't count.",
+        "If a fight starts during a break you've announced, your group can see your Interrupted Chat Line"
+            .. " the first time you move or start casting during that fight. Food and drink spells don't count."
+            .. " If your break ends without either action, the message stays quiet.",
         "If WoW blocks your Interrupted Chat Line, your group won't see it after the fight.",
         "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
         "Break banners leave out vertical bars from player names.",
