@@ -780,6 +780,18 @@ test("v1.2.0 upgrade replaces each default independently of the other chat line"
     expectUpgradedLines(reloadUpgrade(w), customHold, "Quick drink.", done)
 end)
 
+test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()
+    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = "Done eating/drinking." })
+    local suffix, ready = "eating/drinking (food/mana break).", "Done eating/drinking."
+    for label, text in pairs({ ["Group Chat Line"] = suffix, ["Done Chat Line"] = ready }) do
+        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, label)).Editor
+        editor:SetFocus()
+        editor:TypeText(text)
+        editor:ClearFocus()
+    end
+    expectUpgradedLines(reloadUpgrade(w), holdPrefix .. suffix, suffix, ready)
+end)
+
 test("v1.2.0 edits use a comma for a new suffix and a period when cleared", function()
     local w = new({ announceInterrupted = true, chatTime = false,
         message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
@@ -3137,4 +3149,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 202)
+report("Settings and messaging scenarios", 203)
