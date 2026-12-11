@@ -5,7 +5,7 @@ local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 1050, S2 = 19976,
-    P1 = 38439, P2 = 242,
+    P1 = 38439, P2 = 492,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 800,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
@@ -209,13 +209,25 @@ prove("P2 resource readings are paired and bounded", function(check)
     local readings = { absent, secret, "10", false, 0 / 0, -math.huge, math.huge, -1, 0, 1, 2 }
     cases({ { "drink", "food" }, readings, readings }, function(kind, current, maximum)
         w.mana, w.manaMax, w.health, w.healthMax = value(current), value(maximum), value(current), value(maximum)
-        local actual, cap = w.addon.power.resource(kind)
+        local actual, cap, noManaPool = w.addon.power.resource(kind)
+        check(noManaPool == (kind == "drink" and maximum == 0 or nil))
         if (maximum == 1 or maximum == 2) and (current == 0 or current == 1 or current == maximum) then
             check(actual == current and cap == maximum)
         else
             check(actual == nil and cap == nil)
         end
     end)
+    for kind, fields in pairs({ drink = { "UnitPower", "UnitPowerMax" }, food = { "UnitHealth", "UnitHealthMax" } }) do
+        for _, field in ipairs(fields) do
+            local get = w.api[field]
+            for _, unavailable in ipairs({ absent, function() error("unreadable resource") end }) do
+                w.api[field] = value(unavailable)
+                local actual, cap, noManaPool = w.addon.power.resource(kind)
+                check(actual == nil and cap == nil and noManaPool == nil, field)
+            end
+            w.api[field] = get
+        end
+    end
 end)
 
 prove("E1 nil-safe event dispatch and unit filtering", function(check)
