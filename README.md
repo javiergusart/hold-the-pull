@@ -112,7 +112,7 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 Turn on **Thank Buffers** under **Extras** to try `/thank` when another player buffs you. It can run with break alerts off for the zone. If `/thank` returns without an error, the addon waits at least five minutes before trying again for that player. During combat it can remember a caster for up to 30 seconds and try again when combat ends.
 
 If Thank Buffers gets an error, it can try again the next time that player buffs you.
-Thank Buffers can look up the caster when a buff doesn't name the player directly.
+Thank Buffers can look up the caster when a buff doesn't name the player directly. It needs the caster's full name to try `/thank`.
 
 ## See your Fortitude on raid-style frames
 

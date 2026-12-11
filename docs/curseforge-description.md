@@ -41,7 +41,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Show What's New** starts on and opens unread notes after an update. A fresh install skips the pop-up.
 - **Thank Buffers** starts off. Turn it on to try `/thank` when another player buffs you, even when you're solo. It skips nearby auras, totem buffs, and battlegrounds.
 - If Thank Buffers gets an error, it can try again the next time that player buffs you.
-- Thank Buffers can look up the caster when a buff doesn't name the player directly.
+- Thank Buffers can look up the caster when a buff doesn't name the player directly. It needs the caster's full name to try `/thank`.
 
 ## See your Fortitude on raid-style frames
 

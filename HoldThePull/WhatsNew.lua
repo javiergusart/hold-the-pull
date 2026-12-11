@@ -38,7 +38,8 @@ local changes = {
         "The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.",
         "If Thank Buffers gets an error, it can try again the next time t"
             .. "hat player buffs you.",
-        "Thank Buffers can look up the caster when a buff doesn't name the player directly." },
+        "Thank Buffers can look up the caster when a buff doesn't name the player directly.",
+        "Thank Buffers requires the caster's full name. Players who share a first name have separate cooldowns." },
 }
 
 local function rememberVersion()
