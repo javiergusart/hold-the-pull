@@ -222,16 +222,14 @@ local function cleanMessage(key, text, source)
         until text == previous
         text = text:gsub("|", "")
     end
-    if key == "message" then
+    local savedPrefix = key == "message" and not source and text:match("^Hold the pull[.,] ")
+    if savedPrefix then
+        text = text:sub(#savedPrefix + 1)
+        if text == "" then return "Hold the pull." end
+    elseif key == "message" then
         local upgradingLegacy = source == "legacy"
         local trimmed = text:gsub("^%s+", "")
-        if not editingSuffix and trimmed == "Hold the pull, eating/drinking (food/mana break)." then return default end
-        local suffix
-        if not source and text:sub(1, #holdPrefix) == holdPrefix then
-            suffix = text:sub(#holdPrefix + 1)
-        else
-            suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
-        end
+        local suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
         if not upgradingLegacy then text = trimmed end
         while suffix do
             if suffix == "" then return "Hold the pull." end
@@ -241,7 +239,7 @@ local function cleanMessage(key, text, source)
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
     if not text:find("%S") then return default end
-    return key == "message" and holdPrefix .. text or text
+    return key == "message" and (savedPrefix or holdPrefix) .. text or text
 end
 
 local function warningMessage(name, seconds)
