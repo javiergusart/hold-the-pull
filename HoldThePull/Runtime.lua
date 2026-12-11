@@ -1259,8 +1259,8 @@ local function checkEnd(owner, readings, event, now, combat)
     local mealCombat = delivery.mealCombat
     if combat ~= false or combatBoundary or mealCombat then
         if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
-            if combatBreak and combatBreak.delivery == delivery and (not inCombat or event == "PLAYER_REGEN_DISABLED")
-                and owner.expiry and now >= owner.expiry and not tracked.pendingUpdates then
+            if combatBreak and combatBreak.delivery == delivery and owner.expiry
+                and now >= owner.expiry and not tracked.pendingUpdates then
                 combatBreak = nil
             end
             confirmInterruption(owner)

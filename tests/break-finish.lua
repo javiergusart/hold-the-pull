@@ -1919,6 +1919,17 @@ test("COMBAT-ACTION only the first action posts across aura and combat entry ord
     end
 end)
 
+test("COMBAT-ACTION a later move cannot interrupt a meal that visibly expired during the fight", function()
+    local w = startedDrink(81, 5)
+    client.setCombat(w, true)
+    w:advance(6)
+    w:buffs()
+    w:advance(75)
+    w:event("PLAYER_STARTED_MOVING")
+    client.setCombat(w, false)
+    expect(w.chat, hold)
+end)
+
 test("COMBAT-ACTION an unspent interruption cannot post after combat", function()
     local w = startedDrink(81, 30)
     w.aurasSecret = true
@@ -3044,4 +3055,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 252 + interruptionCases)
+report("Break finish scenarios", 253 + interruptionCases)
