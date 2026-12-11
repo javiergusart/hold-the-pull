@@ -135,27 +135,35 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local legacySeparators = { ["—"] = true, ["–"] = true, ["…"] = true, [" "] = true, [" "] = true }
+local legacySeparators = {
+    ["—"] = true, ["–"] = true, ["…"] = true,
+    ["\194\160"] = true, ["\225\154\128"] = true, ["\226\128\168"] = true, ["\226\128\169"] = true,
+    ["\226\128\175"] = true, ["\226\129\159"] = true, ["\227\128\128"] = true,
+}
 
 local function legacySuffixStart(suffix, lastLetter)
     local pos = 1
     while true do
-        local char, nextPos = suffix:match("^%s*([\194-\244][\128-\191]+)%s*()", pos)
-        if not legacySeparators[char] then break end
-        pos = nextPos
+        local punctuation = suffix:match("^%s*[.,!?:;]+%s*()", pos) or suffix:match("^%s*%-%s+()", pos)
+        if punctuation then
+            pos = punctuation
+        else
+            local char, nextPos = suffix:match("^%s*([\194-\244][\128-\191]+)%s*()", pos)
+            if not char or not (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then break end
+            pos = nextPos
+        end
     end
     if pos > 1 then return pos end
-    local afterDash = suffix:match("^%s*%-%s+()")
-    if afterDash then return afterDash end
 
     -- A capital after a space can begin another sentence even after a repeated opening.
-    local newSentence = suffix:match("^%s+()%u")
+    local newSentence = suffix:match("^%s+()[%u\194-\244]")
     if newSentence then return newSentence end
     local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
     -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
     if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
-    -- Lua 5.1's character classes omit accented Latin capitals, such as É in a player's name.
-    if suffix:match("^\195[\128-\150\152-\158]") then return 1 end
+    -- Keep a joined UTF-8 suffix byte-for-byte, except apostrophes and hyphens inside a word.
+    local firstChar = suffix:match("^([\194-\244][\128-\191]+)")
+    if firstChar and firstChar ~= "’" and firstChar ~= "‐" and firstChar ~= "‑" then return 1 end
     local afterHyphen = suffix:match("^%s*%-()")
     if afterHyphen and suffix:find(joinedWord, afterHyphen) then return afterHyphen end
 
@@ -169,9 +177,11 @@ local function holdSuffix(text, upgradingLegacy, allowBareOpening)
     local suffix = text:sub(openingEnd)
     if suffix:match("^%s*$") then return "" end
 
-    local suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
-    if not suffixStart and upgradingLegacy then
+    local suffixStart
+    if upgradingLegacy then
         suffixStart = legacySuffixStart(suffix, text:sub(openingEnd - 1, openingEnd - 1))
+    else
+        suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
     end
     if not suffixStart and allowBareOpening then suffixStart = suffix:match("^%s+()") end
     return suffixStart and suffix:sub(suffixStart)

@@ -546,6 +546,10 @@ test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms",
             { "HOLD THE PULLAFK, back soon.", "AFK, back soon." },
             { "Hold the pullÉlune waits.", "Élune waits." },
             { "Hold the pull. Hold the pull Quick drink.", "Quick drink." },
+            { "Hold the pull. Hold the pull. Quick drink.", "Quick drink." },
+            { "Hold the pull . Hold the pull. Quick drink.", "Quick drink." },
+            { "Hold the pullŁukasz waits.", "Łukasz waits." },
+            { "Hold the pull. Hold the pull Élune waits.", "Élune waits." },
         }) do
             w = newWithHoldMessage(case[1], ready)
             expectLegacyHold(w, case[2], ready)
@@ -573,6 +577,29 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
             local w = newWithHoldMessage("Hold the pull" .. case[1], ready)
             expectLegacyHold(w, case[2], ready)
             expectLegacyHold(reloadUpgrade(w), case[2], ready)
+        end
+    end
+end)
+
+test("v1.1.0 separator pairs normalize once and preserve unrelated text", function()
+    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　" }
+    local w = new()
+    for _, left in ipairs(separators) do
+        for _, right in ipairs(separators) do
+            for _, suffix in ipairs({ "Łukasz waits.", "Élune!", "休憩", "Quick  drink." }) do
+                local pair = left .. right
+                for _, case in ipairs({
+                    { "HOLD THE PULL" .. pair .. "hold the pull" .. pair .. suffix, suffix },
+                    { suffix .. pair .. "Hold the pull.", suffix .. pair .. "Hold the pull." },
+                }) do
+                    local db = { message = case[1] }
+                    w.api.HoldThePullDB = db
+                    for _ = 1, 2 do
+                        w.addon.settings.load()
+                        assert(db.message == holdPrefix .. case[2], case[1])
+                    end
+                end
+            end
         end
     end
 end)
@@ -2991,4 +3018,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 197)
+report("Settings and messaging scenarios", 198)
