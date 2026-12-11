@@ -349,7 +349,7 @@ test("Group Chat Line keeps its opening visible while editing, clearing and rese
     check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
     check(prefix.layer == "ARTWORK" or prefix.layer == "OVERLAY")
     local function checkLine(suffix)
-        check(prefix.shown and prefix.text == "Hold the pull,")
+        check(prefix.text == "Hold the pull,")
         check(editor:GetText() == suffix)
     end
     checkLine("eating/drinking.")
@@ -379,12 +379,12 @@ test("reused message rows reserve the measured opening width only for Group Chat
     for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line" }) do
         row:Release()
         row:Init(settings.findRow(w.option, name))
-        check(not prefix.shown and editor:GetText() == row:GetSetting():GetValue())
+        check(prefix.text == "" and editor:GetText() == row:GetSetting():GetValue())
         expect(editor.insets, 0, 0, 0, 0)
         row:Release()
         editor.glyphWidth = editor.glyphWidth + 1
         row:Init(group)
-        check(#editor.fontStrings == 1 and prefix.shown and editor:GetText() == "eating/drinking.")
+        check(#editor.fontStrings == 1 and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
         expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
     end
 end)

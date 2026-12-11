@@ -141,11 +141,10 @@ local function createMessageRow(env, initializer)
         fontStrings = {},
         glyphWidth = 6,
         CreateFontString = function(editor, _, layer, font)
-            local label = { layer = layer, font = font, shown = true }
+            local label = { layer = layer, font = font }
             function label:SetPoint(point) self.point = point end
             function label:SetText(text) self.text = text end
             function label:SetWidth(width) self.width = width end
-            function label:SetShown(shown) self.shown = shown end
             function label:GetStringWidth()
                 assert(self.width == 0 and self.font and self.text)
                 return #self.text * editor.glyphWidth
