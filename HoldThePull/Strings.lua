@@ -244,6 +244,7 @@ local function cleanMessage(key, text, source)
 end
 
 local function warningMessage(name, seconds)
+    name = name:gsub("|", "")
     if seconds then return enUS.timedWarning:format(name, seconds) end
     return enUS.warning:format(name)
 end

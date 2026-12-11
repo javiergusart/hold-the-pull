@@ -1,4 +1,5 @@
 local client = dofile("tests/client.lua")
+local settings = dofile("tests/settings-api.lua")
 local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local generator = dofile("tests/generator.lua")
@@ -11,6 +12,108 @@ local function names(w)
     w.roster.party1 = { "Fern-Ash", "West-Wind" }
     w.roster.party2 = { "Fern-Ash", "East" }
     w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, w.roster.party2
+end
+
+local function rosterTextCases()
+    local random = generator()
+    local punctuation = { "Jo-Lee", "O’Neil", "Jo.An", "D'Arc", "Jo+An" }
+    local cases = {}
+    for _, unicode in ipairs({ "Élodie", "山田", "𐐷" }) do
+        for _, pipes in ipairs({ "", "|", "||" }) do
+            local tail = punctuation[random(#punctuation)]
+            cases[#cases + 1] = { pipes .. unicode .. pipes .. tail .. pipes, unicode .. tail }
+        end
+    end
+    return cases
+end
+
+local function holdText(name, seconds)
+    local text = "Hold the pull. " .. name .. " is eating or drinking"
+    return text .. (seconds and (", ready in about %ds."):format(seconds) or ".")
+end
+
+for _, output in ipairs({ "warnings", "printed" }) do
+    local prefix = output == "printed" and "[HoldThePull] " or ""
+    for _, timed in ipairs({ false, true }) do
+        local mode = timed and "timed" or "normal"
+        test("roster text peer " .. output .. " " .. mode, function()
+            for _, group in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT", "overlap" }) do
+                for _, namesCase in ipairs(rosterTextCases()) do
+                    local raw, plain = unpack(namesCase)
+                    local sender, display = raw .. " Suárez", plain .. " Suárez"
+                    local w = new(nil, function(world)
+                        if output == "printed" then world.api.RaidWarningUtil = nil end
+                        if group == "overlap" then
+                            local inGroup = world.api.IsInGroup
+                            world.api.IsInGroup = function(category) return category == 2 or inGroup(category) end
+                            world.homeNames = { sender, "Jun" }
+                        else
+                            world.group = group
+                            world.roster[group == "RAID" and "raid2" or "party1"] = { raw, "Suárez" }
+                        end
+                        if group == "overlap" or group == "INSTANCE_CHAT" then world.zone = "party" end
+                    end)
+                    local seconds = timed and 17
+                    local expected = prefix .. holdText(display, seconds)
+                    if sender ~= display then w:receive("D3:a1:0", display) end
+                    expect(w[output])
+                    w:receive("D3:a1:" .. (seconds or 0), sender)
+                    expect(w[output], expected)
+                    w:advance(10)
+                    if sender ~= display then w:receive("F1:a1", display) end
+                    expect(w[output], expected)
+                    if timed then client.setCombat(w, true) end
+                    w:receive("F1:a1", sender)
+                    if timed then
+                        expect(w[output], expected)
+                        client.setCombat(w, false)
+                    end
+                    expect(w[output], expected, prefix .. done)
+                end
+            end
+        end)
+
+        test("roster text own " .. output .. " " .. mode, function()
+            for _, namesCase in ipairs(rosterTextCases()) do
+                local raw, plain = unpack(namesCase)
+                local w = new({ bannerCountdown = timed, chatTime = false }, function(world)
+                    if output == "printed" then world.api.RaidWarningUtil = nil end
+                    world.regionalNames = true
+                    world.roster.player = { raw, "Suárez" }
+                    world.mana = 40
+                end)
+                w:buffs(w:drink(1, 7.125))
+                w:advance(0.25)
+                w:power(45)
+                w:advance(0.625)
+                w:power(50)
+                local expected = prefix .. holdText(plain, timed and 6)
+                expect(w[output], expected)
+                w:nextFrame()
+                w:power(100)
+                w:advance(1)
+                expect(w[output], expected)
+                expect(w.chat, "PARTY Hold the pull. Eating or drinking.", "PARTY " .. done)
+            end
+        end)
+    end
+end
+
+for _, entry in ipairs({ "slash", "settings" }) do
+    test("roster text preview " .. entry, function()
+        for _, namesCase in ipairs(rosterTextCases()) do
+            local raw, plain = unpack(namesCase)
+            local w = new(nil, function(world) world.roster.player = { "Ren", raw } end)
+            if entry == "slash" then
+                w.api.SlashCmdList.HTP("test")
+            else
+                settings.findRow(w.option, "Preview Banner").buttonClick()
+            end
+            expect(w.warnings, holdText("Ren " .. plain))
+            expect(w.chat)
+            expect(w.markers)
+        end
+    end)
 end
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
@@ -1105,4 +1208,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 83)
+report("Roster security scenarios", 93)
