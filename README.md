@@ -124,7 +124,7 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 
 ## What's new in 1.2.0
 
-- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” **Group Chat Line** keeps the words after the opening.
+- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” If your old message repeats the opening, the upgrade keeps it once.
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
 - If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.

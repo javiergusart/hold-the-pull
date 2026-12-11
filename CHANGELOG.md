@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” Group Chat Line keeps the words after the opening.
+- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” If your old message repeats the opening, the upgrade keeps it once.
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
 - If WoW asks the addon to slow down, it can try sending your break banner once more about a second later.
 - If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
@@ -25,7 +25,7 @@
 ### Extras
 
 - Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Edit Mode, then Cooldown Settings. On the Group Buffs tab, right-click Fortitude under Not Displayed and move it to Group Frame Buffs.
-- The Thank Buffers tooltip now says it skips battlegrounds.
+- The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.
 - If /thank gives an error, Thank Buffers can try again on the next buff from that player.
 - Thank Buffers can look up the caster when a buff doesn't name the player directly.
 
