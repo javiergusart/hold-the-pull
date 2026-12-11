@@ -2,17 +2,16 @@ local _, addon = ...
 local isSecret = addon.isSecret
 local positiveInteger = addon.isPositiveInteger
 
-local drinks = {
-    [430] = true, [431] = true, [432] = true, [1133] = true, [1135] = true, [1137] = true,
-    [22734] = true, [24355] = true, [25696] = true, [26261] = true, [26475] = true, [29007] = true,
-    [1226814] = true, [23692] = true, [25990] = true, [468767] = true, [1330734] = true,
-}
-local foods = {
-    [433] = true, [434] = true, [435] = true, [18233] = true,
-    [1127] = true, [1129] = true, [1131] = true, [2639] = true, [5004] = true, [5007] = true,
-    [6410] = true, [7737] = true, [10256] = true, [24005] = true, [24707] = true, [24869] = true,
-    [25660] = true, [25695] = true, [26260] = true, [29008] = true, [29073] = true,
-    [470362] = true, [470369] = true, [1225769] = true, [1225771] = true, [1225772] = true,
+local drink, food = "drink", "food"
+local mealSpells = {
+    [430] = drink, [431] = drink, [432] = drink, [1133] = drink, [1135] = drink, [1137] = drink,
+    [22734] = drink, [24355] = drink, [25696] = drink, [26261] = drink, [26475] = drink, [29007] = drink,
+    [1226814] = drink, [23692] = drink, [25990] = drink, [468767] = drink, [1330734] = drink,
+    [433] = food, [434] = food, [435] = food, [18233] = food,
+    [1127] = food, [1129] = food, [1131] = food, [2639] = food, [5004] = food, [5007] = food,
+    [6410] = food, [7737] = food, [10256] = food, [24005] = food, [24707] = food, [24869] = food,
+    [25660] = food, [25695] = food, [26260] = food, [29008] = food, [29073] = food,
+    [470362] = food, [470369] = food, [1225769] = food, [1225771] = food, [1225772] = food,
 }
 
 local names = { Drink = "drink", Food = "food" }
@@ -56,20 +55,16 @@ local function observeAura(seen, kind, id, expires, spell, count)
     previous.ids[id or false] = expires or true
 end
 
-local function mealKind(spell, name)
-    return drinks[spell] and "drink" or foods[spell] and "food" or names[name]
-end
-
 local function isMealSpell(spell)
-    return drinks[spell] or foods[spell]
+    return mealSpells[spell] ~= nil
 end
 
 local function classify(aura, observation)
     local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
-    local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
     local spellID = positiveInteger(spell) and spell
     local instanceID = positiveInteger(id) and id
-    local kind = mealKind(not hiddenSpell and spell, not hiddenName and name)
+    local hiddenSpell, hiddenName = not spellID and isSecret(spell), isSecret(name)
+    local kind = mealSpells[spellID] or (not hiddenName and names[name])
     if kind then
         observation[kind] = true
         if instanceID then
@@ -87,7 +82,7 @@ local function classify(aura, observation)
         observation.otherBuffs = observation.otherBuffs or {}
         observation.otherBuffs[id] = true
     end
-    if hiddenName or hiddenSpell or isSecret(id) or (not spellID and type(name) ~= "string")
+    if hiddenName or hiddenSpell or (not instanceID and isSecret(id)) or (not spellID and type(name) ~= "string")
         or (kind and not instanceID) then return end
     return kind or false, spellID, instanceID
 end
@@ -118,7 +113,7 @@ local function mealPrefix()
         prefix[index] = aura
         if aura == hiddenSlot then return prefix end
         local spell, name = aura.spellId, aura.name
-        if isSecret(spell) or isSecret(name) or mealKind(spell, name) then return prefix end
+        if isSecret(spell) or isSecret(name) or mealSpells[spell] or names[name] then return prefix end
     end
 end
 
