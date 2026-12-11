@@ -183,10 +183,16 @@ local function cleanMessage(key, text, source)
         text = text:gsub("|", "")
     end
     if key == "message" then
-        text = text:gsub("^%s+", "")
-        if not editingSuffix and text == "Hold the pull, eating/drinking (food/mana break)." then return default end
         local upgradingLegacy = source == "legacy"
-        local suffix = holdSuffix(text, upgradingLegacy, not editingSuffix)
+        local trimmed = text:gsub("^%s+", "")
+        if not editingSuffix and trimmed == "Hold the pull, eating/drinking (food/mana break)." then return default end
+        local suffix
+        if not source and text:sub(1, #holdPrefix) == holdPrefix then
+            suffix = text:sub(#holdPrefix + 1)
+        else
+            suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
+        end
+        if not upgradingLegacy then text = trimmed end
         while suffix do
             if suffix == "" then return "Hold the pull." end
             text = suffix

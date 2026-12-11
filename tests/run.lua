@@ -568,6 +568,10 @@ end)
 test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes", function()
     local draw = generator()
     for _, ready in ipairs({ false, true }) do
+        local padded = ("  Quick drink %d!  "):format(draw(999))
+        local saved = newWithHoldMessage(padded, ready)
+        expectLegacyHold(saved, padded, ready)
+        expectLegacyHold(reloadUpgrade(saved), padded, ready)
         for _, case in ipairs({
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
             { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
