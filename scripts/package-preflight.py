@@ -1,6 +1,7 @@
 import argparse
 from collections import Counter
 import hashlib
+import io
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -9,6 +10,7 @@ import struct
 import subprocess
 import tempfile
 import zipfile
+import zlib
 
 TOC = "HoldThePull_Camelot.toc"
 ADDON = "HoldThePull"
@@ -56,7 +58,7 @@ def workflow_packager_pin(repo, commit):
     return pins[0]
 
 
-def verify_member_headers(stream, info):
+def read_package_member(stream, info, limit):
     # The pinned packager uses zip -X. Neither header needs alternate names or extra fields.
     stream.seek(info.header_offset)
     header = stream.read(30)
@@ -66,6 +68,26 @@ def verify_member_headers(stream, info):
     if (extra_length or info.extra or info.orig_filename != info.filename
             or stream.read(name_length) != info.filename.encode("ascii")):
         raise ValueError(f"Unexpected ZIP name or metadata for {info.orig_filename!r}")
+    flags, method = struct.unpack_from("<HH", header, 6)
+    crc, compressed, size = struct.unpack_from("<III", header, 14)
+    if (flags != info.flag_bits or flags & ~0x806 or method != info.compress_type
+            or (crc, compressed, size) != (info.CRC, info.compress_size, info.file_size)):
+        raise ValueError(f"Inconsistent ZIP headers for {info.filename!r}")
+    if size > limit:
+        raise ValueError(f"ZIP entry exceeds the source size for {info.filename!r}")
+    data = stream.read(compressed)
+    if len(data) != compressed:
+        raise ValueError(f"Truncated ZIP entry {info.filename!r}")
+    if method == zipfile.ZIP_DEFLATED:
+        decoder = zlib.decompressobj(-zlib.MAX_WBITS)
+        data = decoder.decompress(data, limit + 1)
+        if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+            raise ValueError(f"Invalid or oversized ZIP stream for {info.filename!r}")
+    elif method != zipfile.ZIP_STORED:
+        raise ValueError(f"Unexpected ZIP compression for {info.filename!r}")
+    if len(data) != size or zlib.crc32(data) != crc:
+        raise ValueError(f"Incorrect ZIP length or CRC for {info.filename!r}")
+    return data
 
 
 def verify_zip(archive, source, commit, version):
@@ -102,29 +124,32 @@ def verify_zip(archive, source, commit, version):
     originals[TOC] = source_toc.replace(b"@project-version@", version.encode("utf-8"))
     max_sizes = {f"{ADDON}/{name}": len(data) + data.count(b"\n") for name, data in originals.items()}
     # Allow the source with CRLF, plus room for local and central headers.
-    if archive.stat().st_size > sum(max_sizes.values()) + 1024 * len(expected_manifest):
+    size_limit = sum(max_sizes.values()) + 1024 * len(expected_manifest)
+    with archive.open("rb") as source_zip:
+        raw = source_zip.read(size_limit + 1)
+    if len(raw) > size_limit:
         raise ValueError("ZIP exceeds the size budget for this source revision")
 
-    with archive.open("rb") as stream, zipfile.ZipFile(stream) as package:
+    with io.BytesIO(raw) as stream, zipfile.ZipFile(stream) as package:
         actual_manifest = Counter(info.orig_filename for info in package.infolist())
         if actual_manifest != expected_manifest:
             missing = sorted((expected_manifest - actual_manifest).elements())
             unexpected = sorted((actual_manifest - expected_manifest).elements())
             raise ValueError(f"ZIP manifest mismatch. Missing {missing!r}. Unexpected {unexpected!r}.")
 
-        for info in package.infolist():
-            verify_member_headers(stream, info)
-            if info.file_size > max_sizes.get(info.filename, 0):
-                raise ValueError(f"ZIP entry exceeds the source size for {info.filename!r}")
-            if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
-                raise ValueError(f"Unexpected ZIP compression for {info.filename!r}")
+        contents = {}
+        next_offset = 0
+        for info in sorted(package.infolist(), key=lambda member: member.header_offset):
+            if info.header_offset != next_offset:
+                raise ValueError("Unexpected data between ZIP entries")
             file_type = stat.S_IFDIR if info.is_dir() else stat.S_IFREG
             if stat.S_IFMT(info.external_attr >> 16) not in (0, file_type):
                 raise ValueError(f"Unexpected ZIP entry type for {info.filename!r}")
-
-        # Info-ZIP also verifies the local records, compressed streams and CRCs.
-        subprocess.run(("unzip", "-tq", archive), env=CLEAN_ENV, check=True, timeout=15)
-        toc = package.read(f"HoldThePull/{TOC}").replace(b"\r\n", b"\n")
+            contents[info.filename] = read_package_member(stream, info, max_sizes.get(info.filename, 0))
+            next_offset = stream.tell()
+        if next_offset != package.start_dir:
+            raise ValueError("Unexpected data before the ZIP directory")
+        toc = contents[f"HoldThePull/{TOC}"].replace(b"\r\n", b"\n")
         version_bytes = version.encode("utf-8")
         if toc != source_toc.replace(b"@project-version@", version_bytes):
             raise ValueError("Packaged TOC differs from the source TOC after version substitution")
@@ -143,7 +168,7 @@ def verify_zip(archive, source, commit, version):
 
         for name in payload_files:
             original = originals[name]
-            shipped = package.read(f"HoldThePull/{name}")
+            shipped = contents[f"HoldThePull/{name}"]
             # The packager writes CRLF in these text formats.
             if Path(name).suffix in (".lua", ".xml", ".txt"):
                 original = original.replace(b"\r\n", b"\n")
@@ -220,5 +245,5 @@ if __name__ == "__main__":
             build_zip(commit, args.archive, tag)
         else:
             verify_zip(args.archive, Path.cwd(), commit, args.verify_version)
-    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile, zlib.error) as error:
         parser.exit(1, f"Preflight failed. {error}\n")

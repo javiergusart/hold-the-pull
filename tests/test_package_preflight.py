@@ -138,14 +138,6 @@ class PackagePreflightTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(content)
                 archive.writestr(f"HoldThePull/{name}", content)
-        unzip = self.root / "unzip"
-        unzip.write_text(
-            "#!/bin/sh\n"
-            "exec python3 -c 'import sys, zipfile\n"
-            "with zipfile.ZipFile(sys.argv[1]) as archive:\n"
-            "    sys.exit(archive.testzip())' \"$2\"\n"
-        )
-        unzip.chmod(0o755)
         return self.commit_fixture()
 
     def test_build_from_a_tag_uses_the_tagged_source_and_version(self):
