@@ -105,6 +105,153 @@ property("native Hold follows raid rank and opt-in, and Done prefers ordinary ra
     check(w.blockedCalls == 0)
 end)
 
+property("dungeon finder banners stay with the instance audience", 24, function(random, index)
+    local home = ({ false, "PARTY", "RAID" })[(index - 1) % 3 + 1]
+    local text = math.floor((index - 1) / 3) % 2 == 0
+    local instanceCount = 1 + random(4)
+    local homeCount = instanceCount == 2 and 3 or 2
+    local senderName, peerName, homeName = "Mira" .. random(999), "Lin" .. random(999), "Nox" .. random(999)
+    local instanceID = "Instance-" .. random(9999)
+    local function join(name, member)
+        local w = client.new({ partyChat = text, raidChat = text, chatTime = false, bannerCountdown = false },
+            function(world)
+                world.zone, world.group, world.instanceCount = "party", home or "INSTANCE_CHAT", instanceCount
+                world.roster.player = { name }
+                for slot = 1, instanceCount - 1 do
+                    world.roster["party" .. slot] = { slot == instanceCount - 1 and member or "Member" .. slot }
+                end
+                world.homeNames = { homeName }
+                for slot = 2, homeCount - 1 do world.homeNames[slot] = "Home" .. slot end
+                world.api.IsInGroup = function(category) return category == 2 or home ~= false end
+                world.api.IsInRaid = function(category) return category ~= 2 and home == "RAID" end
+                world.api.GetNumGroupMembers = function(category)
+                    if category == 2 then return world.instanceCount end
+                    check(category == 1)
+                    return home and homeCount or 0
+                end
+            end)
+        if home then w:event("GROUP_JOINED", 1, "Home") end
+        w:event("GROUP_JOINED", 2, instanceID)
+        return w
+    end
+    local sender, peer = join(senderName, peerName), join(peerName, senderName)
+    local route = home or "INSTANCE_CHAT"
+    local observe = peer.addon.channels.observeRoster
+    local roster = check(observe(route))
+    check(roster.count == instanceCount and #roster == 0)
+    local _, sameChanged = observe(route, roster)
+    check(not sameChanged)
+    peer.instanceCount = instanceCount == 5 and 4 or instanceCount + 1
+    local resized, resizedChanged = observe(route, roster)
+    check(resized.count == peer.instanceCount and resizedChanged)
+    peer.instanceCount = instanceCount
+
+    sender:buffs(sender:drink())
+    local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+:0)$")
+    local id = check(start):match("^D3:(%x+):0$")
+    local messages, sounds = {}, {}
+    if home then
+        peer:receive(start, senderName, home)
+        peer:receive(start, homeName, "INSTANCE_CHAT")
+        expect(peer.warnings)
+        if index > 12 then
+            peer:receive("D3:a1:0", homeName, home)
+            messages[1], sounds[1] = banner(homeName), 8959
+        end
+    end
+    for _ = 1, random(4) do peer:receive(start, senderName, "INSTANCE_CHAT") end
+    messages[#messages + 1], sounds[#sounds + 1] = banner(senderName), 8959
+    expect(peer.warnings, unpack(messages))
+    expect(peer.sounds, unpack(sounds))
+    peer:event("GROUP_ROSTER_UPDATE")
+
+    sender:nextFrame()
+    sender:event("PLAYER_STARTED_MOVING")
+    local finish = "F1:" .. id
+    if text then expect(sender.chat, route .. " " .. client.hold, route .. " " .. client.done)
+    else expect(sender.chat) end
+    if text and not home then
+        expect(sender.markers, "INSTANCE_CHAT " .. start)
+    else
+        expect(sender.markers, "INSTANCE_CHAT " .. start, "INSTANCE_CHAT " .. finish)
+        if home then peer:receive(finish, senderName, home) end
+        for _ = 1, random(4) do peer:receive(finish, senderName, "INSTANCE_CHAT") end
+        messages[#messages + 1] = client.done
+    end
+    if home and index > 12 then
+        peer:receive("F1:a1", homeName, home)
+        messages[#messages + 1] = client.done
+    end
+    expect(peer.warnings, unpack(messages))
+    expect(peer.sounds, unpack(sounds))
+    check(sender.blockedCalls == 0 and peer.blockedCalls == 0)
+end)
+
+property("regular party senders see one local banner per eligible break", 24, function(random, index)
+    local result = ({ 0, 3, 5 })[(index - 1) % 3 + 1]
+    local send = math.floor((index - 1) / 3) % 2 == 0
+    local showOthers = math.floor((index - 1) / 6) % 2 == 0
+    local text = index <= 12
+    local name = "Mira" .. random(999)
+    local count = 1 + random(4)
+    local w = client.new({ sendBanner = send, showBanners = showOthers, partyChat = text, raidWarning = true,
+        chatTime = false, bannerCountdown = false }, function(world)
+        world.leader = true
+        world.roster.player = { name }
+        world.api.GetNumGroupMembers = function() return count end
+        for slot = 1, count - 1 do world.roster["party" .. slot] = { "Member" .. slot } end
+    end)
+    local attempts = {}
+    local sendAddon = w.api.C_ChatInfo.SendAddonMessage
+    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
+        attempts[#attempts + 1] = channel .. " " .. payload
+        if #attempts == 1 and result ~= 0 then return result end
+        return sendAddon(prefix, payload, channel)
+    end
+    local drink = w:drink()
+    w:buffs(drink)
+    local function localOutput(shown)
+        if shown then
+            expect(w.warnings, banner(name))
+            expect(w.sounds, 8959)
+        else
+            expect(w.warnings)
+            expect(w.sounds)
+        end
+    end
+    localOutput(send and (text or result == 0))
+    w:advance(1)
+    local shown = send and (text or result ~= 5)
+    local marker = send and check(attempts[1]):match("^PARTY (D3:%x+:0)$")
+    if send then
+        check(marker)
+        local start = "PARTY " .. marker
+        if result == 3 then expect(attempts, start, start)
+        else expect(attempts, start) end
+        if result == 5 then expect(w.markers)
+        else expect(w.markers, start) end
+        for _ = 1, random(4) do w:receive(marker, name, "PARTY") end
+    else
+        expect(attempts)
+        expect(w.markers)
+    end
+    w:buffs(drink)
+    w:event("GROUP_ROSTER_UPDATE")
+    localOutput(shown)
+    w:nextFrame()
+    w:event("PLAYER_STARTED_MOVING")
+    if text then expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+    else expect(w.chat) end
+    if send and result ~= 5 then
+        if text then expect(w.markers, "PARTY " .. marker)
+        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+):0$")) end
+    else
+        expect(w.markers)
+    end
+    localOutput(shown)
+    check(w.blockedCalls == 0)
+end)
+
 local zones = { { "none", "openWorld", "PARTY" }, { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" } }
 property("a8832e6 D2/D3 estimate, recipient settings and per-sender interval", 48, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
@@ -224,4 +371,4 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     preview(fresh, draft)
 end)
 
-report("Group properties (seed " .. seed .. ")", 112)
+report("Group properties (seed " .. seed .. ")", 160)
