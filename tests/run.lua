@@ -374,14 +374,15 @@ local function reloadUpgrade(w)
 end
 
 test("upgrading clears the retired Fortitude setting on load and reload", function()
-    for _, enabled in ipairs({ false, true }) do
-        local w = new({ fortitude = enabled, thankBuffers = true })
-        assert(w.api.HoldThePullDB.fortitude == nil)
-        assert(w.option.settings.thankBuffers:GetValue() == true)
-
-        w = reloadUpgrade(w)
-        assert(w.api.HoldThePullDB.fortitude == nil)
-        assert(w.option.settings.thankBuffers:GetValue() == true)
+    for _, fortitude in ipairs({ false, true }) do
+        for _, thankBuffers in ipairs({ false, true }) do
+            local w = new({ fortitude = fortitude, thankBuffers = thankBuffers })
+            for load = 1, 2 do
+                assert(w.api.HoldThePullDB.fortitude == nil)
+                assert(w.option.settings.thankBuffers:GetValue() == thankBuffers)
+                if load == 1 then w = reloadUpgrade(w) end
+            end
+        end
     end
 end)
 
@@ -448,15 +449,10 @@ end)
 
 test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat limit", function()
     local nearLimit = string.rep("a", 238)
-    for _, case in ipairs({
+    local cases = {
         { "Hold the pull, eating/drinking (food/mana break).", "Eating or drinking." },
-        { "Hold the pull, food first!", "food first!" },
-        { "HOLD THE PULL. Quick drink.", "Quick drink." },
         { "Hold the pull. HOLD THE PULL. Quick drink.", "Quick drink.", nil, "Hold the pull. Quick drink." },
         { "Hold the pull. Hold the pull.", "", nil, "HOLD THE PULL. " },
-        { "hold the pull.Quick drink.", "Quick drink." },
-        { "Hold the pull! Wait.", "Wait." },
-        { "HOLD THE PULL: Quick drink.", "Quick drink." },
         { "Hold the pull Quick drink.", "Quick drink." },
         { "Hold the pull. Hold the pull timer until I refill.", "Hold the pull timer until I refill." },
         { "Hold the pull.", "" },
@@ -466,10 +462,19 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         { nearLimit .. "é!", nearLimit .. "é!", nearLimit .. "é" },
         { nearLimit .. "xé", nearLimit .. "xé", nearLimit .. "x" },
         { string.rep("x", 255), string.rep("x", 255), string.rep("x", 240) },
-    }) do
+    }
+    for _, opening in ipairs({ "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }) do
+        for _, separator in ipairs({ ".", ", ", "!", ": ", "\t" }) do
+            for _, suffix in ipairs({ "Quick drink.", "food first!", "Wait.", "Élune waits  15s." }) do
+                cases[#cases + 1] = { opening .. separator .. suffix, suffix }
+            end
+        end
+    end
+    for _, case in ipairs(cases) do
         local w = new({ message = case[1], chatTime = false })
         local expected = case[2] == "" and "Hold the pull." or holdPrefix .. case[2]
         local sent = case[3] and holdPrefix .. case[3] or expected
+        assert(w.api.HoldThePullDB.message == expected, case[1])
         for _ = 1, 2 do
             local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
@@ -491,26 +496,48 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
 end)
 
 test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
-    for _, ready in ipairs({ false, true }) do
-        local w = new({ ready = ready, message = "Hold the pull, short drink.", chatTime = false })
-        local option = w.option.settings
-        assert(option.ready:GetValue() == ready and option.announceInterrupted:GetValue() == ready)
-        w:buffs(w:drink())
-        w:nextFrame()
-        setCombat(w, true)
-        w:event("PLAYER_STARTED_MOVING")
-        w:buffs()
-        local first = "PARTY Hold the pull. short drink."
-        if ready then expect(w.chat, first, "PARTY Break interrupted, back in the fight.")
-        else expect(w.chat, first) end
-        setCombat(w, false)
+    local savedValues = { {}, { false }, { true }, { "invalid" } }
+    for _, savedReady in ipairs(savedValues) do
+        for _, savedInterrupted in ipairs(savedValues) do
+            local ready = savedReady[1] ~= false
+            local interrupted = savedInterrupted[1]
+            if type(interrupted) ~= "boolean" then interrupted = ready end
+            local w = new({ ready = savedReady[1], announceInterrupted = savedInterrupted[1],
+                message = "Hold the pull, short drink.", chatTime = false })
+            local case = ("Done %s, Interrupted %s"):format(tostring(savedReady[1]), tostring(savedInterrupted[1]))
+            for load = 1, 3 do
+                local option = w.option.settings
+                assert(option.ready:GetValue() == ready, case)
+                assert(option.announceInterrupted:GetValue() == interrupted, case)
+                local first = "PARTY Hold the pull. short drink."
+                local expected = { first }
+                if ready then expected[#expected + 1] = "PARTY " .. done end
+                w:buffs(w:drink(1))
+                w:nextFrame()
+                w:buffs()
+                expect(w.chat, unpack(expected))
 
-        w:set("ready", not ready)
-        w = reloadUpgrade(w)
-        option = w.option.settings
-        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == ready)
-        option.announceInterrupted:SetValueToDefault()
-        assert(option.ready:GetValue() == not ready and option.announceInterrupted:GetValue() == true)
+                w:advance(6)
+                w:buffs(w:drink(2))
+                w:nextFrame()
+                setCombat(w, true)
+                w:event("PLAYER_STARTED_MOVING")
+                w:buffs()
+                expected[#expected + 1] = first
+                if interrupted then expected[#expected + 1] = "PARTY Break interrupted, back in the fight." end
+                expect(w.chat, unpack(expected))
+                setCombat(w, false)
+
+                if load == 1 then
+                    ready = not ready
+                    w:set("ready", ready)
+                end
+                if load < 3 then w = reloadUpgrade(w) end
+            end
+            w.option.settings.announceInterrupted:SetValueToDefault()
+            assert(w.option.settings.ready:GetValue() == ready
+                and w.option.settings.announceInterrupted:GetValue() == true, case)
+        end
     end
 end)
 
