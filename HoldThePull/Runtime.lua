@@ -1216,10 +1216,12 @@ local function confirmInterruption(owner)
     owner.doneAt = nil
 end
 
-local function rememberCombatBreak(delivery)
+local function rememberCombatBreak(owner)
+    local delivery = owner.delivery
     if not combatBreak or combatBreak.delivery ~= delivery then
         combatBreak = { delivery = delivery, mealSpells = {} }
     end
+    combatBreak.expiry = owner.expiry or combatBreak.expiry
     local spells, tracked = combatBreak.mealSpells, delivery.tracked
     for _, spell in pairs(tracked.ids) do
         if spell > 0 then spells[spell] = true end
@@ -1594,12 +1596,12 @@ local function observe(event, setting, update, readings)
             local ended = state and (state.signalEnd or state.endConfirmed or state.doneAt or state.auraCleared)
             if delivery and state.phase == "holding" and not (delivery.interrupted or ended)
                 and (remembered or observation.live) then
-                rememberCombatBreak(delivery)
+                rememberCombatBreak(state)
             else
                 combatBreak = nil
             end
         elseif remembered then
-            rememberCombatBreak(delivery)
+            rememberCombatBreak(state)
         end
     end
     if not state and not next(seen) then return end
@@ -1740,8 +1742,8 @@ local function commitHold(candidate, delivery, zone, now, readings)
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
     local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
-    rememberCombatBreak(delivery)
     if spellsReadable then observeMealExpiry(state, delivery.tracked) end
+    rememberCombatBreak(state)
     if state.expiry then waitUntil(state.expiry + naturalFinishDelay) end
     state.refillTracked = nil
     local sources = spellsReadable and observation.refillIDs or nil
@@ -2526,13 +2528,12 @@ local function restoreEntry(entry)
 end
 
 local function combatAction()
-    local delivery = combatBreak.delivery
+    local delivery, expiry = combatBreak.delivery, combatBreak.expiry
     combatBreak = nil
     if livePlayerCombat() ~= true then return end
-    local now = GetTime()
-    local expired = state and state.delivery == delivery and auras.mealExpired(now, delivery.tracked, state.expiry)
     local channel, zoneEnabled = channels.route(), channels.zoneEnabled(channels.zone())
-    if not expired and HoldThePullDB.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
+    if HoldThePullDB.announceInterrupted and finishChannel(delivery, channel, zoneEnabled)
+        and auras.allowsCombatAction(GetTime(), delivery.tracked, expiry) then
         comms.interruptChat(delivery, channel, livePlayerCombat)
     end
     if state and state.delivery == delivery and not delivery.interrupted then

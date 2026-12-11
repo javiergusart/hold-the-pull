@@ -1938,6 +1938,26 @@ test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired 
     end
 end)
 
+test("COMBAT-ACTION after a known deadline only a readable ongoing meal can interrupt", function()
+    for _, evidence in ipairs({ "all hidden", "another slot hidden", "duration hidden", "renewed", "removed early" }) do
+        for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_START" }) do
+            local w, meal = startedDrink(81, 5)
+            w.auras[2] = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+            w.aurasSecret = evidence == "all hidden"
+            if evidence == "another slot hidden" or evidence == "renewed" then w.secretIndex = 2 end
+            if evidence == "duration hidden" then hideDuration(w, 81) end
+            client.setCombat(w, true)
+            if evidence == "removed early" then w:buffs() end
+            if evidence == "renewed" then meal.expires = 15 end
+            w:advance(6.25)
+            if event == "PLAYER_STARTED_MOVING" then w:event(event)
+            else w:event(event, "player", "Cast-1", 585, 1) end
+            if evidence == "renewed" then expect(w.chat, hold, "PARTY " .. interrupted)
+            else expect(w.chat, hold) end
+        end
+    end
+end)
+
 test("COMBAT-ACTION an expired meal with a previously hidden duration stays quiet", function()
     for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_START" }) do
         local w = immediate()
@@ -3109,4 +3129,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 256 + interruptionCases)
+report("Break finish scenarios", 257 + interruptionCases)
