@@ -552,6 +552,8 @@ test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms",
             { "Hold the pull. Hold the pull Élune waits.", "Élune waits." },
             { "Hold the pull. Hold the pull quick drink.", "quick drink." },
             { "Hold the pull - Hold the pull. Quick drink.", "Quick drink." },
+            { "HOLD THE PULLHOLD THE PULL. Quick drink.", "Quick drink." },
+            { "Hold the pull. Hold the pull：Hold the pull. Quick drink.", "Quick drink." },
         }) do
             w = newWithHoldMessage(case[1], ready)
             expectLegacyHold(w, case[2], ready)
@@ -584,7 +586,7 @@ test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix
 end)
 
 test("v1.1.0 separator pairs normalize once and preserve unrelated text", function()
-    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　", " ", " - ", " - " }
+    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　", " ", " - ", " - ", "：", "。" }
     local w = new()
     for _, left in ipairs(separators) do
         for _, right in ipairs(separators) do
@@ -621,6 +623,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
             { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
             { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
+            { suffix = "HOLD THE PULL-UP BAR." }, { suffix = "HOLD THE PULL-DOWN MENU." },
             { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
             { suffix = "Hold the pull_up position." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
