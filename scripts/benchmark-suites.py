@@ -82,10 +82,6 @@ def measure_events(tree, command, env):
     return rows
 
 
-def event_workload(rows):
-    return {case: (row.events, row.verified_work) for case, row in rows.items()}
-
-
 def benchmark_events(trees, engines, samples, count, case):
     script = Path(__file__).resolve().with_name("benchmark-events.lua")
     env = {**os.environ, "HTP_BENCH_FIXTURES": str(script.parents[1])}
@@ -99,18 +95,21 @@ def benchmark_events(trees, engines, samples, count, case):
     for engine in engines:
         command = [engine, *arguments]
         runs = sample_runs(trees, samples, lambda tree: measure_events(tree, command, env))
-        if expected is None:
-            expected = event_workload(runs[0][1][0])
         for tree, results in runs:
+            first = results[0]
+            if expected is None:
+                expected = {name: row.events for name, row in first.items()}
             for sample, rows in enumerate(results, start=1):
-                actual = event_workload(rows)
+                actual = {name: row.events for name, row in rows.items()}
                 if actual != expected:
                     raise SystemExit(f"{engine} in {tree}, sample {sample}: event workload differs\n"
                                      f"Expected {expected}\nGot {actual}")
-        for tree, results in runs:
-            for name, (events, work) in expected.items():
+                for name, row in rows.items():
+                    if row.verified_work != first[name].verified_work:
+                        raise SystemExit(f"{engine} in {tree}, sample {sample}: inconsistent work for {name}")
+            for name, events in expected.items():
                 timings = format_timings([rows[name].us_per_event for rows in results], include_range=True)
-                print(f"{engine}\t{tree}\t{name}\t{events}\t{timings}\t{work}", flush=True)
+                print(f"{engine}\t{tree}\t{name}\t{events}\t{timings}\t{first[name].verified_work}", flush=True)
 
 
 def main():
