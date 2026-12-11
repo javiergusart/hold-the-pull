@@ -53,8 +53,8 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when your break ends normally." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "If a fight starts during your break, tell your group the first time you move or cast a spell."
-                .. " Food and drink spells don't count. Group chat must be on and available." },
+            "If a fight starts during your break, tell your group the first time you move or cast a spell"
+                .. " while you're still in combat. Food and drink spells don't count. Group chat must be available." },
         { "chatTime", true, "Include Time to Full",
             "Add an estimate to your break message if it fits and your current food or drink can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",

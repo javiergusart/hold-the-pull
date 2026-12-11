@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 - Your group gets a message when you stop to eat or drink. Food can trigger a message at full health. Drinks normally trigger one below 60% mana. A cutoff of 0% turns off drink alerts.
 - When you finish a break normally, the same group can hear that you're done. You can also finish while seated if the meal fills the bars it tracks.
-- If a fight starts during a break you announced, moving or casting a spell can tell the same group you were interrupted. Food and drink spells don't count. The matching break banner can close quietly.
+- If a fight starts during a break you announced, your first move or spell cast while you're still in combat can tell the same group you were interrupted. Food and drink spells don't count. The matching break banner can close quietly.
 
 **Announce When Done** and **Announce When Interrupted** start on for new installs. On upgrade, **Announce When Interrupted** takes your existing **Announce When Done** setting. You can then change them independently.
 
@@ -80,7 +80,7 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 | Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
 | Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Announcements | **Announce When Done** | On | Tells your group when an announced break ends normally. |
-| Announcements | **Announce When Interrupted** | On | If a fight starts during your break, tells your group the first time you move or cast a spell. Food and drink spells don't count. On upgrade, starts with your existing Announce When Done setting. |
+| Announcements | **Announce When Interrupted** | On | If a fight starts during your break, tells your group the first time you move or cast a spell while you're still in combat. Food and drink spells don't count. On upgrade, starts with your existing Announce When Done setting. |
 | Announcements | **Include Time to Full** | On | Adds the estimated wait to your break message when it fits and the meal can fill the bar. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the drink cutoff from 0% to 100%, in steps of 5 percentage points. |
 | Announcements | **Only When Low on a Key Heal** | Off | Checks whether WoW says you need more mana for your chosen heal. |
@@ -125,7 +125,7 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 ## What's new in 1.2.0
 
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
-- If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell. Food and drink spells don't count.
+- If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 
 Type `/htp whatsnew` for the installed version's notes. Automatic notes open after an update once loading is finished and you're outside combat and instances, with Settings and the game menu closed. Turning off **Show What's New** skips the current version. [Full 1.2.0 changelog](CHANGELOG.md#v120)
