@@ -491,6 +491,76 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
     end
 end)
 
+local function expectLegacyHold(w, suffix, ready)
+    local db = w.api.HoldThePullDB
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local expected = holdPrefix .. suffix
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect({ db.message, row.Editor:GetText(), w.chat[1] }, expected, suffix, "PARTY " .. expected)
+    assert(db.ready == ready and db.announceInterrupted == ready)
+    assert(db.doneMessage == "Ready  NOW!" and db.interruptedMessage == "Back in the fight.")
+    assert(db.manaPercent == 45 and db.chatTime == false and db.sendBanner == false)
+    if ready then expect(w.chat, "PARTY " .. expected, "PARTY Ready  NOW!")
+    else expect(w.chat, "PARTY " .. expected) end
+    return row.Editor
+end
+
+local function legacyHoldSave(message, ready)
+    return new({ message = message, ready = ready, manaPercent = 45, chatTime = false, sendBanner = false,
+        doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight." })
+end
+
+for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
+    test("v1.1.0 legacy Hold upgrade with " .. separator[1] .. " opening", function()
+        local draw = generator()
+        local openings = { "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }
+        local starts = { "Quick drink", "Wait", "Heal", "Ready" }
+        for _, ready in ipairs({ false, true }) do
+            local w = legacyHoldSave("Hold the pull" .. separator[2] .. "Quick drink.", ready)
+            expectLegacyHold(w, "Quick drink.", ready)
+            expectLegacyHold(reloadUpgrade(w), "Quick drink.", ready)
+
+            for _, opening in ipairs(openings) do
+                for _ = 1, 4 do
+                    local join, start = separator[2], starts[draw(#starts)]
+                    if join ~= "" and draw(2) == 1 then join, start = " — ", "Élune waits" end
+                    local suffix = ("%s,  %d?! Élune—NOW."):format(start, draw(999))
+                    w = legacyHoldSave(opening .. join .. suffix, ready)
+                    expectLegacyHold(w, suffix, ready)
+                    expectLegacyHold(reloadUpgrade(w), suffix, ready)
+                end
+            end
+        end
+    end)
+end
+
+test("v1.1.0 legacy Hold upgrade preserves deliberate suffixes", function()
+    local draw = generator()
+    for _, ready in ipairs({ false, true }) do
+        for _, case in ipairs({
+            { suffix = "Hold the pulley." }, { suffix = "Hold the pullout line." },
+            { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
+            { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
+            { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
+        }) do
+            local text = case.suffix
+            local w = legacyHoldSave(case.alreadyPrefixed and holdPrefix .. text or text, ready)
+            expectLegacyHold(w, text, ready)
+            expectLegacyHold(reloadUpgrade(w), text, ready)
+
+            w = legacyHoldSave("Wait here.", ready)
+            local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+            editor:SetFocus()
+            editor:TypeText(text)
+            editor:ClearFocus()
+            expectLegacyHold(w, text, ready)
+            expectLegacyHold(reloadUpgrade(w), text, ready)
+        end
+    end
+end)
+
 test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
     for _, ready in ipairs({ false, true }) do
         local w = new({ ready = ready, message = "Hold the pull, short drink.", chatTime = false })
@@ -2860,4 +2930,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 192)
+report("Settings and messaging scenarios", 195)
