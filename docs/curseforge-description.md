@@ -1,5 +1,9 @@
 Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Groupmates who also use the addon can see a banner with your name.
 
+![Illustration of Elowen's break banner above the party chat line](https://raw.githubusercontent.com/javiergusart/hold-the-pull/06c4d33985b3bcc946967a84ddc9029ae6b930ed/docs/images/hold-the-pull-preview.png)
+
+*The illustration uses AI-assisted art and a simplified game interface.*
+
 ## Break alerts
 
 - **Announce When Eating** and **Announce When Drinking** tell your group when you start a break. Both start on.
@@ -8,15 +12,14 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Include Time to Full** adds a chat estimate if it fits in the message and your current food or drink can get you to full. The setting starts on.
 - **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
 - **Announce When Done** tells the same group when you finish a break normally. You can finish while seated if the meal fills the bars it tracks.
-- If you switch groups, the addon can remember up to 40 pending finishes from earlier breaks. If the addon can’t identify your original party or raid, its finish stays quiet once it recognizes 41 other regular parties or raids you’ve joined.
-- If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count. Turn on **Announce When Interrupted** and group chat to use it. If WoW blocks your Interrupted message, it stays quiet after the fight. A matching banner can still close quietly.
+- If a fight starts during your break, your group can get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count. Turn on **Announce When Interrupted** and group chat to use it. If WoW blocks your Interrupted message, it stays quiet after the fight.
 - Both finish settings start on for new installs. When you upgrade, **Announce When Interrupted** starts with your existing **Announce When Done** choice. You can then set each one on its own.
 
 ## Chat and banners
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. Chat goes to your regular party or raid if you have one. Otherwise, the matching setting uses instance chat.
 - **Raid Warning When Lead or Assist** starts off. In your regular raid, it lets a leader or assistant send your break message as a raid warning in place of the chat line and addon banner. Interruptions use group chat when enabled.
-- Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular party or raid.
+- Groupmates in Dungeon Finder groups can see your break banner when WoW allows addon messages. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular party or raid.
 - If WoW asks the addon to slow down, it can try sending your break banner once more about a second later.
 - **Send Banner to Group** and **Show Banners From Others** start on.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
@@ -27,7 +30,6 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 ## Make the chat lines yours
 
 - **Group Chat Line** edits the words after the fixed `Hold the pull.` prefix. The default line is `Hold the pull. Eating or drinking.` An empty box leaves just the opening and any time estimate.
-- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” If your old message repeats the opening, the upgrade keeps it once.
 - **Done Chat Line** starts as `Done eating/drinking.`
 - **Interrupted Chat Line** starts as `Break interrupted, back in the fight.`
 - Press Enter or click away to save. In combat, changes take effect after combat ends or you reload.
@@ -54,12 +56,6 @@ Version 1.2.0 removes the addon's Fortitude icon. To see your own Fortitude, ope
 3. In game, type `/htp test` to preview the banner. Type `/htp` to open Settings.
 
 For a manual install, extract the Forever release ZIP into your game's `Interface/AddOns` folder. [GitHub Releases](https://github.com/javiergusart/hold-the-pull/releases)
-
-## Preview
-
-![Illustration of Elowen's break banner above the party chat line](https://raw.githubusercontent.com/javiergusart/hold-the-pull/06c4d33985b3bcc946967a84ddc9029ae6b930ed/docs/images/hold-the-pull-preview.png)
-
-*The illustration uses AI-assisted art and a simplified game interface.*
 
 ## Feedback, credits, and license
 
