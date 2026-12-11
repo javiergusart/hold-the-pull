@@ -33,6 +33,11 @@ local function updated(w, ...)
     w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { ... } })
 end
 
+local function deliverBuff(w, aura, isUpdate)
+    w.auras = { aura }
+    if isUpdate then updated(w, aura.auraInstanceID) else added(w, aura) end
+end
+
 local function recordAttemptTimes(w)
     local times = {}
     local performEmote = w.api.C_ChatInfo.PerformEmote
@@ -55,7 +60,7 @@ local function playerInfo(name)
     return "Priest", "PRIEST", "Human", "Human", 2, name, "TestRealm"
 end
 
-local function mockGUIDLookups(w, overrides)
+local function mockGUIDLookups(w, overrides, auraID)
     local calls = {}
     local function mock(name, read)
         local override = overrides and overrides[name]
@@ -68,7 +73,7 @@ local function mockGUIDLookups(w, overrides)
     end
     local api = w.api
     api.C_UnitAuras.GetAuraCasterGUID = mock("GetAuraCasterGUID", function(unit, id)
-        assert(unit == "player" and id == 20)
+        assert(unit == "player" and id == (auraID or 20))
         return casterGUID
     end)
     api.C_PlayerInfo.GUIDIsPlayer = mock("GUIDIsPlayer", function(guid)
@@ -187,6 +192,66 @@ test("GUID name lookup falls back from invalid names and requires a valid name b
     mockGUIDLookups(w, { GetPlayerInfoByGUID = function() return playerInfo(client.secret) end })
     added(w, timedBuff(nil, 1243, 20))
     expect(w.emotes, "THANK Paz")
+end)
+
+test("caster property resolves only eligible identities and uses realm-free names", function()
+    local random = generator()
+    local cases = {
+        { name = "player info wins", target = "Lin", primary = "Lin-FirstRealm" },
+        { name = "secret player info falls back", target = "Paz", primary = client.secret },
+        { name = "throwing player info falls back", target = "Paz", throw = true },
+        { name = "invalid realm falls back", target = "Paz", primary = "Lin-Bad Realm" },
+        { name = "secret fallback name", fallback = client.secret },
+        { name = "secret caster GUID", guid = client.secret },
+        { name = "secret player GUID", player = client.secret },
+        { name = "self GUID", guid = playerGUID },
+        { name = "secret player status", isPlayer = client.secret },
+        { name = "non-player GUID", isPlayer = false },
+        { name = "readable unit wins", unit = "target", target = "Lin Vale" },
+        { name = "secret unit first name", unit = "target", first = client.secret },
+        { name = "secret unit surname", unit = "target", surname = client.secret },
+        { name = "self unit", unit = "target", self = true },
+        { name = "controlled unit", unit = "target", controlled = true },
+    }
+    for _, case in ipairs(cases) do
+        for mode = 0, case.unit and 3 or 7 do
+            local inCombat, isUpdate = mode % 4 >= 2, mode % 2 == 1
+            local w = world()
+            local id = random(10000)
+            local source = case.unit or (mode >= 4 and client.secret or nil)
+            w.roster.target = { case.first or "Lin-FirstRealm", case.surname or "Vale-SecondRealm" }
+            w.selfUnits.target, w.controlledUnits.target = case.self, case.controlled
+            mockGUIDLookups(w, {
+                GetAuraCasterGUID = case.guid and function() return case.guid end,
+                GUIDIsPlayer = function()
+                    if case.isPlayer == nil then return true end
+                    return case.isPlayer
+                end,
+                UnitGUID = case.player and function() return case.player end,
+                GetPlayerInfoByGUID = function()
+                    if case.throw then error("restricted player info") end
+                    return playerInfo(case.primary)
+                end,
+                UnitNameFromGUID = function() return case.fallback or "Paz-ThirdRealm", client.secret end,
+            }, id)
+            if inCombat then combat(w, true) end
+            local serverNow = w.serverNow
+            deliverBuff(w, timedBuff(source, 1243, id), isUpdate)
+            if inCombat then
+                expect(w.emotes)
+                combat(w, false)
+            end
+            w:nextFrame()
+            assert(#w.emotes == (case.target and 1 or 0), case.name .. ", event mode " .. mode)
+            local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
+            if case.target then
+                expect(w.emotes, "THANK " .. case.target)
+                assert(saved and saved[case.target:lower()] == serverNow, case.name)
+            else
+                assert(saved == nil, case.name)
+            end
+        end
+    end
 end)
 
 test("a failed GUID lookup creates no new combat recheck for a missing source", function()
@@ -668,27 +733,65 @@ test("the caster cooldown starts at the combat-end attempt even when the API ret
     expect(times, 30, 30, 330)
 end)
 
-test("a later buff can retry after THANK throws and a return with no value starts the cooldown", function()
-    local w = world()
-    local performEmote = w.api.C_ChatInfo.PerformEmote
-    w.api.C_ChatInfo.PerformEmote = function() error("restricted") end
-    added(w, buff("target", 1243, 1))
-    expect(w.emotes)
-    assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+test("emote property retries only after a throw and keeps nonthrowing cooldowns", function()
+    local random = generator()
+    for _, outcome in ipairs({ "throw", "false", "no return" }) do
+        for mode = 0, 3 do
+            local inCombat, isUpdate = mode >= 2, mode % 2 == 1
+            local w = world()
+            local times = {}
+            local performEmote = w.api.C_ChatInfo.PerformEmote
+            w.api.C_ChatInfo.PerformEmote = function(emote, name)
+                times[#times + 1] = w.now
+                performEmote(emote, name)
+                if #times == 1 then
+                    if outcome == "throw" then error("restricted emote") end
+                    if outcome == "false" then return false end
+                end
+            end
+            local id, start, delay = random(10000), random(100), random(29)
+            w:advance(start)
+            if inCombat then combat(w, true) end
+            deliverBuff(w, buff("target", 1243, id), isUpdate)
+            if inCombat then
+                expect(times)
+                w:advance(delay)
+                combat(w, false)
+            end
+            local firstAt, firstServerAt = w.now, w.serverNow
+            expect(times, firstAt)
+            local db = w.api.HoldThePullDB
+            local threw = outcome == "throw"
+            if threw then
+                assert(db.thankBufferServerCooldowns == nil)
+            else
+                assert(db.thankBufferServerCooldowns.lin == firstServerAt)
+            end
 
-    w:advance(15)
-    w.api.C_ChatInfo.PerformEmote = function(emote, name)
-        performEmote(emote, name)
+            w:advance(delay)
+            deliverBuff(w, buff("target", 1243, id + 1), not isUpdate)
+            local cooldownAt = firstAt
+            if threw then
+                cooldownAt = w.now
+                expect(times, firstAt, cooldownAt)
+                assert(db.thankBufferServerCooldowns.lin == w.serverNow)
+            else
+                expect(times, firstAt)
+                assert(db.thankBufferServerCooldowns.lin == firstServerAt)
+            end
+
+            local attempts = #times
+            w:advance(cooldownAt + 299 - w.now)
+            deliverBuff(w, buff("target", 1243, id + 2), isUpdate)
+            assert(#times == attempts)
+            w:advance(1)
+            deliverBuff(w, buff("target", 1243, id + 3), not isUpdate)
+            assert(#times == attempts + 1 and times[#times] == cooldownAt + 300)
+            local expected = { "THANK Lin", "THANK Lin" }
+            if threw then expected[3] = "THANK Lin" end
+            expect(w.emotes, unpack(expected))
+        end
     end
-    added(w, buff("target", 1243, 2))
-    expect(w.emotes, "THANK Lin")
-    assert(w.api.HoldThePullDB.thankBufferServerCooldowns.lin == w.serverNow)
-    w:advance(299)
-    added(w, buff("target", 1243, 3))
-    expect(w.emotes, "THANK Lin")
-    w:advance(1)
-    added(w, buff("target", 1243, 4))
-    expect(w.emotes, "THANK Lin", "THANK Lin")
 end)
 
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
@@ -1228,4 +1331,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 66)
+report("Thank Buffers security scenarios", 67)
