@@ -2531,9 +2531,8 @@ local function combatAction()
     if livePlayerCombat() ~= true then return end
     local now = GetTime()
     local expired = state and state.delivery == delivery and auras.mealExpired(now, delivery.tracked, state.expiry)
-    local db = HoldThePullDB
     local channel, zoneEnabled = channels.route(), channels.zoneEnabled(channels.zone())
-    if not expired and db.enabled and db.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
+    if not expired and HoldThePullDB.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
         comms.interruptChat(delivery, channel, livePlayerCombat)
     end
     if state and state.delivery == delivery and not delivery.interrupted then

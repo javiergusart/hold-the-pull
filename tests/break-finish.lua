@@ -1971,6 +1971,19 @@ test("COMBAT-ACTION a renewed drink can still be interrupted without reading hea
     client.assert(reads == 0)
 end)
 
+test("COMBAT-ACTION turning off new alerts preserves the finish setting for an announced break", function()
+    for _, announceInterrupted in ipairs({ true, false }) do
+        local w = startedDrink(81, 30)
+        w:set("announceInterrupted", announceInterrupted)
+        w.api.SlashCmdList.HTP("toggle")
+        client.assert(w.api.HoldThePullDB.enabled == false)
+        client.setCombat(w, true)
+        w:event("PLAYER_STARTED_MOVING")
+        if announceInterrupted then expect(w.chat, hold, "PARTY " .. interrupted)
+        else expect(w.chat, hold) end
+    end
+end)
+
 test("COMBAT-ACTION an unspent interruption cannot post after combat", function()
     local w = startedDrink(81, 30)
     w.aurasSecret = true
@@ -3096,4 +3109,4 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 255 + interruptionCases)
+report("Break finish scenarios", 256 + interruptionCases)
