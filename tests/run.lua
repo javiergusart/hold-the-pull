@@ -542,6 +542,15 @@ test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms",
         local w = newWithHoldMessage("Hold the pull. Hold the pull—Hold the pullAFK,  back Soon!", ready)
         expectLegacyHold(w, "AFK,  back Soon!", ready)
         expectLegacyHold(reloadUpgrade(w), "AFK,  back Soon!", ready)
+        for _, case in ipairs({
+            { "HOLD THE PULLAFK, back soon.", "AFK, back soon." },
+            { "Hold the pullÉlune waits.", "Élune waits." },
+            { "Hold the pull. Hold the pull Quick drink.", "Quick drink." },
+        }) do
+            w = newWithHoldMessage(case[1], ready)
+            expectLegacyHold(w, case[2], ready)
+            expectLegacyHold(reloadUpgrade(w), case[2], ready)
+        end
     end
 end)
 
@@ -583,6 +592,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
             { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
             { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
+            { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
             { suffix = "Hold the pull_up position." },
             { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
             { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },

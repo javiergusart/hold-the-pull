@@ -148,8 +148,14 @@ local function legacySuffixStart(suffix, lastLetter)
     local afterDash = suffix:match("^%s*%-%s+()")
     if afterDash then return afterDash end
 
+    -- A capital after a space can begin another sentence even after a repeated opening.
+    local newSentence = suffix:match("^%s+()%u")
+    if newSentence then return newSentence end
     local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
-    if suffix:match(joinedWord) then return 1 end
+    -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
+    if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
+    -- Lua 5.1's character classes omit accented Latin capitals, such as É in a player's name.
+    if suffix:match("^\195[\128-\150\152-\158]") then return 1 end
     local afterHyphen = suffix:match("^%s*%-()")
     if afterHyphen and suffix:find(joinedWord, afterHyphen) then return afterHyphen end
 
