@@ -173,7 +173,7 @@ class CheckCommandTest(unittest.TestCase):
             tree = Path(directory)
             runner = tree / "scripts/check.sh"
             runner.parent.mkdir()
-            for names in ("run drink-alert", "run drink-alert fortitude whats-new"):
+            for names in ("run drink-alert", "run drink-alert break-finish whats-new"):
                 with self.subTest(names=names):
                     runner.write_text(
                         "#!/bin/sh\n"

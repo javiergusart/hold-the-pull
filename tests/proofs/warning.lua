@@ -407,7 +407,7 @@ local function markers()
             local send = w.api.C_ChatInfo.SendAddonMessage
             w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
                 local kind = payload:sub(1, 2)
-                attempts[#attempts + 1] = kind
+                attempts[#attempts + 1] = payload
                 if (kind == "D3") == (reject == "Hold") then return result end
                 return send(prefix, payload, route)
             end
@@ -415,14 +415,17 @@ local function markers()
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:buffs(w:drink(1))
             w:advance(3)
-            check("W07", reject .. " rejection leaves at most one Hold attempt", #attempts == 1 and attempts[1] == "D3")
+            local rejectedHold = reject == "Hold"
+            check("W07", reject .. " rejection gives only a throttled Hold one identical retry",
+                attempts[1]:sub(1, 2) == "D3" and #attempts == (rejectedHold and 2 or 1)
+                    and (not rejectedHold or attempts[1] == attempts[2]))
             w:power(100)
             w:buffs()
             w:event("GROUP_ROSTER_UPDATE")
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:advance(5)
-            check("W07", reject .. " rejection leaves at most one Done attempt",
-                #attempts == (reject == "Hold" and 1 or 2) and (reject == "Hold" or attempts[2] == "F1"))
+            check("W07", reject .. " rejection leaves at most one Done attempt following a successful Hold",
+                #attempts == 2 and (rejectedHold or attempts[2] == "F1:" .. attempts[1]:match("^D3:(%x+):")))
             cases = cases + 1
         end
     end
@@ -433,7 +436,7 @@ local function banners()
     local cases = 0
     for _, mode in ipairs({ "live", "combat", "disabled" }) do
         for _, textFinish in ipairs({ false, true }) do
-            local w = new({ partyChat = textFinish, sendBanner = true, message = client.done })
+            local w = new({ partyChat = textFinish, sendBanner = true, doneMessage = client.hold })
             local durations = {}
             local peer = new(nil, function(world)
                 world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
@@ -484,13 +487,16 @@ local function estimates()
                     local sample = { current = initial, maximum = 100, expires = now + remaining }
                     timing.observe(sample, 1, initial + gain, 100)
                     timing.observe(sample, 1.25, initial + gain, 100)
-                    local _, waiting = timing.estimate({ drink = sample }, 1.25)
+                    local _, _, waiting = timing.estimate({ drink = sample }, 1.25)
                     check("W09", "estimate needs two gains", waiting == true)
                     timing.observe(sample, now, initial + 2 * gain, 100)
-                    local seconds = timing.estimate({ drink = sample }, now)
-                    local projected = math.floor((100 - initial - 2 * gain) * gap / gain + 0.5)
-                    local cap = math.min(projected, math.floor(remaining))
-                    check("W09", "round and cap time to full", seconds == (cap > 0 and cap or nil))
+                    local chatSeconds, bannerSeconds = timing.estimate({ drink = sample }, now)
+                    local projected = (100 - initial - 2 * gain) * gap / gain
+                    local rounded = math.floor(projected + 0.5)
+                    local cap = math.min(rounded, math.floor(remaining))
+                    check("W09", "chat estimates only when full is reachable",
+                        chatSeconds == (rounded > 0 and projected <= remaining and rounded or nil))
+                    check("W09", "round and cap the banner countdown", bannerSeconds == (cap > 0 and cap or nil))
                     timing.observe(sample, now + 0.125, initial, 100)
                     local afterDrop = timing.estimate({ drink = sample }, now + 0.125)
                     check("W09", "drop clears the observed rate", afterDrop == nil)
@@ -504,7 +510,7 @@ local function estimates()
     timing.observe(samples.drink, 0.5, 30, 100)
     timing.observe(samples.drink, 0.75, 26, 100)
     timing.observe(samples.drink, 1, 31, 100)
-    local seconds, waiting = timing.estimate(samples, 1)
+    local seconds, _, waiting = timing.estimate(samples, 1)
     check("W09", "first gain after a loss still waits for a second gain", seconds == nil and waiting == true)
     timing.observe(samples.drink, 2, 36, 100)
     check("W09", "second gain after a loss gives a fresh estimate", timing.estimate(samples, 2) == 13)
@@ -586,7 +592,7 @@ end
 local checks = 0
 local expectedChecks = {
     W01 = 60, W02 = 26, W03 = 74, W04 = 121, W05 = 104, W06 = 96,
-    W07 = 8, W08 = 24, W09 = 272, W10 = 49, W11 = 28,
+    W07 = 8, W08 = 24, W09 = 362, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
     local count = checksByRule[id] or 0

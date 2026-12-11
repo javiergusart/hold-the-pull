@@ -15,8 +15,12 @@ local function observe(sample, now, current, maximum)
     end
 end
 
+local function displaySeconds(seconds)
+    if seconds and seconds >= 1 and seconds <= 3600 then return seconds end
+end
+
 local function estimate(samples, now, gainDeadline)
-    local longest, waiting = 0, false
+    local chatSeconds, bannerSeconds, waiting = 0, 0, false
     for _, sample in pairs(samples) do
         if not sample.current then return end
         local missing = sample.maximum - sample.current
@@ -24,15 +28,21 @@ local function estimate(samples, now, gainDeadline)
             local expires = sample.expires
             if not expires or expires <= now then return end
             if sample.rate and (not gainDeadline or sample.gainAt <= gainDeadline) then
-                local seconds = math.floor(missing / sample.rate + 0.5)
-                longest = math.max(longest, math.min(seconds, math.floor(expires - now)))
+                local projected, remaining = missing / sample.rate, expires - now
+                local seconds = math.floor(projected + 0.5)
+                bannerSeconds = math.max(bannerSeconds, math.min(seconds, math.floor(remaining)))
+                if projected > remaining then
+                    chatSeconds = nil
+                elseif chatSeconds then
+                    chatSeconds = math.max(chatSeconds, seconds)
+                end
             else
                 waiting = true
             end
         end
     end
-    if waiting then return nil, true end
-    if longest >= 1 and longest <= 3600 then return longest end
+    if waiting then return nil, nil, true end
+    return displaySeconds(chatSeconds), displaySeconds(bannerSeconds)
 end
 
 addon.timing = { observe = observe, estimate = estimate }

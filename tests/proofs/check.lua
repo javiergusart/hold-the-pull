@@ -4,10 +4,10 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1061, S2 = 18176,
+    S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 242,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 800,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 330,
@@ -53,7 +53,7 @@ local booleanDefaults = {
     showWhatsNew = true,
     needMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showBanners = true, bannerCountdown = true, sound = true, dungeons = true, raids = true,
-    openWorld = true, thankBuffers = false, fortitude = false, showCompartment = true,
+    openWorld = true, thankBuffers = false, showCompartment = true,
 }
 
 prove("S1 saved settings shape and defaults", function(check)
@@ -109,26 +109,32 @@ end)
 prove("S2 chat normalization and size", function(check)
     local w = client.new()
     local strings, settings = w.addon.strings, w.addon.settings
+    local prefix = "Hold the pull. "
     local tokens = { "", "a", "\r\n", " ", "|", "|c12345678X|r", "|Hid|hlink|h", "|Ttex|t", "|Aicon|a",
         "|Ksecret|k", "|n", "\194\162", "\226\130\172", "\240\159\152\128", "\194\224" }
-    cases({ tokens, tokens, { 0, 1, 251, 252, 253, 254, 255, 256 } }, function(first, second, length)
+    cases({ tokens, tokens, { 0, 1, 236, 237, 238, 239, 240, 241 } }, function(first, second, length)
         local db = w.api.HoldThePullDB
         db.message = ("x"):rep(length) .. first .. second
         settings.load()
         local normalized = db.message
-        check(#normalized <= 255 and normalized:find("%S") and not normalized:find("[%z|\r\n]"))
-        check(strings.cleanMessage(normalized) == normalized)
+        check(#normalized <= #prefix + 255 and normalized:find("%S") and not normalized:find("[%z|\r\n]"))
+        check(normalized:sub(1, #prefix) == prefix and strings.cleanMessage("message", normalized) == normalized)
+        local plain = strings.chatHold()
+        check(#plain <= 255 and normalized:sub(1, #plain) == plain)
         for _, seconds in ipairs({ 1, 9, 10, 99, 100, 999, 1000, 3600 }) do
             local combined = normalized .. (" (ready in about %ds)"):format(seconds)
-            check(strings.chatHold(seconds) == (#combined <= 255 and combined or normalized))
+            check(strings.chatHold(seconds) == (#combined <= 255 and combined or plain))
         end
     end)
     for _, character in ipairs({ "\194\162", "\226\130\172", "\240\159\152\128" }) do
-        local exactFit = ("x"):rep(255 - #character) .. character
-        check(strings.cleanMessage(exactFit) == exactFit, #character .. "-byte character ending at byte 255")
+        local exactFit = ("x"):rep(240 - #character) .. character
+        check(strings.cleanMessage("message", exactFit) == prefix .. exactFit,
+            #character .. "-byte character ending at byte 255")
         for bytes = 1, #character - 1 do
-            local prefix = ("x"):rep(255 - bytes)
-            check(strings.cleanMessage(prefix .. character) == prefix)
+            local suffix = ("x"):rep(240 - bytes)
+            w.api.HoldThePullDB.message = strings.cleanMessage("message", suffix .. character)
+            check(w.api.HoldThePullDB.message == prefix .. suffix .. character
+                and strings.chatHold() == prefix .. suffix)
         end
     end
     local invalid = { "\128", "\255", "\0", "\194\224", "\192\128", "\224\159\128", "\237\160\128",
@@ -137,9 +143,9 @@ prove("S2 chat normalization and size", function(check)
         local db = w.api.HoldThePullDB
         db.message = "x" .. first .. second .. "y"
         settings.load()
-        check(db.message == "xy")
+        check(db.message == prefix .. "xy")
         settings.save()
-        check(db.message == "xy")
+        check(db.message == prefix .. "xy")
     end)
     for _, input in ipairs({ absent, false, 0, "", " \r\n|n|Ticon|t" }) do
         w.api.HoldThePullDB.message = value(input)
@@ -879,6 +885,46 @@ prove("C5 Hold packet envelope and countdown", function(check)
         end)
 end)
 
+prove("C6 Interrupted chat requires a player action and live combat", function(check)
+    local hold = "PARTY " .. client.hold
+    local interrupted = "PARTY Break interrupted, back in the fight."
+    local throws = {}
+    local combatReadings = { absent, false, true, secret, throws }
+    local actions = { "none", "move", "sent", "start" }
+    local domains = { actions, booleans, combatReadings, booleans, booleans }
+    cases(domains, function(action, gap, combat, chatLocked, markerLocked)
+        local w = client.new({ chatTime = false, bannerCountdown = false })
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        w.aurasSecret = gap
+        client.setCombat(w, true)
+        local readCombat = w.api.UnitAffectingCombat
+        w.api.UnitAffectingCombat = function()
+            if combat == throws then error("combat unavailable") end
+            return value(combat)
+        end
+        w.locked, w.addonRestricted = chatLocked, markerLocked
+        if action == "move" then w:event("PLAYER_STARTED_MOVING") end
+        if action == "sent" then w:event("UNIT_SPELLCAST_SENT", "player", secret, "Cast-1", 585) end
+        if action == "start" then w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1) end
+        local expected = action ~= "none" and combat == true and not chatLocked and hold .. "|" .. interrupted or hold
+        check(table.concat(w.chat, "|") == expected, action)
+        w:buffs()
+        check(table.concat(w.chat, "|") == expected, action)
+
+        w.locked, w.addonRestricted, w.aurasSecret = false, false, false
+        w.api.UnitAffectingCombat = readCombat
+        client.setCombat(w, false)
+        w:event("PLAYER_STARTED_MOVING")
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
+        check(table.concat(w.chat, "|") == expected)
+        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
+        check(w.blockedCalls == 0)
+    end)
+end)
+
 prove("A1 aura observation bounds", function(check)
     local masked = client.new(nil, function(world)
         local ordinary = world.api.issecretvalue
@@ -1188,9 +1234,9 @@ prove("T1 Thank Buffers filters auras and thanks each eligible caster as soon as
         w:event("UNIT_AURA", "player", { addedAuras = { buff } })
         w:advance(age)
         w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == 3)
         w:advance(2)
-        check(attempts == (age >= 300 and 3 or 2))
+        check(attempts == 3)
     end
 end)
 

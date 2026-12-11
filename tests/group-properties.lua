@@ -14,7 +14,7 @@ local function property(name, cases, run)
 end
 
 local function banner(name)
-    return "Hold the pull. " .. name .. " is eating/drinking."
+    return "Hold the pull. " .. name .. " is eating or drinking."
 end
 
 -- PR #3. Deliver the sender's actual wire messages to a second client.
@@ -203,11 +203,11 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
         local text
         w.api.Settings.InitTooltip = function(_, body) text = body end
         row.tooltipFunc()
-        check(text == init.data.tooltip .. "\n\n" .. message)
+        check(text == init.data.tooltip .. "\n\nHold the pull. " .. message)
     end
     local recycled = settings.createMessageRow(w.api, init)
     recycled:Release()
-    w:set("message", changed)
+    w:set("message", "Hold the pull. " .. changed)
     client.setCombat(w, true)
     local fresh = settings.createMessageRow(w.api, init)
     preview(fresh, changed)

@@ -4,14 +4,17 @@ local finishMessage = strings.enUS.finishMessage
 local timedLineLimit = strings.chatVisibleBytes - #strings.enUS.timedChatSuffix:format(1)
 
 local prefix = "HoldPull"
-local addonChannels = { PARTY = true, RAID = true }
+local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
 local prefixRegistered
 local sequence = 0
-local holds = { PARTY = {}, RAID = {} }
-local recentPeerHolds = {}
-local knownHome, savedPeers
+local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
+local recentPeerHolds, recentInstanceHolds = {}, {}
+local knownHome, knownInstance, savedPeers
+local instanceJoinPending, instanceMember
+local instanceGeneration = 0
+local pendingRetry
 local originHome, originFingerprint
 
 -- Older senders start their hex IDs with decimal time. They treat this prefix as part of the ID.
@@ -38,14 +41,27 @@ local function homeOrigin(id)
     return originFingerprint
 end
 
+local function channelGroup(channel)
+    if channel == "INSTANCE_CHAT" then return knownInstance end
+    return knownHome
+end
+
+local function channelHistory(channel)
+    return channel == "INSTANCE_CHAT" and recentInstanceHolds or recentPeerHolds
+end
+
+local function channelOrigin(channel, id)
+    return homeOrigin(channel == "INSTANCE_CHAT" and ("instance\0" .. id) or id)
+end
+
 local function markerOrigin(id)
     if #id == 32 and (id:sub(1, 3) == "dde" or id:sub(1, 3) == "cde") then return id:sub(4, 15) end
 end
 
-local function newMarkerID(now, channel, flags, home)
+local function newMarkerID(now, channel, flags, audience)
     sequence = sequence + 1
     local random = math.random(0, 0xffffff)
-    local origin = home and group.homeRosterRoute() == channel and homeOrigin(home)
+    local origin = audience and channelOrigin(channel, audience)
     if origin then
         -- Keep the ID opaque to legacy peers and preserve the custom-text prefix.
         local millis = math.floor(now * 1000 + 0.5) % 4294967296
@@ -57,8 +73,8 @@ end
 local function restrictionAllows(method)
     local check = C_ChatInfo and C_ChatInfo[method]
     if not check then return true end
-    local restricted = check()
-    if not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
+    local ok, restricted = pcall(check)
+    if ok and not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
 end
 
 local function markerAllowed(channel)
@@ -82,7 +98,8 @@ end
 local function holdOutputs(channel, markerAttempted)
     if warningAllowed(channel) then return "RAID_WARNING" end
     local text = group.textEnabled(channel) and channel
-    local banner = HoldThePullDB.sendBanner and not markerAttempted and markerAllowed(channel)
+    local banner = HoldThePullDB.sendBanner and not markerAttempted and group.bannerRoute()
+    if banner and not markerAllowed(banner) then banner = nil end
     return text, banner
 end
 
@@ -90,7 +107,41 @@ local function doneText()
     return HoldThePullDB.doneMessage or finishMessage
 end
 
-local function hold(channel, seconds, markerAttempted, estimateDeadline)
+local function peerRoster(route)
+    local viewer = group.unitFullName("player")
+    if viewer then return group.observeRoster(route, nil, viewer) end
+end
+
+local function rosterFingerprint(route)
+    local members = peerRoster(route)
+    if not members or not members.complete then return end
+    for _, name in ipairs(members) do
+        if name ~= members.viewer and not members.visible[name] then return end
+    end
+    members[#members + 1] = members.viewer
+    table.sort(members)
+    return fingerprint(table.concat(members, "\0"))
+end
+
+local function sameRetryAudience(retry)
+    return group.bannerRoute() == retry.route and channelGroup(retry.route) == retry.audience
+        and rosterFingerprint(retry.route) == retry.roster
+end
+
+local function recordMarker(delivery, route, id, audience, text)
+    delivery.marker = id
+    if route ~= delivery.route then
+        delivery.markerRoute = route
+        delivery.bannerOnly = not text or nil
+    end
+    if route == "INSTANCE_CHAT" then
+        delivery.markerInstance = audience
+        delivery.markerRoster = rosterFingerprint(route)
+        if not audience then delivery.markerGeneration = instanceGeneration end
+    end
+end
+
+local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estimateDeadline)
     local db = HoldThePullDB
     local text, banner = holdOutputs(channel, markerAttempted)
     if not text and not banner then return end
@@ -98,7 +149,7 @@ local function hold(channel, seconds, markerAttempted, estimateDeadline)
         or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
         return nil, nil, estimateDeadline
     end
-    local message = strings.chatHold(seconds)
+    local message = strings.chatHold(chatSeconds)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
@@ -106,45 +157,117 @@ local function hold(channel, seconds, markerAttempted, estimateDeadline)
         return { route = channel, native = true, home = home }
     end
     if text then C_ChatInfo.SendChatMessage(message, text) end
-    local marker, result
+    local delivery = { route = channel, home = home }
+    local result
     if banner then
-        local overlapsDone = text and (message == finishMessage or message == doneText())
-        local id = newMarkerID(GetTime(), channel, overlapsDone and "cd" or "dd", home)
+        local overlapsDone = text == banner and (message == finishMessage or message == doneText())
+        local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
+        local id = newMarkerID(GetTime(), banner, overlapsDone and "cd" or "dd", audience)
+        local payload = "D3:" .. id .. ":" .. (db.bannerCountdown and bannerSeconds or 0)
         local sent
-        sent, result = sendMarker(channel, "D3:" .. id .. ":" .. (db.bannerCountdown and seconds or 0))
-        if sent then marker = id end
+        sent, result = sendMarker(banner, payload)
+        if sent then
+            recordMarker(delivery, banner, id, audience, text)
+        elseif result == 3 or result == 8 then
+            local roster = rosterFingerprint(banner)
+            if roster then
+                pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
+                    audience = channelGroup(banner), text = text }
+                delivery.retry, delivery.retryOnly = true, not text or nil
+            end
+        end
     end
-    if text or marker then return { route = channel, marker = marker, home = home }, result end
+    if text or delivery.marker or delivery.retry then return delivery, result end
     return nil, result
 end
 
-local function interrupt(delivery, channel, paired)
-    if not delivery.chatSent and group.textEnabled(channel) then
-        C_ChatInfo.SendChatMessage(HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage, channel)
-        delivery.chatSent = true
+local function interruptChat(delivery, channel, liveCombat)
+    if delivery.bannerOnly or (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
+    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage)
+        or not group.textEnabled(channel) or not restrictionAllows("InChatMessagingLockdown") then return end
+    local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
+    if liveCombat() == true then pcall(C_ChatInfo.SendChatMessage, message, channel) end
+end
+
+local function retryHold(delivery, active)
+    delivery.retry = nil
+    local retry = pendingRetry
+    if not retry or retry.delivery ~= delivery then return end
+    pendingRetry = nil
+    if not active or not HoldThePullDB.sendBanner or not restrictionAllows("InChatMessagingLockdown")
+        or not sameRetryAudience(retry) then return end
+    if sendMarker(retry.route, retry.payload) then
+        recordMarker(delivery, retry.route, retry.id, retry.audience, retry.text)
+        return true
     end
-    if delivery.marker and (paired or (delivery.home and delivery.home == group.senderHome(channel))) then
-        return sendMarker(channel, "I1:" .. delivery.marker)
+end
+
+local function pairedMarkerRoute(delivery, channel)
+    if not delivery.marker or (not delivery.interrupted and not HoldThePullDB.sendBanner) then return false end
+    local route = delivery.markerRoute or delivery.route
+    if route ~= "INSTANCE_CHAT" then
+        if route == channel and group.homeRosterRoute() == route then return route end
+        return false
     end
-    return delivery.chatSent
+    local member = group.instanceMembership()
+    if member == nil or instanceJoinPending then return end
+    if not member then return false end
+    if knownInstance and delivery.markerInstance then
+        if delivery.markerInstance == knownInstance then return route end
+        return false
+    end
+    -- A reload can lack a join event. Use the original roster until an instance change is observed.
+    local needsRoster = not delivery.markerInstance and delivery.markerGeneration == instanceGeneration
+        or (delivery.markerRestored and not knownInstance and instanceGeneration == 0)
+    if needsRoster and delivery.markerRoster then
+        local roster = rosterFingerprint(route)
+        if not roster then return end
+        if roster == delivery.markerRoster then return route end
+        return false
+    end
+    if delivery.markerInstance and not knownInstance and instanceGeneration == 0 then return end
+    return false
+end
+
+local function finishSeparateBanner(delivery)
+    if not delivery.markerRoute or not restrictionAllows("InChatMessagingLockdown") then return end
+    local route = pairedMarkerRoute(delivery)
+    if route then
+        return sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
+    end
+    if route == false then return false, false end
+end
+
+local function clearInterrupted(delivery, channel)
+    local markerRoute = pairedMarkerRoute(delivery, channel)
+    if not markerRoute and delivery.marker and not delivery.markerRoute
+        and delivery.home and delivery.home == group.senderHome(channel) then
+        markerRoute = channel
+    end
+    if markerRoute then
+        return sendMarker(markerRoute, "I1:" .. delivery.marker)
+    end
+    if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
 local function done(delivery, channel)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
-    if delivery.interrupted then return interrupt(delivery, channel, paired) end
-    local marker = paired and HoldThePullDB.sendBanner and delivery.marker
+    if delivery.interrupted then return clearInterrupted(delivery, channel) end
+    local markerRoute = not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
+    local marker = markerRoute and delivery.marker
     if group.textEnabled(channel) then
         C_ChatInfo.SendChatMessage(doneText(), channel)
-        if marker and holdHasFinishText(marker) then sendMarker(channel, "C1:" .. marker) end
+        if marker and holdHasFinishText(marker) then sendMarker(markerRoute, "C1:" .. marker) end
         return true
     end
     if paired and delivery.native and warningAllowed(channel) then
         C_ChatInfo.SendChatMessage(doneText(), "RAID_WARNING")
         return true
     end
-    if marker then return sendMarker(channel, "F1:" .. marker) end
+    if marker then return sendMarker(markerRoute, "F1:" .. marker) end
+    if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
 local function recipientBannersEnabled()
@@ -157,11 +280,6 @@ end
 -- SavedVariables are account-wide. Bind receipts to the viewer without storing names.
 local function peerKey(home, viewer, sender)
     return fingerprint(home .. "\0" .. viewer .. "\0" .. sender)
-end
-
-local function peerRoster(route)
-    local viewer = group.unitFullName("player")
-    if viewer then return group.observeRoster(route, nil, viewer) end
 end
 
 -- Move live replay deadlines to server time for the save, then back to the new UI clock.
@@ -229,10 +347,11 @@ local function matchSavedPeers(route, enabled, members)
 end
 
 local function rememberPeerHold(sender, id, home, route, now)
-    local recent = recentPeerHolds[sender] or { ids = {} }
+    local history = channelHistory(route)
+    local recent = history[sender] or { ids = {} }
     recent.expires = now + peerBannerGap
     recent.ids[id] = { expires = recent.expires, home = home, route = route }
-    recentPeerHolds[sender] = recent
+    history[sender] = recent
     return recent
 end
 
@@ -242,8 +361,8 @@ local function finishPeerHold(route, sender, receivedRoute)
     holds[route][sender] = nil
 end
 
-local function matchesHold(entry, id)
-    return entry and entry.id == id and (not entry.home or entry.home == knownHome)
+local function matchesHold(entry, id, route)
+    return entry and entry.id == id and (not entry.home or entry.home == channelGroup(route))
 end
 
 local function stillRecent(record, now, route)
@@ -252,7 +371,9 @@ end
 
 local function showPeerHold(route, sender, id, isBreakID, message)
     local now = GetTime()
-    local recent = recentPeerHolds[sender]
+    local history = channelHistory(route)
+    local audience = channelGroup(route)
+    local recent = history[sender]
     if recent then
         if not isBreakID and stillRecent(recent.ready, now, route) then return end
         local count = 0
@@ -266,16 +387,16 @@ local function showPeerHold(route, sender, id, isBreakID, message)
     local previous = holds[route][sender]
     local shown, banner = addon.banner.show(message, false, true)
     if not shown then return end
-    for key, history in pairs(recentPeerHolds) do
-        if now >= history.expires then recentPeerHolds[key] = nil end
+    for key, prior in pairs(history) do
+        if now >= prior.expires then history[key] = nil end
     end
-    recent = rememberPeerHold(sender, id, knownHome, route, now)
+    recent = rememberPeerHold(sender, id, audience, route, now)
     recent.ready = recent.ids[id]
     if previous and not previous.clearOnly then
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
-            restored = previous.home and previous.home ~= knownHome }
+            restored = previous.home and previous.home ~= audience }
     end
-    holds[route][sender] = { id = id, home = knownHome, banner = banner }
+    holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
 local function matchPacket(version, kind, id, route, sender)
@@ -283,14 +404,14 @@ local function matchPacket(version, kind, id, route, sender)
     local entry = holds[route][sender]
     if version then
         if entry and not entry.clearOnly and entry.id == id then return end
-        local recent = recentPeerHolds[sender]
+        local recent = channelHistory(route)[sender]
         if not recent or not stillRecent(recent.ids[id], GetTime(), route) then return route end
-    elseif matchesHold(entry, id) and (kind == "I" or not entry.clearOnly) then
+    elseif matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then
         return route
-    elseif kind == "I" then
+    elseif kind == "I" and route ~= "INSTANCE_CHAT" then
         local other = route == "PARTY" and "RAID" or "PARTY"
         entry = holds[other][sender]
-        if matchesHold(entry, id) and entry.home and entry.banner then return other end
+        if matchesHold(entry, id, other) and entry.home and entry.banner then return other end
     end
 end
 
@@ -302,15 +423,14 @@ local function receive(tag, payload, channel, sender)
     if not version then kind, id = payload:match("^([FCI])1:(%x+)$") end
     local seconds = tonumber(digits)
     id = id and #id <= 32 and (not seconds or seconds <= 3600) and id:lower()
-    local pending = savedPeers and savedPeers.peers
+    local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
     local route = matchPacket(version, kind, id, channel, canonical)
     if not pending and not route then return end
-    if group.homeRosterRoute() ~= channel then return end
-    local unit, fullName = group.rosterMember(canonical, channel)
-    if not unit then return end
+    local fullName, unit = group.rosterMember(canonical, channel)
+    if not fullName then return end
     if pending then
         matchSavedPeers(channel, recipientBannersEnabled(), peerRoster(channel))
         route = matchPacket(version, kind, id, channel, canonical)
@@ -320,7 +440,8 @@ local function receive(tag, payload, channel, sender)
     if version then
         if not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
-        if origin and knownHome and origin ~= homeOrigin(knownHome) then return end
+        local audience = channelGroup(channel)
+        if origin and audience and origin ~= channelOrigin(channel, audience) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
         local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
@@ -354,23 +475,31 @@ local function refreshRecipients()
     if savedPeers and route and route ~= savedPeers.route then savedPeers = nil end
     if route == "LOCAL" then knownHome = nil end
     local pending = savedPeers and savedPeers.peers
-    if not pending and not next(holds.PARTY) and not next(holds.RAID) then return end
+    local activeInstance = next(holds.INSTANCE_CHAT)
+    if not activeInstance and not pending and not next(holds.PARTY) and not next(holds.RAID) then return end
     local enabled = recipientBannersEnabled()
     local members = enabled ~= false and holds[route] and peerRoster(route)
+    local instance = activeInstance and group.instanceMembership()
+    local instanceMembers = instance and enabled ~= false and peerRoster("INSTANCE_CHAT")
     if pending then matchSavedPeers(route, enabled, members) end
     for channel, entries in pairs(holds) do
-        local converted = route and route ~= channel
+        local instanceChannel = channel == "INSTANCE_CHAT"
+        local converted = not instanceChannel and route and route ~= channel
+        local roster = members
+        if instanceChannel then roster = instanceMembers end
+        local audience = channelGroup(channel)
         for sender, entry in pairs(entries) do
             -- An ambiguous or self name is false. Only a missing name in a fully readable roster proves departure.
-            local member = members and members.visible and members.visible[sender]
+            local member = roster and roster.visible and roster.visible[sender]
             local keepBanner = converted and holds[route] and entry.banner and entry.home == knownHome and knownHome
-            if enabled == false or (converted and not keepBanner) or (members and members.complete and member == nil)
-                or (entry.home and knownHome and entry.home ~= knownHome) then
+            if enabled == false or (converted and not keepBanner) or (roster and roster.complete and member == nil)
+                or (instanceChannel and instance == false and not instanceJoinPending)
+                or (entry.home and audience and entry.home ~= audience) then
                 entries[sender] = nil
             elseif converted then
                 -- A live native slot can still be cleared after conversion. Done stays on its original route.
                 entry.clearOnly, entry.showAfterCombat = true, nil
-            elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == knownHome)
+            elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience)
                 and not addon.access.inCombat() then
                 addon.banner.show(finishMessage, true)
                 finishPeerHold(channel, sender)
@@ -393,21 +522,47 @@ local function observeHome(event, category, id)
     else
         return
     end
-    holds = { PARTY = {}, RAID = {} }
+    holds.PARTY, holds.RAID = {}, {}
     savedPeers = nil
+end
+
+local function observeInstance(event, id, member)
+    if member ~= nil then
+        if instanceMember and not member then instanceGeneration = instanceGeneration + 1 end
+        instanceMember = member
+    end
+    if event == "GROUP_LEFT" then
+        if not group.validHomeID(id) or (knownInstance and knownInstance ~= id) then return end
+        knownInstance, instanceJoinPending = nil, nil
+        holds.INSTANCE_CHAT = {}
+        instanceGeneration = instanceGeneration + 1
+    elseif event and group.validHomeID(id) then
+        if knownInstance and knownInstance ~= id then holds.INSTANCE_CHAT = {} end
+        if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
+        knownInstance, instanceJoinPending = id, member ~= true
+    elseif member == true then
+        instanceJoinPending = nil
+    elseif member == false and not instanceJoinPending then
+        knownInstance = nil
+        if next(holds.INSTANCE_CHAT) then holds.INSTANCE_CHAT = {} end
+    end
 end
 
 local function restoreEntry(entry)
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
     if not isSecret(entry.reload) and entry.reload == true and not isSecret(saved) and type(saved) == "table"
-        and group.validHomeID(saved.home) and not isSecret(saved.route) and holds[saved.route]
+        and group.validHomeID(saved.home) and not isSecret(saved.route)
+        and (saved.route == "PARTY" or saved.route == "RAID")
         and not isSecret(saved.peers) and type(saved.peers) == "table" then
         savedPeers = saved
     end
     for _, home in ipairs(entry.homes) do
         if savedPeers and home.route and home.route ~= savedPeers.route then savedPeers = nil end
         observeHome(home.event, home.category, home.id)
+    end
+    for _, instance in ipairs(entry.instances) do
+        observeInstance(instance.event, instance.id, instance.member)
     end
 end
 
@@ -469,15 +624,32 @@ local function onEvent(event, ...)
         receive(...)
         return true
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
-        observeHome(event, ...)
+        local category, id = ...
+        if not isSecret(category) and category == LE_PARTY_CATEGORY_INSTANCE then
+            observeInstance(event, id, group.instanceMembership())
+        else
+            observeHome(event, ...)
+        end
+        if pendingRetry and event == "GROUP_LEFT" and not isSecret(category)
+            and ((pendingRetry.route == "INSTANCE_CHAT" and category == LE_PARTY_CATEGORY_INSTANCE)
+                or (pendingRetry.route ~= "INSTANCE_CHAT" and category == _G.LE_PARTY_CATEGORY_HOME)) then
+            pendingRetry = nil
+        end
+    elseif event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
+        pendingRetry = nil
+        return false
     elseif event ~= "PLAYER_ENTERING_WORLD" and event ~= "PLAYER_REGEN_ENABLED" and event ~= "GROUP_ROSTER_UPDATE"
         and event ~= "LOADING_SCREEN_DISABLED" then
         return false
+    else
+        observeInstance(nil, nil, group.instanceMembership())
     end
+    if pendingRetry and not sameRetryAudience(pendingRetry) then pendingRetry = nil end
     refreshRecipients()
     return false
 end
 
-addon.comms = { hold = hold, done = done,
+addon.comms = { hold = hold, retryHold = retryHold, done = done,
+    interruptChat = interruptChat, finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

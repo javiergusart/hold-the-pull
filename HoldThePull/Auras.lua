@@ -60,6 +60,10 @@ local function mealKind(spell, name)
     return drinks[spell] and "drink" or foods[spell] and "food" or names[name]
 end
 
+local function isMealSpell(spell)
+    return drinks[spell] or foods[spell]
+end
+
 local function classify(aura, observation)
     local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
     local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
@@ -889,6 +893,22 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     return readable and (complete or tracked.removed), readable
 end
 
+local function allowsCombatAction(now, tracked, expiry)
+    local _, _, _, _, _, _, current = scanAuras(now)
+    if expiry and now >= expiry then
+        -- Past the last known end, only a readable, unexpired meal can establish a renewal.
+        for _, ids in pairs(current.refillIDs) do
+            for id in pairs(ids) do
+                if current.expires and current.expires[id] then return true end
+            end
+        end
+        return false
+    end
+    if not current.expired or current.live or not current.complete or current.missingIdentity then return true end
+    local _, readable = observeEnd(tracked, current, false)
+    return not readable
+end
+
 local function observeDrinkSpells(previous, slots, expired, unclear)
     if not (slots and slots[1]) and not (unclear and previous) then return end
     local observed, count = {}, 0
@@ -1243,6 +1263,8 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { mealPrefix = mealPrefix, allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
+addon.auras = { mealPrefix = mealPrefix, isMealSpell = isMealSpell, allowsCombatAction = allowsCombatAction,
+    allVisible = allVisible,
+    matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

@@ -2,7 +2,7 @@ local loadAddon = dofile("tests/load-addon.lua")
 local settings = dofile("tests/settings-api.lua")
 local secret = {}
 local frameTime = 1 / 60
-local hold = "Hold the pull, eating/drinking (food/mana break)."
+local hold = "Hold the pull. Eating or drinking."
 local done = "Done eating/drinking."
 
 local function record(list)
@@ -126,7 +126,14 @@ local function client(db, change, startup)
         LE_PARTY_CATEGORY_HOME = 1,
         LE_PARTY_CATEGORY_INSTANCE = 2,
         GetNumGroupMembers = function() return 3 end,
+        GetHomePartyInfo = function() return w.homeNames end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
+        UnitGUID = function(unit) if w.roster[unit] then return unit end end,
+        C_PartyInfo = { IsGUIDInGroup = function(guid, category)
+            assert(category == 2)
+            return w.api.IsInGroup(category) == true
+                and (not w.instanceTokens or w.instanceTokens[guid] == true)
+        end },
         UnitName = unitName,
         GetUnitName = getUnitName,
         NameUtil = { GetUnitFirstName = function(unit) return (unitName(unit)) end },
@@ -231,8 +238,10 @@ local function client(db, change, startup)
                 w.chatTimes[#w.chat] = w.now
             end,
             SendAddonMessage = function(prefix, payload, channel)
-                local allowed = prefix == "HoldPull" and (channel == "PARTY" or channel == "RAID")
-                    and channel == w.group and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
+                local validChannel = ((channel == "PARTY" or channel == "RAID") and channel == w.group)
+                    or (channel == "INSTANCE_CHAT" and w.api.IsInGroup(2) == true)
+                local allowed = prefix == "HoldPull" and validChannel
+                    and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 if w.markerFailure then return w.markerFailure(payload, channel) end

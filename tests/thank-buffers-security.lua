@@ -50,6 +50,163 @@ end
 
 local combat = client.setCombat
 
+local casterGUID, playerGUID = "Player-1-00000001", "Player-1-00000002"
+local function playerInfo(name)
+    return "Priest", "PRIEST", "Human", "Human", 2, name, "TestRealm"
+end
+
+local function mockGUIDLookups(w, overrides)
+    local calls = {}
+    local function mock(name, read)
+        local override = overrides and overrides[name]
+        if override == false then return end
+        read = override or read
+        return function(...)
+            calls[#calls + 1] = name
+            return read(...)
+        end
+    end
+    local api = w.api
+    api.C_UnitAuras.GetAuraCasterGUID = mock("GetAuraCasterGUID", function(unit, id)
+        assert(unit == "player" and id == 20)
+        return casterGUID
+    end)
+    api.C_PlayerInfo.GUIDIsPlayer = mock("GUIDIsPlayer", function(guid)
+        assert(guid == casterGUID)
+        return true
+    end)
+    api.UnitGUID = mock("UnitGUID", function(unit)
+        assert(unit == "player")
+        return playerGUID
+    end)
+    api.GetPlayerInfoByGUID = mock("GetPlayerInfoByGUID", function(guid)
+        assert(guid == casterGUID)
+        return playerInfo("Lin")
+    end)
+    api.UnitNameFromGUID = mock("UnitNameFromGUID", function(guid)
+        assert(guid == casterGUID)
+        return "Paz", client.secret
+    end)
+    return calls
+end
+
+test("a missing source resolves the sixth player info result and shares the unit-source cooldown", function()
+    local w = world()
+    local calls = mockGUIDLookups(w)
+    added(w, timedBuff(nil, 1243, 20))
+    expect(w.emotes, "THANK Lin")
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
+
+    added(w, timedBuff("target", 1243, 20))
+    expect(w.emotes, "THANK Lin")
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
+end)
+
+test("a secret source falls back to the first GUID name result and queues the thank in combat", function()
+    local w = world()
+    local calls = mockGUIDLookups(w, { GetPlayerInfoByGUID = function() return end })
+    local aura = timedBuff(client.secret, 1243, 20)
+    w.auras = { aura }
+    combat(w, true)
+    updated(w, 20)
+    expect(w.emotes)
+    expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
+
+    w.auras = {}
+    combat(w, false)
+    expect(w.emotes, "THANK Paz")
+end)
+
+test("readable sources use their unit names and skip GUID lookups even when their names are unavailable", function()
+    local w = world()
+    local calls = mockGUIDLookups(w)
+    added(w, timedBuff("focus", 1243, 20))
+    expect(w.emotes, "THANK Paz Other")
+    w.roster.target = nil
+    added(w, timedBuff("target", 1243, 20))
+    w:nextFrame()
+    expect(w.emotes, "THANK Paz Other")
+    expect(calls)
+end)
+
+test("GUID resolution requires a readable aura ID and an eligible aura", function()
+    local w = world()
+    local calls = mockGUIDLookups(w)
+    local harmful = timedBuff(nil, 1243, 20)
+    harmful.isHelpful = false
+    local passive = timedBuff(nil, 1243, 20)
+    passive.expirationTime = 0
+    added(w, timedBuff(nil, 1243), timedBuff(nil, 1243, client.secret), timedBuff(nil, 1243, 0),
+        timedBuff(nil, 7294, 20), harmful, passive)
+    w:nextFrame()
+    expect(calls)
+    expect(w.emotes)
+end)
+
+test("GUID resolution stops at the first unavailable or ineligible identity check", function()
+    local function noResult() end
+    local checks = {
+        { "GetAuraCasterGUID", { noResult } },
+        { "GUIDIsPlayer", { noResult, function() return false end, function() return "true" end } },
+        { "UnitGUID", { noResult, function() return "" end, function() return casterGUID end } },
+    }
+    local expected = {}
+    for _, check in ipairs(checks) do
+        local api, rejected = check[1], check[2]
+        expected[#expected + 1] = api
+        for _, unavailable in ipairs(unavailableAPIs) do rejected[#rejected + 1] = unavailable end
+        for _, replacement in ipairs(rejected) do
+            local w = world()
+            local calls = mockGUIDLookups(w, { [api] = replacement })
+            added(w, timedBuff(nil, 1243, 20))
+            w:nextFrame()
+            local count = replacement == false and #expected - 1 or #expected
+            expect(calls, unpack(expected, 1, count))
+            expect(w.emotes)
+        end
+    end
+end)
+
+test("GUID name lookup falls back from invalid names and requires a valid name before thanking", function()
+    local w = world()
+    for _, invalid in ipairs({ false, "", client.secret, w.api.UNKNOWNOBJECT, "Lin\n" }) do
+        local name = invalid or nil
+        local calls = mockGUIDLookups(w, {
+            GetPlayerInfoByGUID = function() return playerInfo(name) end,
+            UnitNameFromGUID = function() return name, "TestRealm" end,
+        })
+        added(w, timedBuff(nil, 1243, 20))
+        w:nextFrame()
+        expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
+        expect(w.emotes)
+    end
+
+    mockGUIDLookups(w, { GetPlayerInfoByGUID = false, UnitNameFromGUID = false })
+    added(w, timedBuff(nil, 1243, 20))
+    expect(w.emotes)
+    mockGUIDLookups(w, { GetPlayerInfoByGUID = function() return playerInfo(client.secret) end })
+    added(w, timedBuff(nil, 1243, 20))
+    expect(w.emotes, "THANK Paz")
+end)
+
+test("a failed GUID lookup creates no new combat recheck for a missing source", function()
+    local w = world()
+    local calls = mockGUIDLookups(w, { GetAuraCasterGUID = unavailableAPIs[2] })
+    local aura = timedBuff(nil, 1243, 20)
+    w.auras = { aura }
+    combat(w, true)
+    added(w, aura)
+    expect(calls, "GetAuraCasterGUID")
+    expect(w.emotes)
+
+    aura.sourceUnit = "target"
+    combat(w, false)
+    w:nextFrame()
+    expect(w.emotes)
+    updated(w, 20)
+    expect(w.emotes, "THANK Lin")
+end)
+
 local function restrictedUpdate(w, ...)
     local api = w.api.C_UnitAuras
     local lookup = api.GetAuraDataByAuraInstanceID
@@ -511,6 +668,29 @@ test("the caster cooldown starts at the combat-end attempt even when the API ret
     expect(times, 30, 30, 330)
 end)
 
+test("a later buff can retry after THANK throws and a return with no value starts the cooldown", function()
+    local w = world()
+    local performEmote = w.api.C_ChatInfo.PerformEmote
+    w.api.C_ChatInfo.PerformEmote = function() error("restricted") end
+    added(w, buff("target", 1243, 1))
+    expect(w.emotes)
+    assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+
+    w:advance(15)
+    w.api.C_ChatInfo.PerformEmote = function(emote, name)
+        performEmote(emote, name)
+    end
+    added(w, buff("target", 1243, 2))
+    expect(w.emotes, "THANK Lin")
+    assert(w.api.HoldThePullDB.thankBufferServerCooldowns.lin == w.serverNow)
+    w:advance(299)
+    added(w, buff("target", 1243, 3))
+    expect(w.emotes, "THANK Lin")
+    w:advance(1)
+    added(w, buff("target", 1243, 4))
+    expect(w.emotes, "THANK Lin", "THANK Lin")
+end)
+
 test("expired combat entries neither delay fresher casters nor start a cooldown", function()
     local w = world()
     w.combat = true
@@ -825,7 +1005,7 @@ test("three refreshed casters stay on their original five-minute cooldowns", fun
     expect(times, 0, 0, 0, 300, 300, 300)
 end)
 
-test("reload retains failed caster attempts and discards unattempted combat entries", function()
+test("reload retains cooldowns after a false emote return and discards unattempted combat entries", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
     w.roster.target = { "Lin", "Vale" }
     w.emoteResult = false
@@ -1048,4 +1228,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 58)
+report("Thank Buffers security scenarios", 66)

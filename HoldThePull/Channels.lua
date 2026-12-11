@@ -60,11 +60,26 @@ local function homeRosterRoute()
     if instanceMembership() == false then return groupRoute(true) end
 end
 
+local function bannerRoute()
+    local instance = instanceMembership()
+    if instance == nil then return end
+    if instance then
+        local inside = IsInInstance and readableBoolean(IsInInstance())
+        if inside == nil then return end
+        if inside then return "INSTANCE_CHAT" end
+    end
+    local home = homeRosterRoute()
+    if chatSettings[home] then return home end
+end
+
 local function validHomeID(id)
     return not isSecret(id) and type(id) == "string" and #id > 0 and #id <= 128
 end
 
 local function updateInstanceDelivery(delivery, joined)
+    if delivery and delivery.markerRoster and (not delivery.markerInstance or delivery.markerInstance ~= joined) then
+        delivery.markerRoster = nil
+    end
     if delivery and delivery.route == "INSTANCE_CHAT" then
         delivery.away = not joined or joined ~= delivery.instance or nil
         return true
@@ -320,7 +335,7 @@ local function displayName(unit, full)
         or readNameAPI(C_PlayerInfo and C_PlayerInfo.ShouldDisplaySurname) == true
     if showFull and full then return full end
 
-    local first = validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
+    local first = unit and validName(readNameAPI(NameUtil and NameUtil.GetUnitFirstName, unit))
     if showFull then return first end
     if first and full and first ~= full then return first end
     local name = first or full
@@ -357,15 +372,60 @@ local function slotName(prefix, index)
     return name and name:lower(), unit, name
 end
 
+local function senderKey(sender)
+    if not validName(sender) then return end
+    if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
+    return sender and sender:lower()
+end
+
+local function bannerRoster(channel)
+    local instance = instanceMembership()
+    if instance == nil then return end
+    if channel ~= "INSTANCE_CHAT" then
+        if homeRosterRoute() ~= channel then return end
+        if not instance then return rosterSlots(channel) end
+        local count = GetNumGroupMembers and GetNumGroupMembers(_G.LE_PARTY_CATEGORY_HOME)
+        local names = readNameAPI(GetHomePartyInfo)
+        if isSecret(count) or type(count) ~= "number" or count % 1 ~= 0 or count < 1
+            or count > (channel == "RAID" and 40 or 5) or type(names) ~= "table" or #names ~= count - 1 then return end
+        return count, nil, count - 1, names
+    end
+    if not instance then return end
+    local count = rosterSlots(channel)
+    -- Use the active slots and check category membership before trusting a name.
+    if count then
+        local raid = readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE))
+        if raid ~= nil then return count, raid and "raid" or "party", raid and count or count - 1 end
+    end
+end
+
+local function bannerSlot(channel, prefix, index, names)
+    if names then
+        local name = names[index]
+        return senderKey(name), nil, validName(name)
+    end
+    local unit = prefix .. index
+    if channel == "INSTANCE_CHAT" then
+        local guid = readNameAPI(UnitGUID, unit)
+        local inGroup = C_PartyInfo and C_PartyInfo.IsGUIDInGroup
+        if type(guid) ~= "string" or guid == "" or readNameAPI(inGroup, guid, LE_PARTY_CATEGORY_INSTANCE) ~= true then
+            return
+        end
+    end
+    return slotName(prefix, index)
+end
+
 local function observeRoster(channel, previous, viewer)
     if not chatSettings[channel] and channel ~= "INSTANCE_CHAT" then return end
-    local count, prefix, slots = rosterSlots(channel)
+    local count, prefix, slots, names
+    if viewer then count, prefix, slots, names = bannerRoster(channel)
+    else count, prefix, slots = rosterSlots(channel) end
     if not count then return previous, false end
-    if not prefix then return { count = count }, not previous or previous.count ~= count end
+    if not slots then return { count = count }, not previous or previous.count ~= count end
     local visible = {}
     local members = { count = count, complete = true }
     for index = 1, slots do
-        local key = slotName(prefix, index)
+        local key = bannerSlot(channel, prefix, index, names)
         if key then
             local unique = visible[key] == nil
             if unique then members[#members + 1] = key end
@@ -376,6 +436,7 @@ local function observeRoster(channel, previous, viewer)
     end
     if viewer then
         members.viewer, members.visible = viewer:lower(), visible
+        members.complete = members.complete and #members == slots
         visible[members.viewer] = false
     end
     if previous and previous.count == count then
@@ -391,32 +452,27 @@ local function observeRoster(channel, previous, viewer)
     return members, true
 end
 
-local function senderKey(sender)
-    if not validName(sender) then return end
-    if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
-    return sender and sender:lower()
-end
-
 local function rosterMember(key, channel)
     local viewer = unitFullName("player")
     if not viewer or key == viewer:lower() then return end
-    local _, prefix, slots = rosterSlots(channel)
-    if not prefix then return end
+    local _, prefix, slots, names = bannerRoster(channel)
+    if not slots then return end
     local unit, fullName, unresolved
     for index = 1, slots do
-        local candidate, token, name = slotName(prefix, index)
+        local candidate, token, name = bannerSlot(channel, prefix, index, names)
         if not candidate then
             unresolved = true
         elseif candidate == key then
-            if unit then return end
+            if fullName then return end
             unit, fullName = token, name
         end
     end
-    if unit then return unit, fullName end
+    if fullName then return fullName, unit end
     if not unresolved then return false end
 end
 
-addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, textEnabled = textEnabled,
+addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, bannerRoute = bannerRoute,
+    textEnabled = textEnabled,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,

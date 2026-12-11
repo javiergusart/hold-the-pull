@@ -2895,7 +2895,7 @@ local function relayMarkers(sender, peer, at, relayed)
     return #sender.markers
 end
 
-local peerHold = "Hold the pull. Mira is eating/drinking."
+local peerHold = "Hold the pull. Mira is eating or drinking."
 
 local function expectPeerFinish(peer)
     expect(peer.warnings, peerHold, done)
@@ -3166,7 +3166,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 local relayed = relayMarkers(w, peer, w.now, 0)
                 local seconds = evidence == "both visible" and 29 or 2
                 local label = evidence == "hidden Drink" and peerHold
-                    or ("Hold the pull. Mira is eating/drinking, ready in about %ds."):format(seconds)
+                    or ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds)
                 expect(peer.warnings, label)
                 w:heal(100)
                 if evidence == "Food only" then clearAurasNextFrame(w) end
@@ -3441,7 +3441,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         w:power(100)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
-        expect(peer.warnings, "Hold the pull. Mira is eating/drinking, ready in about 14s.", done)
+        expect(peer.warnings, "Hold the pull. Mira is eating or drinking, ready in about 14s.", done)
         expect(peer.sounds, 8959)
     end)
 
@@ -3467,7 +3467,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 local peer = markerRecipient(route)
                 relayMarkers(w, peer, w.now, 0)
                 if id == 11 then
-                    expect(peer.warnings, "Hold the pull. Mira is eating/drinking, ready in about 5s.")
+                    expect(peer.warnings, "Hold the pull. Mira is eating or drinking, ready in about 5s.")
                     expect(peer.sounds, 8959)
                 else
                     expect(peer.warnings)
@@ -3950,7 +3950,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
 
                 local seconds = scenario.seconds
                 local warning = seconds == 0 and peerHold
-                    or ("Hold the pull. Mira is eating/drinking, ready in about %ds."):format(seconds)
+                    or ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds)
                 local peer = markerRecipient(route)
                 local relayed = relayMarkers(w, peer, w.now, 0)
                 expect(peer.warnings, warning)
@@ -4487,7 +4487,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             manaAfter(w, 0.125, 62)
             local peer = markerRecipient(route)
             local relayed = relayMarkers(w, peer, w.now, 0)
-            local warning = "Hold the pull. Mira is eating/drinking, ready in about " .. scenario.seconds .. "s."
+            local warning = "Hold the pull. Mira is eating or drinking, ready in about " .. scenario.seconds .. "s."
             expect(peer.warnings, warning)
             expect(peer.sounds, 8959)
             if scenario.name == "distinct high-mana Drink" then
@@ -4516,6 +4516,49 @@ test("a raw expiration field alone provides no estimate", function()
     assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
 
+test("Time to Full uses the drink's unrounded projection before adding a chat estimate", function()
+    for _, bannerCountdown in ipairs({ false, true }) do
+        for _, case in ipairs({
+            { mana = 50, expires = 7 },
+            { mana = 50, expires = 7.125, chatSeconds = 6 },
+            { mana = 46, expires = 7.625, chatSeconds = 7 },
+        }) do
+            local w = new({ bannerCountdown = bannerCountdown }, function(world) world.mana = case.mana - 10 end)
+            w:buffs(w:drink(1, case.expires))
+            manaAfter(w, 0.25, case.mana - 5)
+            expectQuiet(w)
+            expect(w.warnings)
+            manaAfter(w, 0.625, case.mana)
+            local suffix = case.chatSeconds and (" (ready in about %ds)"):format(case.chatSeconds) or ""
+            expect(w.chat, partyHold .. suffix)
+            expect(w.chatTimes, 0.875)
+            local bannerSeconds = bannerCountdown and 6 or 0
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:" .. bannerSeconds .. "$"))
+            local warning = bannerCountdown and "Hold the pull. Mira is eating or drinking, ready in about 6s."
+                or "Hold the pull. Mira is eating or drinking."
+            expect(w.warnings, warning)
+        end
+    end
+end)
+
+test("Time to Full requires both resources to reach full on a mixed meal", function()
+    for _, limited in ipairs({ "drink", "food", "neither", "already full" }) do
+        local w = new(nil, function(world) world.mana = 40 end)
+        local drink = w:drink(1, limited == "drink" and 7 or 20)
+        local food = w:food(2, (limited == "food" or limited == "already full") and 1.875 or 20)
+        w:buffs(drink, food)
+        healthAfter(w, 0.125, 85)
+        manaAfter(w, 0.125, 45)
+        healthAfter(w, 0.5, limited == "already full" and 100 or 90)
+        expectQuiet(w)
+        manaAfter(w, 0.125, 50)
+        local reachesFull = limited == "neither" or limited == "already full"
+        expect(w.chat, partyHold .. (reachesFull and " (ready in about 6s)" or ""))
+        expect(w.chatTimes, 0.875)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:6$"))
+    end
+end)
+
 for _, case in ipairs({
     { name = "party text", settings = { sendBanner = false } },
     { name = "instance text", group = "INSTANCE_CHAT" },
@@ -4528,7 +4571,7 @@ for _, case in ipairs({
     { name = "party text without addon send results",
         configure = function(w) w.api.Enum.SendAddonMessageResult = nil end },
     { name = "party text with no room for an ETA", defaultTiming = true,
-        settings = { sendBanner = false, message = string.rep("x", 255) } },
+        settings = { sendBanner = false, message = "Hold the pull. " .. string.rep("x", 240) } },
 }) do
     property("MEAL-SHORT a short drink announces Hold and Done through " .. case.name, function(draw)
         local group, settings = case.group or "PARTY", case.settings or {}
@@ -4597,7 +4640,7 @@ test("a banner-only drink keeps gains within the deadline when its route opens l
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         local peer = markerRecipient("PARTY")
         local count = relayMarkers(w, peer, w.now, 0)
-        local warning = secondAt == 1 and "Hold the pull. Mira is eating/drinking, ready in about 7s." or peerHold
+        local warning = secondAt == 1 and "Hold the pull. Mira is eating or drinking, ready in about 7s." or peerHold
         expect(peer.warnings, warning)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, count)
@@ -4812,9 +4855,12 @@ for _, scenario in ipairs({
         w:power(61)
         w:advance(3)
         if scenario.qualifies then
-            local seconds = scenario.hiddenZone and 0
-                or math.min(math.floor(39 * (gainAt - 1.25) + 0.5), math.floor(cap - gainAt))
-            local text = seconds > 0 and (" (ready in about %ds)"):format(seconds) or ""
+            local projected = 39 * (gainAt - 1.25)
+            local rounded = math.floor(projected + 0.5)
+            local remaining = cap - gainAt
+            local seconds = scenario.hiddenZone and 0 or math.min(rounded, math.floor(remaining))
+            local text = not scenario.hiddenZone and rounded > 0 and projected <= remaining
+                and (" (ready in about %ds)"):format(rounded) or ""
             assert(w.chat[#w.chat] == partyHold .. text)
             assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:" .. seconds .. "$"))
         else
@@ -5112,4 +5158,4 @@ test("opting into raid warnings can send Hold while the fallback banner waits fo
 end)
 
 
-report("Drink and food scenarios", 623)
+report("Drink and food scenarios", 625)

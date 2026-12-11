@@ -7,14 +7,6 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
 }
 files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
-files["HoldThePull/Fortitude.lua"].read_globals = {
-    "HoldThePullDB", "CompactPartyFrame", "PartyFrame", "UIParent", "GameTooltip",
-    "GetTime", "C_Timer.After",
-    "CreateFrame", "InCombatLockdown", "hooksecurefunc", "UnitGUID", "IsInGroup", "IsInRaid",
-    "UnitIsVisible", "UnitIsConnected", "UnitInRange", "C_Secrets.ShouldAurasBeSecret",
-    "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
-    "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_UnitAuras.GetUnitAuraBySpellID", "C_UnitAuras.GetBuffDataByIndex",
-}
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
@@ -24,7 +16,8 @@ files["HoldThePull/WhatsNew.lua"].read_globals = {
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
     "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
-    "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "GetHomePartyInfo", "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
+    "UnitGUID", "C_PartyInfo.IsGUIDInGroup",
     "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
     "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
     "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
@@ -46,12 +39,13 @@ files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePu
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendChatMessage",
-    "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted",
+    "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted", "LE_PARTY_CATEGORY_INSTANCE",
 }
 files["HoldThePull/ThankBuffers.lua"].globals = { "HoldThePullDB.thankBufferCooldowns", "HoldThePullDB.thankBufferServerCooldowns" }
 files["HoldThePull/ThankBuffers.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "GetNormalizedRealmName", "UnitName", "UnitIsUnit",
     "UnitIsPlayer", "UnitIsOwnerOrControllerOfUnit", "C_ChatInfo.PerformEmote", "C_UnitAuras.GetAuraDataByAuraInstanceID",
+    "C_UnitAuras.GetAuraCasterGUID", "C_PlayerInfo.GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
     "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",
