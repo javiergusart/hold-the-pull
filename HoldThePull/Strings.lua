@@ -102,7 +102,7 @@ enUS.sections = {
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " Skips battlegrounds and ignores buffs from nearby auras and totems."
-                .. " If /thank gives an error, Thank Buffers can try again on the next buff from that player."
+                .. " If Thank Buffers gets an error, it can try again the next time that player buffs you."
                 .. " Thank Buffers can look up the caster when a buff doesn't name the player directly." },
     },
 }

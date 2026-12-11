@@ -51,7 +51,7 @@ The addon checks incoming banners against the group they were sent to, even when
 
 Incoming break banners stay quiet and hidden during combat. A break banner can clear quietly after an interruption. If group chat is off, a normal finish can use the same banner or raid warning as the start. A groupmate can see a silent finish banner if their addon remembers the break. That banner can wait until combat ends.
 
-If you switch groups, the addon can remember up to 40 pending finishes from earlier breaks. If the addon still can’t identify your original group after you visit more than 40 other groups, that finish stays quiet.
+If you switch groups, the addon can remember up to 40 pending finishes from earlier breaks. If the addon can’t identify your original party or raid, its finish stays quiet once it recognizes 41 other regular parties or raids you’ve joined.
 
 If you leave before your break ends, the normal Done message can wait until you rejoin the group in a zone with alerts on. Each group you told about the break can hear when it ends normally. If a party becomes a raid or a raid becomes a party, turn on chat for the new group type to send that message.
 
@@ -111,7 +111,7 @@ Left-click the minimap button or Addon Compartment shortcut to open Settings. Ri
 
 Turn on **Thank Buffers** under **Extras** to try `/thank` when another player buffs you. It can run with break alerts off for the zone. If `/thank` returns without an error, the addon waits at least five minutes before trying again for that player. During combat it can remember a caster for up to 30 seconds and try again when combat ends.
 
-If /thank gives an error, Thank Buffers can try again on the next buff from that player.
+If Thank Buffers gets an error, it can try again the next time that player buffs you.
 Thank Buffers can look up the caster when a buff doesn't name the player directly.
 
 ## See your Fortitude on raid-style frames

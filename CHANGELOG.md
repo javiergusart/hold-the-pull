@@ -20,7 +20,7 @@
 - If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
 - If WoW blocks your Interrupted message, it stays quiet after the fight.
 - Pending finish messages could build up as you switched groups. The addon now remembers up to 40 finishes from earlier breaks.
-- If the addon still can’t identify your original group after you visit more than 40 other groups, that finish stays quiet.
+- If the addon can’t identify your original party or raid, its finish stays quiet once it recognizes 41 other regular parties or raids you’ve joined.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 - Include Time to Full could give the time left on your buff even when you needed longer to reach full. Your group now gets the usual break message without an estimate in that case.
 
@@ -28,7 +28,7 @@
 
 - Removed Show Fortitude Icon. To see your own Fortitude on raid-style frames, open Edit Mode, then Cooldown Settings. On the Group Buffs tab, right-click Fortitude under Not Displayed and move it to Group Frame Buffs.
 - The Thank Buffers tooltip puts the battleground reminder before the list of buffs it ignores.
-- If Thank Buffers gets an error when it tries to thank someone, it can try again the next time that player buffs you.
+- If Thank Buffers gets an error, it can try again the next time that player buffs you.
 - Thank Buffers can look up the caster when a buff doesn't name the player directly.
 
 ## v1.1.0
