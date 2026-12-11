@@ -19,11 +19,25 @@ local function cleanEditorDraft(row, text)
     return strings.cleanMessage(key, text, "editor")
 end
 
+local function layoutEditor(editor, showPrefix)
+    local prefix = editor.HoldPrefix
+    if showPrefix and not prefix then
+        prefix = editor:CreateFontString(nil, "ARTWORK", "ChatFontNormal")
+        prefix:SetPoint("LEFT")
+        prefix:SetText(strings.holdPrefix:sub(1, -2))
+        prefix:SetWidth(0)
+        editor.HoldPrefix = prefix
+    end
+    if prefix then prefix:SetShown(showPrefix) end
+    editor:SetTextInsets(showPrefix and prefix:GetStringWidth() + 4 or 0, 0, 0, 0)
+end
+
 HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 
 function HoldThePullMessageControlMixin:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
     local key = self.data.messageKey
+    layoutEditor(self.Editor, key == "message")
     self.Editor:SetMaxBytes(strings.chatVisibleBytes)
     self:SetTooltipFunc(function()
         local label, description = unpack(L.options[key])

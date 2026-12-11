@@ -14,7 +14,7 @@ local function property(name, cases, run)
 end
 
 local function banner(name)
-    return "Hold the pull. " .. name .. " is eating or drinking."
+    return "Hold the pull, " .. name .. " is eating/drinking."
 end
 
 -- PR #3. Deliver the sender's actual wire messages to a second client.
@@ -341,6 +341,54 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
     end
 end)
 
+test("Group Chat Line keeps its opening visible while editing, clearing and resetting the suffix", function()
+    local w = client.new({ chatTime = false })
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local editor = row.Editor
+    local prefix = check(editor.fontStrings[1], "missing fixed opening")
+    check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
+    check(prefix.layer == "ARTWORK" or prefix.layer == "OVERLAY")
+    local function checkLine(suffix)
+        check(prefix.shown and prefix.text == "Hold the pull,")
+        check(editor:GetText() == suffix)
+    end
+    checkLine("eating/drinking.")
+    editor:SetFocus()
+    editor:TypeText("wait for mana.")
+    checkLine("wait for mana.")
+    editor:ClearFocus()
+    check(row:GetSetting():GetValue() == "Hold the pull, wait for mana.")
+    editor:SetFocus()
+    editor:TypeText("")
+    editor:ClearFocus()
+    checkLine("")
+    w:buffs(w:drink())
+    expect(w.chat, "PARTY Hold the pull.")
+    row.Reset:Click()
+    checkLine("eating/drinking.")
+    check(row:GetSetting():GetValue() == client.hold)
+end)
+
+test("reused message rows reserve the measured opening width only for Group Chat Line", function()
+    local w = client.new()
+    local group = settings.findRow(w.option, "Group Chat Line")
+    local row = settings.createMessageRow(w.api, group)
+    local editor = row.Editor
+    local prefix = check(editor.fontStrings[1])
+    expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
+    for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line" }) do
+        row:Release()
+        row:Init(settings.findRow(w.option, name))
+        check(not prefix.shown and editor:GetText() == row:GetSetting():GetValue())
+        expect(editor.insets, 0, 0, 0, 0)
+        row:Release()
+        editor.glyphWidth = editor.glyphWidth + 1
+        row:Init(group)
+        check(#editor.fontStrings == 1 and prefix.shown and editor:GetText() == "eating/drinking.")
+        expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
+    end
+end)
+
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
@@ -350,11 +398,11 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
         local text
         w.api.Settings.InitTooltip = function(_, body) text = body end
         row.tooltipFunc()
-        check(text == init.data.tooltip .. "\n\nHold the pull. " .. message)
+        check(text == init.data.tooltip .. "\n\nHold the pull, " .. message)
     end
     local recycled = settings.createMessageRow(w.api, init)
     recycled:Release()
-    w:set("message", "Hold the pull. " .. changed)
+    w:set("message", "Hold the pull, " .. changed)
     client.setCombat(w, true)
     local fresh = settings.createMessageRow(w.api, init)
     preview(fresh, changed)
@@ -576,4 +624,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 250)
+report("Group properties (seed " .. seed .. ")", 252)

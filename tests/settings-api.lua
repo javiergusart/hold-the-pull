@@ -138,6 +138,22 @@ local function createMessageRow(env, initializer)
         OnEditFocusGained = editorHandler("OnEditFocusGained"),
         OnEditFocusLost = editorHandler("OnEditFocusLost"),
         OnTextChanged = editorHandler("OnTextChanged"),
+        fontStrings = {},
+        glyphWidth = 6,
+        CreateFontString = function(editor, _, layer, font)
+            local label = { layer = layer, font = font, shown = true }
+            function label:SetPoint(point) self.point = point end
+            function label:SetText(text) self.text = text end
+            function label:SetWidth(width) self.width = width end
+            function label:SetShown(shown) self.shown = shown end
+            function label:GetStringWidth()
+                assert(self.width == 0 and self.font and self.text)
+                return #self.text * editor.glyphWidth
+            end
+            editor.fontStrings[#editor.fontStrings + 1] = label
+            return label
+        end,
+        SetTextInsets = function(self, ...) self.insets = { ... } end,
         SetText = function(self, text)
             self.text = text
             self.textWrites = (self.textWrites or 0) + 1
