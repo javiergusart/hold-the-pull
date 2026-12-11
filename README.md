@@ -70,8 +70,6 @@ Under **Chat**, edit the words after the fixed `Hold the pull.` prefix in **Grou
 
 Left-click the minimap button or Addon Compartment shortcut to open Settings. Right-click either to toggle new alerts. The Addon Compartment is the numbered list below the minimap's day/night icon. When you turn off its shortcut, it stays available until `/reload`.
 
-Your break message starts with “Hold the pull.” If those words appear twice after you upgrade, remove the extra opening from **Group Chat Line**.
-
 <details>
 <summary>All settings and their defaults</summary>
 
@@ -126,6 +124,7 @@ To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group 
 
 ## What's new in 1.2.0
 
+- On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become “Hold the pull. Quick drink.” **Group Chat Line** keeps the words after the opening.
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
 - If a fight starts during your break, your group can now get your Interrupted message the first time you move or cast a spell while you're still in combat. Food and drink spells don't count.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.

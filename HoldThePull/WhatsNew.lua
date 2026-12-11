@@ -11,11 +11,11 @@ local changes = {
         "On upgrade, Announce When Interrupted starts with your Announce When Done setting. Both start on"
             .. " for new installs." },
     { "Improved",
-        "Your break message starts with “Hold the pull.” If those words appear twice after you upgrade,"
-            .. " remove the extra opening from Group Chat Line.",
         "Settings and slash help use clearer wording. The Show in Addon Compartment tooltip tells you"
             .. " where to find the shortcut." },
     { "Fixed",
+        "On upgrade, “Hold the pull—Quick drink.” and “Hold the pullQuick drink.” both become"
+            .. " “Hold the pull. Quick drink.” Group Chat Line keeps the words after the opening.",
         "Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.",
         "If WoW asks the addon to slow down, it can try sending your break banner once more about a second later.",
         "If a fight starts during your break, your group can now get your Interrupted message the first time"
