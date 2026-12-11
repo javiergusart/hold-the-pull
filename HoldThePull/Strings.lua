@@ -144,6 +144,8 @@ local legacySeparators = {
 }
 
 local function legacySuffixStart(suffix, lastLetter)
+    local nextOpening = suffix:lower():find("hold the pull", 1, true)
+    if nextOpening and not suffix:sub(1, nextOpening - 1):find("[^%p%s]") then return nextOpening end
     local pos = 1
     while true do
         local nextPos = suffix:match("^[%s.,!?:;]+()", pos)
@@ -153,7 +155,7 @@ local function legacySuffixStart(suffix, lastLetter)
             local nextByte = suffix:sub(pos + 1, pos + 1)
             -- Preserve negative numbers and word-internal hyphens, such as "pull-up".
             if nextByte:match("%d") then break end
-            if pos == 1 and nextByte:match("%a") and not suffix:match("^%-%u%l") then return end
+            if pos == 1 and nextByte:match("[%a\194-\244]") then return end
             pos = pos + 1
         else
             local char, afterChar = suffix:match("^([\194-\244][\128-\191]+)()", pos)
@@ -163,7 +165,6 @@ local function legacySuffixStart(suffix, lastLetter)
     end
     if pos > 1 then return pos end
 
-    if suffix:lower():find("hold the pull", 1, true) == 1 then return 1 end
     local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
     -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
     if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
