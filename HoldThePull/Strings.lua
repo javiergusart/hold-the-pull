@@ -33,7 +33,7 @@ local enUS = {
             "Write the words after \"Hold the pull.\" An empty box leaves just the opening and any time estimate." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads when the addon confirms your last food or drink buff ended in combat." },
+            "Choose what your group reads when Announce When Interrupted sends a message." },
     },
 }
 
@@ -53,8 +53,8 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when your break ends normally." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Tell your group right away if the addon confirms your last food or drink buff ended"
-                .. " while you're still in combat." },
+            "If combat starts during an announced break, send one Interrupted message on your first move or spell cast"
+                .. " apart from the meal. Group chat must be on, and WoW must allow chat at that moment." },
         { "chatTime", true, "Include Time to Full",
             "Add an estimate to your break message if it fits and your current food or drink can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",

@@ -15,7 +15,7 @@
 ### Fixed
 
 - Groupmates in dungeon finder groups can now see your break banner when WoW allows addon messages.
-- The Interrupted message now has one chance to post while you're still in combat.
+- Once combat starts during an announced food or drink break, your first move or spell cast apart from the meal can send one Interrupted message. Announce When Interrupted and group chat must be on, and WoW must allow chat at that moment.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
 - Include Time to Full could give the time left on your buff even when you needed longer to reach full. Your group now gets the usual break message without an estimate in that case.
 

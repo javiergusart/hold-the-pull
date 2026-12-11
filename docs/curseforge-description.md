@@ -8,7 +8,7 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Include Time to Full** adds a chat estimate if it fits in the message and your current food or drink can get you to full. The setting starts on.
 - **Banner Countdown** starts on. It shows a fixed number on the banner, up to the time left on the buff.
 - **Announce When Done** tells the same group when you finish a break normally. You can finish while seated if the meal fills the bars it tracks.
-- The Interrupted message now has one chance to post while you're still in combat. **Announce When Interrupted** can tell the same group right away if the addon confirms your last food or drink buff ended. A matching break banner can close quietly.
+- Once combat starts during an announced food or drink break, your first move or spell cast apart from the meal can send one Interrupted message. Announce When Interrupted and group chat must be on, and WoW must allow chat at that moment. A matching break banner can close quietly.
 - Both finish settings start on for new installs. When you upgrade, **Announce When Interrupted** starts with your existing **Announce When Done** choice. You can then set each one on its own.
 
 ## Chat and banners
