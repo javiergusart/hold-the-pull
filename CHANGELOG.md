@@ -14,7 +14,7 @@
 
 ### Fixed
 
-- If you wrote your own break message before 1.2.0, the upgrade keeps your words after "Hold the pull." and doesn't repeat the opening.
+- If you wrote your own break message before 1.2.0, the upgrade removes repeated "Hold the pull" openings it finds. You can edit the remaining words in Group Chat Line.
 - Players in your Dungeon Finder group who use Hold the Pull can now see your break banner when WoW allows addon messages.
 - If WoW asks Hold the Pull to slow down, it can try to send your break banner once more about a second later.
 - If a fight starts during your break, your group can now see your Interrupted Chat Line the first time you move or cast a spell during that fight. Food and drink spells don't count.
