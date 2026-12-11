@@ -24,6 +24,7 @@ local changes = {
             .. " you move or cast a spell while you're still in combat. Food and drink spells don't count.",
         "If WoW blocks your Interrupted message, it stays quiet after the fight.",
         "Pending finish messages could build up as you switched groups. The addon now remembers up to 40 finishes from earlier breaks.",
+        "If the addon still can’t identify your original group after you visit more than 40 other groups, that finish stays quiet.",
         "With Send Banner to Group on, you see your own banner when you announce a break in a regular party.",
         "Include Time to Full could give the time left on your buff even when you needed longer to reach"
             .. " full. Your group now gets the usual break message without an estimate in that case." },

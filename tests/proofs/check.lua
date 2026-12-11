@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 492, P3 = 128,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2496, C5 = 444, C6 = 800,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 330,
@@ -619,6 +619,25 @@ prove("C4 pending Done stays with its observed home", function(check)
         check(#delivered == beforeDone + 1)
     end)
     local arrivals = { "A", "B" }
+    for _, visits in ipairs({ 1, 40, 41, 65 }) do
+        local w = sender("PARTY", false)
+        w:buffs(w:drink(1))
+        deferFinish(w)
+        soloRoster(w)
+        w.group = "PARTY"
+        for visit = 1, visits do w:event("GROUP_JOINED", 1, "visit-" .. visit) end
+        w:event("PLAYER_LOGOUT")
+        local db = w.api.HoldThePullDB
+        local count = 0
+        for _ in pairs(db.resumeBreak.laterHomes) do count = count + 1 end
+        check(count <= 40)
+        w = client.new(db, function(world) world.group, world.reloading = "PARTY", true end)
+        w:event("GROUP_LEFT", 1, "original")
+        leaveHome(w, "visit-" .. visits)
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", 1, "original")
+        check(#w.chat == (visits > 40 and 0 or 1))
+    end
     cases({ routes, booleans, arrivals, booleans, booleans }, function(route, markerOnly, arrived, reload, hidden)
         local w, delivered = sender(route, markerOnly)
         w:buffs(w:drink(1))
