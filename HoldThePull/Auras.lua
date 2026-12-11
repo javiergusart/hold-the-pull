@@ -60,6 +60,16 @@ local function mealKind(spell, name)
     return drinks[spell] and "drink" or foods[spell] and "food" or names[name]
 end
 
+local function isMealSpell(spell, tracked)
+    if drinks[spell] or foods[spell] or (tracked.anonymousSpells and tracked.anonymousSpells[spell]) then
+        return true
+    end
+    for _, trackedSpell in pairs(tracked.ids) do
+        if trackedSpell == spell then return true end
+    end
+    return false
+end
+
 local function classify(aura, observation)
     local spell, name, id = aura.spellId, aura.name, aura.auraInstanceID
     local hiddenSpell, hiddenName = isSecret(spell), isSecret(name)
@@ -1243,6 +1253,7 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
-addon.auras = { mealPrefix = mealPrefix, allVisible = allVisible, matchDrinkGroup = matchDrinkGroup,
+addon.auras = { mealPrefix = mealPrefix, isMealSpell = isMealSpell, allVisible = allVisible,
+    matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

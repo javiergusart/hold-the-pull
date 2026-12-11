@@ -19,6 +19,7 @@ local gainEvents = { UNIT_POWER_UPDATE = "drink", UNIT_POWER_FREQUENT = "drink",
 local resourceEvents = { UNIT_MAXPOWER = "drink", UNIT_MAXHEALTH = "food" }
 local drinkSettings = { manaPercent = true, needMana = true, heal = true }
 local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
+local spellcastEvents = { UNIT_SPELLCAST_SENT = 2, UNIT_SPELLCAST_START = 1 }
 local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true }
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true, GROUP_ROSTER_UPDATE = true,
     PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true }
@@ -26,6 +27,7 @@ local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCR
     PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true }
 
 local state, saved, leaving, loading, inCombat
+local combatBreak
 local seen, unclear, observation = {}, false
 local retiredDrink, partialDrinkIDs, ambiguousRetirement, lastOccupiedIDs
 local drinkSpellObservations, drinkSpellZone
@@ -1211,7 +1213,6 @@ local function confirmInterruption(owner)
     delivery.interrupted = true
     delivery.recheck = delivery.holdFrame
     owner.endConfirmed = not delivery.holdFrame
-    owner.auraCleared = owner.endConfirmed or nil
     owner.doneAt = nil
 end
 
@@ -1243,14 +1244,17 @@ local function checkEnd(owner, readings, event, now, combat)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
-    local hiddenBeforeCombat = delivery.hiddenBeforeCombat
-    delivery.hiddenBeforeCombat = combat == false and not clearScan or nil
     local combatBoundary = event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
     local mealCombat = delivery.mealCombat
     if combat ~= false or combatBoundary or mealCombat then
         if ended and owner.phase == "holding" and not owner.auraCleared and not owner.doneAt then
+            if combatBreak == delivery and (not inCombat or event == "PLAYER_REGEN_DISABLED")
+                and owner.expiry and now >= owner.expiry and not tracked.pendingUpdates then
+                combatBreak = nil
+            end
             confirmInterruption(owner)
-            return combat == true and event ~= "PLAYER_REGEN_ENABLED" and mealCombat ~= "gap" and not hiddenBeforeCombat
+            owner.auraCleared = true
+            return
         end
         -- A readable active meal establishes a new baseline after a restriction or combat exit.
         if clearScan and observation.live then
@@ -1568,10 +1572,15 @@ local function observe(event, setting, update, readings)
                     observeDeferred(pending, readings, event, now, combat)
                 end
                 state = nil
-            elseif checkEnd(state, readings, event, now, combat)
-                and db.announceInterrupted and finishChannel(state.delivery, channel, zoneEnabled) then
-                comms.interruptChat(state.delivery, channel, livePlayerCombat)
+            else
+                checkEnd(state, readings, event, now, combat)
             end
+        end
+        if combat == false then
+            local activeDelivery = state and state.phase == "holding"
+                and not (state.signalEnd or state.endConfirmed or state.doneAt or state.auraCleared) and state.delivery
+            combatBreak = activeDelivery and not activeDelivery.interrupted
+                and (combatBreak == activeDelivery or observation.live) and activeDelivery or nil
         end
     end
     if not state and not next(seen) then return end
@@ -1710,6 +1719,7 @@ local function commitHold(candidate, delivery, zone, now, readings)
     state.entryDrink = nil
     state.watchWindow = nil
     state.phase, state.delivery, state.zone = "holding", delivery, zone
+    combatBreak = delivery
     delivery.tracked = { ids = {} }
     local _, spellsReadable = auras.observeEnd(delivery.tracked, observation, false, GetServerTime() - now)
     if spellsReadable then observeMealExpiry(state, delivery.tracked) end
@@ -2252,8 +2262,7 @@ end
 local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
-    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked,
-        hiddenBeforeCombat = true }
+    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
@@ -2460,6 +2469,7 @@ end
 
 local function registerEvents(frame)
     for _, event in ipairs({ "PLAYER_DEAD", "PLAYER_STARTED_MOVING",
+        "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START",
         "UNIT_AURA", "UNIT_POWER_FREQUENT", "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_HEALTH", "UNIT_MAXHEALTH" }) do
         frame:RegisterEvent(event)
     end
@@ -2467,7 +2477,7 @@ local function registerEvents(frame)
 end
 
 local function observeHome(event, unit, detail, observed)
-    local delivery = state and state.delivery
+    local delivery = state and state.delivery or combatBreak
     local changed = channels.observeSenderHome(event, unit, detail, homeFinish,
         delivery and delivery.home, observed)
     for _, key in ipairs({ unnamedHome, "home" }) do
@@ -2496,7 +2506,37 @@ local function restoreEntry(entry)
     if state and state.delivery then channels.inDeliveryHome(state.delivery) end
 end
 
-local function onEvent(event, unit, detail)
+local function combatAction()
+    local delivery = combatBreak
+    combatBreak = nil
+    if livePlayerCombat() ~= true then return end
+    local db = HoldThePullDB
+    local channel, zoneEnabled = channels.route(), channels.zoneEnabled(channels.zone())
+    if db.enabled and db.announceInterrupted and finishChannel(delivery, channel, zoneEnabled) then
+        comms.interruptChat(delivery, channel, livePlayerCombat)
+    end
+    if state and state.delivery == delivery and not delivery.interrupted then
+        confirmInterruption(state)
+        if state.endConfirmed then
+            stop(true)
+            finishDelivery(state, channel, zoneEnabled, GetTime())
+        end
+        save()
+    end
+end
+
+local function onEvent(event, unit, detail, ...)
+    local spellField = spellcastEvents[event]
+    if spellField then
+        if not (inCombat and combatBreak) or isSecret(unit) or unit ~= "player" then return end
+        local spell = select(spellField, ...)
+        if positiveInteger(spell) and not auras.isMealSpell(spell, combatBreak.tracked) then combatAction() end
+        return
+    end
+    if event == "PLAYER_STARTED_MOVING" and inCombat and combatBreak then
+        combatAction()
+        return
+    end
     local kind = gainEvents[event] or resourceEvents[event]
     if kind or event == "UNIT_AURA" then
         if isSecret(unit) or unit ~= "player" then return end
@@ -2504,21 +2544,22 @@ local function onEvent(event, unit, detail)
         if event == "UNIT_AURA" and not leaving and not loading then thankBuffers.onAura(detail, inCombat) end
     elseif groupEvents[event] then
         local changed = observeHome(event, unit, detail)
+        local delivery = state and state.delivery or combatBreak
         if not isSecret(unit) and unit and unit == _G.LE_PARTY_CATEGORY_INSTANCE then
-            changed = channels.observeSenderInstance(event, detail, state and state.delivery,
+            changed = channels.observeSenderInstance(event, detail, delivery,
                 channels.instanceMembership(), suspendedFinishes) or changed
         else
-            channels.observeInstanceRoster(state and state.delivery, channels.instanceMembership(), suspendedFinishes)
+            channels.observeInstanceRoster(delivery, channels.instanceMembership(), suspendedFinishes)
         end
         if not changed and (event == "GROUP_JOINED" or event == "GROUP_FORMED") then return end
     end
     if event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
+        combatBreak = nil
         if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
         if state then
             state.resuming, state.proofRetryUntil, state.refill = true, nil, nil
         end
         local delivery = state and state.delivery
-        if delivery then delivery.hiddenBeforeCombat = true end
         if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end
         return
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -2528,11 +2569,16 @@ local function onEvent(event, unit, detail)
         loading = nil
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
-        if not inCombat then thankBuffers.afterCombat() end
+        if not inCombat then
+            combatBreak = nil
+            thankBuffers.afterCombat()
+        end
         if leaving or loading then
             local delivery = state and state.delivery
             if delivery then delivery.mealCombat = "gap" end
         end
+    elseif event == "PLAYER_DEAD" then
+        combatBreak = nil
     end
     refresh(event, nil, event == "UNIT_AURA" and detail)
 end
