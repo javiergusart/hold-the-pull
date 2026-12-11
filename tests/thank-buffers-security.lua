@@ -1205,6 +1205,70 @@ test("untagged caster stamps cannot restore a cooldown even if they match server
     expect(w.emotes, "THANK Lin")
 end)
 
+test("namesake caster identity requires a full name and survives combat and reload", function()
+    local random = generator()
+    for mode = 0, 7 do
+        local first = ({ "Lin", "Ada", "Fern" })[random(3)]
+        local names = { first .. " Vale", first .. " West" }
+        local units = { "target", "focus" }
+        local guids = { casterGUID, "Player-1-00000003" }
+        local id = random(10000)
+        local queue, isUpdate, reverse = mode % 2 == 1, mode % 4 >= 2, mode >= 4
+        local guidCaster, primary, fallback
+        local w = world()
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function() return guids[guidCaster] end,
+            GUIDIsPlayer = function(guid) return guid == guids[guidCaster] end,
+            GetPlayerInfoByGUID = function() return playerInfo(primary) end,
+            UnitNameFromGUID = function() return fallback end,
+        })
+        local function nextBuff(source)
+            id = id + 1
+            deliverBuff(w, timedBuff(source, 1243, id), isUpdate)
+        end
+        if queue then combat(w, true) end
+        for caster = 1, 2 do
+            w.roster[units[caster]] = { first }
+            guidCaster, primary, fallback = caster, first, first
+            nextBuff(nil)
+            nextBuff(units[caster])
+        end
+        w:nextFrame()
+        if queue then
+            w.auras = {}
+            combat(w, false)
+        end
+        expect(w.emotes)
+
+        local order = reverse and { 2, 1 } or { 1, 2 }
+        if queue then combat(w, true) end
+        for _, caster in ipairs(order) do
+            guidCaster, primary, fallback = caster, first, names[caster]
+            w.roster[units[caster]] = { names[caster] }
+            nextBuff(nil)
+            nextBuff(units[caster])
+        end
+        if queue then
+            expect(w.emotes)
+            combat(w, false)
+        end
+        local earlier, later = "THANK " .. names[order[1]], "THANK " .. names[order[2]]
+        expect(w.emotes, earlier, later)
+
+        w = world(w.api.HoldThePullDB, function(reloaded)
+            reloaded.serverNow, reloaded.reloading = w.serverNow + 1, true
+            reloaded.roster.target, reloaded.roster.focus = { names[1] }, { names[2] }
+        end)
+        nextBuff("target")
+        nextBuff("focus")
+        expect(w.emotes)
+        w:advance(300)
+        nextBuff(units[order[2]])
+        nextBuff(units[order[1]])
+        expect(w.emotes, later, earlier)
+    end
+end)
+
 test("8abab25 namesake caster cooldowns use full names across added and updated buffs", function()
     local random = generator()
     for flags = 0, 7 do
@@ -1331,4 +1395,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 67)
+report("Thank Buffers security scenarios", 68)
