@@ -114,10 +114,6 @@ Turn on **Thank Buffers** under **Extras** to try `/thank` when another player b
 If Thank Buffers gets an error, it can try again the next time that player buffs you.
 Thank Buffers can look up the caster when a buff doesn't name the player directly. It needs the caster's full name to try `/thank`.
 
-## See your Fortitude on raid-style frames
-
-To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Right-click Fortitude under **Not Displayed** and move it to **Group Frame Buffs**.
-
 ## Preview
 
 ![Illustration of Elowen's break banner above the party chat line](docs/images/hold-the-pull-preview.png)

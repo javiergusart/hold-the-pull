@@ -45,10 +45,6 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - If Thank Buffers gets an error, it can try again the next time that player buffs you.
 - Thank Buffers can look up the caster when a buff doesn't name the player directly. It needs the caster's full name to try `/thank`.
 
-## See your Fortitude on raid-style frames
-
-Version 1.2.0 removes the addon's Fortitude icon. To see your own Fortitude, open **Edit Mode** > **Cooldown Settings** > **Group Buffs**. Right-click Fortitude under **Not Displayed** and move it to **Group Frame Buffs**.
-
 ## Get started
 
 1. Install **HoldThePull** for WoW Forever in the CurseForge app.
