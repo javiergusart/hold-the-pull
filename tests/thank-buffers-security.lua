@@ -198,6 +198,9 @@ test("caster property uses only full names from eligible identities", function()
     local random = generator()
     local cases = {
         { name = "player info wins", target = "Lin Vale", primary = "Lin Vale" },
+        { name = "complete suffixed player info", target = "Lin Vale", primary = "Lin Vale-TestRealm" },
+        { name = "malformed suffix falls back", target = "Paz Other", primary = "Lin-Bad Realm" },
+        { name = "complete suffixed fallback", target = "Paz Other", fallback = "Paz Other-TestRealm" },
         { name = "secret player info falls back", target = "Paz Other", primary = client.secret },
         { name = "throwing player info falls back", target = "Paz Other", throw = true },
         { name = "first name falls back", target = "Paz Other", primary = "Lin" },
@@ -209,6 +212,8 @@ test("caster property uses only full names from eligible identities", function()
         { name = "secret player status", isPlayer = client.secret },
         { name = "non-player GUID", isPlayer = false },
         { name = "readable unit wins", unit = "target", target = "Lin Vale" },
+        { name = "split suffixes", unit = "target", first = "Lin-FirstRealm",
+            surname = "Vale-SecondRealm", target = "Lin Vale" },
         { name = "secret unit first name", unit = "target", first = client.secret },
         { name = "secret unit surname", unit = "target", surname = client.secret },
         { name = "self unit", unit = "target", self = true },
@@ -554,8 +559,8 @@ end)
 
 for _, delivery in ipairs({
     { "2b1486c caster ownership", "added", 1 },
-    { "8abab25 full solo caster", "added", 5 },
-    { "df9941d updated instances", "updated", 5 },
+    { "8abab25 full solo caster", "added", 6 },
+    { "df9941d updated instances", "updated", 6 },
 }) do
     test(delivery[1], function()
         local random = generator()
@@ -563,7 +568,8 @@ for _, delivery in ipairs({
             local first = ({ "Lin", "Tao", "Paz" })[random(3)]
             local surname = ({ "Vale", "East", "Other" })[random(3)]
             local name = first .. " " .. surname
-            local fields = { { name }, { first, surname }, { name, "" }, { name, surname }, { first } }
+            local fields = { { name }, { first, surname }, { name, "" }, { name, surname },
+                { first }, { name .. "-TestRealm" } }
             local expected = shape == 5 and {} or { "THANK " .. name }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
@@ -1319,6 +1325,18 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     expect(w.emotes, "THANK Lin West", "THANK Lin Vale")
 end)
 
+test("compound surnames retain their full target and cooldown across save formats", function()
+    for _, key in ipairs({ "lin-devale", "lin de vale" }) do
+        local w = world({ thankBuffers = true, thankBufferServerCooldowns = { [key] = 999998 } })
+        w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
+        added(w, buff("target"), buff("focus"))
+        expect(w.emotes, "THANK Lin De West")
+        w:advance(299)
+        added(w, buff("target"))
+        expect(w.emotes, "THANK Lin De West", "THANK Lin De Vale")
+    end
+end)
+
 test("a crowd of 175 casters can be thanked at once and keeps all its cooldowns across reload", function()
     local w = world()
     local auras, names = {}, {}
@@ -1400,4 +1418,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 68)
+report("Thank Buffers security scenarios", 69)

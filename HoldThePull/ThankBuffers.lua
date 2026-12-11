@@ -84,9 +84,15 @@ local function enabled()
     return db.enabled and db.thankBuffers and channels.zone() ~= nil
 end
 
-local fullNamePattern = "^[^%s%-]+ [^%s%-]+$"
-local function fullCasterName(name)
-    if channels.validName(name) and name:find(fullNamePattern) then return name end
+local function nameWithoutRealm(raw)
+    if not channels.validName(raw) then return end
+    if not raw:find("-", 1, true) then return raw end
+    return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
+end
+
+local function fullCasterName(raw)
+    local name = nameWithoutRealm(raw)
+    if name and name:find(" ", 1, true) then return name end
 end
 
 local function unitCheck(fn, ...)
@@ -112,13 +118,15 @@ local function caster(source, inCombat)
 
     local raw, surname = UnitName(source)
     if isSecret(raw) or isSecret(surname) then return nil, true end
-    if not channels.validName(raw) then
+    local name = nameWithoutRealm(raw)
+    if not name then
         local placeholder = UNKNOWNOBJECT
         return nil, not inCombat and (raw == nil or (not isSecret(placeholder) and raw == placeholder))
     end
-    if raw:find(" ", 1, true) then return fullCasterName(raw) end
+    if name:find(" ", 1, true) then return name end
     if surname == nil or surname == "" then return nil, true end
-    if channels.validName(surname) then return fullCasterName(raw .. " " .. surname) end
+    surname = nameWithoutRealm(surname)
+    if surname then return channels.validName(name .. " " .. surname) end
 end
 
 local function readableGUID(guid)
@@ -155,14 +163,14 @@ local function legacyReady(key)
         legacyServerExpiry = 0
         return true
     end
-    local legacyKey = key:gsub(" ", "-")
-    local at = serverAttempts[legacyKey]
+    local first, surname = key:match("^(%S+) (.+)$")
+    local at = serverAttempts[first .. "-" .. surname:gsub(" ", "")]
     return not at or serverNow >= at + restoredCooldown
 end
 
 local function validKey(key)
     if not channels.validName(key) or key ~= key:lower() then return false end
-    if key:find(fullNamePattern) then return true end
+    if not key:find("-", 1, true) then return key:find(" ", 1, true) ~= nil end
     local first = key:match("^([^%s%-]+)%-[^%s]+$")
     return channels.validName(first)
 end
