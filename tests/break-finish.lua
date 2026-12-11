@@ -1791,6 +1791,16 @@ end)
 
 local interrupted = "Break interrupted, back in the fight."
 
+local function playerAction(w, event)
+    if event == "PLAYER_STARTED_MOVING" then
+        w:event(event)
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        w:event(event, "player", client.secret, "Cast-1", 585)
+    else
+        w:event(event, "player", "Cast-1", 585, 1)
+    end
+end
+
 test("COMBAT-ACTION movement interrupts a drink when its aura is hidden", function()
     local w = startedDrink(81, 30)
     w.aurasSecret = true
@@ -1906,8 +1916,7 @@ test("COMBAT-ACTION a later action cannot interrupt a meal that visibly expired 
                 client.setCombat(w, true)
                 w:advance(delay)
                 if removeAura then w:buffs() end
-                if event == "PLAYER_STARTED_MOVING" then w:event(event)
-                else w:event(event, "player", "Cast-1", 585, 1) end
+                playerAction(w, event)
                 client.setCombat(w, false)
                 w:buffs()
                 w:advance(2)
@@ -1929,8 +1938,7 @@ test("COMBAT-ACTION after a known deadline only a readable ongoing meal can inte
             if evidence == "removed early" then w:buffs() end
             if evidence == "renewed" then meal.expires = 15 end
             w:advance(6.25)
-            if event == "PLAYER_STARTED_MOVING" then w:event(event)
-            else w:event(event, "player", "Cast-1", 585, 1) end
+            playerAction(w, event)
             if evidence == "renewed" then expect(w.chat, hold, "PARTY " .. interrupted)
             else expect(w.chat, hold) end
         end
@@ -1946,8 +1954,7 @@ test("COMBAT-ACTION an expired meal with a previously hidden duration stays quie
         client.setCombat(w, true)
         w:advance(6)
         w.api.C_UnitAuras.GetAuraDuration = readDuration
-        if event == "PLAYER_STARTED_MOVING" then w:event(event)
-        else w:event(event, "player", "Cast-1", 585, 1) end
+        playerAction(w, event)
         expect(w.chat, hold)
     end
 end)
@@ -3098,4 +3105,137 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
     end
 end)
 
-report("Break finish scenarios", 257 + interruptionCases)
+local bars = {
+    { field = "mana", maximum = "manaMax", currentAPI = "UnitPower", maximumAPI = "UnitPowerMax" },
+    { field = "health", maximum = "healthMax", currentAPI = "UnitHealth", maximumAPI = "UnitHealthMax" },
+}
+
+local function gain(w, bar, value)
+    if bar.field == "mana" then w:power(value, "UNIT_POWER_FREQUENT") else w:heal(value) end
+end
+
+local function checkCompositeRead(affected, other, reading, fault, entry)
+    local w = immediate()
+    w.manaMax, w.healthMax = 100 + draw(65), 100 + draw(65)
+    local id = draw(100000)
+    w:buffs(w:drink(id, 30), w:food(id + 1, 30))
+    w:nextFrame()
+    local unavailable, reads = affected[reading], {}
+    local methods = { affected.currentAPI, affected.maximumAPI, other.currentAPI, other.maximumAPI }
+    for _, method in ipairs(methods) do
+        local read = w.api[method]
+        w.api[method] = function(...)
+            reads[method] = (reads[method] or 0) + 1
+            local value = read(...)
+            if method == unavailable and reads[method] == 1 then
+                if fault == "secret" then return client.secret end
+                if fault == "missing" then return nil end
+                if fault == "throwing" then error("resource unavailable") end
+                return -1
+            end
+            return value
+        end
+    end
+
+    local maximum, otherMaximum = w[affected.maximum], w[other.maximum]
+    w[affected.field] = maximum
+    if entry == "gain" then
+        gain(w, other, otherMaximum)
+    else
+        w[other.field] = otherMaximum
+        if entry == "poll" then
+            w:advance(0.5 - w.now)
+        else
+            w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        end
+    end
+    expect(w.chat, hold)
+    client.assert(reads[other.currentAPI] == 1 and reads[other.maximumAPI] == 1,
+        "the readable companion needs one resource pair")
+    client.assert(reads[affected.currentAPI] == 1, "the affected current value was reread")
+    local maximumReads = reading == "currentAPI" and fault == "throwing" and 0 or 1
+    client.assert((reads[affected.maximumAPI] or 0) == maximumReads, "unexpected maximum reads")
+
+    gain(w, affected, maximum)
+    expect(w.chat, hold)
+    gain(w, affected, maximum - draw(12))
+    expect(w.chat, hold)
+    gain(w, affected, maximum)
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, w.now)
+    w:buffs()
+    w:advance(2)
+    expect(w.chat, hold, done)
+    client.assert(#w.markers == 1 and w.blockedCalls == 0)
+end
+
+local resourceCases = 0
+for index, affected in ipairs(bars) do
+    local other = bars[3 - index]
+    for _, reading in ipairs({ "currentAPI", "maximumAPI" }) do
+        for _, fault in ipairs({ "secret", "missing", "throwing", "invalid" }) do
+            for _, entry in ipairs({ "gain", "aura scan", "poll" }) do
+                resourceCases = resourceCases + 1
+                test(("MEAL-COMPOSITE-READ %s %s on %s"):format(affected[reading], fault, entry), function()
+                    checkCompositeRead(affected, other, reading, fault, entry)
+                end)
+            end
+        end
+    end
+end
+assert(resourceCases == 48)
+
+local function checkFirstCombatAction(first, offset, evidence, gate)
+    local w = immediate()
+    local id, expiry = draw(100000), 4 + draw(16) / 8
+    local drink, food = w:drink(id, expiry), w:food(id + 1, expiry)
+    w:buffs(drink, food)
+    local start = assert(w.markers[1])
+    local marker = assert(start:match("^PARTY D3:(%x+):0$"))
+    w:nextFrame()
+    client.setCombat(w, true)
+    if evidence == "hidden" then w.aurasSecret = true end
+    if evidence == "renewed Food" then food.expires = expiry + draw(8) end
+    w:advance(expiry + offset - w.now)
+    w:event("UNIT_SPELLCAST_SENT", "pet", client.secret, "Foreign", 585)
+    w:event("UNIT_SPELLCAST_START", "player", "Food", 433, 1)
+    expect(w.chat, hold)
+
+    w.locked = gate == "locked"
+    if gate == "unreadable combat" then w.combat = client.secret end
+    if gate == "no live combat" then w.combat = false end
+    playerAction(w, first)
+    local sent = gate == "open" and (offset < 0 or evidence == "renewed Food")
+    local chat = sent and { hold, "PARTY " .. interrupted } or { hold }
+    expect(w.chat, unpack(chat))
+    if sent then expect(w.chatTimes, 0, expiry + offset) else expect(w.chatTimes, 0) end
+
+    w.locked, w.combat, w.aurasSecret = false, true, false
+    drink.expires, food.expires = expiry + 15, expiry + 15
+    playerAction(w, "UNIT_SPELLCAST_SENT")
+    playerAction(w, "UNIT_SPELLCAST_START")
+    playerAction(w, "PLAYER_STARTED_MOVING")
+    w:buffs()
+    client.setCombat(w, false)
+    w:advance(2)
+    expect(w.chat, unpack(chat))
+    expect(w.markers, start, "PARTY I1:" .. marker)
+    client.assert(w.blockedCalls == 0)
+end
+
+local firstActionCases = 0
+for _, first in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_START" }) do
+    for _, offset in ipairs({ -1 / 64, 0, 1 / 64 }) do
+        for _, evidence in ipairs({ "hidden", "listed", "renewed Food" }) do
+            for _, gate in ipairs({ "open", "locked", "unreadable combat", "no live combat" }) do
+                firstActionCases = firstActionCases + 1
+                test(("FIRST-COMBAT-ACTION %s at %+gs / %s / %s"):format(first, offset, evidence, gate), function()
+                    checkFirstCombatAction(first, offset, evidence, gate)
+                end)
+            end
+        end
+    end
+end
+assert(firstActionCases == 108)
+
+report("Break finish scenarios", 257 + interruptionCases + resourceCases + firstActionCases)

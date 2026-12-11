@@ -5126,4 +5126,42 @@ test("opting into raid warnings can send Hold while the fallback banner waits fo
 end)
 
 
-report("Drink and food scenarios", 625)
+local estimateCases = 0
+for _, limiting in ipairs({ "Drink", "Food" }) do
+    for _, offset in ipairs({ -1 / 64, 0, 1 / 64 }) do
+        for _, powerEvent in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT" }) do
+            estimateCases = estimateCases + 1
+            property(("MEAL-ETA-EXPIRY %s at %+gs / %s"):format(limiting, offset, powerEvent), function(draw)
+                local w = new(nil, function(world)
+                    world.mana, world.health = 10 + draw(30), 10 + draw(30)
+                end)
+                local secondAt, gain = 0.75, 4
+                local manaMissing, healthMissing = 32 + draw(7), 16
+                local manaETA, healthETA = manaMissing / 8, healthMissing / 8
+                local drinkExpiry = limiting == "Drink" and secondAt + manaETA + offset or 20
+                local foodExpiry = limiting == "Food" and secondAt + healthETA + offset or 20
+                local drink, food = w:drink(draw(100000), drinkExpiry), w:food(draw(100000) + 100000, foodExpiry)
+                w:buffs(drink, food)
+                manaAfter(w, 0.25, 100 - manaMissing - gain, powerEvent)
+                w:heal(100 - healthMissing - gain)
+                healthAfter(w, 0.5, 100 - healthMissing)
+                expectQuiet(w)
+                w:power(100 - manaMissing, powerEvent)
+
+                local rounded = math.floor(manaETA + 0.5)
+                local text = offset >= 0 and (" (ready in about %ds)"):format(rounded) or ""
+                local seconds = limiting == "Drink" and 4 or rounded
+                expect(w.chat, partyHold .. text)
+                expect(w.chatTimes, secondAt)
+                local id = assert(w.markers[1]:match("^PARTY D3:(%x+):%d+$"))
+                expect(w.markers, ("PARTY D3:%s:%d"):format(id, seconds))
+                w:advance(0.25)
+                expect(w.chat, partyHold .. text)
+                expect(w.markers, ("PARTY D3:%s:%d"):format(id, seconds))
+            end)
+        end
+    end
+end
+assert(estimateCases == 12)
+
+report("Drink and food scenarios", 625 + estimateCases)
