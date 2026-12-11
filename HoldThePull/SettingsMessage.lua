@@ -10,6 +10,15 @@ local function readEditorDraft(row)
     if text ~= staleEditorText[row] then return text end
 end
 
+local function cleanEditorDraft(row, text)
+    local key = row.data.messageKey
+    if key == "message" then
+        local value = row:GetSetting():GetValue()
+        if text == value:sub(#strings.holdPrefix + 1) then return value end
+    end
+    return strings.cleanMessage(key, text, "editor")
+end
+
 HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 
 function HoldThePullMessageControlMixin:Init(initializer)
@@ -60,7 +69,7 @@ function HoldThePullMessageControlMixin:OnEditorBlur()
         return
     end
     local key = self.data.messageKey
-    local value = strings.cleanMessage(key, text, "editor")
+    local value = cleanEditorDraft(self, text)
     if inCombat() then
         pendingDrafts[key] = value
     else
@@ -87,7 +96,7 @@ end
 function addon.readPendingMessage(key)
     if activeEditor and activeEditor.data.messageKey == key then
         local draft = readEditorDraft(activeEditor)
-        if draft then return strings.cleanMessage(key, draft, "editor") end
+        if draft then return cleanEditorDraft(activeEditor, draft) end
     end
     return pendingDrafts[key]
 end

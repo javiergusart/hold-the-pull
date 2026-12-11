@@ -574,6 +574,10 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
         local padded = ("  Quick drink %d!  "):format(draw(999))
         local saved = newWithHoldMessage(padded, ready)
         expectLegacyHold(saved, padded, ready)
+        local untouched = settings.createMessageRow(saved.api, settings.findRow(saved.option, "Group Chat Line")).Editor
+        untouched:SetFocus()
+        assert(saved.addon.readPendingMessage("message") == holdPrefix .. padded)
+        untouched:ClearFocus()
         expectLegacyHold(reloadUpgrade(saved), padded, ready)
         for _, case in ipairs({
             { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
