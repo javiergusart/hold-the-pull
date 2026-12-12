@@ -42,6 +42,10 @@ local function interrupt()
     if window then window:Hide() end
 end
 
+local function hideAutomatic()
+    if openMode == "automatic" then interrupt() end
+end
+
 local function onHide(frame)
     if not openMode then return end
     openMode, readingSince = nil, nil
@@ -145,6 +149,8 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
+    if SettingsPanel then SettingsPanel:HookScript("OnShow", hideAutomatic) end
+    if GameMenuFrame then GameMenuFrame:HookScript("OnShow", hideAutomatic) end
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -211,7 +217,6 @@ local function update()
     local now, delay = GetTime(), retryDelay
     local safeToRead = outsideCombat()
     local menuVisible = (SettingsPanel and SettingsPanel:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible())
-    if menuVisible and openMode == "automatic" then interrupt() end
     if not openMode and UIParent:IsVisible() then
         if manualRequested then
             open("manual")
@@ -234,7 +239,7 @@ local function update()
             delay = math.min(delay, remaining)
         else
             readingSince = nil
-            if openMode == "automatic" then interrupt() end
+            hideAutomatic()
         end
     end
 
@@ -273,7 +278,7 @@ end
 local function skipAutomatic()
     if not installedVersion then return end
     rememberVersion()
-    if openMode == "automatic" then interrupt() end
+    hideAutomatic()
 end
 
 local function onEvent(event)
