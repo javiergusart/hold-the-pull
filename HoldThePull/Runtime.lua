@@ -36,7 +36,7 @@ local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
 local wakeAt, savedDoneAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
-local refresh, announce, save, refillStillFull
+local refresh, announce, save, canSendDone
 local rosterRoute, rosterMembers
 
 local function refreshRoster(channel)
@@ -143,7 +143,7 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         waitUntil(owner.doneAt)
         return
     end
-    local recheck = not delivery.interrupted and delivery.tracked.refillEnd and refillStillFull
+    local recheck = not delivery.interrupted and canSendDone
     if delivery.markerRoute then
         if delivery.marker and zoneEnabled then
             local sent, result = comms.finishSeparateBanner(delivery, recheck)
@@ -180,11 +180,13 @@ end
 local function deadOrGhost()
     local dead = UnitIsDead("player")
     local ghost = UnitIsGhost("player")
-    return isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+    local knowDead, knowGhost = not isSecret(dead), not isSecret(ghost)
+    if (knowDead and dead == true) or (knowGhost and ghost == true) then return true end
+    if knowDead and knowGhost then return false end
 end
 
 local function unsafe(combat)
-    return combat ~= false or deadOrGhost()
+    return combat ~= false or deadOrGhost() ~= false
 end
 
 local function observeResource(sample, kind, now, event, current, maximum)
@@ -1008,11 +1010,14 @@ local function needsResource(tracked, kind)
     return enabled
 end
 
-refillStillFull = function(tracked)
-    local readings = {}
+canSendDone = function(tracked)
+    local dead = deadOrGhost()
+    if dead == nil then return end
+    if dead then return false end
+    if not tracked.refillEnd then return true end
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and needsResource(tracked, kind) then
-            local current, maximum, noPool = resource(readings, kind)
+            local current, maximum, noPool = power.resource(kind)
             if not noPool and (not current or current ~= maximum) then return false end
         end
     end
@@ -1590,10 +1595,9 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
-        local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do
-            if (not dead or pending.delivery.interrupted) and finishEnabled(pending.delivery) then
+            if finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
@@ -1616,10 +1620,7 @@ local function observe(event, setting, update, readings)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
-            if dead and not state.delivery.interrupted then
-                state.delivery, state.signalEnd = nil, nil
-                stop(true)
-            elseif active and state.auraCleared then
+            if active and state.auraCleared then
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if finishEnabled(state.delivery) then
@@ -1981,14 +1982,32 @@ end
 
 refresh = function(event, setting, update, readings)
     if saved then return end
+    local delivery = state and state.delivery
+    local dead = (delivery or next(suspendedFinishes)) and deadOrGhost()
+    if dead then
+        for key, pending in pairs(suspendedFinishes) do
+            if not pending.delivery.interrupted then
+                suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
+            end
+        end
+        if delivery and not delivery.interrupted then
+            if inCombat and state.phase == "holding" then
+                confirmInterruption(state)
+            else
+                state.delivery, state.signalEnd = nil, nil
+                stop(true)
+            end
+        end
+    end
     if leaving or loading then
         if state and not state.delivery and boundaries[event] then
             stop(not state.rearm)
-            save()
+        elseif not dead then
+            return
         end
-        return
+    else
+        observe(event, setting, update, readings)
     end
-    observe(event, setting, update, readings)
     save()
 end
 
@@ -2619,7 +2638,6 @@ local function onEvent(event, unit, detail, ...)
         end
         local delivery = state and state.delivery
         if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end
-        return
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = nil
         if loading then save() end
