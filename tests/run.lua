@@ -131,7 +131,7 @@ test("native settings are in their approved sections with their labels and defau
         and notes:find("next unread update", 1, true))
     assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
     local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
-    assert(compartment:find("below the minimap's day/night icon", 1, true)
+    assert(compartment:find("beside the minimap", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
 end)
 
@@ -1052,7 +1052,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] New alerts are off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
-            .. "\n- /htp toggle turns new alerts on or off. Your group can still hear when an announced break ends."
+            .. "\n- /htp toggle turns new alerts on or off. Your group may still get the end alert."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] New alerts are on.")

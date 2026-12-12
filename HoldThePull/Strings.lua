@@ -15,7 +15,7 @@ local enUS = {
     enabled = "New alerts are on.",
     disabled = "New alerts are off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
-        .. "\n- /htp toggle turns new alerts on or off. Your group can still hear when an announced break ends."
+        .. "\n- /htp toggle turns new alerts on or off. Your group may still get the end alert."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
@@ -63,7 +63,7 @@ enUS.sections = {
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
         { "needMana", false, "Only When Low on a Key Heal",
-            "Only announce a drink if WoW says you need more mana to cast your Key Heal." },
+            "Only announce a drink if WoW says you lack the power to cast your Key Heal." },
         { "heal", 0, "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
     },
     { name = "Chat",
@@ -72,7 +72,8 @@ enUS.sections = {
         { "raidChat", true, "Raid Chat in Raids",
             "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
         { "raidWarning", false, "Raid Warning When Lead or Assist",
-            "Use a raid warning for your break message when you lead or assist your regular raid." },
+            "If WoW lists you as leader or assistant, try to send a raid warning to your regular raid."
+                .. " This replaces the break banner." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
@@ -97,15 +98,13 @@ enUS.sections = {
     { name = "Access",
         { "minimap", true, "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
         { "showCompartment", true, "Show in Addon Compartment",
-            "Open the numbered button below the minimap's day/night icon to find HoldThePull."
+            "Open the numbered button beside the minimap to find HoldThePull."
                 .. " Turning this off takes effect after you reload your UI." },
     },
     { name = "Extras",
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
-                .. " Skips battlegrounds and ignores buffs from nearby auras and totems."
-                .. " If Thank Buffers gets an error, it can try again the next time that player buffs you."
-                .. " Thank Buffers can look up the caster when a buff doesn't name the player directly." },
+                .. " It doesn't send thanks in battlegrounds or for buffs it recognizes from auras or totems." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
