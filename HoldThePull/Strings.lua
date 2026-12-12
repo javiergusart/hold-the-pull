@@ -87,7 +87,7 @@ enUS.sections = {
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
         { "bannerCountdown", true, "Banner Countdown",
-            "Show the estimated wait on break banners you send or receive. The number stays the same." },
+            "Show the estimated wait on break banners you send or receive." },
         { "sound", true, "Play Sound With Banner", "Play a sound when a new break banner appears." },
     },
     { name = "Where It's Active",
