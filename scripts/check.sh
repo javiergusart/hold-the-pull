@@ -81,11 +81,15 @@ case "$#:${1-}" in
         done
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
+        run_proofs lua5.1 &
+        proof_pid=$!
+        trap 'wait "$proof_pid" || :' EXIT
         for lua in lua5.1 luajit; do
             run_suites "$lua"
         done
+        trap - EXIT
+        wait "$proof_pid"
         run_lint
-        run_proofs lua5.1
         for check in \
             tests/test_package_preflight.py \
             tests/test_publish_config.py \
