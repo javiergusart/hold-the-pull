@@ -342,7 +342,7 @@ local function inspect(aura, id, snapshot, now)
     local name, unit, retry
     if source == nil and not failed then
         name, unit = casterByGUID(id)
-        retry = hiddenSource and not name
+        retry = not name and (hiddenSource or not retryUntil)
     elseif failed then
         retry = true
     elseif type(source) == "string" and source ~= "" then
