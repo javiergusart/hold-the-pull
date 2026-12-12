@@ -38,7 +38,7 @@ local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
         chat = {}, chatTimes = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
-        now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {},
+        now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
         roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
@@ -177,6 +177,8 @@ local function client(db, change, startup)
             return w.combat
         end,
         InCombatLockdown = function() return w.combat == true end,
+        UnitCastingInfo = function(unit) assert(unit == "player") return w.casting end,
+        UnitChannelInfo = function(unit) assert(unit == "player") return w.channeling end,
         UnitIsDead = function(unit) assert(unit == "player") return w.dead == true end,
         UnitIsGhost = function(unit) assert(unit == "player") return w.ghost == true end,
         UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
@@ -219,6 +221,10 @@ local function client(db, change, startup)
         },
         C_Secrets = {
             ShouldAurasBeSecret = function() return w.aurasSecret end,
+            ShouldUnitAuraInstanceBeSecret = function(unit, id)
+                assert(unit == "player" and type(id) == "number")
+                return w.secretInstances[id] or false
+            end,
             ShouldSpellAuraBeSecret = function(id) return w.secretSpells[id] or false end,
             ShouldUnitAuraIndexBeSecret = function(unit, index, filter)
                 assert(unit == "player" and filter == "HELPFUL")
