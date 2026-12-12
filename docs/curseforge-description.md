@@ -38,10 +38,10 @@ If you never changed your chat lines, they switch to the new defaults. Lines you
 ![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner.
-- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. With **Announce When Done** on, your group still gets an alert when an announced break ends normally.
+- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** still applies to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
-- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds. It skips certain aura and totem buffs.
+- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.
 
 ## Get started
 

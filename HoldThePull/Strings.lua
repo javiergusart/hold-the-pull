@@ -16,7 +16,7 @@ local enUS = {
     disabled = "New alerts are off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
         .. "\n- /htp toggle turns new alerts on or off."
-        .. " With Announce When Done on, your group still gets an alert when an announced break ends normally."
+        .. " Announce When Done still applies to breaks you've already announced."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
@@ -44,8 +44,7 @@ enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull",
             "Announce new breaks, show your group's banners and run the extras you enabled."
-                .. " With Announce When Done on, your group still gets an alert"
-                .. " when an announced break ends normally." },
+                .. " Announce When Done still applies to breaks you've already announced." },
         { "showWhatsNew", true, "Show What's New",
             "Show unread notes after an update. Turning this off skips the current version."
                 .. " Turn it back on for the next unread update. Use /htp whatsnew to read the notes any time." },
@@ -105,7 +104,8 @@ enUS.sections = {
     { name = "Extras",
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
-                .. " It doesn't send thanks in battlegrounds. It skips certain aura and totem buffs." },
+                .. " It doesn't send thanks in battlegrounds."
+                .. " It skips buffs like those from nearby auras, totems and battle standards." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
