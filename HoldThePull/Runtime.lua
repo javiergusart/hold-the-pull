@@ -20,6 +20,9 @@ local resourceEvents = { UNIT_MAXPOWER = "drink", UNIT_MAXHEALTH = "food" }
 local drinkSettings = { manaPercent = true, needMana = true, heal = true }
 local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
 local spellcastEvents = { UNIT_SPELLCAST_SENT = 2, UNIT_SPELLCAST_START = 1 }
+local thankBufferEvents = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, [restriction] = true,
+    LOADING_SCREEN_ENABLED = true, LOADING_SCREEN_DISABLED = true, PLAYER_LEAVING_WORLD = true,
+    PLAYER_ENTERING_WORLD = true, PLAYER_DEAD = true }
 local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true }
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true, GROUP_ROSTER_UPDATE = true,
     PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true }
@@ -2534,6 +2537,7 @@ end
 local runtimeOnlyEvents = {
     PLAYER_DEAD = true, PLAYER_STARTED_MOVING = true,
     UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_START = true,
+    UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true,
     UNIT_AURA = true, UNIT_POWER_FREQUENT = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
     UNIT_HEALTH = true, UNIT_MAXHEALTH = true,
 }
@@ -2595,6 +2599,11 @@ local function combatAction()
 end
 
 local function onEvent(event, unit, detail, ...)
+    if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        if not isSecret(unit) and unit == "player" then thankBuffers.onEvent(event) end
+        return
+    end
+    if thankBufferEvents[event] then thankBuffers.onEvent(event) end
     local spellField = spellcastEvents[event]
     if spellField then
         if not (inCombat and combatBreak) or isSecret(unit) or unit ~= "player" then return end
@@ -2640,10 +2649,7 @@ local function onEvent(event, unit, detail, ...)
         loading = nil
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
-        if not inCombat then
-            combatBreak = nil
-            thankBuffers.afterCombat()
-        end
+        if not inCombat then combatBreak = nil end
         if leaving or loading then
             local delivery = state and state.delivery
             if delivery then delivery.mealCombat = "gap" end
@@ -2659,4 +2665,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     save = function() save(saveWatchWindow()) end,
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
-    update = function(setting) refresh("SETTINGS", setting) end }
+    update = function(setting)
+        if setting == "enabled" or setting == "thankBuffers" then thankBuffers.onEvent("SETTINGS") end
+        refresh("SETTINGS", setting)
+    end }

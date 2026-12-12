@@ -70,7 +70,10 @@ local function changed(key)
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
         return
     end
-    if key == "enabled" and HoldThePullDB.enabled then return end
+    if key == "enabled" and HoldThePullDB.enabled then
+        addon.thankBuffers.onEvent("SETTINGS")
+        return
+    end
     if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
