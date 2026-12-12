@@ -6,7 +6,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 
 - **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on.
 - Drink alerts default to below 60% mana. They can still appear if WoW hides your mana. Set **Only Announce Below Mana %** to 0% to disable them.
-- **Only When Low on a Key Heal** starts off. Turn it on to announce drinks only when you lack the mana or other resource your **Key Heal** needs.
+- **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
 - **Announce When Interrupted** starts on. If a fight interrupts your break, the addon tries to alert your group when you first move or start casting in combat.
@@ -16,10 +16,10 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 ![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-chat.png)
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
-- **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, it sends a raid warning instead of a banner.
+- **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
-- Break banners now say "Hold the pull," then your name and "is eating/drinking" plus any time estimate.
-- **Banner Countdown** shows the estimated wait when available. **Play Sound With Banner** plays a sound for new break banners. Both start on.
+- Break banners now start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
+- **Banner Countdown** shows the estimated wait when available. The number stays the same. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
 
@@ -31,14 +31,14 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
-If you never changed your chat lines, they switch to the new defaults. Lines you edited stay as they are.
+When you update, chat lines that match an old default switch to the new wording. Other lines stay the same.
 
 ## Shortcuts and extras
 
 ![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner.
-- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** still applies to breaks you've already announced.
+- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
 - **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.

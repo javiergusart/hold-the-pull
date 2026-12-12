@@ -1049,7 +1049,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     expect(w.printed, "[HoldThePull] New alerts are off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
             .. "\n- /htp toggle turns new alerts on or off."
-            .. " Announce When Done still applies to breaks you've already announced."
+            .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] New alerts are on.")

@@ -16,7 +16,7 @@ local enUS = {
     disabled = "New alerts are off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
         .. "\n- /htp toggle turns new alerts on or off."
-        .. " Announce When Done still applies to breaks you've already announced."
+        .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
@@ -36,7 +36,7 @@ local enUS = {
                 .. " Any time estimate still appears." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads when Announce When Interrupted sends a message." },
+            "Choose what your group reads when a fight interrupts your break." },
     },
 }
 
@@ -44,7 +44,8 @@ enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull",
             "Announce new breaks, show your group's banners and run the extras you enabled."
-                .. " Announce When Done still applies to breaks you've already announced." },
+                .. " Announce When Done and Announce When Interrupted still apply"
+                .. " to breaks you've already announced." },
         { "showWhatsNew", true, "Show What's New",
             "Show unread notes after an update. Turning this off skips the current version."
                 .. " Turn it back on for the next unread update. Use /htp whatsnew to read the notes any time." },
@@ -64,7 +65,7 @@ enUS.sections = {
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
         { "needMana", false, "Only When Low on a Key Heal",
-            "Only announce drinks when you lack the mana or other resource your Key Heal needs." },
+            "Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it." },
         { "heal", 0, "Key Heal", "Choose the spell to check before announcing a drink." },
     },
     { name = "Chat",
@@ -73,7 +74,8 @@ enUS.sections = {
         { "raidChat", true, "Raid Chat in Raids",
             "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
         { "raidWarning", false, "Raid Warning When Lead or Assist",
-            "Send a raid warning instead of a banner when you lead or assist a regular raid." },
+            "When you lead or assist a regular raid, announce the start of your break with a raid warning"
+                .. " instead of raid chat and a banner." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
@@ -87,7 +89,7 @@ enUS.sections = {
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
         { "bannerCountdown", true, "Banner Countdown",
-            "Show the estimated wait on break banners you send or receive." },
+            "Show the estimated wait on break banners you send or receive. The number stays the same." },
         { "sound", true, "Play Sound With Banner", "Play a sound when a new break banner appears." },
     },
     { name = "Where It's Active",

@@ -12,10 +12,11 @@ local changes = {
         'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
         'Clear the words after the opening to send "Hold the pull."',
         'Done Chat Line now defaults to "Done eating/drinking, ready."',
-        'Break banners now say "Hold the pull," then your name and "is eating/drinking" plus any time estimate.',
+        'Break banners now start with "Hold the pull," followed by your name,'
+            .. ' "is eating/drinking" and any time estimate.',
         "The AddOns list, minimap and addon compartment have a new blue flask icon." },
     { "Fixed",
-        "If you never changed your chat lines, they switch to the new defaults. Lines you edited stay as they are." },
+        "When you update, chat lines that match an old default switch to the new wording. Other lines stay the same." },
 }
 
 local function rememberVersion()
