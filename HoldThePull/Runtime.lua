@@ -1595,9 +1595,10 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
+        local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do
-            if finishEnabled(pending.delivery) then
+            if (not dead or pending.delivery.interrupted) and finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
@@ -1620,7 +1621,14 @@ local function observe(event, setting, update, readings)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
-            if active and state.auraCleared then
+            if dead and not state.delivery.interrupted then
+                if inCombat and state.phase == "holding" then
+                    confirmInterruption(state)
+                else
+                    state.delivery, state.signalEnd = nil, nil
+                    stop(true)
+                end
+            elseif active and state.auraCleared then
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if finishEnabled(state.delivery) then
@@ -1982,32 +1990,14 @@ end
 
 refresh = function(event, setting, update, readings)
     if saved then return end
-    local delivery = state and state.delivery
-    local dead = (delivery or next(suspendedFinishes)) and deadOrGhost()
-    if dead then
-        for key, pending in pairs(suspendedFinishes) do
-            if not pending.delivery.interrupted then
-                suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
-            end
-        end
-        if delivery and not delivery.interrupted then
-            if inCombat and state.phase == "holding" then
-                confirmInterruption(state)
-            else
-                state.delivery, state.signalEnd = nil, nil
-                stop(true)
-            end
-        end
-    end
     if leaving or loading then
         if state and not state.delivery and boundaries[event] then
             stop(not state.rearm)
-        elseif not dead then
-            return
+            save()
         end
-    else
-        observe(event, setting, update, readings)
+        return
     end
+    observe(event, setting, update, readings)
     save()
 end
 
@@ -2638,6 +2628,7 @@ local function onEvent(event, unit, detail, ...)
         end
         local delivery = state and state.delivery
         if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end
+        return
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = nil
         if loading then save() end
