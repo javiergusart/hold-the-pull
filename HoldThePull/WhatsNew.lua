@@ -17,8 +17,8 @@ local changes = {
         "The AddOns list, minimap and addon compartment have a new blue flask icon." },
     { "Fixed",
         "When you update, chat lines that match an old default switch to the new wording.",
-        "Done no longer posts while you're dead or a ghost,"
-            .. " or if your mana or health dropped again before it could send." },
+        "Done no longer posts while you're dead or a ghost."
+            .. " After a full refill, it checks that your mana or health is still full before posting." },
 }
 
 local function rememberVersion()
