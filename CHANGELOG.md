@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.2.1
+
+### New
+
+- Group Chat Line now starts with "Hold the pull" and you edit the words after it.
+
+### Improved
+
+- Group Chat Line now defaults to "Hold the pull, eating/drinking."
+- Clear the words after the opening to send "Hold the pull."
+- Done Chat Line now defaults to "Done eating/drinking, ready."
+- Break banners now start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
+- The AddOns list, minimap and addon compartment have a new blue flask icon.
+
+### Fixed
+
+- When you update, chat lines that match an old default switch to the new wording.
+- Done no longer posts while you're dead or a ghost. After a full refill, it checks that your mana or health is still full before posting.
+
 ## v1.2.0
 
 ### New

@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 1050, S2 = 19976,
     P1 = 38439, P2 = 492, P3 = 128,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800, C7 = 192,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 330,
@@ -109,7 +109,7 @@ end)
 prove("S2 chat normalization and size", function(check)
     local w = client.new()
     local strings, settings = w.addon.strings, w.addon.settings
-    local prefix = "Hold the pull. "
+    local prefix = "Hold the pull, "
     local tokens = { "", "a", "\r\n", " ", "|", "|c12345678X|r", "|Hid|hlink|h", "|Ttex|t", "|Aicon|a",
         "|Ksecret|k", "|n", "\194\162", "\226\130\172", "\240\159\152\128", "\194\224" }
     cases({ tokens, tokens, { 0, 1, 236, 237, 238, 239, 240, 241 } }, function(first, second, length)
@@ -988,6 +988,48 @@ prove("C6 Interrupted chat requires a player action and live combat", function(c
         check(table.concat(w.chat, "|") == expected)
         check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
         check(w.blockedCalls == 0)
+    end)
+end)
+
+prove("C7 queued mixed refills recheck player status and mana at delivery", function(check)
+    local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
+    local domains = { { "before", "after" }, booleans, { "full", "low", "hidden", "no pool" },
+        { "alive", "dead", "ghost" } }
+    cases(domains, function(removed, reload, mana, status)
+        local trace = table.concat({ removed, reload and "reload" or "live", mana, status }, " / ")
+        local w = client.new({ chatTime = false, bannerCountdown = false })
+        local food = w:food(82, 30)
+        w:buffs(w:drink(81, 30), food)
+        w:nextFrame()
+        w.locked = true
+        w:power(100)
+        if removed == "before" then w:buffs(food) end
+        w:heal(100)
+        if removed == "after" then w:buffs(food) end
+        check(#w.chat == 1 and w.chat[1] == hold, trace)
+        if reload then
+            w:event("PLAYER_LOGOUT")
+            w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+                world.reloading, world.locked, world.now, world.serverNow = true, true, w.now, w.serverNow
+                world.auras, world.mana, world.health = { food }, 100, 100
+            end)
+        end
+        local expected = reload and {} or { hold }
+        check(#w.chat == #expected and w.blockedCalls == 0, trace)
+        if mana == "low" then w.mana = 99 end
+        if mana == "hidden" then w.mana = secret end
+        if mana == "no pool" then w.mana, w.manaMax = 0, 0 end
+        w.dead, w.ghost, w.locked = status == "dead", status == "ghost", false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        local full = mana == "full" or (mana == "no pool" and removed == "before")
+        if status == "alive" and full then expected[#expected + 1] = done end
+        local lines = table.concat(expected, "|")
+        check(table.concat(w.chat, "|") == lines, trace)
+        w.dead, w.ghost, w.manaMax = false, false, 100
+        w:power(100)
+        w:buffs()
+        w:advance(6)
+        check(table.concat(w.chat, "|") == lines and w.blockedCalls == 0, trace)
     end)
 end)
 

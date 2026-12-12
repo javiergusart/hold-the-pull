@@ -1,7 +1,7 @@
 return function(test, property, client, immediate, namedHome)
     local assert, expect, done = client.assert, client.expect, client.done
     local healer, partner = "Mira", "Lin"
-    local banner = "Hold the pull. Mira is eating or drinking."
+    local banner = "Hold the pull, Mira is eating/drinking."
 
     test("a party member leaving and rejoining keeps the Hold until the Drink leaves", function()
         local w = immediate(nil, function(world)
@@ -104,6 +104,7 @@ return function(test, property, client, immediate, namedHome)
             local saved = client.copySave(w.api.HoldThePullDB)
             local fresh = player(healer, secondPartner or partner, saved, function(reloaded)
                 reloaded.serverNow, reloaded.reloading, reloaded.locked = w.serverNow, true, lockedOnLogin
+                reloaded.mana = w.mana
             end)
             expect(fresh.chat)
             expect(fresh.markers)

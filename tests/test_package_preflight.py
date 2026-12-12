@@ -115,7 +115,7 @@ class PackagePreflightTest(unittest.TestCase):
 
     def package_fixture(self, source_version, packaged_version):
         toc = (
-            f"## Author: javiergusart\n## Version: {source_version}\n"
+            f"## Author: jeglr\n## Version: {source_version}\n"
             "\n# Addon files\nCore.lua\nMinimap.lua\n"
         ).encode()
         addon = self.repo / "HoldThePull"
@@ -234,17 +234,26 @@ class CheckCommandTest(unittest.TestCase):
                     for engine in ("lua5.1", "luajit"):
                         self.assertEqual(commands(tree, engine), [[engine, path] for path in paths])
 
-    def test_help_matches_the_number_of_lua_suites(self):
-        script = SCRIPTS / "check.sh"
-        help_text = subprocess.check_output(["sh", script, "--help"], text=True)
+    def run_checks(self, fail_at=""):
         with tempfile.TemporaryDirectory() as directory:
-            # Print the scheduled Lua files and stop at lint before any Python tests run.
-            for tool, stub in (("lua5.1", "echo"), ("luajit", "echo"),
-                               ("python3", "true"), ("luacheck", "false")):
+            lua = Path(directory) / "lua5.1"
+            lua.write_text('#!/bin/sh\necho "$1"\nif [ "$1" = "$FAIL_AT" ]; then exit 42; fi\n')
+            lua.chmod(0o755)
+            for tool, stub in (("luajit", "echo"), ("python3", "true"), ("luacheck", "false")):
                 (Path(directory) / tool).symlink_to(shutil.which(stub))
-            run = subprocess.run(["sh", script], capture_output=True, text=True,
-                                 env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
-        suites = set(re.findall(r"^tests/[^\s]+\.lua$", run.stdout, re.MULTILINE))
+            return subprocess.run(["sh", SCRIPTS / "check.sh"], capture_output=True, text=True,
+                                  env={**os.environ, "FAIL_AT": fail_at,
+                                       "PATH": directory + os.pathsep + os.environ["PATH"]})
+
+    def test_check_propagates_proof_and_suite_failures(self):
+        for path in ("tests/proofs/check.lua", "tests/run.lua"):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_checks(path).returncode, 42)
+
+    def test_help_matches_the_number_of_lua_suites(self):
+        help_text = subprocess.check_output(["sh", SCRIPTS / "check.sh", "--help"], text=True)
+        run = self.run_checks()
+        suites = set(re.findall(r"^tests/[^/\s]+\.lua$", run.stdout, re.MULTILINE))
         self.assertTrue(suites, run.stderr)
         self.assertRegex(help_text.lower(), r"\bsuites?\b")
         words = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "

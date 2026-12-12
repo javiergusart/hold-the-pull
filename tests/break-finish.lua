@@ -1076,10 +1076,10 @@ for _, signal in ipairs({ "movement", "refill" }) do
             w:buffs(w:drink(replacement and 82 or 81, 45))
             w:nextFrame()
             unlock(w)
-            if replacement then expect(w.chat, hold) else expect(w.chat, hold, done) end
+            if replacement or signal == "refill" then expect(w.chat, hold) else expect(w.chat, hold, done) end
             w:buffs()
             fullUpdate(w)
-            expect(w.chat, hold, done)
+            if replacement or signal == "movement" then expect(w.chat, hold, done) else expect(w.chat, hold) end
         end
     end)
 end
@@ -2391,7 +2391,7 @@ for _, delivery in ipairs(combatRoutes) do
             expect(w.chat, unpack(chat))
             expect(w.markers, unpack(markers))
             if route == "PARTY" then
-                expect(w.warnings, "Hold the pull. Mira is eating or drinking.")
+                expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
                 expect(w.sounds, 8959)
             else
                 expect(w.warnings)
@@ -2414,7 +2414,7 @@ test("combat break loss clears only the matching peer receipt without a banner o
         sender:buffs(sender:drink(81, 30))
         local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
-        local warning = "Hold the pull. Mira is eating or drinking."
+        local warning = "Hold the pull, Mira is eating/drinking."
         peer:receive(start, "Mira")
         expect(peer.warnings, warning)
 
@@ -3308,4 +3308,42 @@ for _, first in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "UNIT_S
 end
 assert(firstActionCases == 108)
 
-report("Break finish scenarios", 278 + interruptionCases + resourceCases + firstActionCases)
+test("death in combat still clears the banner when the drink disappears", function()
+    local w = startedDrink(81, 30)
+    local start = assert(w.markers[1])
+    local id = assert(start:match("^PARTY D3:(%x+):0$"))
+    client.setCombat(w, true)
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    w:buffs()
+    expect(w.chat, hold)
+    expect(w.markers, start, "PARTY I1:" .. id)
+end)
+
+test("a queued refill needs a full mana bar if the break started with one", function()
+    for _, case in ipairs({ "no pool at start", "active drink", "removed after refill" }) do
+        local noPoolAtStart = case == "no pool at start"
+        local w = immediate()
+        if noPoolAtStart then
+            w.mana, w.manaMax = 0, 0
+            w:buffs(w:drink(81, 30), w:food(82, 30))
+        else
+            w:buffs(w:drink(81, 30))
+        end
+        expect(w.chat, hold)
+        w:nextFrame()
+        w.locked = true
+        if noPoolAtStart then w:heal(100) else w:power(100) end
+        expect(w.chat, hold)
+        if case == "removed after refill" then w:buffs() end
+        w.mana, w.manaMax = 0, 0
+        unlock(w)
+        expect(w.chat, hold, noPoolAtStart and done or nil)
+        w.manaMax = 100
+        w:power(100)
+        w:buffs()
+        expect(w.chat, hold, noPoolAtStart and done or nil)
+    end
+end)
+
+report("Break finish scenarios", 280 + interruptionCases + resourceCases + firstActionCases)

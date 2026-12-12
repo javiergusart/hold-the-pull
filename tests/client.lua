@@ -2,8 +2,8 @@ local loadAddon = dofile("tests/load-addon.lua")
 local settings = dofile("tests/settings-api.lua")
 local secret = {}
 local frameTime = 1 / 60
-local hold = "Hold the pull. Eating or drinking."
-local done = "Done eating/drinking."
+local hold = "Hold the pull, eating/drinking."
+local done = "Done eating/drinking, ready."
 
 local function record(list)
     return function(value) list[#list + 1] = value end
@@ -19,6 +19,19 @@ end
 local function setCombat(w, active)
     w.combat = active
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+
+local function captureSends(w, results, attempts)
+    attempts = attempts or { times = {} }
+    local send = w.api.C_ChatInfo.SendAddonMessage
+    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
+        attempts[#attempts + 1] = channel .. " " .. payload
+        attempts.times[#attempts] = w.now
+        local result = results[#attempts]
+        if result and result ~= 0 then return result end
+        return send(prefix, payload, channel)
+    end
+    return attempts
 end
 
 local function client(db, change, startup)
@@ -314,6 +327,6 @@ end
 
 return {
     new = client, assert = scenarioAssert, expect = expect, suite = suite,
-    copySave = copySave, setCombat = setCombat,
+    copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }

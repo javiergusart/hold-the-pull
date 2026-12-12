@@ -19,6 +19,23 @@ local function cleanEditorDraft(row, text)
     return strings.cleanMessage(key, text, "editor")
 end
 
+local function layoutEditor(editor, message)
+    local prefix = editor.HoldPrefix
+    if not message then
+        if prefix then prefix:SetText("") end
+        editor:SetTextInsets(0, 0, 0, 0)
+        return
+    end
+    if not prefix then
+        prefix = editor:CreateFontString(nil, "ARTWORK", "ChatFontNormal")
+        prefix:SetPoint("LEFT")
+        editor.HoldPrefix = prefix
+    end
+    prefix:SetText(message:sub(1, #strings.holdPrefix - 1))
+    prefix:SetWidth(0)
+    editor:SetTextInsets(prefix:GetStringWidth() + 4, 0, 0, 0)
+end
+
 HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
 
 function HoldThePullMessageControlMixin:Init(initializer)
@@ -41,11 +58,13 @@ function HoldThePullMessageControlMixin:Init(initializer)
 end
 
 function HoldThePullMessageControlMixin:SetValue(value)
+    local groupLine = self.data.messageKey == "message"
+    layoutEditor(self.Editor, groupLine and value)
     if inCombat() then
         staleEditorText[self] = self.Editor:GetText() or ""
     else
         staleEditorText[self] = nil
-        if self.data.messageKey == "message" then value = value:sub(#strings.holdPrefix + 1) end
+        if groupLine then value = value:sub(#strings.holdPrefix + 1) end
         self.Editor:SetText(value)
     end
 end
@@ -55,8 +74,11 @@ function HoldThePullMessageControlMixin:OnEditorFocus()
 end
 
 function HoldThePullMessageControlMixin:OnEditorTextChanged(userInput)
-    if userInput and activeEditor == self and not staleEditorText[self] then
-        pendingDrafts[self.data.messageKey] = nil
+    if not userInput or activeEditor ~= self then return end
+    local key = self.data.messageKey
+    if not staleEditorText[self] then pendingDrafts[key] = nil end
+    if key == "message" then
+        layoutEditor(self.Editor, cleanEditorDraft(self, self.Editor:GetText()))
     end
 end
 

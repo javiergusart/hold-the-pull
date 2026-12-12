@@ -36,7 +36,7 @@ local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
 local wakeAt, savedDoneAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
-local refresh, announce, save
+local refresh, announce, save, canSendDone
 local rosterRoute, rosterMembers
 
 local function refreshRoster(channel)
@@ -143,9 +143,14 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         waitUntil(owner.doneAt)
         return
     end
+    local recheck = not delivery.interrupted and canSendDone
     if delivery.markerRoute then
         if delivery.marker and zoneEnabled then
-            local sent, result = comms.finishSeparateBanner(delivery)
+            local sent, result = comms.finishSeparateBanner(delivery, recheck)
+            if result == "stale" then
+                owner.delivery = nil
+                return
+            end
             if sent or result ~= nil then delivery.marker = nil end
         end
         if delivery.interrupted or delivery.bannerOnly or delivery.homeDone then
@@ -154,7 +159,7 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
-    local sent, result = comms.done(delivery, channel)
+    local sent, result = comms.done(delivery, channel, recheck)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
     elseif sent or result ~= nil then
@@ -170,6 +175,10 @@ end
 local function playerCombat()
     if inCombat then return true end
     return livePlayerCombat()
+end
+
+local function deadOrGhost()
+    return UnitIsDead("player") or UnitIsGhost("player")
 end
 
 local function unsafe(combat)
@@ -999,6 +1008,22 @@ local function needsResource(tracked, kind)
     return enabled
 end
 
+canSendDone = function(tracked)
+    if deadOrGhost() then return false end
+    if not tracked.refillEnd then return true end
+    for _, kind in ipairs(auraKinds) do
+        if tracked[kind] and needsResource(tracked, kind) then
+            local current, maximum, noPool = power.resource(kind)
+            if noPool then
+                if not (tracked.startedWithoutMana or tracked.drinkGoneAtRefill) then return false end
+            elseif not current or current ~= maximum then
+                return false
+            end
+        end
+    end
+    return true
+end
+
 local function renewedDuration(before, expires, changed)
     if changed and (not before or before == 0) then return true end
     return before and expires and ((expires == 0 and before > 0) or expires > before + expiryTolerance)
@@ -1256,11 +1281,11 @@ local function checkEnd(owner, readings, event, now, combat)
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local safe = not unsafe(combat)
-    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and safe
+    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and combat == false
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
+        tracked.refillEnd = nil
         owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
     end
     if (owner.signalEnd or moved or observation.live)
@@ -1314,7 +1339,7 @@ local function checkEnd(owner, readings, event, now, combat)
     end
     local full, needsSource
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
-        local sources = visible and safe and observation.refillIDs or nil
+        local sources = visible and observation.refillIDs or nil
         full, needsSource = refillObserved(owner, tracked, readings, sources, now, event)
         full = full and (clearScan or allKinds)
     end
@@ -1326,6 +1351,12 @@ local function checkEnd(owner, readings, event, now, combat)
     -- A known meal can refresh before this move even when its companion still needs a recheck.
     local hiddenMove = moved and not clearScan and next(tracked.ids) and (visible or not newIdentity)
     if confirmedSignal or hiddenMove then
+        -- Keep the original finish reason until the meal changes.
+        if not owner.signalEnd or tracked.pendingUpdates then
+            tracked.refillEnd = full and not moved or nil
+            tracked.drinkGoneAtRefill = tracked.refillEnd and tracked.drink and clearScan
+                and not observation.drink or nil
+        end
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
@@ -1346,7 +1377,7 @@ local function checkEnd(owner, readings, event, now, combat)
         or (ended and owner.auraCleared
         and (not tracked.food or not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
         and (not tracked.drink or not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
-    if safe and not owner.endConfirmed then watchRefill(owner, now) end
+    if not combat and not owner.endConfirmed then watchRefill(owner, now) end
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -1567,9 +1598,10 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
+        local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do
-            if finishEnabled(pending.delivery) then
+            if (not dead or pending.delivery.interrupted) and finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
@@ -1592,7 +1624,14 @@ local function observe(event, setting, update, readings)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
-            if active and state.auraCleared then
+            if dead and not state.delivery.interrupted then
+                if inCombat and state.phase == "holding" then
+                    confirmInterruption(state)
+                else
+                    state.delivery, state.signalEnd = nil, nil
+                    stop(true)
+                end
+            elseif active and state.auraCleared then
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if finishEnabled(state.delivery) then
@@ -1763,6 +1802,7 @@ local function commitHold(candidate, delivery, zone, now, readings)
     state.refillTracked = nil
     local sources = spellsReadable and observation.refillIDs or nil
     delivery.recheck = refillObserved(state, delivery.tracked, readings, sources, now) or nil
+    delivery.tracked.startedWithoutMana = state.refill.drink and state.refill.drink.noPool
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
@@ -2193,6 +2233,10 @@ local function restoreRetirement(resume)
     return { zone = zone }
 end
 
+local function savedFlag(value)
+    return not isSecret(value) and value == true or nil
+end
+
 local function restoreTracked(record)
     local tracked, kinds = record.tracked, record.kinds
     if isSecret(tracked) or type(tracked) ~= "table" then
@@ -2208,6 +2252,9 @@ local function restoreTracked(record)
     end
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
+        refillEnd = savedFlag(tracked.refillEnd),
+        startedWithoutMana = savedFlag(tracked.startedWithoutMana),
+        drinkGoneAtRefill = savedFlag(tracked.drinkGoneAtRefill),
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     for _, field in pairs(refillRequirements) do
@@ -2284,24 +2331,21 @@ local function restoreDelivery(resume)
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
-        delivery.bannerOnly = not isSecret(resume.bannerOnly) and resume.bannerOnly == true or nil
-        delivery.homeDone = delivery.marker and not isSecret(resume.homeDone) and resume.homeDone == true or nil
+        delivery.bannerOnly = savedFlag(resume.bannerOnly)
+        delivery.homeDone = delivery.marker and savedFlag(resume.homeDone)
     end
     if (delivery.markerRoute or route) == "INSTANCE_CHAT" and channels.validHomeID(resume.markerInstance) then
         delivery.markerInstance = resume.markerInstance
     end
-    if not isSecret(resume.interrupted) and resume.interrupted == true then
-        delivery.interrupted = true
-    else
+    delivery.interrupted = savedFlag(resume.interrupted)
+    if not delivery.interrupted then
         local mealCombat = resume.mealCombat
         local savedCombat = not isSecret(mealCombat) and (mealCombat == "visible" or mealCombat == "gap")
         if savedCombat or playerCombat() ~= false then
             delivery.mealCombat = "gap"
         end
     end
-    if not isSecret(resume.away) and resume.away == true then
-        delivery.away = true
-    end
+    delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then
         delivery.markerRoster, delivery.markerRestored = resume.markerRoster, true
@@ -2324,9 +2368,7 @@ local function restoreDelivery(resume)
             delivery.previousHome = resume.previousHome
             if delivery.home then delivery.away, delivery.needsName = true, true end
         end
-        if not delivery.home and not isSecret(resume.needsJoin) and resume.needsJoin == true then
-            delivery.needsJoin = true
-        end
+        if not delivery.home then delivery.needsJoin = savedFlag(resume.needsJoin) end
     end
     return delivery, expiry
 end
@@ -2381,8 +2423,7 @@ local function restore(reloading)
                 local doneAt = localDeadline(record.doneServerAt, record.doneAt)
                 pending.doneAt, pending.doneServerAt = doneAt, doneAt and record.doneServerAt
                 suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt, expiry = expiry,
-                    signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
-                    auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
+                    signalEnd = savedFlag(record.signalEnd), auraCleared = savedFlag(record.auraCleared) })
             end
         end
     end
@@ -2429,13 +2470,13 @@ local function restore(reloading)
     end
     local rearm = resume.rearm
     if isSecret(rearm) or (rearm ~= "clear" and rearm ~= "awaiting-clear") then rearm = nil end
-    local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
+    local gap = delivery and savedFlag(resume.auraCleared)
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
     local doneAt = delivery and localDeadline(resume.doneServerAt, resume.doneAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
-        delivery = delivery, doneAt = doneAt, expiry = expiry, auraCleared = gap or nil,
-        signalEnd = not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
+        delivery = delivery, doneAt = doneAt, expiry = expiry,
+        auraCleared = gap, signalEnd = savedFlag(resume.signalEnd) }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     retiredDrink = restoreRetirement(resume)

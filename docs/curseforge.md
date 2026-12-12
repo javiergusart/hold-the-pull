@@ -5,7 +5,7 @@ Run `scripts/check.sh` before tagging the approved commit. Pushing a stable vers
 To build the ZIP locally, set `tag` to the release tag in your checkout. The command requires Bash 4.3+, Git, curl, zip, unzip and Python 3.9+ with PyYAML.
 
 ```sh
-tag=v1.2.0
+tag=v1.2.1
 release_dir=$(mktemp -d)
 python3 scripts/package-preflight.py "$tag" "$release_dir/HoldThePull-$tag-forever.zip"
 ```
@@ -14,4 +14,4 @@ Attach that ZIP to the GitHub release. For a manual CurseForge upload, use the s
 
 For automated uploads, restrict the `curseforge-release` environment to tags and store `CF_API_KEY` there. Set the Actions variables `CURSEFORGE_PROJECT_ID` to the numeric project ID and `CURSEFORGE_PUBLISH_ENABLED` to `true`. Run the workflow on the tag with `publish_to_curseforge` selected.
 
-Use the [project description](curseforge-description.md) for the store page.
+Use the [project description](curseforge-description.md) for the store page. Set the [512 px icon](images/hold-the-pull-icon-512.png) as the project logo. Add the [banner](images/hold-the-pull-banner.png), [chat example](images/hold-the-pull-chat.png) and [settings](images/hold-the-pull-settings.png) to the gallery in that order.

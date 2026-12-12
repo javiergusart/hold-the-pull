@@ -295,7 +295,7 @@ property("MEAL-ETA-EXPIRY", #etaRoutes * #expiryOffsets * 2, function(i, draw)
         check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:" .. seconds .. "$"))
     end
     if route == "PARTY" then
-        expect(w.warnings, ("Hold the pull. Mira is eating or drinking, ready in about %ds."):format(seconds))
+        expect(w.warnings, ("Hold the pull, Mira is eating/drinking, ready in about %ds."):format(seconds))
         expect(w.sounds, 8959)
     else
         expect(w.warnings)

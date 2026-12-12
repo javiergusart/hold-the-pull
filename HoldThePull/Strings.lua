@@ -1,20 +1,22 @@
 local _, addon = ...
 
-local holdPrefix = "Hold the pull. "
+local holdPrefix = "Hold the pull, "
+local previousHold = "Hold the pull. Eating or drinking."
 local enUS = {
     title = "HoldThePull",
-    defaultHold = holdPrefix .. "Eating or drinking.",
-    finishMessage = "Done eating/drinking.",
+    defaultHold = holdPrefix .. "eating/drinking.",
+    finishMessage = "Done eating/drinking, ready.",
     interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
-    warning = "Hold the pull. %s is eating or drinking.",
-    timedWarning = "Hold the pull. %s is eating or drinking, ready in about %ds.",
+    warning = "Hold the pull, %s is eating/drinking.",
+    timedWarning = "Hold the pull, %s is eating/drinking, ready in about %ds.",
     timedChatSuffix = " (ready in about %ds)",
     fallbackPlayer = "Player",
     enabled = "New alerts are on.",
     disabled = "New alerts are off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
-        .. "\n- /htp toggle turns new alerts on or off. Your group can still hear when an announced break ends."
+        .. "\n- /htp toggle turns new alerts on or off."
+        .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
@@ -30,10 +32,11 @@ local enUS = {
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
         message = { "Group Chat Line",
-            "Write the words after \"Hold the pull.\" An empty box leaves just the opening and any time estimate." },
+            'Edit the words after the opening or clear them to send "Hold the pull."'
+                .. " Any time estimate still appears." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads when Announce When Interrupted sends a message." },
+            "Choose what your group reads when a fight interrupts your break." },
     },
 }
 
@@ -41,7 +44,8 @@ enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull",
             "Announce new breaks, show your group's banners and run the extras you enabled."
-                .. " If you turn this off during a break, your group can still hear when it ends." },
+                .. " Announce When Done and Announce When Interrupted still apply"
+                .. " to breaks you've already announced." },
         { "showWhatsNew", true, "Show What's New",
             "Show unread notes after an update. Turning this off skips the current version."
                 .. " Turn it back on for the next unread update. Use /htp whatsnew to read the notes any time." },
@@ -61,8 +65,8 @@ enUS.sections = {
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
         { "needMana", false, "Only When Low on a Key Heal",
-            "Only announce a drink if WoW says you need more mana to cast your Key Heal." },
-        { "heal", 0, "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
+            "Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it." },
+        { "heal", 0, "Key Heal", "Choose the spell to check before announcing a drink." },
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",
@@ -70,7 +74,8 @@ enUS.sections = {
         { "raidChat", true, "Raid Chat in Raids",
             "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
         { "raidWarning", false, "Raid Warning When Lead or Assist",
-            "Use a raid warning for your break message when you lead or assist your regular raid." },
+            "When you lead or assist a regular raid, announce the start of your break with a raid warning"
+                .. " instead of raid chat and a banner." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
@@ -95,15 +100,14 @@ enUS.sections = {
     { name = "Access",
         { "minimap", true, "Show Minimap Button", "Show the HoldThePull button beside the minimap." },
         { "showCompartment", true, "Show in Addon Compartment",
-            "Open the numbered button below the minimap's day/night icon to find HoldThePull."
+            "Open the numbered button beside the minimap to find HoldThePull."
                 .. " Turning this off takes effect after you reload your UI." },
     },
     { name = "Extras",
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
-                .. " Skips battlegrounds and ignores buffs from nearby auras and totems."
-                .. " If Thank Buffers gets an error, it can try again the next time that player buffs you."
-                .. " Thank Buffers can look up the caster when a buff doesn't name the player directly." },
+                .. " It doesn't send thanks in battlegrounds."
+                .. " It skips buffs like those from nearby auras, totems and battle standards." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
@@ -205,7 +209,10 @@ local function cleanMessage(key, text, source)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
     local editingSuffix = source == "editor"
-    if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
+    if key == "message" and editingSuffix then
+        if text == "" then return "Hold the pull." end
+        if text == previousHold then return text end
+    end
     text = text:gsub("[%z\r\n]", "")
     if text:find("|", 1, true) then
         local previous
@@ -221,16 +228,14 @@ local function cleanMessage(key, text, source)
         until text == previous
         text = text:gsub("|", "")
     end
-    if key == "message" then
+    local savedPrefix = key == "message" and not source and text:match("^Hold the pull[.,] ")
+    if savedPrefix then
+        text = text:sub(#savedPrefix + 1)
+        if text == "" then return "Hold the pull." end
+    elseif key == "message" then
         local upgradingLegacy = source == "legacy"
         local trimmed = text:gsub("^%s+", "")
-        if not editingSuffix and trimmed == "Hold the pull, eating/drinking (food/mana break)." then return default end
-        local suffix
-        if not source and text:sub(1, #holdPrefix) == holdPrefix then
-            suffix = text:sub(#holdPrefix + 1)
-        else
-            suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
-        end
+        local suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
         if not upgradingLegacy then text = trimmed end
         while suffix do
             if suffix == "" then return "Hold the pull." end
@@ -240,7 +245,7 @@ local function cleanMessage(key, text, source)
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
     if not text:find("%S") then return default end
-    return key == "message" and holdPrefix .. text or text
+    return key == "message" and (savedPrefix or holdPrefix) .. text or text
 end
 
 local function warningMessage(name, seconds)
@@ -272,6 +277,7 @@ addon.strings = {
     enUS = enUS,
     messageDefaults = messageDefaults,
     holdPrefix = holdPrefix,
+    previousHold = previousHold,
     chatVisibleBytes = chatVisibleBytes,
     visibleChatLine = visibleChatLine,
     cleanMessage = cleanMessage,
