@@ -729,6 +729,9 @@ local function expectUpgradedLines(w, message, suffix, doneText)
         row.Editor:SetFocus()
         row.tooltipFunc()
         expect({ row.Editor:GetText(), tooltip:match("\n\n(.*)$") }, line[2], line[3])
+        if line[1] == "Group Chat Line" then
+            assert(row.Editor.fontStrings[1].text == message:match("^Hold the pull[.,]"))
+        end
         row.Editor:ClearFocus()
     end
     w:buffs(w:drink())
@@ -816,6 +819,7 @@ test("v1.2.0 edits use a comma for a new suffix and a period when cleared", func
         local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
         editor:SetFocus()
         editor:TypeText(edit[1])
+        assert(editor.fontStrings[1].text == edit[2]:match("^Hold the pull[.,]"))
         w = reloadUpgrade(w)
         expectUpgradedLines(w, edit[2], edit[1], "Ready!")
     end

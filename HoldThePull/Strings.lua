@@ -30,7 +30,7 @@ local enUS = {
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
         message = { "Group Chat Line",
-            'Edit the words after "Hold the pull," or clear them to send "Hold the pull."'
+            'Edit the words after the opening or clear them to send "Hold the pull."'
                 .. " Any time estimate still appears." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",

@@ -349,7 +349,7 @@ test("Group Chat Line keeps its opening visible while editing, clearing and rese
     check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
     check(prefix.layer == "ARTWORK" or prefix.layer == "OVERLAY")
     local function checkLine(suffix)
-        check(prefix.text == "Hold the pull,")
+        check(prefix.text == (suffix == "" and "Hold the pull." or "Hold the pull,"))
         check(editor:GetText() == suffix)
     end
     checkLine("eating/drinking.")
@@ -360,6 +360,7 @@ test("Group Chat Line keeps its opening visible while editing, clearing and rese
     check(row:GetSetting():GetValue() == "Hold the pull, wait for mana.")
     editor:SetFocus()
     editor:TypeText("")
+    checkLine("")
     editor:ClearFocus()
     checkLine("")
     w:buffs(w:drink())
