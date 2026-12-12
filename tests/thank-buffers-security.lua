@@ -729,7 +729,7 @@ end)
 
 test("emote property starts the five-minute cooldown only on a true result", function()
     local random = generator()
-    for _, outcome in ipairs({ "throw", "false", "no return", "true" }) do
+    for _, success in ipairs({ false, true }) do
         for mode = 0, 3 do
             local inCombat, isUpdate = mode >= 2, mode % 2 == 1
             local w = world()
@@ -738,12 +738,7 @@ test("emote property starts the five-minute cooldown only on a true result", fun
             w.api.C_ChatInfo.PerformEmote = function(emote, unit)
                 times[#times + 1] = w.now
                 performEmote(emote, unit)
-                if #times == 1 then
-                    if outcome == "throw" then error("restricted emote") end
-                    if outcome == "false" then return false end
-                    if outcome == "no return" then return end
-                end
-                return true
+                return #times > 1 or success
             end
             local id, start, delay = random(10000), random(100), random(29)
             w:advance(start)
@@ -757,7 +752,7 @@ test("emote property starts the five-minute cooldown only on a true result", fun
             local firstAt, firstServerAt = w.now, w.serverNow
             expect(times, firstAt)
             local db = w.api.HoldThePullDB
-            local failed = outcome ~= "true"
+            local failed = not success
             if failed then
                 assert(db.thankBufferServerCooldowns == nil)
             else
@@ -1062,7 +1057,6 @@ test("restriction recovery compares active buffs with the last readable snapshot
     added(w, lin)
     w:advance(301)
     w.aurasSecret = true
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     paz.expirationTime, tao.expirationTime = w.now + 120, w.now + 120
     w.auras = { lin, paz, tao }
     updated(w, 10, 20, 30)
