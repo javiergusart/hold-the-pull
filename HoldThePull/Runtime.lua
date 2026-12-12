@@ -178,15 +178,13 @@ local function playerCombat()
 end
 
 local function deadOrGhost()
-    local dead = UnitIsDead("player")
-    local ghost = UnitIsGhost("player")
-    local knowDead, knowGhost = not isSecret(dead), not isSecret(ghost)
-    if (knowDead and dead == true) or (knowGhost and ghost == true) then return true end
-    if knowDead and knowGhost then return false end
+    return UnitIsDead("player") or UnitIsGhost("player")
 end
 
 local function unsafe(combat)
-    return combat ~= false or deadOrGhost() ~= false
+    local dead = UnitIsDead("player")
+    local ghost = UnitIsGhost("player")
+    return combat ~= false or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
 end
 
 local function observeResource(sample, kind, now, event, current, maximum)
@@ -1011,16 +1009,13 @@ local function needsResource(tracked, kind)
 end
 
 canSendDone = function(tracked)
-    local dead = deadOrGhost()
-    if dead == nil then return end
-    if dead then return false end
+    if deadOrGhost() then return false end
     if not tracked.refillEnd then return true end
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and needsResource(tracked, kind) then
             local current, maximum, noPool = power.resource(kind)
             if noPool then
-                local gone = observation.complete and not observation.missingIdentity and not observation[kind]
-                if not (tracked.startedWithoutMana or gone) then return false end
+                if not (tracked.startedWithoutMana or tracked.drinkGoneAtRefill) then return false end
             elseif not current or current ~= maximum then
                 return false
             end
@@ -1358,7 +1353,11 @@ local function checkEnd(owner, readings, event, now, combat)
     local hiddenMove = moved and not clearScan and next(tracked.ids) and (visible or not newIdentity)
     if confirmedSignal or hiddenMove then
         -- Keep the original finish reason until the meal changes.
-        if not owner.signalEnd or tracked.pendingUpdates then tracked.refillEnd = full and not moved or nil end
+        if not owner.signalEnd or tracked.pendingUpdates then
+            tracked.refillEnd = full and not moved or nil
+            tracked.drinkGoneAtRefill = tracked.refillEnd and tracked.drink and clearScan
+                and not observation.drink or nil
+        end
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
@@ -2252,6 +2251,7 @@ local function restoreTracked(record)
         food = isSecret(tracked.food) or tracked.food == true,
         refillEnd = not isSecret(tracked.refillEnd) and tracked.refillEnd == true or nil,
         startedWithoutMana = not isSecret(tracked.startedWithoutMana) and tracked.startedWithoutMana == true or nil,
+        drinkGoneAtRefill = not isSecret(tracked.drinkGoneAtRefill) and tracked.drinkGoneAtRefill == true or nil,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     for _, field in pairs(refillRequirements) do

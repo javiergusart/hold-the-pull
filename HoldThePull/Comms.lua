@@ -85,9 +85,7 @@ end
 
 local function sendMarker(channel, payload, recheck, tracked)
     if isSecret(payload) or not markerAllowed(channel) then return end
-    local ready = not recheck or recheck(tracked)
-    if ready == nil then return end
-    if not ready then return false, "stale" end
+    if recheck and not recheck(tracked) then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
     -- For a Hold, Success lets the addon pair the marker with Done.
@@ -261,9 +259,7 @@ local function done(delivery, channel, recheck)
     local target = group.textEnabled(channel) and channel
         or (paired and delivery.native and warningAllowed(channel) and "RAID_WARNING")
     if target then
-        local ready = not recheck or recheck(delivery.tracked)
-        if ready == nil then return end
-        if not ready then return false, "stale" end
+        if recheck and not recheck(delivery.tracked) then return false, "stale" end
         C_ChatInfo.SendChatMessage(doneText(), target)
         if target == channel and marker and holdHasFinishText(marker) then
             sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked)
