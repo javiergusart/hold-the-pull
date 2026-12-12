@@ -2827,6 +2827,29 @@ test("the next mana update rechecks an unclear return scan", function()
     assert(#w.markers == 1)
 end)
 
+local function splitParty(w)
+    w.zone = "party"
+    w.api.IsInGroup = function() return true end
+end
+
+local function splitDrink()
+    local w = immediate(nil, splitParty)
+    w:event("GROUP_JOINED", 1, "Home")
+    w:event("GROUP_JOINED", 2, "Instance-A")
+    w:buffs(w:drink())
+    expect(w.chat, partyHold)
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w:nextFrame()
+    return w, id
+end
+
+local function dieWhileLoading(w, flag)
+    w:event("LOADING_SCREEN_ENABLED")
+    w[flag], w.auras = true, {}
+    w:event("PLAYER_DEAD")
+    w[flag] = false
+end
+
 for _, flag in ipairs({ "dead", "ghost" }) do
     test("PLAYER_DEAD cancels Done with the " .. flag .. " flag set", function()
         local w = immediate()
@@ -2841,6 +2864,71 @@ for _, flag in ipairs({ "dead", "ghost" }) do
         w:advance(6)
         expect(w.chat, partyHold)
         assert(#w.markers == 1)
+    end)
+
+    test("the " .. flag .. " flag during loading cancels locked refill Done", function()
+        local w = immediate()
+        w:buffs(w:drink())
+        expect(w.chat, partyHold)
+        local start = assert(w.markers[1])
+        w:nextFrame()
+        w.locked = true
+        w:power(100)
+        dieWhileLoading(w, flag)
+        w:event("LOADING_SCREEN_DISABLED")
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, partyHold)
+        w:advance(6)
+        expect(w.chat, partyHold)
+        expect(w.markers, start)
+    end)
+
+    for _, reload in ipairs({ false, true }) do
+        local resume = reload and "after a copied reload" or "on return"
+        test("the " .. flag .. " flag during loading cancels suspended F1 " .. resume, function()
+            local w, id = splitDrink()
+            w.addonRestricted = true
+            w:buffs()
+            expect(w.chat, partyHold, partyDone)
+            expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+            w.chat, w.markers = {}, {}
+            dieWhileLoading(w, flag)
+            if reload then
+                w:event("PLAYER_LOGOUT")
+                expectQuiet(w)
+                w = immediate(copySave(w.api.HoldThePullDB), function(world)
+                    splitParty(world)
+                    world.reloading, world.addonRestricted, world.serverNow = true, true, w.serverNow
+                end)
+            else
+                w:event("LOADING_SCREEN_DISABLED")
+            end
+            w.addonRestricted = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expectQuiet(w)
+            w:advance(6)
+            expectQuiet(w)
+        end)
+    end
+
+    test("the " .. flag .. " flag after instance F1 cancels home Done", function()
+        local w, id = splitDrink()
+        local send = w.api.C_ChatInfo.SendAddonMessage
+        w.api.C_ChatInfo.SendAddonMessage = function(...)
+            local result = send(...)
+            w[flag] = true
+            return result
+        end
+        w:buffs()
+        local start, finish = "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id
+        expect(w.markers, start, finish)
+        expect(w.chat, partyHold)
+        w[flag] = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(6)
+        expect(w.chat, partyHold)
+        expect(w.markers, start, finish)
     end)
 end
 
@@ -5220,4 +5308,4 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
 end
 assert(estimateCases == 12)
 
-report("Drink and food scenarios", 629 + estimateCases)
+report("Drink and food scenarios", 637 + estimateCases)
