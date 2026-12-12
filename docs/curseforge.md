@@ -14,4 +14,4 @@ Attach that ZIP to the GitHub release. For a manual CurseForge upload, use the s
 
 For automated uploads, restrict the `curseforge-release` environment to tags and store `CF_API_KEY` there. Set the Actions variables `CURSEFORGE_PROJECT_ID` to the numeric project ID and `CURSEFORGE_PUBLISH_ENABLED` to `true`. Run the workflow on the tag with `publish_to_curseforge` selected.
 
-Use the [project description](curseforge-description.md) for the store page.
+Use the [project description](curseforge-description.md) for the store page. Set the [512 px icon](images/hold-the-pull-icon-512.png) as the project logo. Add the [banner](images/hold-the-pull-banner.png), [chat example](images/hold-the-pull-chat.png) and [settings](images/hold-the-pull-settings.png) to the gallery in that order.

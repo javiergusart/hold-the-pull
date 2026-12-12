@@ -1,8 +1,6 @@
+![Hold the Pull. Let healers drink. A healer raises a hand to stop the tank while she drinks.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-banner.png)
+
 Hold the Pull lets your WoW Forever group know when you stop to eat or drink and when your break ends. Everyone can read the alerts in group chat. Groupmates who also use the addon can see a banner with your name.
-
-![Illustration of Elowen's break banner above the party chat line](https://raw.githubusercontent.com/javiergusart/hold-the-pull/06c4d33985b3bcc946967a84ddc9029ae6b930ed/docs/images/hold-the-pull-preview.png)
-
-*The illustration uses AI-assisted art and a simplified game interface.*
 
 ## Break alerts
 
@@ -14,6 +12,8 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 - **Announce When Interrupted** tells your group if a fight starts during your break, the first time you move or cast a spell. It starts on.
 
 ## Chat and banners
+
+![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-chat.png)
 
 - **Party Chat Line** and **Raid Chat in Raids** send your break message to your party or raid. Both start on.
 - **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist your regular raid. It starts off.
@@ -30,6 +30,8 @@ Hold the Pull lets your WoW Forever group know when you stop to eat or drink and
 Press Enter or click away to save. **Reset** restores the default for that line. In **Group Chat Line**, it puts `eating/drinking.` back after the comma.
 
 ## Shortcuts and extras
+
+![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands, `/htp test` previews the banner, `/htp toggle` turns alerts on or off, and `/htp whatsnew` shows what changed in this version.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either one to open Settings, or right-click to turn alerts on or off.

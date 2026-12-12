@@ -1,18 +1,10 @@
-![Hold the Pull. Let healers drink.](docs/images/hold-the-pull-banner.png)
+![Hold the Pull. Let healers drink. A healer raises a hand to stop the tank while she drinks.](docs/images/hold-the-pull-banner.png)
 
 # Hold the Pull 1.2.1
 
 Tell your WoW Forever group when you stop to eat or drink and when your break ends. Anyone in the group can read the chat alerts. Groupmates who also use Hold the Pull can see a banner with your name.
 
-<p align="center">
-<a href="https://github.com/javiergusart/hold-the-pull/releases"><img src="https://img.shields.io/github/v/release/javiergusart/hold-the-pull" alt="Latest published release"></a>
-<a href="https://www.curseforge.com/wow/addons/hold-the-pull"><img src="https://img.shields.io/curseforge/dt/1854105?label=CurseForge%20downloads&color=F16436" alt="CurseForge downloads"></a>
-<a href="https://ko-fi.com/jeglr"><img src="https://img.shields.io/badge/Support%20me%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support jeglr on Ko-fi"></a>
-</p>
-
-![Illustration of Elowen's break banner above the party chat line](docs/images/hold-the-pull-preview.png)
-
-*The illustration uses AI-assisted art and a simplified game interface.*
+[Latest release](https://github.com/javiergusart/hold-the-pull/releases) · [CurseForge](https://www.curseforge.com/wow/addons/hold-the-pull) · [Support jeglr on Ko-fi](https://ko-fi.com/jeglr)
 
 ## Install
 
@@ -33,6 +25,8 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## Chat and banners
 
+![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](docs/images/hold-the-pull-chat.png)
+
 - **Party Chat Line** and **Raid Chat in Raids** send your break message to your party or raid. Both start on.
 - **Raid Warning When Lead or Assist** sends your break message as a raid warning when you lead or assist your regular raid. It starts off.
 - In parties, raids and Dungeon Finder groups, groupmates who use the addon see an orange banner. It says `Hold the pull,` followed by your name and `is eating/drinking.` **Banner Countdown** adds the estimated wait when available.
@@ -48,6 +42,8 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 Press Enter or click away to save. **Reset** restores the default for that line. In **Group Chat Line**, it puts `eating/drinking.` back after the comma.
 
 ## Shortcuts and extras
+
+![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands, `/htp test` previews the banner, `/htp toggle` turns alerts on or off, and `/htp whatsnew` shows what changed in this version.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either one to open Settings, or right-click to turn alerts on or off.
