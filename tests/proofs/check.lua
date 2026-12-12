@@ -10,7 +10,7 @@ local expectedChecks = {
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800, C7 = 192,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 330,
+    T1 = 1828,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1255,20 +1255,36 @@ local function addedBuff(w, index)
     local token = "buffCaster" .. index
     w.playerUnits[token] = true
     w.roster[token] = { "Caster" .. index, "Vale" }
-    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index }
+    return { isHelpful = true, sourceUnit = token, isFromPlayerOrPlayerPet = true, auraInstanceID = index,
+        spellId = 1243, duration = 600, expirationTime = w.now + 600 }
 end
 
-prove("T1 Thank Buffers filters auras and thanks each eligible caster as soon as combat permits", function(check)
+prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eligible casters", function(check)
+    local function buffEvent(event, aura)
+        local w = client.new({ thankBuffers = true }, function(world)
+            if event == "updated" then
+                local previous = addedBuff(world, 1)
+                previous.expirationTime = 20
+                if aura then
+                    previous.spellId = aura.spell
+                    if aura.addedOnly then previous.duration, previous.expirationTime = 0, 0 end
+                end
+                world.auras = { previous }
+            end
+        end)
+        local buff = addedBuff(w, 1)
+        w.auras = { buff }
+        local delta = event == "added" and { addedAuras = w.auras } or { updatedAuraInstanceIDs = { 1 } }
+        return w, buff, delta
+    end
+
     local sources = { "self", "controlled player", "other player", "NPC" }
     cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
-        local w = client.new({ thankBuffers = true })
-        local buff = addedBuff(w, 1)
+        local w, buff, delta = buffEvent(event)
         buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), source ~= "NPC"
         w.playerUnits[buff.sourceUnit] = source ~= "NPC"
         w.selfUnits[buff.sourceUnit] = source == "self"
         w.controlledUnits[buff.sourceUnit] = source == "controlled player"
-        w.auras = { buff }
-        local delta = event == "added" and { addedAuras = { buff } } or { updatedAuraInstanceIDs = { 1 } }
         w:event("UNIT_AURA", "player", delta)
         local eligible = helpful == true and source == "other player"
         check(#w.emotes == (eligible and 1 or 0), event .. " / " .. source)
@@ -1277,75 +1293,143 @@ prove("T1 Thank Buffers filters auras and thanks each eligible caster as soon as
         { spell = 465, duration = 120, expiration = 120 },
         { spell = 1999999, duration = 0, expiration = 120 },
         { spell = 1999999, duration = 120, expiration = 0 },
+        { spell = 1999999, duration = 0, expiration = 0 },
+        { spell = 1999999, duration = 29, expiration = 29 },
+        { spell = 1999999, duration = 30, expiration = 30, eligible = true },
         { spell = 1999999, duration = 120, expiration = 120, eligible = true },
-        { spell = 416863, duration = 0, expiration = 0, eligible = true },
+        { spell = 416863, duration = 0, expiration = 0, addedOnly = true },
+        { spell = 1259907, duration = 0, expiration = 0, addedOnly = true },
+        { spell = 1325968, duration = 0, expiration = 0, addedOnly = true },
         { spell = secret, duration = 120, expiration = 120 },
         { spell = 1243, duration = secret, expiration = 120 },
         { spell = 1243, duration = 120, expiration = secret },
     }
     cases({ auraKinds, { "added", "updated" } }, function(aura, event)
-        local w = client.new({ thankBuffers = true })
-        local buff = addedBuff(w, 1)
+        local w, buff, delta = buffEvent(event, aura)
         buff.spellId, buff.duration, buff.expirationTime = aura.spell, aura.duration, aura.expiration
-        w.auras = { buff }
-        local delta = event == "added" and { addedAuras = { buff } } or { updatedAuraInstanceIDs = { 1 } }
         w:event("UNIT_AURA", "player", delta)
-        local expected = aura.eligible and "THANK Caster1 Vale" or ""
+        local eligible = aura.eligible or (aura.addedOnly and event == "added")
+        local expected = eligible and "THANK buffCaster1" or ""
         check(table.concat(w.emotes) == expected, event .. " / spell " .. tostring(aura.spell))
     end)
-    local casterCounts = { 1, 12, 13, 40 }
-    cases({ casterCounts, { "one event", "same-frame events" } }, function(count, mode)
-        local w = client.new({ thankBuffers = true })
-        local buffs, expected = {}, {}
-        for index = 1, count do
-            buffs[index] = addedBuff(w, index)
-            expected[index] = ("THANK Caster%d Vale"):format(index)
-            if mode == "same-frame events" then w:event("UNIT_AURA", "player", { addedAuras = { buffs[index] } }) end
+
+    local function recordAttempts(w, result)
+        local times, perform = {}, w.api.C_ChatInfo.PerformEmote
+        w.api.C_ChatInfo.PerformEmote = function(...)
+            times[#times + 1] = w.now
+            perform(...)
+            return result
         end
-        if mode == "one event" then w:event("UNIT_AURA", "player", { addedAuras = buffs }) end
-        local attempts = table.concat(expected, "|")
-        check(table.concat(w.emotes, "|") == attempts)
-        w:event("UNIT_AURA", "player", { addedAuras = buffs })
-        check(table.concat(w.emotes, "|") == attempts)
-        w:advance(30)
-        check(table.concat(w.emotes, "|") == attempts)
-    end)
-    cases({ casterCounts, { 0, 29, 30, 31 } }, function(count, age)
-        local w = client.new({ thankBuffers = true })
-        local buffs = {}
-        for index = 1, count do buffs[index] = addedBuff(w, index) end
-        w.combat = true
-        w:event("PLAYER_REGEN_DISABLED")
-        w:event("UNIT_AURA", "player", { addedAuras = buffs })
-        w:event("UNIT_AURA", "player", { addedAuras = buffs })
-        w:advance(age)
-        check(#w.emotes == 0)
-        w.combat = false
-        w:event("PLAYER_REGEN_ENABLED")
-        local expected = age > 30 and 0 or count
-        for index = 1, expected do
-            check(w.emotes[index] == ("THANK Caster%d Vale"):format(index))
-        end
-        check(#w.emotes == expected)
-        w:event("PLAYER_REGEN_ENABLED")
-        w:advance(30)
-        check(#w.emotes == expected)
-    end)
-    for _, age in ipairs({ 0, 1, 2, 299, 300, 301 }) do
-        local w = client.new({ thankBuffers = true })
-        local attempts = 0
-        w.api.C_ChatInfo.PerformEmote = function()
-            attempts = attempts + 1
-            error("reported failure")
-        end
-        local buff, other = addedBuff(w, 1), addedBuff(w, 2)
-        w:event("UNIT_AURA", "player", { addedAuras = { buff } })
-        w:advance(age)
-        w:event("UNIT_AURA", "player", { addedAuras = { buff, other } })
-        check(attempts == 3)
-        w:advance(2)
-        check(attempts == 3)
+        return times
     end
+
+    local function checkBatch(w, times, count)
+        local start = w.now
+        w:advance(count + 30)
+        check(#w.emotes == count, "one thank per eligible caster")
+        local expected = {}
+        for index = 1, count do expected["THANK buffCaster" .. index] = true end
+        for index = 1, count do
+            local emote = w.emotes[index]
+            check(expected[emote], "unique live target " .. emote)
+            expected[emote] = nil
+            check(times[index] == start + index - 1, "one attempt per second")
+        end
+    end
+
+    local casterCounts = { 1, 12, 13, 40 }
+    cases({ casterCounts, { "one event", "same-frame events" }, booleans }, function(count, mode, grouped)
+        local w = client.new({ thankBuffers = true }, function(world)
+            if not grouped then world.group = nil end
+        end)
+        local times = recordAttempts(w, true)
+        for index = 1, count do
+            local buff = addedBuff(w, index)
+            w.auras[index] = buff
+            if mode == "same-frame events" then w:event("UNIT_AURA", "player", { addedAuras = { buff } }) end
+        end
+        if mode == "one event" then w:event("UNIT_AURA", "player", { addedAuras = w.auras }) end
+        w:event("UNIT_AURA", "player", { addedAuras = w.auras })
+        checkBatch(w, times, count)
+    end)
+
+    cases({ casterCounts, { 0, 29, 30, 31 }, booleans }, function(count, age, restricted)
+        local w = client.new({ thankBuffers = true })
+        local times = recordAttempts(w, true)
+        client.setCombat(w, true)
+        local reads = 0
+        local update = { addedAuras = { addedBuff(w, count + 1) } }
+        local delta = setmetatable({}, { __index = function(_, key)
+            reads = reads + 1
+            return update[key]
+        end })
+        w:event("UNIT_AURA", "player", delta)
+        for index = 1, count do w.auras[index] = addedBuff(w, index) end
+        w:event("UNIT_AURA", "player", delta)
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(age)
+        check(reads == 0 and #w.emotes == 0, "ignore combat aura updates")
+        w.aurasSecret = restricted
+        client.setCombat(w, false)
+        if restricted then
+            check(#w.emotes == 0, "wait for readable auras")
+            w.aurasSecret = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        checkBatch(w, times, count)
+        w:event("PLAYER_REGEN_ENABLED")
+        w:advance(1)
+        check(#w.emotes == count, "repeat combat end")
+    end)
+
+    for _, field in ipairs({ "casting", "channeling" }) do
+        local w, _, delta = buffEvent("added")
+        local stop = field == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP"
+        w[field] = "Spell"
+        w:event("UNIT_AURA", "player", delta)
+        w:advance(2)
+        w:event(stop, "player")
+        check(#w.emotes == 0, "wait while " .. field)
+        w[field] = nil
+        w:event(stop, "player")
+        check(table.concat(w.emotes) == "THANK buffCaster1", "resume after " .. field)
+    end
+
+    for _, change in ipairs({ -1, 0, 1 }) do
+        local w, buff, delta = buffEvent("added")
+        w:event("UNIT_AURA", "player", delta)
+        w:advance(301)
+        buff.expirationTime = buff.expirationTime + change
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 1 } })
+        w:advance(1)
+        check(#w.emotes == (change > 0 and 2 or 1), "expiration change " .. change)
+        local other = addedBuff(w, 2)
+        w.auras[2] = other
+        w:event("UNIT_AURA", "player", { addedAuras = { other } })
+        check(w.emotes[#w.emotes] == "THANK buffCaster2", "new buff after ordinary update")
+    end
+
+    cases({ booleans, { 0, 1, 2, 299, 300, 301 } }, function(result, age)
+        local w, _, delta = buffEvent("added")
+        local times = recordAttempts(w, result)
+        w:event("UNIT_AURA", "player", delta)
+        check(table.concat(w.emotes) == "THANK buffCaster1")
+        local saved = w.api.HoldThePullDB.thankBufferServerCooldowns or {}
+        check((saved["caster1 vale"] ~= nil) == (result == true), "full name cooldown")
+        w:advance(age)
+        local same, other = addedBuff(w, 2), addedBuff(w, 3)
+        w.roster[same.sourceUnit] = { "Caster1", "Vale" }
+        w.roster[other.sourceUnit] = { "Caster1", "Lake" }
+        w.auras[2], w.auras[3] = same, other
+        w:event("UNIT_AURA", "player", { addedAuras = { same, other } })
+        local retry = result ~= true or age >= 300
+        w:advance(2)
+        check(times[2] == math.max(age, 1) and (not retry or times[3] == times[2] + 1), "attempt spacing")
+        local targets = { w.emotes[2], w.emotes[3] }
+        table.sort(targets)
+        local expected = retry and "THANK buffCaster2|THANK buffCaster3" or "THANK buffCaster3"
+        check(#w.emotes == (retry and 3 or 2) and table.concat(targets, "|") == expected, "cooldown at " .. age)
+    end)
 end)
 
 prove("U1 combat queues coalesce and toggle by parity", function(check)
