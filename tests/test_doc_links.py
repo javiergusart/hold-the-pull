@@ -9,6 +9,29 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DocumentationLinks(unittest.TestCase):
+    def test_current_release_in_both_guides(self):
+        manifest = (ROOT / "HoldThePull/HoldThePull_Camelot.toc").read_text(encoding="utf-8")
+        version = re.search(r"^## Version: (\d+\.\d+\.\d+)$", manifest, re.M)[1]
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(re.search(r"^## v(\S+)", changelog, re.M)[1], version)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        self.assertIn(f"# Hold the Pull {version}\n", readme)
+        for guide in (readme, draft):
+            self.assertIn(f"## What's new\n\nVersion {version} ", guide)
+        self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
+
+    def test_break_instructions_match_in_both_guides(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        instructions = readme.split("## Break alerts\n")[1].split("<details>")[0]
+        published = draft.split("## Break alerts\n")[1].split("## Get started")[0]
+        published = re.sub(r"https://raw\.githubusercontent\.com/[^)]+/docs/images/", "docs/images/", published)
+        self.assertIn("Hold the pull, eating/drinking.", instructions)
+        self.assertIn("Done eating/drinking, ready.", instructions)
+        self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertEqual(instructions, published)
+
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
         self.assertTrue(intro.endswith("\n</p>\n"))
