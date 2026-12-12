@@ -257,6 +257,205 @@ test("Thank Buffers skips unusable names and addresses a caster by first name an
     expect(w.emotes, "THANK Unknown Vale", "THANK Paz Other")
 end)
 
+do
+    local function timedBuff(w, source, id, duration)
+        local aura = buffFrom(source)
+        aura.spellId, aura.name, aura.auraInstanceID = 1243, "Power Word: Fortitude", id
+        aura.duration = duration or 120
+        aura.expirationTime = aura.duration == 0 and 0 or w.now + aura.duration
+        aura.expires = aura.expirationTime
+        return aura
+    end
+
+    local function receive(w, ...)
+        w.auras = { ... }
+        addedBuffs(w, ...)
+    end
+
+    test("Thank Buffers skips short and untimed buffs and accepts exactly 30 seconds", function()
+        local w = thankWorld({ thankBuffers = true })
+        receive(w, timedBuff(w, "target", 1, 29), timedBuff(w, "focus", 2, 0))
+        w:advance(2)
+        expect(w.emotes)
+        receive(w, timedBuff(w, "target", 3, 30))
+        w:advance(1)
+        expect(w.emotes, "THANK target")
+    end)
+
+    test("Thank Buffers distinguishes unchanged updates from refreshes and new instances", function()
+        local w = thankWorld({ thankBuffers = true })
+        receive(w, timedBuff(w, "target", 1, 900))
+        w:advance(301)
+        assert(#w.emotes == 1)
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 1 } })
+        w:advance(1)
+        assert(#w.emotes == 1)
+        w.auras = { timedBuff(w, "target", 1, 900) }
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 1 } })
+        w:advance(301)
+        assert(#w.emotes == 2)
+        receive(w, timedBuff(w, "target", 2, 900))
+        w:advance(1)
+        assert(#w.emotes == 3)
+    end)
+
+    local function liftRestrictions(w)
+        w.aurasSecret = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    end
+
+    local function leaveCombat(w)
+        setCombat(w, false)
+    end
+
+    for _, order in ipairs({
+        { "combat ends first", leaveCombat, liftRestrictions },
+        { "restrictions end first", liftRestrictions, leaveCombat },
+    }) do
+        test("Thank Buffers recovers only new hidden buffs when " .. order[1], function()
+            local w = thankWorld({ thankBuffers = true }, function(world)
+                world.auras = { timedBuff(world, "target", 1) }
+            end)
+            w:nextFrame()
+            setCombat(w, true)
+            w.aurasSecret = true
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            w.auras = { w.auras[1], timedBuff(w, "focus", 2) }
+            w:event("UNIT_AURA", "player")
+            w:advance(35)
+            order[2](w)
+            w:advance(1)
+            expect(w.emotes)
+            order[3](w)
+            w:advance(5)
+            expect(w.emotes, "THANK focus")
+        end)
+    end
+
+    test("Thank Buffers retries after encounter restrictions while an instance stays secret", function()
+        local w = thankWorld({ thankBuffers = true })
+        local api = w.api.C_UnitAuras
+        local byIndex, byID = api.GetAuraDataByIndex, api.GetAuraDataByAuraInstanceID
+        local restrictedRead = false
+        api.GetAuraDataByIndex = function(...)
+            if w.aurasSecret then restrictedRead = true end
+            return byIndex(...)
+        end
+        api.GetAuraDataByAuraInstanceID = function(unit, id)
+            if w.aurasSecret or w.secretInstances[id] then restrictedRead = true end
+            return byID(unit, id)
+        end
+        w.aurasSecret = true
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w.auras = { timedBuff(w, "target", 1) }
+        w:event("UNIT_AURA", "player", {})
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:advance(2)
+        w.aurasSecret, w.secretInstances[1] = false, true
+        w:advance(2)
+        assert(not restrictedRead)
+        expect(w.emotes)
+        w.secretInstances[1] = nil
+        w:advance(1)
+        expect(w.emotes, "THANK target")
+    end)
+
+    for _, stop in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
+        test("Thank Buffers waits for an idle player and resumes on " .. stop, function()
+            local w = thankWorld({ thankBuffers = true })
+            if stop == "UNIT_SPELLCAST_STOP" then w.casting = "Heal" else w.channeling = "Mind Flay" end
+            receive(w, timedBuff(w, "target", 1))
+            expect(w.emotes)
+            w:event(stop, "party1")
+            w:advance(2)
+            expect(w.emotes)
+            w.casting, w.channeling = nil, nil
+            w:event(stop, "player")
+            w:advance(1)
+            expect(w.emotes, "THANK target")
+        end)
+    end
+
+    test("Thank Buffers spaces attempts for simultaneous casters by one second", function()
+        local w = thankWorld({ thankBuffers = true })
+        local times, perform = {}, w.api.C_ChatInfo.PerformEmote
+        w.api.C_ChatInfo.PerformEmote = function(...)
+            times[#times + 1] = w.now
+            return perform(...)
+        end
+        receive(w, timedBuff(w, "target", 1), timedBuff(w, "focus", 2))
+        w:advance(2)
+        assert(#times == 2 and times[2] - times[1] >= 1)
+        table.sort(w.emotes)
+        expect(w.emotes, "THANK focus", "THANK target")
+    end)
+
+    test("Thank Buffers starts the player cooldown only after a successful emote", function()
+        local w = thankWorld({ thankBuffers = true })
+        w.emoteResult = false
+        receive(w, timedBuff(w, "target", 1))
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        w.emoteResult = true
+        receive(w, timedBuff(w, "target", 2))
+        w:advance(0.49)
+        assert(#w.emotes == 1)
+        w:advance(0.51)
+        assert(#w.emotes == 2)
+        w:advance(299)
+        receive(w, timedBuff(w, "target", 3))
+        assert(#w.emotes == 2)
+        w:advance(2)
+        receive(w, timedBuff(w, "target", 4))
+        w:advance(1)
+        assert(#w.emotes == 3)
+    end)
+
+    test("Thank Buffers uses the party unit matching the caster GUID or falls back to the full name", function()
+        local w = thankWorld({ thankBuffers = true })
+        local api = w.api
+        w.playerUnits.party2 = true
+        api.C_UnitAuras.GetAuraCasterGUID = function(_, id)
+            return id == 1 and api.UnitGUID("party2") or "Player-1-00000004"
+        end
+        api.C_PlayerInfo.GUIDIsPlayer = function() return true end
+        api.GetPlayerInfoByGUID = function(guid)
+            local name = guid == api.UnitGUID("party2") and "Paz Other" or "Tao East"
+            return "Priest", "PRIEST", "Human", "Human", 2, name, "MoonGuard"
+        end
+        receive(w, timedBuff(w, nil, 1))
+        w:advance(2)
+        expect(w.emotes, "THANK party2")
+        receive(w, timedBuff(w, nil, 2))
+        w:advance(1)
+        expect(w.emotes, "THANK party2", "THANK Tao East")
+    end)
+
+    test("Thank Buffers remembers a still-active buff received over 30 seconds before combat ends", function()
+        local w = thankWorld({ thankBuffers = true })
+        setCombat(w, true)
+        receive(w, timedBuff(w, "target", 1))
+        w:advance(45)
+        expect(w.emotes)
+        setCombat(w, false)
+        w:advance(5)
+        expect(w.emotes, "THANK target")
+    end)
+
+    test("Thank Buffers keeps the checked option and saved caster cooldown from 1.2.1", function()
+        local w = thankWorld({ lastSeenVersion = "1.2.1", thankBuffers = true,
+            thankBufferServerCooldowns = { ["lin vale"] = 999900 } })
+        assert(w.option.settings.thankBuffers:GetValue() == true)
+        receive(w, timedBuff(w, "target", 1))
+        w:advance(199)
+        expect(w.emotes)
+        w:advance(2)
+        receive(w, timedBuff(w, "target", 2))
+        w:advance(1)
+        expect(w.emotes, "THANK target")
+    end)
+end
+
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
     local w = new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
@@ -3182,4 +3381,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 231)
+report("Settings and messaging scenarios", 243)
