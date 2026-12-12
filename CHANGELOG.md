@@ -11,13 +11,13 @@
 - Group Chat Line now defaults to "Hold the pull, eating/drinking."
 - Clear the words after the opening to send "Hold the pull."
 - Done Chat Line now defaults to "Done eating/drinking, ready."
-- Break banners now show "Hold the pull," then your name, "is eating/drinking" and any time estimate.
+- Break banners now read "Hold the pull, [name] is eating/drinking." They add a time estimate when available.
 - The AddOns list, minimap and addon compartment have a new blue flask icon.
 - The README and CurseForge guide now show the chat messages and settings.
 
 ### Fixed
 
-- When you update, each line that matches an old default changes once. Other lines stay the same.
+- If you never changed your chat lines, they switch to the new defaults. Lines you edited stay as they are.
 
 ## v1.2.0
 

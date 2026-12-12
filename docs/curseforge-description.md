@@ -18,7 +18,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
 - **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, it sends a raid warning instead of a banner.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
-- Break banners now show "Hold the pull," then your name, "is eating/drinking" and any time estimate.
+- Break banners now read "Hold the pull, [name] is eating/drinking." They add a time estimate when available.
 - **Banner Countdown** shows the estimated wait when available. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
@@ -31,7 +31,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
-When you update, each line that matches an old default changes once. Other lines stay the same.
+If you never changed your chat lines, they switch to the new defaults. Lines you edited stay as they are.
 
 ## Shortcuts and extras
 
