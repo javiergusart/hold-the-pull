@@ -4,16 +4,16 @@ The [banner](../images/hold-the-pull-banner.png), [chat example](../images/hold-
 
 ## In-game icons
 
-The [64 px icon](../images/hold-the-pull-icon-64.png) supplies both game textures. With Pillow installed, run these commands from the repository root.
+To [rebuild both textures](render.py) from the [64 px icon](../images/hold-the-pull-icon-64.png), install Pillow and run these commands from the repository root.
 
 ```sh
 python3 docs/art/render.py
 python3 docs/art/check_assets.py
 ```
 
-The [converter](render.py) writes only [icon.tga](../../HoldThePull/Media/icon.tga) at 64 × 64 for the addon and minimap, and [compartment-icon.tga](../../HoldThePull/Media/compartment-icon.tga) at 16 × 16 for the addon compartment. Both use uncompressed 32-bit RGBA.
+The addon and minimap use [icon.tga](../../HoldThePull/Media/icon.tga). The addon compartment uses [compartment-icon.tga](../../HoldThePull/Media/compartment-icon.tga).
 
-The [asset check](check_assets.py) compares the PNG dimensions and SHA-256 hashes with the approved files, then checks both textures against the small icon. Update the expected hashes only when new art is approved. Pin the CurseForge image links to the commit that contains the new files.
+Update the expected hashes in [check_assets.py](check_assets.py) only when new art is approved. Pin the CurseForge image links to the commit that contains the new files.
 
 ## Licenses
 
