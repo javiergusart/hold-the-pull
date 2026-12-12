@@ -21,6 +21,19 @@ local function setCombat(w, active)
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
+local function captureSends(w, results, attempts)
+    attempts = attempts or { times = {} }
+    local send = w.api.C_ChatInfo.SendAddonMessage
+    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
+        attempts[#attempts + 1] = channel .. " " .. payload
+        attempts.times[#attempts] = w.now
+        local result = results[#attempts]
+        if result and result ~= 0 then return result end
+        return send(prefix, payload, channel)
+    end
+    return attempts
+end
+
 local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
@@ -314,6 +327,6 @@ end
 
 return {
     new = client, assert = scenarioAssert, expect = expect, suite = suite,
-    copySave = copySave, setCombat = setCombat,
+    copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }

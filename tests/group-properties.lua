@@ -201,13 +201,7 @@ property("regular party senders see one local banner per eligible break", 24, fu
         world.api.GetNumGroupMembers = function() return count end
         for slot = 1, count - 1 do world.roster["party" .. slot] = { "Member" .. slot } end
     end)
-    local attempts = {}
-    local sendAddon = w.api.C_ChatInfo.SendAddonMessage
-    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
-        attempts[#attempts + 1] = channel .. " " .. payload
-        if #attempts == 1 and result ~= 0 then return result end
-        return sendAddon(prefix, payload, channel)
-    end
+    local attempts = client.captureSends(w, { result })
     local drink = w:drink()
     w:buffs(drink)
     local function localOutput(shown)
@@ -497,16 +491,7 @@ local function splitBreak(random, home, result, audience, order)
     deliver(homeHold, "INSTANCE_CHAT")
     sender:set(home == "PARTY" and "partyChat" or "raidChat", true)
 
-    local attempts, times = {}, {}
-    local function recordSends(w)
-        local sendAddon = w.api.C_ChatInfo.SendAddonMessage
-        w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
-            attempts[#attempts + 1], times[#times + 1] = channel .. " " .. payload, w.now
-            if #attempts == 1 and result ~= 0 then return result end
-            return sendAddon(prefix, payload, channel)
-        end
-    end
-    recordSends(sender)
+    local attempts = client.captureSends(sender, { result })
     local start = sender.now
     sender:buffs(sender:drink(2))
     local attempt = check(attempts[1])
@@ -519,10 +504,10 @@ local function splitBreak(random, home, result, audience, order)
     peer:advance(1)
     local expectedAttempts = { attempt }
     if result == 0 then
-        expect(times, start)
+        expect(attempts.times, start)
     else
         expectedAttempts[2] = attempt
-        expect(times, start, start + 1)
+        expect(attempts.times, start, start + 1)
     end
     expect(attempts, unpack(expectedAttempts))
     expect(sender.chat, home .. " " .. client.hold)
@@ -550,7 +535,7 @@ local function splitBreak(random, home, result, audience, order)
         sender:event("PLAYER_LOGOUT")
         check(sender.blockedCalls == 0)
         sender = breakClient(home, homeID, count, senderName, peerName, sender)
-        recordSends(sender)
+        client.captureSends(sender, {}, attempts)
         sender.roster.party2 = audience == "new roster" and { "Replacement" } or nil
         sent, chat, senderWarnings, senderSounds = {}, {}, {}, {}
     elseif audience == "new instance" then
