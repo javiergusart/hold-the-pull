@@ -808,8 +808,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    if #headings == 4 then assert(table.remove(headings) == "Extras") end
-    client.expect(headings, "New", "Improved", "Fixed")
+    client.expect(headings, "New", "Improved")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end

@@ -31,13 +31,8 @@ local function load()
             end
         end
     end
-    if not db.upgradedChatDefaults then
-        if db.message == "Hold the pull. Eating or drinking." or db.message == "Eating or drinking."
-            or db.message == "Hold the pull, eating/drinking (food/mana break)." then
-            db.message = L.defaultHold
-        end
-        if db.doneMessage == "Done eating/drinking." then db.doneMessage = L.finishMessage end
-        db.upgradedChatDefaults = true
+    if messageSource == "legacy" and db.message == "Hold the pull, eating/drinking (food/mana break)." then
+        db.message = L.defaultHold
     end
     for key in pairs(strings.messageDefaults) do
         db[key] = strings.cleanMessage(key, db[key], messageSource)

@@ -737,17 +737,19 @@ local function expectUpgradedLines(w, message, suffix, doneText)
     expect(w.chat, "PARTY " .. message, "PARTY " .. doneText)
 end
 
-test("v1.2.0 upgrade replaces exact old break and Done defaults across reload", function()
-    for _, message in ipairs({
-        "Hold the pull. Eating or drinking.",
-        "Eating or drinking.",
-        "Hold the pull, eating/drinking (food/mana break).",
-    }) do
-        local w = new({ announceInterrupted = true, chatTime = false,
-            message = message, doneMessage = "Done eating/drinking." })
-        expectUpgradedLines(w, hold, "eating/drinking.", done)
-        expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", done)
+test("v1.2.0 upgrade keeps saved defaults until the player resets each line", function()
+    local message, ready = "Hold the pull. Eating or drinking.", "Done eating/drinking."
+    local w = new({ announceInterrupted = true, chatTime = false, message = message, doneMessage = ready })
+    expectUpgradedLines(w, message, "Eating or drinking.", ready)
+    w = reloadUpgrade(w)
+    expectUpgradedLines(w, message, "Eating or drinking.", ready)
+    for _, label in ipairs({ "Group Chat Line", "Done Chat Line" }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+        row.Reset:Click()
+        assert(w.option.settings.message:GetValue() == hold)
+        assert(w.option.settings.doneMessage:GetValue() == (label == "Group Chat Line" and ready or done))
     end
+    expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", done)
 end)
 
 test("v1.2.0 upgrade preserves custom lines and an empty suffix across reload", function()
@@ -766,18 +768,33 @@ test("v1.2.0 upgrade preserves custom lines and an empty suffix across reload", 
     end
 end)
 
-test("v1.2.0 upgrade replaces each default independently of the other chat line", function()
-    local customDone = "Done eating/drinking. "
-    local w = new({ announceInterrupted = false, chatTime = false,
-        message = "Hold the pull. Eating or drinking.", doneMessage = customDone })
-    expectUpgradedLines(w, hold, "eating/drinking.", customDone)
-    expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", customDone)
-
-    local customHold = "Hold the pull. Quick drink."
-    w = new({ announceInterrupted = true, chatTime = false,
-        message = customHold, doneMessage = "Done eating/drinking." })
-    expectUpgradedLines(w, customHold, "Quick drink.", done)
-    expectUpgradedLines(reloadUpgrade(w), customHold, "Quick drink.", done)
+test("v1.2.0 upgrade preserves all saved settings and fills only missing chat lines", function()
+    local saved = {
+        enabled = false, showWhatsNew = false, drinks = false, foods = false, ready = false,
+        announceInterrupted = true, chatTime = false, manaPercent = 35, needMana = true, heal = 2061,
+        partyChat = false, raidChat = false, raidWarning = true, message = "Hold the pull. Quick drink.",
+        doneMessage = "Done eating/drinking.", interruptedMessage = "In combat!",
+        sendBanner = false, showBanners = false, bannerCountdown = false, sound = false,
+        dungeons = false, raids = false, openWorld = false, showCompartment = false, thankBuffers = true,
+        minimap = { hide = true, minimapPos = 91 },
+    }
+    local w = new(client.copySave(saved))
+    for load = 1, 2 do
+        for key, setting in pairs(w.option.settings) do
+            if key == "minimap" then
+                assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
+            else
+                assert(setting:GetValue() == saved[key], key)
+            end
+        end
+        if load == 1 then w = reloadUpgrade(w) end
+    end
+    for _, key in ipairs({ "message", "doneMessage", "interruptedMessage" }) do
+        local partial = client.copySave(saved)
+        partial[key] = nil
+        local setting = new(partial).option.settings[key]
+        assert(setting:GetValue() == setting.default, key)
+    end
 end)
 
 test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()

@@ -7,15 +7,15 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        'Group Chat Line now shows "Hold the pull," inside the box. Edit only the words after it.' },
+        "Group Chat Line now shows the opening words in the box. You can edit the rest." },
     { "Improved",
-        'The default break message is "Hold the pull, eating/drinking."'
-            .. ' Clear the words after the comma to send "Hold the pull."',
+        'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
+        'Editing Group Chat Line now puts a comma after "Hold the pull". Clear the rest to send "Hold the pull."',
         'Done Chat Line now defaults to "Done eating/drinking, ready."',
-        'Break banners now say "is eating/drinking" after the player\'s name.' },
-    { "Fixed",
-        "If you used the old defaults, you get the new chat lines automatically."
-            .. " Your custom messages stay as you wrote them." },
+        "You keep your saved messages from 1.2.0. Click Reset next to a line to use its new default.",
+        'Break banners now say "Hold the pull," followed by your name and "is eating/drinking."',
+        "The AddOns list, minimap and addon compartment have a new blue flask icon.",
+        "The README and CurseForge guide now show the chat messages and settings." },
 }
 
 local function rememberVersion()
