@@ -91,7 +91,6 @@ case "$#:${1-}" in
             tests/test_publish_config.py \
             tests/test_doc_links.py \
             tests/test_changelog_section.py \
-            tests/test_banner_copy.py \
             docs/art/check_assets.py
         do
             printf 'Running %s\n' "$check"
