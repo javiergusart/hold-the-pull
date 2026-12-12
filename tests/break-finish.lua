@@ -3308,4 +3308,44 @@ for _, first in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_SENT", "UNIT_S
 end
 assert(firstActionCases == 108)
 
-report("Break finish scenarios", 278 + interruptionCases + resourceCases + firstActionCases)
+test("an unreadable death or ghost flag preserves a later combat interruption", function()
+    for _, flag in ipairs({ "UnitIsDead", "UnitIsGhost" }) do
+        local w = startedDrink(81, 30)
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^PARTY D3:(%x+):0$"))
+        local read = w.api[flag]
+        w.api[flag] = function() return client.secret end
+        fullUpdate(w)
+        w.api[flag] = read
+        client.setCombat(w, true)
+        w:event("PLAYER_STARTED_MOVING")
+        w:buffs()
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.markers, start, "PARTY I1:" .. id)
+    end
+end)
+
+test("an unreadable ghost flag defers Done until it clears", function()
+    local w = startedDrink(81, 30)
+    local read = w.api.UnitIsGhost
+    w.api.UnitIsGhost = function() return client.secret end
+    w:buffs()
+    expect(w.chat, hold)
+    w.api.UnitIsGhost = read
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+end)
+
+test("death in combat still clears the banner when the drink disappears", function()
+    local w = startedDrink(81, 30)
+    local start = assert(w.markers[1])
+    local id = assert(start:match("^PARTY D3:(%x+):0$"))
+    client.setCombat(w, true)
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    w:buffs()
+    expect(w.chat, hold)
+    expect(w.markers, start, "PARTY I1:" .. id)
+end)
+
+report("Break finish scenarios", 281 + interruptionCases + resourceCases + firstActionCases)
