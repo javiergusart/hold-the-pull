@@ -15,7 +15,8 @@ local enUS = {
     enabled = "New alerts are on.",
     disabled = "New alerts are off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
-        .. "\n- /htp toggle turns new alerts on or off. Your group may still get the end alert."
+        .. "\n- /htp toggle turns new alerts on or off."
+        .. " With Announce When Done on, your group still gets an alert when an announced break ends normally."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noHeal = "None Selected",
@@ -43,7 +44,8 @@ enUS.sections = {
     { name = "General",
         { "enabled", true, "Enable HoldThePull",
             "Announce new breaks, show your group's banners and run the extras you enabled."
-                .. " If you turn this off during a break, your group can still hear when it ends." },
+                .. " With Announce When Done on, your group still gets an alert"
+                .. " when an announced break ends normally." },
         { "showWhatsNew", true, "Show What's New",
             "Show unread notes after an update. Turning this off skips the current version."
                 .. " Turn it back on for the next unread update. Use /htp whatsnew to read the notes any time." },
@@ -63,8 +65,8 @@ enUS.sections = {
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
         { "needMana", false, "Only When Low on a Key Heal",
-            "Only announce a drink if WoW says you lack the power to cast your Key Heal." },
-        { "heal", 0, "Key Heal", "Choose the spell that Only When Low on a Key Heal checks." },
+            "Only announce drinks when you lack the mana or other resource your Key Heal needs." },
+        { "heal", 0, "Key Heal", "Choose the spell to check before announcing a drink." },
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",
@@ -72,8 +74,7 @@ enUS.sections = {
         { "raidChat", true, "Raid Chat in Raids",
             "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
         { "raidWarning", false, "Raid Warning When Lead or Assist",
-            "If WoW lists you as leader or assistant, try to send a raid warning to your regular raid."
-                .. " This replaces the break banner." },
+            "Send a raid warning instead of a banner when you lead or assist a regular raid." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
@@ -104,7 +105,7 @@ enUS.sections = {
     { name = "Extras",
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
-                .. " It doesn't send thanks in battlegrounds or for buffs it recognizes from auras or totems." },
+                .. " It doesn't send thanks in battlegrounds. It skips certain aura and totem buffs." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.

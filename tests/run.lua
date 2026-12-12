@@ -1048,7 +1048,8 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(w.option.settings.enabled:GetValue() == true)
     expect(w.printed, "[HoldThePull] New alerts are off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
-            .. "\n- /htp toggle turns new alerts on or off. Your group may still get the end alert."
+            .. "\n- /htp toggle turns new alerts on or off."
+            .. " With Announce When Done on, your group still gets an alert when an announced break ends normally."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] New alerts are on.")

@@ -22,7 +22,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 - **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on.
 - Drink alerts default to below 60% mana. They can still appear if WoW hides your mana. Set **Only Announce Below Mana %** to 0% to disable them.
-- **Only When Low on a Key Heal** starts off. Pick a **Key Heal** that costs mana. Turn this on to announce drinks only when you lack the mana to cast it.
+- **Only When Low on a Key Heal** starts off. Turn it on to announce drinks only when you lack the mana or other resource your **Key Heal** needs.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
 - **Announce When Interrupted** starts on. If a fight interrupts your break, the addon tries to alert your group when you first move or start casting in combat.
@@ -32,7 +32,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 ![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](docs/images/hold-the-pull-chat.png)
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
-- **Raid Warning When Lead or Assist** starts off. If WoW lists you as leader or assistant, the addon tries to send a raid warning to your regular raid. This replaces the break banner.
+- **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, it sends a raid warning instead of a banner.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
 - Break banners now show "Hold the pull," then your name, "is eating/drinking" and any time estimate.
 - **Banner Countdown** shows the estimated wait when available. **Play Sound With Banner** plays a sound for new break banners. Both start on.
@@ -54,10 +54,10 @@ When you update, each line that matches an old default changes once. Other lines
 ![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner.
-- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. Your group may still get the end alert.
+- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. With **Announce When Done** on, your group still gets an alert when an announced break ends normally.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
-- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds or for buffs it recognizes from auras or totems.
+- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds. It skips certain aura and totem buffs.
 
 <details>
 <summary>All settings and their defaults</summary>
@@ -72,11 +72,11 @@ When you update, each line that matches an old default changes once. Other lines
 | Announcements | **Announce When Interrupted** | On | Tries to announce an interruption when you move or start casting in combat. |
 | Announcements | **Include Time to Full** | On | Adds an estimate to chat when available. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the mana threshold for drinks. 0% turns drink alerts off. |
-| Announcements | **Only When Low on a Key Heal** | Off | Checks whether you have enough power to cast your Key Heal. |
-| Announcements | **Key Heal** | None Selected | The spell used by Only When Low on a Key Heal. |
+| Announcements | **Only When Low on a Key Heal** | Off | Announces drinks only when you lack the mana or other resource your Key Heal needs. |
+| Announcements | **Key Heal** | None Selected | The spell to check before announcing a drink. |
 | Chat | **Party Chat Line** | On | Sends your break message to party chat. |
 | Chat | **Raid Chat in Raids** | On | Sends your break message to raid chat. |
-| Chat | **Raid Warning When Lead or Assist** | Off | Tries to send a raid warning in place of the break banner. |
+| Chat | **Raid Warning When Lead or Assist** | Off | Sends a raid warning instead of a banner when you lead or assist a regular raid. |
 | Chat | **Group Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
 | Chat | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break normally. |
 | Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when a fight interrupts your break. |
