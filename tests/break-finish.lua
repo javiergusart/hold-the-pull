@@ -3348,4 +3348,28 @@ test("death in combat still clears the banner when the drink disappears", functi
     expect(w.markers, start, "PARTY I1:" .. id)
 end)
 
-report("Break finish scenarios", 281 + interruptionCases + resourceCases + firstActionCases)
+test("a queued refill needs a full mana bar if the break started with one", function()
+    for _, noPoolAtStart in ipairs({ true, false }) do
+        local w = immediate()
+        if noPoolAtStart then
+            w.mana, w.manaMax = 0, 0
+            w:buffs(w:drink(81, 30), w:food(82, 30))
+        else
+            w:buffs(w:drink(81, 30))
+        end
+        expect(w.chat, hold)
+        w:nextFrame()
+        w.locked = true
+        if noPoolAtStart then w:heal(100) else w:power(100) end
+        expect(w.chat, hold)
+        w.mana, w.manaMax = 0, 0
+        unlock(w)
+        expect(w.chat, hold, noPoolAtStart and done or nil)
+        w.manaMax = 100
+        w:power(100)
+        w:buffs()
+        expect(w.chat, hold, noPoolAtStart and done or nil)
+    end
+end)
+
+report("Break finish scenarios", 282 + interruptionCases + resourceCases + firstActionCases)
