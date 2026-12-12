@@ -16,7 +16,7 @@ local changes = {
             .. ' "is eating/drinking" and any time estimate.',
         "The AddOns list, minimap and addon compartment have a new blue flask icon." },
     { "Fixed",
-        "When you update, chat lines that match an old default switch to the new wording. Other lines stay the same." },
+        "When you update, chat lines that match an old default switch to the new wording." },
 }
 
 local function rememberVersion()

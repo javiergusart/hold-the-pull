@@ -47,7 +47,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
-When you update, chat lines that match an old default switch to the new wording. Other lines stay the same.
+When you update, chat lines that match an old default switch to the new wording.
 
 ## Shortcuts and extras
 
