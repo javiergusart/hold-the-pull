@@ -1713,7 +1713,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w:set(chat, true)
             w:advance(8)
             expect(w.markers)
-            expect(w.chat, route .. " " .. hold, route .. " " .. done)
+            expect(w.chat, route .. " " .. hold)
         end)
     end
 end
@@ -3087,7 +3087,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         for _, kind in ipairs({ "drink", "food", "mixed" }) do
             for _, peak in ipairs({ 100, 90, secret }) do
                 local reading = peak == secret and "unknown" or tostring(peak)
-                test(name .. " remembers " .. kind .. " at " .. reading .. " before zone recovery", function()
+                test(name .. " rechecks " .. kind .. " after " .. reading .. " on zone recovery", function()
                     local w = markerOnly(route)
                     local both = kind == "mixed"
                     local active = { kind == "food" and w:food(21, 60) or w:drink(31, 60),
@@ -3106,12 +3106,16 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                     if reload then relayed = 0 end
                     w:advance(5)
                     relayed = relayMarkers(w, peer, w.now, relayed)
-                    if peak == 100 then expect(peer.warnings, peerHold, done)
-                    else expect(peer.warnings, peerHold) end
+                    expect(peer.warnings, peerHold)
                     if kind == "food" then w:heal(100) else w:power(100) end
                     relayMarkers(w, peer, w.now, relayed)
-                    expectPeerFinish(peer)
-                    assert(w.markers[#w.markers] == route .. " F1:" .. id)
+                    if peak == 100 then
+                        expect(peer.warnings, peerHold)
+                        assert(#w.markers == relayed)
+                    else
+                        expectPeerFinish(peer)
+                        assert(w.markers[#w.markers] == route .. " F1:" .. id)
+                    end
                 end)
             end
         end
@@ -4197,6 +4201,7 @@ test("a text-only Done survives reload in another party and waits for its origin
 
     w = immediate(copySave(w.api.HoldThePullDB), function(world)
         namedHome(world)
+        world.mana = w.mana
         world.reloading, world.serverNow = true, w.serverNow
     end)
     w:event("GROUP_JOINED", 1, "Party-B")
@@ -4383,6 +4388,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("PLAYER_LOGOUT")
         w = immediate(copySave(w.api.HoldThePullDB), function(world)
             configure(world)
+            world.mana = w.mana
             world.reloading, world.serverNow = true, w.serverNow
         end)
         w:event("GROUP_JOINED", 1, "Party-B")

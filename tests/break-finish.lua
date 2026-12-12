@@ -1076,10 +1076,10 @@ for _, signal in ipairs({ "movement", "refill" }) do
             w:buffs(w:drink(replacement and 82 or 81, 45))
             w:nextFrame()
             unlock(w)
-            if replacement then expect(w.chat, hold) else expect(w.chat, hold, done) end
+            if replacement or signal == "refill" then expect(w.chat, hold) else expect(w.chat, hold, done) end
             w:buffs()
             fullUpdate(w)
-            expect(w.chat, hold, done)
+            if replacement or signal == "movement" then expect(w.chat, hold, done) else expect(w.chat, hold) end
         end
     end)
 end

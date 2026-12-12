@@ -17,6 +17,7 @@
 ### Fixed
 
 - When you update, chat lines that match an old default switch to the new wording.
+- Done no longer posts while you're dead or a ghost, or if your mana or health drops again after filling up.
 
 ## v1.2.0
 

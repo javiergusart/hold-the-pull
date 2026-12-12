@@ -83,8 +83,9 @@ local function markerAllowed(channel)
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
 
-local function sendMarker(channel, payload)
+local function sendMarker(channel, payload, recheck, tracked)
     if isSecret(payload) or not markerAllowed(channel) then return end
+    if recheck and not recheck(tracked) then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
     -- For a Hold, Success lets the addon pair the marker with Done.
@@ -226,11 +227,12 @@ local function pairedMarkerRoute(delivery, channel)
     return false
 end
 
-local function finishSeparateBanner(delivery)
+local function finishSeparateBanner(delivery, recheck)
     if not delivery.markerRoute or not restrictionAllows("InChatMessagingLockdown") then return end
     local route = pairedMarkerRoute(delivery)
     if route then
-        return sendMarker(route, (delivery.interrupted and "I1:" or "F1:") .. delivery.marker)
+        local payload = (delivery.interrupted and "I1:" or "F1:") .. delivery.marker
+        return sendMarker(route, payload, recheck, delivery.tracked)
     end
     if route == false then return false, false end
 end
@@ -247,23 +249,22 @@ local function clearInterrupted(delivery, channel)
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
-local function done(delivery, channel)
+local function done(delivery, channel, recheck)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     local paired = delivery.route == channel
     if delivery.interrupted then return clearInterrupted(delivery, channel) end
     local markerRoute = not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
     local marker = markerRoute and delivery.marker
-    if group.textEnabled(channel) then
-        C_ChatInfo.SendChatMessage(doneText(), channel)
-        if marker and holdHasFinishText(marker) then sendMarker(markerRoute, "C1:" .. marker) end
+    local target = group.textEnabled(channel) and channel
+        or (paired and delivery.native and warningAllowed(channel) and "RAID_WARNING")
+    if target then
+        if recheck and not recheck(delivery.tracked) then return false, "stale" end
+        C_ChatInfo.SendChatMessage(doneText(), target)
+        if target == channel and marker and holdHasFinishText(marker) then sendMarker(markerRoute, "C1:" .. marker) end
         return true
     end
-    if paired and delivery.native and warningAllowed(channel) then
-        C_ChatInfo.SendChatMessage(doneText(), "RAID_WARNING")
-        return true
-    end
-    if marker then return sendMarker(markerRoute, "F1:" .. marker) end
+    if marker then return sendMarker(markerRoute, "F1:" .. marker, recheck, delivery.tracked) end
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 

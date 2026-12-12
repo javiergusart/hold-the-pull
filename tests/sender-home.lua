@@ -104,6 +104,7 @@ return function(test, property, client, immediate, namedHome)
             local saved = client.copySave(w.api.HoldThePullDB)
             local fresh = player(healer, secondPartner or partner, saved, function(reloaded)
                 reloaded.serverNow, reloaded.reloading, reloaded.locked = w.serverNow, true, lockedOnLogin
+                reloaded.mana = w.mana
             end)
             expect(fresh.chat)
             expect(fresh.markers)

@@ -16,7 +16,8 @@ local changes = {
             .. ' "is eating/drinking" and any time estimate.',
         "The AddOns list, minimap and addon compartment have a new blue flask icon." },
     { "Fixed",
-        "When you update, chat lines that match an old default switch to the new wording." },
+        "When you update, chat lines that match an old default switch to the new wording.",
+        "Done no longer posts while you're dead or a ghost, or if your mana or health drops again after filling up." },
 }
 
 local function rememberVersion()

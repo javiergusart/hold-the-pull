@@ -36,7 +36,7 @@ local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
 local wakeAt, savedDoneAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
-local refresh, announce, save
+local refresh, announce, save, refillStillFull
 local rosterRoute, rosterMembers
 
 local function refreshRoster(channel)
@@ -143,9 +143,14 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         waitUntil(owner.doneAt)
         return
     end
+    local recheck = not delivery.interrupted and delivery.tracked.refillEnd and refillStillFull
     if delivery.markerRoute then
         if delivery.marker and zoneEnabled then
-            local sent, result = comms.finishSeparateBanner(delivery)
+            local sent, result = comms.finishSeparateBanner(delivery, recheck)
+            if result == "stale" then
+                owner.delivery = nil
+                return
+            end
             if sent or result ~= nil then delivery.marker = nil end
         end
         if delivery.interrupted or delivery.bannerOnly or delivery.homeDone then
@@ -154,7 +159,7 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
-    local sent, result = comms.done(delivery, channel)
+    local sent, result = comms.done(delivery, channel, recheck)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
     elseif sent or result ~= nil then
@@ -172,10 +177,14 @@ local function playerCombat()
     return livePlayerCombat()
 end
 
-local function unsafe(combat)
+local function deadOrGhost()
     local dead = UnitIsDead("player")
     local ghost = UnitIsGhost("player")
-    return combat ~= false or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+    return isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+end
+
+local function unsafe(combat)
+    return combat ~= false or deadOrGhost()
 end
 
 local function observeResource(sample, kind, now, event, current, maximum)
@@ -999,6 +1008,17 @@ local function needsResource(tracked, kind)
     return enabled
 end
 
+refillStillFull = function(tracked)
+    local readings = {}
+    for _, kind in ipairs(auraKinds) do
+        if tracked[kind] and needsResource(tracked, kind) then
+            local current, maximum, noPool = resource(readings, kind)
+            if not noPool and (not current or current ~= maximum) then return false end
+        end
+    end
+    return true
+end
+
 local function renewedDuration(before, expires, changed)
     if changed and (not before or before == 0) then return true end
     return before and expires and ((expires == 0 and before > 0) or expires > before + expiryTolerance)
@@ -1256,11 +1276,12 @@ local function checkEnd(owner, readings, event, now, combat)
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local safe = not unsafe(combat)
+    local safe = combat == false
     local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and safe
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
+        tracked.refillEnd = nil
         owner.signalEnd, owner.rearm, owner.doneAt = nil, nil, nil
     end
     if (owner.signalEnd or moved or observation.live)
@@ -1326,6 +1347,8 @@ local function checkEnd(owner, readings, event, now, combat)
     -- A known meal can refresh before this move even when its companion still needs a recheck.
     local hiddenMove = moved and not clearScan and next(tracked.ids) and (visible or not newIdentity)
     if confirmedSignal or hiddenMove then
+        -- Keep the original finish reason until the meal changes.
+        if not owner.signalEnd or tracked.pendingUpdates then tracked.refillEnd = full and not moved or nil end
         if tracked.pendingUpdates then
             tracked.signalExpires = tracked.signalExpires or {}
             tracked.clockOffset = tracked.clockOffset or GetServerTime() - now
@@ -1567,9 +1590,10 @@ local function observe(event, setting, update, readings)
     local previousHome
     if scanned then
         local active = observation.drink or observation.food
+        local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do
-            if finishEnabled(pending.delivery) then
+            if (not dead or pending.delivery.interrupted) and finishEnabled(pending.delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
@@ -1592,7 +1616,10 @@ local function observe(event, setting, update, readings)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
-            if active and state.auraCleared then
+            if dead and not state.delivery.interrupted then
+                state.delivery, state.signalEnd = nil, nil
+                stop(true)
+            elseif active and state.auraCleared then
                 previousHome = state.delivery.home
                 channels.inDeliveryHome(state.delivery)
                 if finishEnabled(state.delivery) then
@@ -2208,6 +2235,7 @@ local function restoreTracked(record)
     end
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
+        refillEnd = not isSecret(tracked.refillEnd) and tracked.refillEnd == true or nil,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     for _, field in pairs(refillRequirements) do
