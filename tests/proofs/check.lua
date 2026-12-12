@@ -109,7 +109,7 @@ end)
 prove("S2 chat normalization and size", function(check)
     local w = client.new()
     local strings, settings = w.addon.strings, w.addon.settings
-    local prefix = "Hold the pull. "
+    local prefix = "Hold the pull, "
     local tokens = { "", "a", "\r\n", " ", "|", "|c12345678X|r", "|Hid|hlink|h", "|Ttex|t", "|Aicon|a",
         "|Ksecret|k", "|n", "\194\162", "\226\130\172", "\240\159\152\128", "\194\224" }
     cases({ tokens, tokens, { 0, 1, 236, 237, 238, 239, 240, 241 } }, function(first, second, length)

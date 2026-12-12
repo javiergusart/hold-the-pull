@@ -1,53 +1,52 @@
-"""Check the committed addon textures and sprite grids against their PNG exports.
+"""Check the approved PNGs and the in-game textures made from the small icon."""
 
-Every required grid needs a matching PNG even if the renderer omits its size.
-"""
+from hashlib import sha256
+from pathlib import Path
 
 from PIL import Image
 
-from render import ART, IMAGES, ROOT, SOURCE, decode_sprite
+
+ROOT = Path(__file__).resolve().parents[2]
+IMAGES = ROOT / "docs/images"
+APPROVED = {
+    "banner": ((1600, 500), "f46df8932faefcf6192514cd50d829e1d20103b8ecd8dd6e136d625ab32f1529"),
+    "chat": ((1600, 844), "56ff4775b4498f3e41d045653dc82dc8cd701fffc5f951d00f138e32cda7959e"),
+    "settings": ((1600, 844), "ca69700854fcd90e9a8cdf9e581d8e34a0b15e7e9dfdef4a7e64735cc620a969"),
+    "icon-512": ((512, 512), "153f8dd4292af472cc78e756712265d7d02248295ae41edaf69f4341e339c5d6"),
+    "icon-64": ((64, 64), "def412f67496e1743c3098406c064083b9211cf8778f3c23575424375d81a277"),
+}
 
 
-REQUIRED_GRID_SIZES = (16, 20, 23, 32)
+def check_pngs():
+    for name, (size, digest) in APPROVED.items():
+        path = IMAGES / f"hold-the-pull-{name}.png"
+        with Image.open(path, formats=["PNG"]) as image:
+            if image.size != size:
+                raise ValueError(f"{path.name} has size {image.size}, expected {size}")
+        if sha256(path.read_bytes()).hexdigest() != digest:
+            raise ValueError(f"{path.name} differs from the approved artwork")
 
 
-def check_png(picture, source, png_path, mode):
-    with Image.open(png_path, formats=["PNG"]) as png:
-        if png.size != picture.size:
-            raise ValueError(
-                f"{png_path.relative_to(ROOT)} has size {png.size}, expected {picture.size}"
-            )
-        if png.convert(mode).tobytes() != picture.convert(mode).tobytes():
-            raise ValueError(
-                f"{png_path.relative_to(ROOT)} differs from {source.relative_to(ROOT)} in {mode} pixels"
-            )
-
-
-def check_texture(texture, png_path, size, mode):
-    label = texture.relative_to(ROOT)
-    with texture.open("rb") as file:
+def check_texture(name, expected):
+    path = ROOT / "HoldThePull/Media" / name
+    with path.open("rb") as file:
         header = file.read(18)
-        # TGA image type 2 is uncompressed true color.
-        if len(header) != 18 or header[1] != 0 or header[2] != 2 or header[16] != 32:
-            raise ValueError(f"{label} must be an uncompressed 32-bit true-color TGA")
-        with Image.open(file, formats=["TGA"]) as picture:
-            if picture.size != (size, size):
-                raise ValueError(f"{label} has size {picture.size}, expected {(size, size)}")
-            check_png(picture, texture, png_path, mode)
-
-
-def main():
-    try:
-        check_texture(ROOT / "HoldThePull/Media/icon.tga", IMAGES / "hold-the-pull-icon-64.png", 64, "RGBA")
-        check_texture(ROOT / "HoldThePull/Media/compartment-icon.tga", ART / "pixels/flask-16.png", 16, "RGBA")
-        for size in REQUIRED_GRID_SIZES:
-            grid = SOURCE / f"flask-{size}.pixels"
-            png = ART / "pixels" / f"flask-{size}.png"
-            check_png(decode_sprite(grid, size), grid, png, "RGBA")
-    except (OSError, ValueError) as error:
-        raise SystemExit(str(error)) from None
-    print(f"Verified 2 TGA formats and dimensions, 2 TGA/PNG pairs, and {len(REQUIRED_GRID_SIZES)} grid/PNG pairs.")
+        if header[:3] != bytes([0, 0, 2]) or header[16:] != bytes([32, 8]):
+            raise ValueError(f"{name} must be an uncompressed bottom-up 32-bit TGA with 8-bit alpha")
+        with Image.open(file, formats=["TGA"]) as texture:
+            if texture.size != expected.size or texture.mode != "RGBA":
+                raise ValueError(f"{name} must be an RGBA image of size {expected.size}")
+            if texture.tobytes() != expected.tobytes():
+                raise ValueError(f"{name} differs from the approved icon")
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        check_pngs()
+        with Image.open(IMAGES / "hold-the-pull-icon-64.png") as source:
+            icon = source.convert("RGBA")
+        check_texture("icon.tga", icon)
+        check_texture("compartment-icon.tga", icon.resize((16, 16), Image.Resampling.LANCZOS))
+    except (OSError, ValueError) as error:
+        raise SystemExit(str(error)) from None
+    print(f"Verified {len(APPROVED)} PNG sizes and hashes, 2 TGA formats and dimensions, and 2 TGA pixel matches.")

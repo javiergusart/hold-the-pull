@@ -808,7 +808,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "New", "Improved", "Fixed", "Extras")
+    client.expect(headings, "New", "Improved", "Fixed")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -820,17 +820,18 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     local scroll = assert(notesScroll(w))
     local defaultHeight = assertNotesLayout(scroll)
     local defaultRange = scroll:GetVerticalScrollRange()
-    assert(defaultRange > 0 and scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
+    assert(scroll.ScrollBar:IsShown() == (defaultRange > 0) and scroll:GetVerticalScroll() == 0)
 
     local frame = w.api.HoldThePullWhatsNewFrame
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)
-    assert(scroll:GetVerticalScrollRange() > defaultRange and scroll.ScrollBar:IsShown())
+    local narrowRange = scroll:GetVerticalScrollRange()
+    assert(narrowRange > defaultRange and scroll.ScrollBar:IsShown())
     frame:SetSize(maxWidth, maxHeight)
     assert(assertNotesLayout(scroll) <= defaultHeight)
-    assert(scroll:GetVerticalScrollRange() < defaultRange)
-    assert(scroll.ScrollBar:IsShown() == (scroll:GetVerticalScrollRange() > 0))
+    local wideRange = scroll:GetVerticalScrollRange()
+    assert(wideRange <= defaultRange and scroll.ScrollBar:IsShown() == (wideRange > 0))
 
     frame:SetSize(minWidth, minHeight)
     scroll:SetVerticalScroll(scroll:GetVerticalScrollRange())

@@ -14,7 +14,7 @@ local function property(name, cases, run)
 end
 
 local function banner(name)
-    return "Hold the pull. " .. name .. " is eating or drinking."
+    return "Hold the pull, " .. name .. " is eating/drinking."
 end
 
 -- PR #3. Deliver the sender's actual wire messages to a second client.
@@ -201,13 +201,7 @@ property("regular party senders see one local banner per eligible break", 24, fu
         world.api.GetNumGroupMembers = function() return count end
         for slot = 1, count - 1 do world.roster["party" .. slot] = { "Member" .. slot } end
     end)
-    local attempts = {}
-    local sendAddon = w.api.C_ChatInfo.SendAddonMessage
-    w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
-        attempts[#attempts + 1] = channel .. " " .. payload
-        if #attempts == 1 and result ~= 0 then return result end
-        return sendAddon(prefix, payload, channel)
-    end
+    local attempts = client.captureSends(w, { result })
     local drink = w:drink()
     w:buffs(drink)
     local function localOutput(shown)
@@ -341,6 +335,55 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
     end
 end)
 
+test("Group Chat Line keeps its opening visible while editing, clearing and resetting the suffix", function()
+    local w = client.new({ chatTime = false })
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local editor = row.Editor
+    local prefix = check(editor.fontStrings[1], "missing fixed opening")
+    check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
+    check(prefix.layer == "ARTWORK" or prefix.layer == "OVERLAY")
+    local function checkLine(suffix)
+        check(prefix.text == (suffix == "" and "Hold the pull." or "Hold the pull,"))
+        check(editor:GetText() == suffix)
+    end
+    checkLine("eating/drinking.")
+    editor:SetFocus()
+    editor:TypeText("wait for mana.")
+    checkLine("wait for mana.")
+    editor:ClearFocus()
+    check(row:GetSetting():GetValue() == "Hold the pull, wait for mana.")
+    editor:SetFocus()
+    editor:TypeText("")
+    checkLine("")
+    editor:ClearFocus()
+    checkLine("")
+    w:buffs(w:drink())
+    expect(w.chat, "PARTY Hold the pull.")
+    row.Reset:Click()
+    checkLine("eating/drinking.")
+    check(row:GetSetting():GetValue() == client.hold)
+end)
+
+test("reused message rows reserve the measured opening width only for Group Chat Line", function()
+    local w = client.new()
+    local group = settings.findRow(w.option, "Group Chat Line")
+    local row = settings.createMessageRow(w.api, group)
+    local editor = row.Editor
+    local prefix = check(editor.fontStrings[1])
+    expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
+    for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line" }) do
+        row:Release()
+        row:Init(settings.findRow(w.option, name))
+        check(prefix.text == "" and editor:GetText() == row:GetSetting():GetValue())
+        expect(editor.insets, 0, 0, 0, 0)
+        row:Release()
+        editor.glyphWidth = editor.glyphWidth + 1
+        row:Init(group)
+        check(#editor.fontStrings == 1 and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
+        expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
+    end
+end)
+
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
@@ -350,11 +393,11 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
         local text
         w.api.Settings.InitTooltip = function(_, body) text = body end
         row.tooltipFunc()
-        check(text == init.data.tooltip .. "\n\nHold the pull. " .. message)
+        check(text == init.data.tooltip .. "\n\nHold the pull, " .. message)
     end
     local recycled = settings.createMessageRow(w.api, init)
     recycled:Release()
-    w:set("message", "Hold the pull. " .. changed)
+    w:set("message", "Hold the pull, " .. changed)
     client.setCombat(w, true)
     local fresh = settings.createMessageRow(w.api, init)
     preview(fresh, changed)
@@ -448,16 +491,7 @@ local function splitBreak(random, home, result, audience, order)
     deliver(homeHold, "INSTANCE_CHAT")
     sender:set(home == "PARTY" and "partyChat" or "raidChat", true)
 
-    local attempts, times = {}, {}
-    local function recordSends(w)
-        local sendAddon = w.api.C_ChatInfo.SendAddonMessage
-        w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, channel)
-            attempts[#attempts + 1], times[#times + 1] = channel .. " " .. payload, w.now
-            if #attempts == 1 and result ~= 0 then return result end
-            return sendAddon(prefix, payload, channel)
-        end
-    end
-    recordSends(sender)
+    local attempts = client.captureSends(sender, { result })
     local start = sender.now
     sender:buffs(sender:drink(2))
     local attempt = check(attempts[1])
@@ -470,10 +504,10 @@ local function splitBreak(random, home, result, audience, order)
     peer:advance(1)
     local expectedAttempts = { attempt }
     if result == 0 then
-        expect(times, start)
+        expect(attempts.times, start)
     else
         expectedAttempts[2] = attempt
-        expect(times, start, start + 1)
+        expect(attempts.times, start, start + 1)
     end
     expect(attempts, unpack(expectedAttempts))
     expect(sender.chat, home .. " " .. client.hold)
@@ -501,7 +535,7 @@ local function splitBreak(random, home, result, audience, order)
         sender:event("PLAYER_LOGOUT")
         check(sender.blockedCalls == 0)
         sender = breakClient(home, homeID, count, senderName, peerName, sender)
-        recordSends(sender)
+        client.captureSends(sender, {}, attempts)
         sender.roster.party2 = audience == "new roster" and { "Replacement" } or nil
         sent, chat, senderWarnings, senderSounds = {}, {}, {}, {}
     elseif audience == "new instance" then
@@ -576,4 +610,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 250)
+report("Group properties (seed " .. seed .. ")", 252)

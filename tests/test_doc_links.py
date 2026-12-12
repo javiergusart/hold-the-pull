@@ -9,6 +9,60 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DocumentationLinks(unittest.TestCase):
+    def test_current_release_in_both_guides(self):
+        manifest = (ROOT / "HoldThePull/HoldThePull_Camelot.toc").read_text(encoding="utf-8")
+        version = re.search(r"^## Version: (\d+\.\d+\.\d+)$", manifest, re.M)[1]
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(re.search(r"^## v(\S+)", changelog, re.M)[1], version)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        self.assertIn(f"# Hold the Pull {version}\n", readme)
+        for guide in (readme, draft):
+            self.assertIn(f"## What's new\n\nVersion {version} ", guide)
+        self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
+
+    def test_break_instructions_match_in_both_guides(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        instructions = readme.split("## Break alerts\n")[1].split("<details>")[0]
+        published = draft.split("## Break alerts\n")[1].split("## Get started")[0]
+        published = re.sub(r"https://raw\.githubusercontent\.com/[^)]+/docs/images/", "docs/images/", published)
+        self.assertIn("Hold the pull, eating/drinking.", instructions)
+        self.assertIn("Done eating/drinking, ready.", instructions)
+        self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertEqual(instructions, published)
+
+    def test_readme_badges_follow_the_introduction(self):
+        intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
+        self.assertTrue(intro.endswith("\n</p>\n"))
+        self.assertNotIn("[Latest release](", intro)
+        badges = intro.partition('<p align="center">')[2]
+        self.assertEqual(re.findall(r'<a href="([^"]+)"><img src="([^"]+)"', badges), [
+            ("https://github.com/javiergusart/hold-the-pull/releases",
+             "https://img.shields.io/github/v/release/javiergusart/hold-the-pull"),
+            ("https://www.curseforge.com/wow/addons/hold-the-pull",
+             "https://img.shields.io/curseforge/dt/1854105?label=CurseForge%20downloads&color=F16436"),
+            ("https://ko-fi.com/jeglr",
+             "https://img.shields.io/badge/Support%20me%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white"),
+        ])
+
+    def test_player_guides_show_the_same_three_images(self):
+        for name in ("README.md", "docs/curseforge-description.md"):
+            with self.subTest(document=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                self.assertTrue(text.startswith("![Hold the Pull. Let healers drink."))
+                images = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", text)
+                if name.startswith("docs/"):
+                    prefix = r"^https://raw\.githubusercontent\.com/javiergusart/hold-the-pull/[0-9a-f]{40}/"
+                    for url in images:
+                        self.assertRegex(url, prefix)
+                    images = [re.sub(prefix, "", url) for url in images]
+                self.assertEqual(images, [
+                    "docs/images/hold-the-pull-banner.png",
+                    "docs/images/hold-the-pull-chat.png",
+                    "docs/images/hold-the-pull-settings.png",
+                ])
+
     def test_local_inline_links_resolve_from_the_document(self):
         if (ROOT / ".git").exists():
             names = subprocess.check_output(["git", "ls-files", "-z", "--", "*.md"], cwd=ROOT)
