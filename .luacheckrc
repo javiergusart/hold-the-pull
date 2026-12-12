@@ -46,6 +46,9 @@ files["HoldThePull/ThankBuffers.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitName", "UnitIsUnit",
     "UnitIsPlayer", "UnitIsOwnerOrControllerOfUnit", "C_ChatInfo.PerformEmote", "C_UnitAuras.GetAuraDataByAuraInstanceID",
     "C_UnitAuras.GetAuraCasterGUID", "C_PlayerInfo.GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID",
+    "UnitCastingInfo", "UnitChannelInfo", "UnitIsDead", "UnitIsGhost", "IsInRaid", "GetNumGroupMembers",
+    "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetAuraDataByIndex",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
     "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",

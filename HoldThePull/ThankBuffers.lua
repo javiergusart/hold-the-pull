@@ -106,8 +106,8 @@ local function protectedUnitCheck(fn, ...)
     if ok then return value end
 end
 
-local function caster(source, inCombat)
-    local check = inCombat and protectedUnitCheck or unitCheck
+local function caster(source)
+    local check = unitCheck
     local self = check(UnitIsUnit, "player", source)
     if self then return end
     local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
@@ -121,7 +121,7 @@ local function caster(source, inCombat)
     local name = nameWithoutRealm(raw)
     if not name then
         local placeholder = UNKNOWNOBJECT
-        return nil, not inCombat and (raw == nil or (not isSecret(placeholder) and raw == placeholder))
+        return nil, raw == nil or (not isSecret(placeholder) and raw == placeholder)
     end
     if name:find(" ", 1, true) then return name end
     if surname == nil or surname == "" then return nil, true end
@@ -133,6 +133,29 @@ local function readableGUID(guid)
     return not isSecret(guid) and type(guid) == "string" and guid ~= ""
 end
 
+local function liveCaster(unit)
+    local ok, name, retry = pcall(caster, unit)
+    if ok and name then return name, unit end
+    return nil, nil, not ok or retry
+end
+
+local function unitForGUID(guid)
+    local function matches(unit)
+        local ok, value = pcall(UnitGUID, unit)
+        return ok and readableGUID(value) and value == guid
+    end
+    if matches("target") then return "target" end
+    if matches("focus") then return "focus" end
+    if matches("mouseover") then return "mouseover" end
+    local raid, count = IsInRaid(), GetNumGroupMembers()
+    if isSecret(raid) or isSecret(count) or type(count) ~= "number" then return end
+    local prefix = raid and "raid" or "party"
+    for i = 1, math.min(count, raid and 40 or 4) do
+        local unit = prefix .. i
+        if matches(unit) then return unit end
+    end
+end
+
 local function casterByGUID(id)
     if not readableID(id) then return end
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
@@ -142,6 +165,11 @@ local function casterByGUID(id)
     local gotPlayer, playerGUID = pcall(UnitGUID, "player")
     if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
 
+    local unit = unitForGUID(guid)
+    if unit then
+        local name, token, retry = liveCaster(unit)
+        if name or not retry then return name, token end
+    end
     local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
     local name = gotInfo and fullCasterName(raw)
     if name then return name end
@@ -211,8 +239,8 @@ local function pruneCooldowns(now, serverNow)
     end
 end
 
-local function thank(key, name, now)
-    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", name)
+local function thank(key, target, now)
+    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", target)
     if not ok or isSecret(sent) or sent ~= true then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
@@ -319,14 +347,12 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
     if hiddenAura and not inCombat then return end
     local source, hiddenSource, failedSource = readAuraField(aura, "sourceUnit")
 
-    local name, hiddenCaster
+    local name, unit, hiddenCaster
     if source == nil then
-        if not hiddenAura and not failedSource then name = casterByGUID(id) end
+        if not hiddenAura and not failedSource then name, unit = casterByGUID(id) end
         hiddenCaster = not name and (hiddenSource or not inCombat)
     elseif type(source) == "string" and source ~= "" then
-        local ok
-        ok, name, hiddenCaster = pcall(caster, source, inCombat)
-        hiddenCaster = not ok or hiddenCaster
+        name, unit, hiddenCaster = liveCaster(source)
     end
     if not name and not hiddenCaster then return end
     if hiddenAura or hiddenCaster then
@@ -340,7 +366,7 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     if not inCombat then
-        thank(key, name, now)
+        thank(key, unit or name, now)
     elseif not combatCasters[key] then
         combatCasters[key] = true
         combatThanks[#combatThanks + 1] = { key = key, name = name, receivedAt = now }
