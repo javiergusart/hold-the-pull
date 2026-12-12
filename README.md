@@ -45,7 +45,9 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
 - **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
 
-Press Enter or click away to save. You keep your saved messages from 1.2.0. Click Reset next to a line to use its new default.
+Press Enter or click away to save.
+
+If you never changed your chat lines, they switch to the new defaults. Lines you edited stay as they are.
 
 ## Shortcuts and extras
 
