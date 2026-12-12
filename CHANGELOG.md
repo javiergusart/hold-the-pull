@@ -13,7 +13,6 @@
 - Done Chat Line now defaults to "Done eating/drinking, ready."
 - Break banners now say "Hold the pull," then your name and "is eating/drinking" plus any time estimate.
 - The AddOns list, minimap and addon compartment have a new blue flask icon.
-- The README and CurseForge guide now show the chat messages and settings.
 
 ### Fixed
 
