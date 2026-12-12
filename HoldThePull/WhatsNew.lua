@@ -17,7 +17,8 @@ local changes = {
         "The AddOns list, minimap and addon compartment have a new blue flask icon." },
     { "Fixed",
         "When you update, chat lines that match an old default switch to the new wording.",
-        "Done skips dead or ghost players and rechecks mana or health before announcing a full refill." },
+        "Done no longer posts while you're dead or a ghost."
+            .. " If a full refill ended your break, Done checks that your mana or health is still full." },
 }
 
 local function rememberVersion()
