@@ -2233,6 +2233,10 @@ local function restoreRetirement(resume)
     return { zone = zone }
 end
 
+local function savedFlag(value)
+    return not isSecret(value) and value == true or nil
+end
+
 local function restoreTracked(record)
     local tracked, kinds = record.tracked, record.kinds
     if isSecret(tracked) or type(tracked) ~= "table" then
@@ -2248,9 +2252,9 @@ local function restoreTracked(record)
     end
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
-        refillEnd = not isSecret(tracked.refillEnd) and tracked.refillEnd == true or nil,
-        startedWithoutMana = not isSecret(tracked.startedWithoutMana) and tracked.startedWithoutMana == true or nil,
-        drinkGoneAtRefill = not isSecret(tracked.drinkGoneAtRefill) and tracked.drinkGoneAtRefill == true or nil,
+        refillEnd = savedFlag(tracked.refillEnd),
+        startedWithoutMana = savedFlag(tracked.startedWithoutMana),
+        drinkGoneAtRefill = savedFlag(tracked.drinkGoneAtRefill),
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     for _, field in pairs(refillRequirements) do
@@ -2327,24 +2331,21 @@ local function restoreDelivery(resume)
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
-        delivery.bannerOnly = not isSecret(resume.bannerOnly) and resume.bannerOnly == true or nil
-        delivery.homeDone = delivery.marker and not isSecret(resume.homeDone) and resume.homeDone == true or nil
+        delivery.bannerOnly = savedFlag(resume.bannerOnly)
+        delivery.homeDone = delivery.marker and savedFlag(resume.homeDone)
     end
     if (delivery.markerRoute or route) == "INSTANCE_CHAT" and channels.validHomeID(resume.markerInstance) then
         delivery.markerInstance = resume.markerInstance
     end
-    if not isSecret(resume.interrupted) and resume.interrupted == true then
-        delivery.interrupted = true
-    else
+    delivery.interrupted = savedFlag(resume.interrupted)
+    if not delivery.interrupted then
         local mealCombat = resume.mealCombat
         local savedCombat = not isSecret(mealCombat) and (mealCombat == "visible" or mealCombat == "gap")
         if savedCombat or playerCombat() ~= false then
             delivery.mealCombat = "gap"
         end
     end
-    if not isSecret(resume.away) and resume.away == true then
-        delivery.away = true
-    end
+    delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then
         delivery.markerRoster, delivery.markerRestored = resume.markerRoster, true
@@ -2367,9 +2368,7 @@ local function restoreDelivery(resume)
             delivery.previousHome = resume.previousHome
             if delivery.home then delivery.away, delivery.needsName = true, true end
         end
-        if not delivery.home and not isSecret(resume.needsJoin) and resume.needsJoin == true then
-            delivery.needsJoin = true
-        end
+        if not delivery.home then delivery.needsJoin = savedFlag(resume.needsJoin) end
     end
     return delivery, expiry
 end
@@ -2424,8 +2423,7 @@ local function restore(reloading)
                 local doneAt = localDeadline(record.doneServerAt, record.doneAt)
                 pending.doneAt, pending.doneServerAt = doneAt, doneAt and record.doneServerAt
                 suspendFinish({ zone = zone, delivery = pending, doneAt = doneAt, expiry = expiry,
-                    signalEnd = not isSecret(record.signalEnd) and record.signalEnd == true or nil,
-                    auraCleared = not isSecret(record.auraCleared) and record.auraCleared == true or nil })
+                    signalEnd = savedFlag(record.signalEnd), auraCleared = savedFlag(record.auraCleared) })
             end
         end
     end
@@ -2472,13 +2470,13 @@ local function restore(reloading)
     end
     local rearm = resume.rearm
     if isSecret(rearm) or (rearm ~= "clear" and rearm ~= "awaiting-clear") then rearm = nil end
-    local gap = delivery and not isSecret(resume.auraCleared) and resume.auraCleared == true
+    local gap = delivery and savedFlag(resume.auraCleared)
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
     local doneAt = delivery and localDeadline(resume.doneServerAt, resume.doneAt)
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
-        delivery = delivery, doneAt = doneAt, expiry = expiry, auraCleared = gap or nil,
-        signalEnd = not isSecret(resume.signalEnd) and resume.signalEnd == true or nil }
+        delivery = delivery, doneAt = doneAt, expiry = expiry,
+        auraCleared = gap, signalEnd = savedFlag(resume.signalEnd) }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     retiredDrink = restoreRetirement(resume)
