@@ -1,6 +1,7 @@
 local _, addon = ...
 
 local holdPrefix = "Hold the pull, "
+local previousHold = "Hold the pull. Eating or drinking."
 local enUS = {
     title = "HoldThePull",
     defaultHold = holdPrefix .. "eating/drinking.",
@@ -206,7 +207,10 @@ local function cleanMessage(key, text, source)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
     local editingSuffix = source == "editor"
-    if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
+    if key == "message" and editingSuffix then
+        if text == "" then return "Hold the pull." end
+        if text == previousHold then return text end
+    end
     text = text:gsub("[%z\r\n]", "")
     if text:find("|", 1, true) then
         local previous
@@ -271,6 +275,7 @@ addon.strings = {
     enUS = enUS,
     messageDefaults = messageDefaults,
     holdPrefix = holdPrefix,
+    previousHold = previousHold,
     chatVisibleBytes = chatVisibleBytes,
     visibleChatLine = visibleChatLine,
     cleanMessage = cleanMessage,

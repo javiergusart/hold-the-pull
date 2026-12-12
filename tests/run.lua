@@ -812,15 +812,28 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
     end
 end)
 
-test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()
-    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = "Done eating/drinking." })
-    local suffix, ready = "eating/drinking (food/mana break).", "Done eating/drinking."
-    for label, text in pairs({ ["Group Chat Line"] = suffix, ["Done Chat Line"] = ready }) do
+local function editChatLines(w, message, ready)
+    for label, text in pairs({ ["Group Chat Line"] = message, ["Done Chat Line"] = ready }) do
         local editor = settings.createMessageRow(w.api, settings.findRow(w.option, label)).Editor
         editor:SetFocus()
         editor:TypeText(text)
         editor:ClearFocus()
     end
+end
+
+test("v1.2.0 upgrade swaps defaults only once, even when both lines are typed again", function()
+    local message, ready = "Hold the pull. Eating or drinking.", "Done eating/drinking."
+    local w = new({ announceInterrupted = true, chatTime = false, message = message, doneMessage = ready })
+    assert(w.api.HoldThePullDB.upgradedChatDefaults == true)
+    expectUpgradedLines(w, hold, "eating/drinking.", done)
+    editChatLines(w, message, ready)
+    expectUpgradedLines(reloadUpgrade(w), message, "Eating or drinking.", ready)
+end)
+
+test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()
+    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = "Done eating/drinking." })
+    local suffix, ready = "eating/drinking (food/mana break).", "Done eating/drinking."
+    editChatLines(w, suffix, ready)
     expectUpgradedLines(reloadUpgrade(w), holdPrefix .. suffix, suffix, ready)
 end)
 
@@ -3182,4 +3195,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 204)
+report("Settings and messaging scenarios", 205)

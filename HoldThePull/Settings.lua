@@ -32,7 +32,7 @@ local function load()
         end
     end
     if not db.upgradedChatDefaults then
-        if db.message == "Hold the pull. Eating or drinking." or db.message == "Eating or drinking."
+        if db.message == strings.previousHold or db.message == "Eating or drinking."
             or db.message == "Hold the pull, eating/drinking (food/mana break)." then
             db.message = L.defaultHold
         end
