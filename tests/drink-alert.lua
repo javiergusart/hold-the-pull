@@ -2827,15 +2827,41 @@ test("the next mana update rechecks an unclear return scan", function()
     assert(#w.markers == 1)
 end)
 
-test("death and overlapping loading events finish through the current route", function()
+for _, flag in ipairs({ "dead", "ghost" }) do
+    test("PLAYER_DEAD cancels Done with the " .. flag .. " flag set", function()
+        local w = immediate()
+        w:buffs(w:drink())
+        expect(w.chat, partyHold)
+        w[flag] = true
+        w:event("PLAYER_DEAD")
+        clearAurasNextFrame(w)
+        expect(w.chat, partyHold)
+        assert(#w.markers == 1)
+        w[flag] = false
+        w:advance(6)
+        expect(w.chat, partyHold)
+        assert(#w.markers == 1)
+    end)
+end
+
+test("mana falling after a full refill cancels Done before chat unlocks", function()
     local w = immediate()
     w:buffs(w:drink())
-    w:event("PLAYER_DEAD")
     expect(w.chat, partyHold)
-    clearAurasNextFrame(w)
-    expect(w.chat, partyHold, partyDone)
+    w:nextFrame()
+    w.locked = true
+    w:power(100)
+    w:power(20)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, partyHold)
+    w:advance(6)
+    expect(w.chat, partyHold)
+    assert(#w.markers == 1)
+end)
 
-    w = immediate()
+test("overlapping loading events finish through the current route", function()
+    local w = immediate()
     w:buffs(w:drink())
     w:event("LOADING_SCREEN_ENABLED")
     w:event("PLAYER_LEAVING_WORLD")
@@ -5188,4 +5214,4 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
 end
 assert(estimateCases == 12)
 
-report("Drink and food scenarios", 626 + estimateCases)
+report("Drink and food scenarios", 629 + estimateCases)
