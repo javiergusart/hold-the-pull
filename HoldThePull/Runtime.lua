@@ -1281,8 +1281,7 @@ local function checkEnd(owner, readings, event, now, combat)
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local safe = combat == false
-    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and safe
+    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and combat == false
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
@@ -1340,7 +1339,7 @@ local function checkEnd(owner, readings, event, now, combat)
     end
     local full, needsSource
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
-        local sources = visible and safe and observation.refillIDs or nil
+        local sources = visible and observation.refillIDs or nil
         full, needsSource = refillObserved(owner, tracked, readings, sources, now, event)
         full = full and (clearScan or allKinds)
     end
@@ -1378,7 +1377,7 @@ local function checkEnd(owner, readings, event, now, combat)
         or (ended and owner.auraCleared
         and (not tracked.food or not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
         and (not tracked.drink or not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
-    if safe and not owner.endConfirmed then watchRefill(owner, now) end
+    if not combat and not owner.endConfirmed then watchRefill(owner, now) end
 end
 
 local function continuesAfterLoading(id, sample, after)

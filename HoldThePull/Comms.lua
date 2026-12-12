@@ -252,21 +252,19 @@ end
 local function done(delivery, channel, recheck)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    local paired = delivery.route == channel
     if delivery.interrupted then return clearInterrupted(delivery, channel) end
-    local markerRoute = not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
-    local marker = markerRoute and delivery.marker
     local target = group.textEnabled(channel) and channel
-        or (paired and delivery.native and warningAllowed(channel) and "RAID_WARNING")
+        or (delivery.route == channel and delivery.native and warningAllowed(channel) and "RAID_WARNING")
+    local marker = delivery.marker
+    local needsMarker = not target or (target == channel and marker and holdHasFinishText(marker))
+    local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
     if target then
         if recheck and not recheck(delivery.tracked) then return false, "stale" end
         C_ChatInfo.SendChatMessage(doneText(), target)
-        if target == channel and marker and holdHasFinishText(marker) then
-            sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked)
-        end
+        if markerRoute then sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked) end
         return true
     end
-    if marker then return sendMarker(markerRoute, "F1:" .. marker, recheck, delivery.tracked) end
+    if markerRoute then return sendMarker(markerRoute, "F1:" .. marker, recheck, delivery.tracked) end
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
