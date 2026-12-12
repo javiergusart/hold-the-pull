@@ -212,7 +212,8 @@ local function pruneCooldowns(now, serverNow)
 end
 
 local function thank(key, name, now)
-    if not pcall(C_ChatInfo.PerformEmote, "THANK", name) then return end
+    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", name)
+    if not ok or isSecret(sent) or sent ~= true then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
     local expires = now + cooldown
@@ -304,10 +305,10 @@ local function handleAura(aura, now, inCombat, id, retrySpell)
     if proximityAuras[spell] or (retrySpell and spell ~= retrySpell) then return end
     local expiration, hiddenExpiration = readAuraField(aura, "expirationTime")
     local hiddenTiming
-    if not hiddenSpell and not deliberateAreaCasts[spell] then
-        if expiration == 0 then return end
+    if not hiddenSpell then
         local duration, hiddenDuration = readAuraField(aura, "duration")
-        if duration == 0 then return end
+        if duration and duration > 0 and duration < 30 then return end
+        if not deliberateAreaCasts[spell] and (expiration == 0 or duration == 0) then return end
         hiddenTiming = hiddenDuration or hiddenExpiration
     end
     if retrySpell and not activeForRecheck(spell, expiration, now) then return end
