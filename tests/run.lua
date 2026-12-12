@@ -740,48 +740,31 @@ local function expectUpgradedLines(w, message, suffix, doneText)
     expect(w.chat, "PARTY " .. message, "PARTY " .. doneText)
 end
 
-test("v1.2.0 upgrade replaces exact old break and Done defaults across reload", function()
-    for _, message in ipairs({
-        "Hold the pull. Eating or drinking.",
-        "Eating or drinking.",
-        "Hold the pull, eating/drinking (food/mana break).",
-    }) do
-        local w = new({ announceInterrupted = true, chatTime = false,
-            message = message, doneMessage = "Done eating/drinking." })
-        expectUpgradedLines(w, hold, "eating/drinking.", done)
-        expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", done)
+local oldHold, oldDone = "Hold the pull. Eating or drinking.", "Done eating/drinking."
+local function upgradeCases(message, expected, suffix)
+    for _, ready in ipairs({ oldDone, oldDone .. " ", "  Done eating/drinking.  Prêt?!  " }) do
+        local expectedDone = ready == oldDone and done or ready
+        test(("v1.2.0 upgrade checks each line independently %q / %q"):format(message, ready), function()
+            for _, interrupted in ipairs({ false, true }) do
+                local w = new({ announceInterrupted = interrupted, chatTime = false,
+                    message = message, doneMessage = ready })
+                expectUpgradedLines(w, expected, suffix, expectedDone)
+                expectUpgradedLines(reloadUpgrade(w), expected, suffix, expectedDone)
+            end
+        end)
     end
-end)
+end
 
-test("v1.2.0 upgrade preserves custom lines and an empty suffix across reload", function()
-    local customDone = "  Done eating/drinking.  Prêt?!  "
-    for _, suffix in ipairs({
-        "  Élune  waits?!  休憩  ",
-        "Eating or drinking. ",
-        "Eating or drinking!",
-        "Hold the pull timer until I refill.",
-        "",
-    }) do
-        local message = suffix == "" and "Hold the pull." or "Hold the pull. " .. suffix
-        local w = new({ announceInterrupted = false, chatTime = false, message = message, doneMessage = customDone })
-        expectUpgradedLines(w, message, suffix, customDone)
-        expectUpgradedLines(reloadUpgrade(w), message, suffix, customDone)
-    end
-end)
-
-test("v1.2.0 upgrade replaces each default independently of the other chat line", function()
-    local customDone = "Done eating/drinking. "
-    local w = new({ announceInterrupted = false, chatTime = false,
-        message = "Hold the pull. Eating or drinking.", doneMessage = customDone })
-    expectUpgradedLines(w, hold, "eating/drinking.", customDone)
-    expectUpgradedLines(reloadUpgrade(w), hold, "eating/drinking.", customDone)
-
-    local customHold = "Hold the pull. Quick drink."
-    w = new({ announceInterrupted = true, chatTime = false,
-        message = customHold, doneMessage = "Done eating/drinking." })
-    expectUpgradedLines(w, customHold, "Quick drink.", done)
-    expectUpgradedLines(reloadUpgrade(w), customHold, "Quick drink.", done)
-end)
+for _, message in ipairs({ oldHold, "Eating or drinking.", "Hold the pull, eating/drinking (food/mana break)." }) do
+    upgradeCases(message, hold, "eating/drinking.")
+end
+for _, suffix in ipairs({
+    "  Élune  waits?!  休憩  ", "Eating or drinking. ", "Eating or drinking!", "Hold the pull timer until I refill.",
+    "Quick drink.", "",
+}) do
+    local message = suffix == "" and "Hold the pull." or "Hold the pull. " .. suffix
+    upgradeCases(message, message, suffix)
+end
 
 test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", function()
     local saved = {
@@ -821,20 +804,33 @@ local function editChatLines(w, message, ready)
     end
 end
 
+for _, line in ipairs({ "Hold", "Done" }) do
+    test("v1.2.0 upgrade with two custom lines keeps a retyped " .. line .. " default", function()
+        local w = new({ announceInterrupted = true, chatTime = false,
+            message = oldHold .. " ", doneMessage = oldDone .. " " })
+        if line == "Hold" then
+            editChatLines(w, oldHold)
+            expectUpgradedLines(reloadUpgrade(w), oldHold, "Eating or drinking.", oldDone .. " ")
+        else
+            editChatLines(w, nil, oldDone)
+            expectUpgradedLines(reloadUpgrade(w), oldHold .. " ", "Eating or drinking. ", oldDone)
+        end
+    end)
+end
+
 test("v1.2.0 upgrade swaps defaults only once, even when both lines are typed again", function()
-    local message, ready = "Hold the pull. Eating or drinking.", "Done eating/drinking."
-    local w = new({ announceInterrupted = true, chatTime = false, message = message, doneMessage = ready })
+    local w = new({ announceInterrupted = true, chatTime = false, message = oldHold, doneMessage = oldDone })
     assert(w.api.HoldThePullDB.upgradedChatDefaults == true)
     expectUpgradedLines(w, hold, "eating/drinking.", done)
-    editChatLines(w, message, ready)
-    expectUpgradedLines(reloadUpgrade(w), message, "Eating or drinking.", ready)
+    editChatLines(w, oldHold, oldDone)
+    expectUpgradedLines(reloadUpgrade(w), oldHold, "Eating or drinking.", oldDone)
 end)
 
 test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()
-    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = "Done eating/drinking." })
-    local suffix, ready = "eating/drinking (food/mana break).", "Done eating/drinking."
-    editChatLines(w, suffix, ready)
-    expectUpgradedLines(reloadUpgrade(w), holdPrefix .. suffix, suffix, ready)
+    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = oldDone })
+    local suffix = "eating/drinking (food/mana break)."
+    editChatLines(w, suffix, oldDone)
+    expectUpgradedLines(reloadUpgrade(w), holdPrefix .. suffix, suffix, oldDone)
 end)
 
 test("v1.2.0 edits use a comma for a new suffix and a period when cleared", function()
@@ -3195,4 +3191,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 205)
+report("Settings and messaging scenarios", 231)
