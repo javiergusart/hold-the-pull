@@ -1018,7 +1018,12 @@ canSendDone = function(tracked)
     for _, kind in ipairs(auraKinds) do
         if tracked[kind] and needsResource(tracked, kind) then
             local current, maximum, noPool = power.resource(kind)
-            if not noPool and (not current or current ~= maximum) then return false end
+            if noPool then
+                local gone = observation.complete and not observation.missingIdentity and not observation[kind]
+                if not (tracked.startedWithoutMana or gone) then return false end
+            elseif not current or current ~= maximum then
+                return false
+            end
         end
     end
     return true
@@ -1799,6 +1804,7 @@ local function commitHold(candidate, delivery, zone, now, readings)
     state.refillTracked = nil
     local sources = spellsReadable and observation.refillIDs or nil
     delivery.recheck = refillObserved(state, delivery.tracked, readings, sources, now) or nil
+    delivery.tracked.startedWithoutMana = state.refill.drink and state.refill.drink.noPool
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
@@ -2245,6 +2251,7 @@ local function restoreTracked(record)
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
         refillEnd = not isSecret(tracked.refillEnd) and tracked.refillEnd == true or nil,
+        startedWithoutMana = not isSecret(tracked.startedWithoutMana) and tracked.startedWithoutMana == true or nil,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     for _, field in pairs(refillRequirements) do
