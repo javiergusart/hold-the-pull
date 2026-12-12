@@ -6,19 +6,14 @@ local startDelay, readDelay, retryDelay = 5, 5, 1
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
-    { "New",
-        'Group Chat Line now starts with "Hold the pull" and you edit the words after it.' },
     { "Improved",
-        'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
-        'Clear the words after the opening to send "Hold the pull."',
-        'Done Chat Line now defaults to "Done eating/drinking, ready."',
-        'Break banners now start with "Hold the pull," followed by your name,'
-            .. ' "is eating/drinking" and any time estimate.',
-        "The AddOns list, minimap and addon compartment have a new blue flask icon." },
+        "Thank Buffers skips buffs that last less than 30 seconds.",
+        "It waits until you finish casting or channeling and spaces out thanks to different players.",
+        "When possible, it directs each thank-you to the player who cast the buff." },
     { "Fixed",
-        "When you update, chat lines that match an old default switch to the new wording.",
-        "Done no longer posts while you're dead or a ghost."
-            .. " After a full refill, it checks that your mana or health is still full before posting." },
+        "After combat, Thank Buffers checks for buffs that are still active, even in longer fights.",
+        "You no longer thank someone again just because the same buff is still active.",
+        "If WoW blocks a thank-you, you can thank that player for another buff without waiting five minutes." },
 }
 
 local function rememberVersion()

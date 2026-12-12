@@ -1,6 +1,6 @@
 ![Hold the Pull. Let healers drink. A healer raises a hand to stop the tank while she drinks.](docs/images/hold-the-pull-banner.png)
 
-# Hold the Pull 1.2.1
+# Hold the Pull 1.2.2
 
 Hold the Pull tells your WoW Forever group when you stop to eat or drink and when your break ends. Your group can read the chat alerts without the addon. Players with the addon can also see your banner.
 
@@ -34,7 +34,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
 - **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
-- Break banners now start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
+- Break banners start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
 - **Banner Countdown** shows the estimated wait when available. The number stays the same. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
@@ -57,7 +57,7 @@ When you update, chat lines that match an old default switch to the new wording.
 - **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
-- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.
+- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips buffs shorter than 30 seconds and waits five minutes before thanking the same player again. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.
 
 <details>
 <summary>All settings and their defaults</summary>
@@ -96,7 +96,7 @@ When you update, chat lines that match an old default switch to the new wording.
 
 ## What's new
 
-Version 1.2.1 updates the default break and ready messages, banners and icons. See the [changelog](CHANGELOG.md) for all changes.
+Version 1.2.2 improves **Thank Buffers**. It skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. See the [changelog](CHANGELOG.md) for all changes.
 
 ## Feedback, credits, and license
 
