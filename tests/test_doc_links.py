@@ -9,6 +9,20 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DocumentationLinks(unittest.TestCase):
+    def test_readme_badges_follow_the_introduction(self):
+        intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
+        self.assertTrue(intro.endswith("\n</p>\n"))
+        self.assertNotIn("[Latest release](", intro)
+        badges = intro.partition('<p align="center">')[2]
+        self.assertEqual(re.findall(r'<a href="([^"]+)"><img src="([^"]+)"', badges), [
+            ("https://github.com/javiergusart/hold-the-pull/releases",
+             "https://img.shields.io/github/v/release/javiergusart/hold-the-pull"),
+            ("https://www.curseforge.com/wow/addons/hold-the-pull",
+             "https://img.shields.io/curseforge/dt/1854105?label=CurseForge%20downloads&color=F16436"),
+            ("https://ko-fi.com/jeglr",
+             "https://img.shields.io/badge/Support%20me%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white"),
+        ])
+
     def test_player_guides_show_the_same_three_images(self):
         for name in ("README.md", "docs/curseforge-description.md"):
             with self.subTest(document=name):
