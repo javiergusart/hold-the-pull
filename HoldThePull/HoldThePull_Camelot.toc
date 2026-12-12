@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: HoldThePull
 ## Notes: Tell your group when you stop to eat or drink.
-## Author: javiergusart
+## Author: jeglr
 ## Version: 1.2.1
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon
 ## Category: Chat

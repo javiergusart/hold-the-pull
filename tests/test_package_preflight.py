@@ -115,7 +115,7 @@ class PackagePreflightTest(unittest.TestCase):
 
     def package_fixture(self, source_version, packaged_version):
         toc = (
-            f"## Author: javiergusart\n## Version: {source_version}\n"
+            f"## Author: jeglr\n## Version: {source_version}\n"
             "\n# Addon files\nCore.lua\nMinimap.lua\n"
         ).encode()
         addon = self.repo / "HoldThePull"
