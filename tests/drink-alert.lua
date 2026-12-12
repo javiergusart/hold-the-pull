@@ -2827,22 +2827,6 @@ test("the next mana update rechecks an unclear return scan", function()
     assert(#w.markers == 1)
 end)
 
-local function splitParty(w)
-    w.zone = "party"
-    w.api.IsInGroup = function() return true end
-end
-
-local function splitDrink()
-    local w = immediate(nil, splitParty)
-    w:event("GROUP_JOINED", 1, "Home")
-    w:event("GROUP_JOINED", 2, "Instance-A")
-    w:buffs(w:drink())
-    expect(w.chat, partyHold)
-    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
-    w:nextFrame()
-    return w, id
-end
-
 for _, flag in ipairs({ "dead", "ghost" }) do
     test("PLAYER_DEAD cancels Done with the " .. flag .. " flag set", function()
         local w = immediate()
@@ -2860,7 +2844,16 @@ for _, flag in ipairs({ "dead", "ghost" }) do
     end)
 
     test("the " .. flag .. " flag after instance F1 cancels home Done", function()
-        local w, id = splitDrink()
+        local w = immediate(nil, function(world)
+            world.zone = "party"
+            world.api.IsInGroup = function() return true end
+        end)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:buffs(w:drink())
+        expect(w.chat, partyHold)
+        local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        w:nextFrame()
         local send = w.api.C_ChatInfo.SendAddonMessage
         w.api.C_ChatInfo.SendAddonMessage = function(...)
             local result = send(...)
@@ -2878,6 +2871,27 @@ for _, flag in ipairs({ "dead", "ghost" }) do
         expect(w.markers, start, finish)
     end)
 end
+
+test("identical instance chat lines recheck player status before C1", function()
+    for _, status in ipairs({ "alive", "dead", "ghost" }) do
+        local w = immediate({ doneMessage = hold }, function(world)
+            world.group, world.zone = "INSTANCE_CHAT", "party"
+        end)
+        w:buffs(w:drink())
+        expect(w.chat, "INSTANCE_CHAT " .. hold)
+        w:nextFrame()
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        local send = w.api.C_ChatInfo.SendChatMessage
+        w.api.C_ChatInfo.SendChatMessage = function(...)
+            send(...)
+            w.dead, w.ghost = status == "dead", status == "ghost"
+        end
+        w:buffs()
+        expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. hold)
+        expect(w.markers, start, status == "alive" and "INSTANCE_CHAT C1:" .. id or nil)
+    end
+end)
 
 test("mana falling after a full refill cancels Done before chat unlocks", function()
     local w = immediate()
@@ -5255,4 +5269,4 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
 end
 assert(estimateCases == 12)
 
-report("Drink and food scenarios", 631 + estimateCases)
+report("Drink and food scenarios", 632 + estimateCases)
