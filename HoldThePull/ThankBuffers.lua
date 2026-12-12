@@ -104,12 +104,11 @@ local function protectedUnitCheck(fn, ...)
 end
 
 local function caster(source)
-    local check = unitCheck
-    local self = check(UnitIsUnit, "player", source)
+    local self = unitCheck(UnitIsUnit, "player", source)
     if self then return end
-    local controlled = check(UnitIsOwnerOrControllerOfUnit, "player", source)
+    local controlled = unitCheck(UnitIsOwnerOrControllerOfUnit, "player", source)
     if controlled then return end
-    local player = check(UnitIsPlayer, source)
+    local player = unitCheck(UnitIsPlayer, source)
     if player == false then return end
     if self == nil or controlled == nil or player == nil then return nil, true end
 
@@ -258,7 +257,7 @@ end
 
 local function drain()
     if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
-    if UnitCastingInfo("player") or UnitChannelInfo("player") then return end
+    if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
     local now = GetTime()
     while queue[1] do
         if now < nextAttempt then
@@ -323,12 +322,14 @@ local function instanceReadable(id)
 end
 
 local function inspect(aura, id, snapshot, now)
-    local spell, helpful = readAuraField(aura, "spellId"), readAuraField(aura, "isHelpful")
+    local spell, hiddenSpell = readAuraField(aura, "spellId")
+    local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
+    if hiddenSpell or hiddenHelpful then return false end
     if not helpful or not readableID(spell) or proximityAuras[spell] then return true end
     local expires = readAuraField(aura, "expirationTime")
     local duration = readAuraField(aura, "duration")
     if type(expires) ~= "number" or type(duration) ~= "number" then return false end
-    if duration == 0 or expires == 0 then
+    if duration == 0 and expires == 0 then
         if not deliberateAreaCasts[spell] then return true end
     elseif duration < 30 or expires <= now then
         return true
@@ -337,10 +338,13 @@ local function inspect(aura, id, snapshot, now)
     snapshot[id] = expires
     if not primed or (previous and expires <= previous) then return true end
 
-    local source, _, failed = readAuraField(aura, "sourceUnit")
+    local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
     local name, unit, retry
     if source == nil and not failed then
         name, unit = casterByGUID(id)
+        retry = hiddenSource and not name
+    elseif failed then
+        retry = true
     elseif type(source) == "string" and source ~= "" then
         name, unit, retry = liveCaster(source)
     end
@@ -410,7 +414,9 @@ local function onAura(info, inCombat)
         or info.isFullUpdate then return rescan() end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
-        or not (added or updated or removed) then return rescan() end
+        or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
+        return rescan()
+    end
     local now = GetTime()
     if removed then
         for _, id in ipairs(removed) do

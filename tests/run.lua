@@ -377,6 +377,31 @@ do
         end)
     end
 
+    test("Thank Buffers waits for both stops and avoids a reassigned target", function()
+        local w = thankWorld({ thankBuffers = true })
+        w.casting = "Heal"
+        receive(w, timedBuff(w, "target", 1))
+        w.casting, w.channeling = nil, "Channel"
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes)
+        w.roster.target = { "Lin", "East" }
+        w.channeling = nil
+        w:event("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+        expect(w.emotes, "THANK Lin Vale")
+    end)
+
+    test("Thank Buffers reconciles missing and empty updates without duplicate thanks", function()
+        local w = thankWorld({ thankBuffers = true })
+        w.auras = { timedBuff(w, "target", 1, 900) }
+        w:event("UNIT_AURA", "player")
+        expect(w.emotes, "THANK target")
+        w:advance(301)
+        w.auras[2] = timedBuff(w, "focus", 2)
+        w:event("UNIT_AURA", "player", {})
+        w:advance(1)
+        expect(w.emotes, "THANK target", "THANK focus")
+    end)
+
     test("Thank Buffers spaces attempts for simultaneous casters by one second", function()
         local w = thankWorld({ thankBuffers = true })
         local times, perform = {}, w.api.C_ChatInfo.PerformEmote
@@ -3383,4 +3408,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 243)
+report("Settings and messaging scenarios", 245)
