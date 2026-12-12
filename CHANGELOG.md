@@ -4,7 +4,7 @@
 
 ### New
 
-- Group Chat Line now shows the opening words in the box. You can edit the rest.
+- Group Chat Line now always starts with "Hold the pull," and you edit the words after it.
 
 ### Improved
 

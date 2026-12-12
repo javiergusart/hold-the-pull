@@ -7,7 +7,7 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "New",
-        "Group Chat Line now shows the opening words in the box. You can edit the rest." },
+        'Group Chat Line now always starts with "Hold the pull," and you edit the words after it.' },
     { "Improved",
         'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
         'Clear the words after the opening to send "Hold the pull."',
