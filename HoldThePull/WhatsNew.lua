@@ -12,7 +12,7 @@ local changes = {
         'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
         'Clear the words after the opening to send "Hold the pull."',
         'Done Chat Line now defaults to "Done eating/drinking, ready."',
-        'Break banners now read "Hold the pull, [name] is eating/drinking." They add a time estimate when available.',
+        'Break banners now say "Hold the pull," then your name and "is eating/drinking" plus any time estimate.',
         "The AddOns list, minimap and addon compartment have a new blue flask icon.",
         "The README and CurseForge guide now show the chat messages and settings." },
     { "Fixed",

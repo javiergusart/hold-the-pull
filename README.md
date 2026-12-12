@@ -34,7 +34,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
 - **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, it sends a raid warning instead of a banner.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
-- Break banners now read "Hold the pull, [name] is eating/drinking." They add a time estimate when available.
+- Break banners now say "Hold the pull," then your name and "is eating/drinking" plus any time estimate.
 - **Banner Countdown** shows the estimated wait when available. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
