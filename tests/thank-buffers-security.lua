@@ -484,9 +484,24 @@ test("unavailable caster names skip the thank and still announce the drink", fun
     expect(w.chat, "PARTY " .. client.hold)
 end)
 
+test("Thank Buffers skips every player rank of Battle Shout", function()
+    for _, spell in ipairs({ 6673, 5242, 6192, 11549, 11550, 11551, 25289 }) do
+        local w = world()
+        w.group = "PARTY"
+        local shout = buff("target", spell, 1)
+        shout.duration, shout.expirationTime = 180, w.now + 180
+        added(w, shout)
+        updated(w, 1)
+        w:advance(5)
+        expect(w.emotes)
+        applyBuff(w, "focus", 2)
+        expect(w.emotes, "THANK focus")
+    end
+end)
+
 test("solo and grouped players thank eligible timed buff casters once", function()
     local spells = {
-        1243, 1126, 19740, 19742, 20217, 6673, 469, -- Fortitude, Mark, Blessings, and Shouts
+        1243, 1126, 19740, 19742, 20217, 469, -- Fortitude, Mark, Blessings, and Commanding Shout
         1325968, 1259907, 416863, -- Bloodlust, Drums of War, and Aura Mastery
     }
     for _, spell in ipairs(spells) do
@@ -1541,4 +1556,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 79)
+report("Thank Buffers security scenarios", 80)

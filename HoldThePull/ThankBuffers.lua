@@ -3,11 +3,13 @@ local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
 
--- Proximity auras from Forever 1.60.1.71346.
-local proximityAuras = {
+-- Buffs excluded from thanks in Forever 1.60.1.71346.
+local ignoredBuffs = {
     [13159] = true, -- Aspect of the Pack
     [20043] = true, [20190] = true, -- Aspect of the Wild
     [1319260] = true, -- Aura of Zeal
+    [6673] = true, [5242] = true, [6192] = true, [11549] = true, [11550] = true, -- Battle Shout
+    [11551] = true, [25289] = true,
     [23033] = true, [23036] = true, [23574] = true, [23576] = true, -- Battle Standard
     [427086] = true, [427087] = true, [427088] = true, [427116] = true, [427117] = true, -- Battlefield Genius
     [427118] = true, [427119] = true, [427120] = true, [427121] = true,
@@ -334,7 +336,7 @@ local function inspect(aura, id, snapshot, now, recheck)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
-    if not helpful or not readableID(spell) or proximityAuras[spell] then return true end
+    if not helpful or not readableID(spell) or ignoredBuffs[spell] then return true end
     local expires = readAuraField(aura, "expirationTime")
     local duration = readAuraField(aura, "duration")
     if type(expires) ~= "number" or type(duration) ~= "number" then return false end
