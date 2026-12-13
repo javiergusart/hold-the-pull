@@ -104,7 +104,8 @@ local function suspendFinish(pending)
         end
     end
     delivery.zone = pending.zone
-    pending.phase = delivery.homeDone and "finished" or "holding"
+    delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
+    pending.phase = "holding"
     suspendedFinishes[key] = pending
     savedHomeFinishes[key] = delivery
 end
@@ -1587,10 +1588,6 @@ end
 
 local function observeDeferred(pending, readings, event, now, combat)
     local delivery = pending.delivery
-    if delivery.homeDone then
-        pending.endConfirmed = true
-        return
-    end
     local previousDeadline = pending.doneAt
     if not delivery.interrupted and pending.auraCleared and (observation.live or observation.anonymous) then
         delivery.tracked = { ids = {} }
@@ -1760,7 +1757,8 @@ local function observe(event, setting, update, readings)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
         finishDelivery(state, channel, zoneEnabled, now)
         if state.delivery and state.delivery.homeDone then
-            suspendFinish({ delivery = state.delivery, zone = state.zone })
+            suspendFinish({ delivery = state.delivery, zone = state.zone, expiry = state.expiry,
+                signalEnd = state.signalEnd, auraCleared = state.auraCleared })
             state.delivery = nil
         end
         if state.delivery or state.rearm ~= "clear" then return end

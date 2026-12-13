@@ -2180,6 +2180,58 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
 end)
 
+test("a deferred instance Done waits for the next drink to end", function()
+    for _, path in ipairs({ "next drink", "reload", "refill", "interrupted" }) do
+        local function dungeon(world) world.zone = "party" end
+        local w = categoryClient("PARTY", "PARTY", { chatTime = false, bannerCountdown = false }, dungeon)
+        local peer = categoryClient(nil, "PARTY", nil, dungeon)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        peer:event("GROUP_JOINED", 2, "Instance-A")
+        w:buffs(w:drink(81, 30))
+        local start = assert(w.markers[1])
+        local packet, id = start:match("^INSTANCE_CHAT (D3:(%x+):0)$")
+        peer:receive(packet, "Lin", "INSTANCE_CHAT")
+        local warning = "Hold the pull, Lin is eating/drinking."
+        expect(peer.warnings, warning)
+        w:nextFrame()
+        w.addonRestricted = true
+        if path == "interrupted" then setCombat(w, true) end
+        if path == "refill" then w:power(100) else w:buffs() end
+        if path == "interrupted" then setCombat(w, false) else expect(w.chat, "PARTY " .. hold, "PARTY " .. done) end
+        expect(w.markers, start)
+        if path ~= "refill" then w:buffs(w:drink(82, w.now + 30)) end
+        local markers = { start }
+        if path == "reload" then
+            w:event("PLAYER_LOGOUT")
+            w = categoryClient("PARTY", "PARTY", w.api.HoldThePullDB, function(world)
+                world.zone, world.reloading, world.addonRestricted = "party", true, true
+                world.auras = { world:drink(82, 30) }
+            end)
+            markers = {}
+        end
+        w:advance(2)
+        peer:advance(2)
+        w.addonRestricted = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        local sent = w.markers[#markers + 1]
+        if sent then peer:receive(sent:match("^INSTANCE_CHAT (.*)$"), "Lin", "INSTANCE_CHAT") end
+        expect(peer.warnings, warning, path == "refill" and done or nil)
+        if path == "interrupted" then
+            expect(w.markers, start, "INSTANCE_CHAT I1:" .. id)
+        elseif path == "refill" then
+            expect(w.markers, start, "INSTANCE_CHAT F1:" .. id)
+        else
+            expect(w.markers, unpack(markers))
+            w:buffs()
+            markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id
+            expect(w.markers, unpack(markers))
+            peer:receive("F1:" .. id, "Lin", "INSTANCE_CHAT")
+            expect(peer.warnings, warning, done)
+        end
+    end
+end)
+
 test("a restricted instance banner finish stays pending after home Done", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
         "reload during next break", "roster becomes readable" }) do
@@ -3424,4 +3476,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 247)
+report("Settings and messaging scenarios", 248)
