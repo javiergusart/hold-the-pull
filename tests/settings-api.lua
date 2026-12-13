@@ -4,6 +4,8 @@ end
 
 local function install(env, world)
     world.registeredCategories, world.openedCategories = {}, {}
+    local markers = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+    for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
     env.SettingsControlMixin = {
         Init = function(self, initializer)

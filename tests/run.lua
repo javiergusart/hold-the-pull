@@ -43,7 +43,7 @@ test("the README lists the registered controls in order with their displayed def
                 shown = row.choices.Right(default)
             elseif row.kind == "dropdown" then
                 for _, choice in ipairs(row.choices()) do
-                    if choice.id == default then shown = choice.label end
+                    if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
                 end
             else
                 shown = "`" .. default .. "`"
@@ -83,6 +83,7 @@ test("native settings are in their approved sections with their labels and defau
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
         { "tankHealerMarks", "Tank & Healer Marks", false },
+        { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
         { "keepMarkIcons", "Keep Icons Showing", false },
         { "showMarksInRaids", "Show in Raids", false },
         { "thankBuffers", "Thank Buffers", false },
@@ -107,7 +108,8 @@ test("native settings are in their approved sections with their labels and defau
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others", "Banner Countdown",
         "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Tank & Healer Marks", "Keep Icons Showing", "Show in Raids", "Thank Buffers",
+        "[Extras]", "Tank & Healer Marks", "Tank Marker", "Healer Marker",
+        "Keep Icons Showing", "Show in Raids", "Thank Buffers",
         "[Where It's Active]", "Dungeons", "Raids", "Open World")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
@@ -127,6 +129,13 @@ test("native settings are in their approved sections with their labels and defau
         elseif key == "heal" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1 and entries[1].label == "None Selected")
+        elseif key == "tankMarker" or key == "healerMarker" then
+            local entries = control.choices()
+            assert(control.kind == "dropdown" and #entries == 8, key)
+            for id, entry in ipairs(entries) do
+                local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
+                assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
+            end
         elseif type(default) == "string" then
             assert(control.template == "HoldThePullMessageControlTemplate")
         else
@@ -143,19 +152,25 @@ test("native settings are in their approved sections with their labels and defau
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
 
     local marks = controls[option.settings.tankHealerMarks]
+    local tank = controls[option.settings.tankMarker]
+    local healer = controls[option.settings.healerMarker]
     local icons = controls[option.settings.keepMarkIcons]
     local raidIcons = controls[option.settings.showMarksInRaids]
     local zone = controls[option.settings.thankDungeons]
     local message = controls[option.settings.doneMessage]
     assert(marks.parent == controls[option.settings.enabled] and marks.predicate())
+    assert(tank.parent == marks and not tank.predicate())
+    assert(healer.parent == marks and not healer.predicate())
     assert(icons.parent == marks and not icons.predicate())
     assert(raidIcons.parent == marks and not raidIcons.predicate())
     w:set("tankHealerMarks", true)
+    assert(tank.predicate() and healer.predicate())
     assert(icons.predicate() and raidIcons.predicate())
     assert(zone.parent == controls[option.settings.thankBuffers] and not zone.predicate())
     w:set("thankBuffers", true)
     assert(zone.predicate() and message.predicate())
     w:set("enabled", false)
+    assert(not tank.predicate() and not healer.predicate())
     assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
     assert(not zone.predicate() and not message.predicate())
     w:set("enabled", true)
@@ -3578,6 +3593,18 @@ test("party marks use the assigned role of each party token", function()
     assert(markerFor("player") == 4 and markerFor("party4") == 4)
     assert(markerFor("party1") == 6 and markerFor("party3") == 6)
     assert(markerFor("party2") == nil)
+    for id = 1, 8 do
+        w:set("tankMarker", id)
+        w:set("healerMarker", 9 - id)
+        assert(markerFor("party1") == id and markerFor("player") == 9 - id)
+    end
+    w:event("PLAYER_LOGOUT")
+    local reloaded = new(client.copySave(w.api.HoldThePullDB), function(world) world.reloading = true end)
+    reloaded.api.UnitGroupRolesAssigned = w.api.UnitGroupRolesAssigned
+    local saved = reloaded.option.settings
+    assert(saved.tankMarker:GetValue() == 8 and saved.healerMarker:GetValue() == 1)
+    markerFor = reloaded.addon.partyMarks.markerFor
+    assert(markerFor("party1") == 8 and markerFor("player") == 1)
 end)
 
 test("raid icons follow the current assigned roles of all tanks and healers", function()
@@ -3590,6 +3617,10 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     assert(markerFor("raid2", true) == nil)
     roles.raid1, roles.raid3 = roles.raid3, roles.raid1
     assert(markerFor("raid1", true) == 4 and markerFor("raid3", true) == 6)
+    w:set("tankMarker", 2)
+    assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 4)
+    w:set("healerMarker", 2)
+    assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
 end)
 
 test("party marks and raid icons wait until combat ends before accessing compact frames", function()
