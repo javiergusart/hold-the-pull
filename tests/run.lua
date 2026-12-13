@@ -378,7 +378,7 @@ do
         end)
     end
 
-    test("Thank Buffers waits for both stops and avoids a reassigned target", function()
+    test("Thank Buffers cancels a queued thank when the readable caster changes", function()
         local w = thankWorld({ thankBuffers = true })
         w.casting = "Heal"
         receive(w, timedBuff(w, "target", 1))
@@ -388,7 +388,7 @@ do
         w.roster.target = { "Lin", "East" }
         w.channeling = nil
         w:event("UNIT_SPELLCAST_CHANNEL_STOP", "player")
-        expect(w.emotes, "THANK Lin Vale")
+        expect(w.emotes)
         expect({ w.api.UnitName("target") }, "Lin", "East")
     end)
 

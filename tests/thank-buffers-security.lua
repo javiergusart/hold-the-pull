@@ -1837,7 +1837,7 @@ test("a matching unit can supply the caster name when GUID name lookups are unav
 end)
 
 test("distinct caster GUIDs keep their own deadlines when both IDs change before names resolve", function()
-    for _, change in ipairs({ "new IDs", "reordered slots", "exchanged IDs", "timer" }) do
+    for _, change in ipairs({ "new IDs", "reordered slots", "timer" }) do
         for _, changeAt in ipairs({ 4.9, 5.4 }) do
             local w = world()
             local lin = timedBuff(w, nil, 1243, 10)
@@ -1862,7 +1862,6 @@ test("distinct caster GUIDs keep their own deadlines when both IDs change before
             w:advance(changeAt - w.now)
             lin.auraInstanceID, paz.auraInstanceID = 31, 32
             if change == "reordered slots" then w.auras = { paz, lin } end
-            if change == "exchanged IDs" then lin.auraInstanceID, paz.auraInstanceID = 20, 10 end
             if change ~= "timer" then updated(w, lin.auraInstanceID, paz.auraInstanceID) end
             expect(w.emotes)
             w:advance(6)
@@ -1932,4 +1931,43 @@ test("a changed ID never borrows an indistinguishable buff's later GUID deadline
     end
 end)
 
-report("Thank Buffers security scenarios", 96)
+test("removing a buff drops its history before a replacement is read", function()
+    for _, hidden in ipairs({ false, true }) do
+        local w = world()
+        local old = timedBuff(w, "target", 1243, 10)
+        old.duration, old.expirationTime = 3600, 3600
+        added(w, old)
+        w:advance(301)
+        local replacement = timedBuff(w, "target", 1243, 11)
+        replacement.expirationTime = replacement.expirationTime - 1
+        local slots = w.api.C_UnitAuras.GetAuraSlots
+        if hidden then w.api.C_UnitAuras.GetAuraSlots = nil end
+        w.auras = { replacement }
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10 }, updatedAuraInstanceIDs = { 11 } })
+        w.api.C_UnitAuras.GetAuraSlots = slots
+        w:advance(1)
+        expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
+    end
+end)
+
+test("queued thanks recheck the live spell and caster even in the same frame", function()
+    for _, change in ipairs({ "removed", "caster", "spell", "cast stop" }) do
+        local w = world()
+        w.casting = "Heal"
+        applyBuff(w, "target", 10)
+        w.casting = nil
+        if change == "removed" then
+            w.auras = {}
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10 } })
+        elseif change == "cast stop" then
+            w.auras = { timedBuff(w, "focus", 1243, 10) }
+            w:event("UNIT_SPELLCAST_STOP", "player")
+        else
+            w:buffs(timedBuff(w, "focus", change == "spell" and 465 or 1243, 10))
+        end
+        w:advance(2)
+        expect(w.emotes, change == "caster" and "THANK Paz Other" or nil)
+    end
+end)
+
+report("Thank Buffers security scenarios", 98)

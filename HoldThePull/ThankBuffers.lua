@@ -266,15 +266,15 @@ local function available()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
 end
 
-local function enqueue(name, buff, now)
+local function enqueue(name, spell, now)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
-        entry = { key = key, name = name, buffs = {} }
+        entry = { key = key, name = name, spells = {} }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.buffs[buff] = true
+    entry.spells[spell] = true
 end
 
 local function auraField(aura, field)
@@ -346,22 +346,18 @@ local function casterName(entry)
 end
 
 local function stillActive(entry, now, byID)
-    for buff in pairs(entry.buffs) do
-        if byID and buff.observed == now then return true end
-        if not byID then byID = activeAuras() end
-        if not byID then return false end
-        local current = byID[buff.id]
-        if current and known[buff.id] == buff and readAuraField(current.aura, "spellId") == buff.spell
-            and eligibleTiming(current.aura, buff.spell, now) then return true end
-        if not current then
-            for id, candidate in pairs(byID) do
-                if not known[id] and not pending[id] and readAuraField(candidate.aura, "spellId") == buff.spell
-                    and readAuraField(candidate.aura, "isHelpful") and eligibleTiming(candidate.aura, buff.spell, now)
-                    and casterName(candidate) == entry.name then return true end
-            end
+    for id, current in pairs(byID or activeAuras() or {}) do
+        local spell = readAuraField(current.aura, "spellId")
+        if entry.spells[spell] and not pending[id] and readAuraField(current.aura, "isHelpful")
+            and eligibleTiming(current.aura, spell, now) then
+            local name, retry = current.name
+            if not name then name, retry = casterName(current) end
+            if name and name:lower() == entry.key then return true end
+            local cached = known[id]
+            if retry and cached and cached.key == spell .. ":" .. entry.key
+                and cached.source and cached.source == readAuraField(current.aura, "sourceUnit") then return true end
         end
     end
-    return false
 end
 
 local function drain(byID)
@@ -400,6 +396,7 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
     local name, retry = casterName(entry)
     if retry then return false end
     if name then
+        entry.name = name
         local key = spell .. ":" .. name:lower()
         local previous = known[entry.id]
         if not previous or previous.key ~= key then
@@ -408,10 +405,11 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
             if previous then known[previous.id] = nil end
         end
         local refreshed = full and previous and (not previous.full or previous.observed < now)
-        local buff = previous or { key = key, spell = spell }
+        local buff = previous or { key = key }
         buff.id, buff.observed, buff.full = entry.id, now, full
+        buff.source = readAuraField(aura, "sourceUnit")
         snapshot[entry.id] = buff
-        if eligible and (added or not previous or refreshed) then enqueue(name, buff, now) end
+        if eligible and (added or not previous or refreshed) then enqueue(name, spell, now) end
     end
     return true
 end
@@ -456,21 +454,13 @@ local function retryCaster(entry, spell, now)
     end
 end
 
-local function matchRetries(byID, order, now, updated)
+local function matchRetries(byID, order, now)
     if not next(pending) then return end
-    if updated then
-        for _, id in ipairs(updated) do
-            if readableID(id) and byID[id] then byID[id].updated = true end
-        end
-    end
     local slots, displaced, ambiguous = {}, {}, {}
     local casters, unknownCaster = {}, {}
-    -- After the deadline, only a direct update needs the caster checked again.
     for id, window in pairs(pending) do
         local entry = byID[id]
-        local guid = entry and window.guid and (now <= window.deadline or entry.updated)
-            and retryCaster(entry, window.spell, now)
-        if entry and (not guid or guid == window.guid) then
+        if entry then
             entry.window = window
         else
             window.index = id
@@ -517,11 +507,12 @@ end
 function rescan(info, retrying)
     if fighting or not available() or addon.access.inCombat() then return end
     local now = GetTime()
-    info = auraDelta(info)
     local byID, order, readable = activeAuras()
     local removed = info and info.removedAuraInstanceIDs
-    for _, id in ipairs(removed or {}) do
-        if readableID(id) then pending[id] = nil end
+    if byID and removed then
+        for _, id in ipairs(removed) do
+            if readableID(id) and byID[id] then byID[id].seen, byID[id] = true, nil end
+        end
     end
     if info and not readable then
         -- Deltas can identify a buff before its slot is safe to read.
@@ -567,11 +558,17 @@ function rescan(info, retrying)
         local deadline = window.deadline
         if now < deadline then nextDeadline = math.min(nextDeadline or deadline, deadline) end
     end
-    local function observe(entry, added)
+    local function observe(entry, added, updated)
         if entry.seen then return end
         entry.seen = true
         local slot = entry.slot
         local window = not added and entry.window
+        if window and window.spell then
+            local _, spell, source = retryIdentity(entry.aura)
+            local guid = window.guid and (now <= window.deadline or updated) and retryCaster(entry, window.spell, now)
+            if (spell and spell ~= window.spell) or (source and window.source and source ~= window.source)
+                or (guid and guid ~= window.guid) then window = nil end
+        end
         if window and now > window.deadline then return waitFor(entry.id, slot, window) end
         local deadline = window and window.deadline or (not added and scanDeadline) or now + retrySeconds
         local explicit = added or (window and window.added)
@@ -583,7 +580,7 @@ function rescan(info, retrying)
         waitFor(entry.id, slot, window)
     end
 
-    matchRetries(byID, order, now, info and info.updatedAuraInstanceIDs)
+    matchRetries(byID, order, now)
     if not readable then
         for id, window in pairs(pending) do
             if type(id) == "number" and not byID[id] then waitFor(id, nil, window) end
@@ -596,7 +593,8 @@ function rescan(info, retrying)
             if readableID(id) and byID[id] then
                 observe(byID[id], true)
             elseif readableID(id) and readable then
-                observe({ aura = aura, id = id }, true)
+                byID[id] = { aura = aura, id = id }
+                observe(byID[id], true)
             else
                 hiddenAddition = true
             end
@@ -604,7 +602,7 @@ function rescan(info, retrying)
     end
     if info and info.updatedAuraInstanceIDs then
         for _, id in ipairs(info.updatedAuraInstanceIDs) do
-            if readableID(id) and byID[id] then observe(byID[id]) end
+            if readableID(id) and byID[id] then observe(byID[id], false, true) end
         end
     end
     for _, entry in ipairs(order) do
@@ -624,7 +622,14 @@ function rescan(info, retrying)
 end
 
 local function onAura(info, inCombat)
-    if not inCombat then rescan(info) end
+    if inCombat then return end
+    info = auraDelta(info)
+    if info and info.removedAuraInstanceIDs then
+        for _, id in ipairs(info.removedAuraInstanceIDs) do
+            if readableID(id) then known[id], pending[id] = nil, nil end
+        end
+    end
+    rescan(info)
 end
 
 local function reset()
