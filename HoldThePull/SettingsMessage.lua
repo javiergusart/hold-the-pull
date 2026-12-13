@@ -57,6 +57,15 @@ function HoldThePullMessageControlMixin:Init(initializer)
     self:EvaluateState()
 end
 
+function HoldThePullMessageControlMixin:EvaluateState()
+    SettingsControlMixin.EvaluateState(self)
+    local enabled = self:IsEnabled()
+    if not enabled then self.Editor:ClearFocus() end
+    self.Editor:SetEnabled(enabled)
+    self.Reset:SetEnabled(enabled)
+    self:DisplayEnabled(enabled)
+end
+
 function HoldThePullMessageControlMixin:SetValue(value)
     local groupLine = self.data.messageKey == "message"
     layoutEditor(self.Editor, groupLine and value)

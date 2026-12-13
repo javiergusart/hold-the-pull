@@ -1,14 +1,20 @@
+local function setEnabled(control, enabled)
+    control.enabled = enabled
+end
+
 local function install(env, world)
     world.registeredCategories, world.openedCategories = {}, {}
     local category
     env.SettingsControlMixin = {
         Init = function(self, initializer)
             self.data = initializer.data
+            self.IsEnabled = initializer.predicate
             self.data.setting.controls[self] = true
         end,
         GetSetting = function(self) return self.data.setting end,
         SetTooltipFunc = function(self, func) self.tooltipFunc = func end,
         EvaluateState = function() end,
+        DisplayEnabled = setEnabled,
         Release = function(self)
             self.data.setting.controls[self] = nil
             self.data = nil
@@ -146,6 +152,7 @@ local function createMessageRow(env, initializer)
     local editorHandler = widgetHandler(env, initializer.template, "EditBox", "Editor")
     row.Editor = {
         GetParent = getParent,
+        SetEnabled = setEnabled,
         OnEditFocusGained = editorHandler("OnEditFocusGained"),
         OnEditFocusLost = editorHandler("OnEditFocusLost"),
         OnTextChanged = editorHandler("OnTextChanged"),
@@ -189,6 +196,7 @@ local function createMessageRow(env, initializer)
     local resetHandler = widgetHandler(env, initializer.template, "Button", "Reset")
     row.Reset = {
         GetParent = getParent,
+        SetEnabled = setEnabled,
         Click = resetHandler("OnClick"),
         SetText = function(self, text) self.text = text end,
         SetTooltipFunc = function() end,
