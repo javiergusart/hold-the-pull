@@ -132,17 +132,20 @@ test("existing buffs stay silent through full updates and repeated additions", f
 end)
 
 test("world entry and full updates record current buffs without thanking", function()
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA" }) do
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "full update in combat" }) do
         local w = world()
         local attempts = recordAttemptTimes(w)
         w.auras = { timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20) }
-        if event == "UNIT_AURA" then
-            w:event(event, "player", { isFullUpdate = true, addedAuras = w.auras })
-        else
+        if event == "PLAYER_ENTERING_WORLD" then
             w:event(event, false, false)
+        else
+            if event == "full update in combat" then combat(w, true) end
+            w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+            if event == "full update in combat" then combat(w, false) end
         end
         w:advance(6)
         expect(attempts)
+        w.auras[1].expirationTime = w.now + 120
         updated(w, 10, 20)
         combat(w, true)
         combat(w, false)

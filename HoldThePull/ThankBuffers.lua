@@ -300,7 +300,8 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- A full update can reuse an instance ID for a different spell or caster.
+-- Buffs in the initial or full scan stay silent until their instance disappears.
+local existing = {}
 local known, primed = {}, false
 local retrySeconds = 5
 local retryTimer
@@ -320,6 +321,11 @@ local function instanceReadable(id)
 end
 
 local function inspect(aura, id, snapshot, now, recheck)
+    local buff = known[id]
+    if not primed or buff == existing then
+        snapshot[id] = existing
+        return true
+    end
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -333,7 +339,6 @@ local function inspect(aura, id, snapshot, now, recheck)
         return true
     end
     local source, _, failed = readAuraField(aura, "sourceUnit")
-    local buff = known[id]
     local fresh = not buff or buff.spell ~= spell or expires > buff.expires
         or (recheck and buff.source and source and buff.source ~= source)
     if fresh then buff = { spell = spell } end
@@ -350,12 +355,12 @@ local function inspect(aura, id, snapshot, now, recheck)
     elseif type(source) == "string" and source ~= "" then
         name, retry = liveCaster(source)
     end
-    if primed and retry then
+    if retry then
         buff.source = source
         buff.deadline = buff.deadline or now + retrySeconds
         return now >= buff.deadline
     end
-    if primed and name and buff.name ~= name then enqueue(name, expires, now) end
+    if name and buff.name ~= name then enqueue(name, expires, now) end
     buff.name, buff.source, buff.deadline = name, nil, nil
     return true
 end
@@ -411,11 +416,18 @@ function rescan(deadline)
     drain()
 end
 
+local function reset()
+    known, primed, retryTimer = {}, false, nil
+    queue, queued, deliveryTimer = {}, {}, nil
+end
+
 local function onAura(info, inCombat)
+    local hasInfo = not isSecret(info) and type(info) == "table"
+    local full = hasInfo and info.isFullUpdate
+    if not isSecret(full) and full == true then reset() end
     if inCombat or fighting or not available() then return end
     if not canRead() then return retry() end
-    if not primed or isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
-        or info.isFullUpdate then return rescan() end
+    if not primed or not hasInfo or isSecret(full) then return rescan() end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
         or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
@@ -446,11 +458,6 @@ local function onAura(info, inCombat)
     drain()
 end
 
-local function reset()
-    known, primed = {}, false
-    queue, queued, deliveryTimer = {}, {}, nil
-end
-
 local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -467,7 +474,8 @@ local function onEvent(event)
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = false
     end
-    if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving then reset() end
+    if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving
+        or event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then reset() end
     retryTimer = nil
     rescan()
 end

@@ -10,7 +10,7 @@ local expectedChecks = {
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800, C7 = 192,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 1828,
+    T1 = 1857,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1260,18 +1260,24 @@ local function addedBuff(w, index)
 end
 
 prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eligible casters", function(check)
+    local events = { "added", "updated", "existing" }
     local function buffEvent(event, aura)
-        local w = client.new({ thankBuffers = true }, function(world)
-            if event == "updated" then
-                local previous = addedBuff(world, 1)
-                previous.expirationTime = 20
-                if aura then
-                    previous.spellId = aura.spell
-                    if aura.addedOnly then previous.duration, previous.expirationTime = 0, 0 end
-                end
-                world.auras = { previous }
+        local w = client.new({ thankBuffers = true })
+        if event ~= "added" then
+            local previous = addedBuff(w, 1)
+            previous.expirationTime = 20
+            if aura then
+                previous.spellId = aura.spell
+                if aura.addedOnly then previous.duration, previous.expirationTime = 0, 0 end
             end
-        end)
+            if event == "existing" then
+                w:buffs(previous)
+            else
+                previous.sourceUnit = "player"
+                w.auras = { previous }
+                w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
+            end
+        end
         local buff = addedBuff(w, 1)
         w.auras = { buff }
         local delta = event == "added" and { addedAuras = w.auras } or { updatedAuraInstanceIDs = { 1 } }
@@ -1279,14 +1285,14 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
     end
 
     local sources = { "self", "controlled player", "other player", "NPC" }
-    cases({ unreadable, sources, { "added", "updated" } }, function(helpful, source, event)
+    cases({ unreadable, sources, events }, function(helpful, source, event)
         local w, buff, delta = buffEvent(event)
         buff.isHelpful, buff.isFromPlayerOrPlayerPet = value(helpful), source ~= "NPC"
         w.playerUnits[buff.sourceUnit] = source ~= "NPC"
         w.selfUnits[buff.sourceUnit] = source == "self"
         w.controlledUnits[buff.sourceUnit] = source == "controlled player"
         w:event("UNIT_AURA", "player", delta)
-        local eligible = helpful == true and source == "other player"
+        local eligible = event ~= "existing" and helpful == true and source == "other player"
         check(#w.emotes == (eligible and 1 or 0), event .. " / " .. source)
     end)
     local auraKinds = {
@@ -1304,11 +1310,11 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         { spell = 1243, duration = secret, expiration = 120 },
         { spell = 1243, duration = 120, expiration = secret },
     }
-    cases({ auraKinds, { "added", "updated" } }, function(aura, event)
+    cases({ auraKinds, events }, function(aura, event)
         local w, buff, delta = buffEvent(event, aura)
         buff.spellId, buff.duration, buff.expirationTime = aura.spell, aura.duration, aura.expiration
         w:event("UNIT_AURA", "player", delta)
-        local eligible = aura.eligible or (aura.addedOnly and event == "added")
+        local eligible = (event ~= "existing" and aura.eligible) or (aura.addedOnly and event == "added")
         local expected = eligible and "THANK Caster1 Vale" or ""
         check(table.concat(w.emotes) == expected, event .. " / spell " .. tostring(aura.spell))
     end)
@@ -1359,7 +1365,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         client.setCombat(w, true)
         local reads = 0
         local update = { addedAuras = { addedBuff(w, count + 1) } }
-        local delta = setmetatable({}, { __index = function(_, key)
+        local delta = setmetatable({ isFullUpdate = false }, { __index = function(_, key)
             reads = reads + 1
             return update[key]
         end })
@@ -1368,7 +1374,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         w:event("UNIT_AURA", "player", delta)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(age)
-        check(reads == 0 and #w.emotes == 0, "ignore combat aura updates")
+        check(reads == 0 and #w.emotes == 0, "leave combat aura details unread")
         w.aurasSecret = restricted
         client.setCombat(w, false)
         if restricted then
