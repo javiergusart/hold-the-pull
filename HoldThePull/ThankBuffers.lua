@@ -303,16 +303,11 @@ local retrySeconds = 5
 local pending, retryTimer, scanDeadline = {}
 local rescan
 
--- An unreadable slot has only a retry deadline. It carries no aura ID or caster history.
 local function withoutIDs(cache)
     local unbound = {}
-    for id, record in pairs(cache) do
-        if type(id) == "string" then
-            unbound[id] = record
-        else
-            record.slot = nil
-            unbound[record] = record
-        end
+    for _, record in pairs(cache) do
+        record.slot = nil
+        unbound[record] = record
     end
     return unbound
 end

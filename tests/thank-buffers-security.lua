@@ -2064,7 +2064,7 @@ end)
 
 test("a visible Shield cannot take a hidden buff's retry on a full update or world entry", function()
     for _, event in ipairs({ "full", "world" }) do
-        for _, mode in ipairs({ "hidden", "visible", "eligible Shield", "both visible" }) do
+        for _, mode in ipairs({ "hidden", "visible", "eligible Shield", "both visible", "slot only" }) do
             for _, delay in ipairs({ 4.75, 5.25 }) do
                 local w = world()
                 local shield = timedBuff(w, "focus", 17, 9)
@@ -2072,9 +2072,9 @@ test("a visible Shield cannot take a hidden buff's retry on a full update or wor
                 if not eligible then shield.duration, shield.expirationTime = 15, 15 end
                 local lin = timedBuff(w, "target", 1243, 10)
                 w.auras, w.secretIndex, w.roster.target = { lin }, 1, nil
-                updated(w, 10)
+                if mode == "slot only" then w:buffs(lin) else updated(w, 10) end
                 w:advance(4.5)
-                w.secretIndex = (mode == "hidden" or mode == "eligible Shield") and 2 or nil
+                w.secretIndex = (mode ~= "visible" and mode ~= "both visible") and 2 or nil
                 rebuild(w, event, shield, lin)
                 w:advance(delay - w.now)
                 w.secretIndex, w.roster.target = nil, { "Lin", "Vale" }
