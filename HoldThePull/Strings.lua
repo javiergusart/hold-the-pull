@@ -34,7 +34,8 @@ local enUS = {
         message = { "Group Chat Line",
             'Edit the words after the opening or clear them to send "Hold the pull."'
                 .. " Any time estimate still appears." },
-        doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
+        doneMessage = { "Done Chat Line",
+            "Choose what your group reads when your food or drink runs out or you stand up." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads when a fight interrupts your break." },
     },
@@ -55,7 +56,7 @@ enUS.sections = {
             "Tell your group when you start a drink that meets your mana settings." },
         { "foods", true, "Announce When Eating", "Tell your group when you start eating a food the addon recognizes." },
         { "ready", true, "Announce When Done",
-            "Tell your group when your break ends normally." },
+            "Done posts when your food or drink runs out or you stand up." },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group when combat interrupts your break." },
         { "chatTime", true, "Include Time to Full",
