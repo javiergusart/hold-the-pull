@@ -103,7 +103,7 @@ local function suspendFinish(pending)
             if count == 40 then return end
         end
     end
-    delivery.zone = pending.zone
+    delivery.zone, delivery.auraCleared = pending.zone, pending.auraCleared
     pending.phase = delivery.homeDone and "finished" or "holding"
     suspendedFinishes[key] = pending
     savedHomeFinishes[key] = delivery
@@ -1585,7 +1585,12 @@ local function observe(event, setting, update, readings)
         local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do
-            if (not dead or pending.delivery.interrupted) and finishEnabled(pending.delivery) then
+            local delivery, stale = pending.delivery
+            if delivery.homeDone and not delivery.interrupted and (observation.live or observation.anonymous) then
+                local newIdentity, refreshed = observeMealChanges(delivery.tracked)
+                stale = pending.auraCleared or newIdentity or refreshed
+            end
+            if not stale and (not dead or delivery.interrupted) and finishEnabled(delivery) then
                 observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
@@ -1687,7 +1692,7 @@ local function observe(event, setting, update, readings)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
         finishDelivery(state, channel, zoneEnabled, now)
         if state.delivery and state.delivery.homeDone then
-            suspendFinish({ delivery = state.delivery, zone = state.zone })
+            suspendFinish({ delivery = state.delivery, zone = state.zone, auraCleared = state.auraCleared })
             state.delivery = nil
         end
         if state.delivery or state.rearm ~= "clear" then return end
