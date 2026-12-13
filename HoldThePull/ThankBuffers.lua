@@ -443,7 +443,7 @@ end
 
 local function matchRetries(byID, order)
     if not next(pending) then return end
-    local slots, displaced = {}, {}
+    local slots, displaced, ambiguous = {}, {}, {}
     -- Reserve each readable ID first. Two casters can have the same spell and no source token.
     for id, window in pairs(pending) do
         if byID[id] then
@@ -453,6 +453,7 @@ local function matchRetries(byID, order)
             if window.slot then slots[window.slot] = window end
             if window.key then
                 local other = displaced[window.key]
+                if other then ambiguous[window.key] = true end
                 if not other or other.deadline > window.deadline then displaced[window.key] = window end
             end
         end
@@ -462,12 +463,15 @@ local function matchRetries(byID, order)
             local key, spell, source = retryIdentity(entry.aura)
             local window = displaced[key] or slots[entry.slot]
             if window and not entry.id and type(window.index) == "number" then window = nil end
-            if window and not (spell and window.spell and spell ~= window.spell)
+            if window and ambiguous[window.key] and window.key == key then
+                -- Both IDs changed. Only retry while every possible match is still eligible.
+                entry.window = retryWindow(entry.aura, window.deadline, window.added)
+            elseif window and not (spell and window.spell and spell ~= window.spell)
                 and not (source and window.source and source ~= window.source) then
                 entry.window = window
                 pending[window.index] = nil
                 if window.slot then slots[window.slot] = nil end
-                if window.key then displaced[window.key] = nil end
+                if window.key and not ambiguous[window.key] then displaced[window.key] = nil end
             end
         end
     end

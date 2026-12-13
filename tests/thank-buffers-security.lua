@@ -1781,4 +1781,32 @@ test("a matching unit can supply the caster name when GUID name lookups are unav
     end
 end)
 
-report("Thank Buffers security scenarios", 91)
+test("a changed ID never borrows an indistinguishable buff's later GUID deadline", function()
+    for _, changeBoth in ipairs({ false, true }) do
+        local w = world()
+        local lin = timedBuff(w, nil, 1243, 10)
+        local paz = timedBuff(w, nil, 1243, 20)
+        local late = false
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function(_, id)
+                if w.now < 5.5 then return client.secret end
+                if id == lin.auraInstanceID then late = true end
+                return casterGUID
+            end,
+            GetPlayerInfoByGUID = function() return playerInfo("Paz Other") end,
+        })
+        added(w, lin)
+        w:advance(4.8)
+        w.auras[2] = paz
+        w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+        w:advance(0.6)
+        w.auras = { paz, lin }
+        paz.auraInstanceID = 32
+        if changeBoth then lin.auraInstanceID = 31 end
+        w:advance(5)
+        assert(not late)
+        expect(w.emotes, not changeBoth and "THANK Paz Other" or nil)
+    end
+end)
+
+report("Thank Buffers security scenarios", 92)
