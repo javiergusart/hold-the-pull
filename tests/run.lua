@@ -82,6 +82,8 @@ test("native settings are in their approved sections with their labels and defau
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
+        { "tankHealerMarks", "Tank & Healer Marks", false },
+        { "keepMarkIcons", "Keep Icons Showing", false },
         { "thankBuffers", "Thank Buffers", false },
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
         { "thankOpenWorld", "Open World", true },
@@ -104,7 +106,8 @@ test("native settings are in their approved sections with their labels and defau
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others", "Banner Countdown",
         "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Thank Buffers", "[Where It's Active]", "Dungeons", "Raids", "Open World")
+        "[Extras]", "Tank & Healer Marks", "Keep Icons Showing", "Thank Buffers",
+        "[Where It's Active]", "Dungeons", "Raids", "Open World")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
     assert(count == #approved)
@@ -138,14 +141,22 @@ test("native settings are in their approved sections with their labels and defau
     assert(compartment:find("beside the minimap", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
 
+    local marks = controls[option.settings.tankHealerMarks]
+    local icons = controls[option.settings.keepMarkIcons]
     local zone = controls[option.settings.thankDungeons]
     local message = controls[option.settings.doneMessage]
+    assert(marks.parent == controls[option.settings.enabled] and marks.predicate())
+    assert(icons.parent == marks and not icons.predicate())
+    w:set("tankHealerMarks", true)
+    assert(icons.predicate())
     assert(zone.parent == controls[option.settings.thankBuffers] and not zone.predicate())
     w:set("thankBuffers", true)
     assert(zone.predicate() and message.predicate())
     w:set("enabled", false)
+    assert(not marks.predicate() and not icons.predicate())
     assert(not zone.predicate() and not message.predicate())
     w:set("enabled", true)
+    assert(marks.predicate() and icons.predicate())
     local row = settings.createMessageRow(w.api, message)
     row.Editor:SetFocus()
     w:set("ready", false)

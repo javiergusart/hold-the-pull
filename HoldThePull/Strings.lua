@@ -106,6 +106,11 @@ enUS.sections = {
                 .. " Turning this off takes effect after you reload your UI." },
     },
     { name = "Extras",
+        { "tankHealerMarks", false, "Tank & Healer Marks",
+            "With raid-style party frames and assigned roles, click the glowing blue square to mark a tank"
+                .. " or the green triangle to mark a healer. The icon hides after you click it." },
+        { "keepMarkIcons", false, "Keep Icons Showing",
+            "Keep the icon visible after you click it. It stops glowing until the group or roles change." },
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " It doesn't send thanks in battlegrounds."

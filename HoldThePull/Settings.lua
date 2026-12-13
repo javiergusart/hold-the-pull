@@ -189,10 +189,11 @@ local function linkControls(rows)
 
     link("enabled", { "drinks", "foods", "ready", "announceInterrupted", "chatTime",
         "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
-        "dungeons", "raids", "openWorld", "thankBuffers" })
+        "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
     link("drinks", { "manaPercent", "needMana", "heal" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
+    link("tankHealerMarks", { "keepMarkIcons" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
     link("showBanners", { "bannerCountdown" }, function() return registered.sendBanner:GetValue() end)
