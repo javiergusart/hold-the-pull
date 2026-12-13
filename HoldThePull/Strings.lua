@@ -111,6 +111,8 @@ enUS.sections = {
                 .. " or the green triangle to mark a healer. The icon hides after you click it." },
         { "keepMarkIcons", false, "Keep Icons Showing",
             "Keep the icon visible after you click it. It stops glowing until the group or roles change." },
+        { "showMarksInRaids", false, "Show in Raids",
+            "Show tank and healer icons on compact raid frames. These icons are for display only." },
         { "thankBuffers", false, "Thank Buffers",
             "Try /thank when another player casts a buff on you, even while solo."
                 .. " It doesn't send thanks in battlegrounds."

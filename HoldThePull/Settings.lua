@@ -66,6 +66,10 @@ local function load()
 end
 
 local function changed(key)
+    if key == "showMarksInRaids" then
+        addon.partyMarks.update()
+        return
+    end
     if key == "enabled" or key == "tankHealerMarks" or key == "keepMarkIcons" then
         addon.partyMarks.update(key ~= "keepMarkIcons")
         if key ~= "enabled" then return end
@@ -197,7 +201,7 @@ local function linkControls(rows)
     link("drinks", { "manaPercent", "needMana", "heal" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
-    link("tankHealerMarks", { "keepMarkIcons" })
+    link("tankHealerMarks", { "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
     link("showBanners", { "bannerCountdown" }, function() return registered.sendBanner:GetValue() end)
