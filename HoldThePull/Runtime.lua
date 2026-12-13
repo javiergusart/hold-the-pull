@@ -1342,12 +1342,11 @@ local function checkEnd(owner, readings, event, now, combat)
             finishUncertain = nil
         end
     end
-    local mana, _, noManaPool
-    if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
+    if tracked.refillEnd and not combat and (ended or expired) then
+        tracked.refillEnd, owner.mealEnded = nil, true
+    end
     owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
-        or ((ended and owner.auraCleared or (expired and owner.mealEnded))
-        and (not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
-        and (not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
+        or (ended and owner.auraCleared) or (expired and owner.mealEnded)
     if not combat and not owner.endConfirmed then watchRefill(owner, now) end
 end
 
