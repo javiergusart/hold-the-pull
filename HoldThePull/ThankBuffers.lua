@@ -304,8 +304,9 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- The last readable expiration for each active aura is the pre-combat baseline.
+-- A full update can reuse an instance ID for a different spell or caster.
 local known, primed = {}, false
+local retrySeconds = 5
 local retryTimer
 local rescan
 
@@ -322,7 +323,7 @@ local function instanceReadable(id)
     return readableID(id) and readable(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
 end
 
-local function inspect(aura, id, snapshot, now, retrying)
+local function inspect(aura, id, snapshot, now, recheck)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -335,38 +336,50 @@ local function inspect(aura, id, snapshot, now, retrying)
     elseif duration < 30 or expires <= now then
         return true
     end
-    local previous = known[id]
-    snapshot[id] = expires
-    if not primed or (previous and expires <= previous) then return true end
+    local source, _, failed = readAuraField(aura, "sourceUnit")
+    local buff = known[id]
+    local fresh = not buff or buff.spell ~= spell or expires > buff.expires
+        or (recheck and buff.source and source and buff.source ~= source)
+    if fresh then buff = { spell = spell } end
+    buff.expires, snapshot[id] = expires, buff
+    if not fresh and not recheck and not buff.deadline then return true end
+    if buff.deadline and now > buff.deadline and not (recheck and buff.name) then return true end
 
-    local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
     local name, retry
     if source == nil and not failed then
         name = casterByGUID(id)
-        retry = not name and (hiddenSource or not retrying)
+        retry = not name
     elseif failed then
         retry = true
     elseif type(source) == "string" and source ~= "" then
         name, retry = liveCaster(source)
     end
-    if retry then
-        snapshot[id] = previous
-        return false
+    if primed and retry then
+        buff.source = source
+        buff.deadline = buff.deadline or now + retrySeconds
+        return now >= buff.deadline
     end
-    if name then enqueue(name, expires, now) end
+    if primed and name and buff.name ~= name then enqueue(name, expires, now) end
+    buff.name, buff.source, buff.deadline = name, nil, nil
     return true
 end
 
 local function retry(deadline)
     if retryTimer or fighting or addon.access.inCombat() then return end
     local now = GetTime()
-    local delay = deadline and math.min(0.25, deadline - now) or 0
-    deadline = deadline or now + 5
-    if now >= deadline then return end
+    local nextLookup
+    for _, buff in pairs(known) do
+        if buff.deadline and now < buff.deadline then
+            nextLookup = math.min(nextLookup or buff.deadline, buff.deadline)
+        end
+    end
+    local delay = deadline and math.min(0.25, (nextLookup or deadline) - now) or 0
+    deadline = deadline or now + retrySeconds
+    if not nextLookup and now >= deadline then return end
     local function check()
         if retryTimer ~= check then return end
         retryTimer = nil
-        if GetTime() <= deadline then rescan(deadline) end
+        if nextLookup or GetTime() <= deadline then rescan(deadline) end
     end
     retryTimer = check
     C_Timer.After(delay, check)
@@ -387,7 +400,7 @@ function rescan(deadline)
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, deadline) then
+                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, not deadline) then
                     complete = false
                 end
             end
@@ -396,7 +409,7 @@ function rescan(deadline)
     if complete then
         known, primed, retryTimer = snapshot, true, nil
     else
-        for id, expires in pairs(snapshot) do known[id] = expires end
+        for id, buff in pairs(snapshot) do known[id] = buff end
         retry(deadline)
     end
     drain()
