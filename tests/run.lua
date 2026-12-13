@@ -2131,7 +2131,8 @@ test("instance banner finishes after a reload with the same instance audience", 
                 else
                     expect(w.markers)
                 end
-                if home and not interrupted then expect(w.chat, home .. " " .. done) else expect(w.chat) end
+                local finish = interrupted and "Break interrupted, back in the fight." or done
+                if home then expect(w.chat, home .. " " .. finish) else expect(w.chat) end
                 assert(w.blockedCalls == 0)
             end
         end
@@ -2241,7 +2242,7 @@ test("a restricted instance banner finish stays pending after home Done", functi
     end
 end)
 
-test("a blocked interruption clears its instance banner without sending a late home chat line", function()
+test("a blocked interruption sends home chat once while its instance banner waits", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 1, "Home")
@@ -2255,11 +2256,11 @@ test("a blocked interruption clears its instance banner without sending a late h
     w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
-    expect(w.chat, "PARTY " .. hold)
+    expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "PARTY " .. hold)
+    expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
 end)
 

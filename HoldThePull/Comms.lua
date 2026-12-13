@@ -179,14 +179,6 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estima
     return nil, result
 end
 
-local function interruptChat(delivery, channel, liveCombat)
-    if delivery.bannerOnly or (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage)
-        or not group.textEnabled(channel) or not restrictionAllows("InChatMessagingLockdown") then return end
-    local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
-    if liveCombat() == true then pcall(C_ChatInfo.SendChatMessage, message, channel) end
-end
-
 local function retryHold(delivery, active)
     delivery.retry = nil
     local retry = pendingRetry
@@ -252,7 +244,16 @@ end
 local function done(delivery, channel, recheck)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if delivery.interrupted then return clearInterrupted(delivery, channel) end
+    if delivery.interrupted then
+        if delivery.interruptPending and HoldThePullDB.announceInterrupted and group.textEnabled(channel)
+            and C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage then
+            local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
+            pcall(C_ChatInfo.SendChatMessage, message, channel)
+        end
+        delivery.interruptPending = nil
+        if delivery.markerRoute or not delivery.marker then return true end
+        return clearInterrupted(delivery, channel)
+    end
     local target = group.textEnabled(channel) and channel
         or (delivery.route == channel and delivery.native and warningAllowed(channel) and "RAID_WARNING")
     local marker = delivery.marker
@@ -653,6 +654,6 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
-    interruptChat = interruptChat, finishSeparateBanner = finishSeparateBanner,
+    finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

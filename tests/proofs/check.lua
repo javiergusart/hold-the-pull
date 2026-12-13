@@ -951,7 +951,7 @@ prove("C5 Hold packet envelope and countdown", function(check)
         end)
 end)
 
-prove("C6 Interrupted chat requires a player action and live combat", function(check)
+prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
     local throws = {}
@@ -973,10 +973,10 @@ prove("C6 Interrupted chat requires a player action and live combat", function(c
         if action == "move" then w:event("PLAYER_STARTED_MOVING") end
         if action == "sent" then w:event("UNIT_SPELLCAST_SENT", "player", secret, "Cast-1", 585) end
         if action == "start" then w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1) end
-        local expected = action ~= "none" and combat == true and not chatLocked and hold .. "|" .. interrupted or hold
-        check(table.concat(w.chat, "|") == expected, action)
+        local expected = hold .. "|" .. interrupted
+        check(table.concat(w.chat, "|") == hold, action)
         w:buffs()
-        check(table.concat(w.chat, "|") == expected, action)
+        check(table.concat(w.chat, "|") == ((gap or chatLocked) and hold or expected), action)
 
         w.locked, w.addonRestricted, w.aurasSecret = false, false, false
         w.api.UnitAffectingCombat = readCombat
