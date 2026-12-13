@@ -498,17 +498,16 @@ local function splitBreak(random, home, result, audience, order)
     local attempt = check(attempts[1])
     expectLocalHold()
     expect(sender.chat, home .. " " .. client.hold)
-    sender:advance(63 / 64)
     expect(attempts, attempt)
     if result == 0 then expect(sender.markers, attempt) else expect(sender.markers) end
-    sender:advance(1 / 64)
-    peer:advance(1)
+    sender:nextFrame()
+    peer:nextFrame()
     local expectedAttempts = { attempt }
     if result == 0 then
         expect(attempts.times, start)
     else
         expectedAttempts[2] = attempt
-        expect(attempts.times, start, start + 1)
+        expect(attempts.times, start, sender.now)
     end
     expect(attempts, unpack(expectedAttempts))
     expect(sender.chat, home .. " " .. client.hold)
