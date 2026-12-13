@@ -57,7 +57,7 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when your break ends normally." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Tell your group when a fight ends your break."
+            "Tell your group when combat interrupts your break."
                 .. " Food and drink spells don't count. Group chat must be available." },
         { "chatTime", true, "Include Time to Full",
             "Add an estimate to your break message if it fits and your current food or drink can get you to full." },

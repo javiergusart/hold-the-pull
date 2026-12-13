@@ -8,7 +8,7 @@
 - It waits until you finish casting or channeling and spaces out thanks to different players.
 - When possible, it directs each thank-you to the player who cast the buff.
 - Done now posts when your mana fills or your drink runs out, even if you stay seated.
-- Interrupted now posts whenever a fight ends your break, never while you're still drinking.
+- Interrupted now posts whenever combat ends your break, never while you're still drinking.
 
 ### Fixed
 
