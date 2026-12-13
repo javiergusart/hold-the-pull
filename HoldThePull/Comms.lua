@@ -368,7 +368,7 @@ local function stillRecent(record, now, route)
     return record and now < record.expires and (not record.restored or (savedPeers and savedPeers.route == route))
 end
 
-local function showPeerHold(route, sender, id, isBreakID, message)
+local function showPeerHold(route, sender, id, isBreakID, fullName, unit, seconds)
     local now = GetTime()
     local history = channelHistory(route)
     local audience = channelGroup(route)
@@ -384,21 +384,20 @@ local function showPeerHold(route, sender, id, isBreakID, message)
         if count >= maxRecentPeerHolds then return end
     end
     local previous = holds[route][sender]
-    local shown, banner = addon.banner.show(message, false, true)
-    if not shown then
-        -- Combat can hide the next break. Its sender's previous Done is already stale.
-        if isBreakID and previous then finishPeerHold(route, sender) end
-        return
-    end
+    if previous and previous.clearOnly then previous = nil end
+    -- A new break supersedes Done even when the recipient cannot display its Hold.
+    if previous and isBreakID then finishPeerHold(route, sender) end
+    if not recipientBannersEnabled() then return end
+    local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
+    local shown, banner = addon.banner.show(strings.warningMessage(name, seconds), false, true)
+    if not shown then return end
     for key, prior in pairs(history) do
         if now >= prior.expires then history[key] = nil end
     end
+    if previous and not isBreakID then finishPeerHold(route, sender) end
     recent = rememberPeerHold(sender, id, audience, route, now)
     recent.ready = recent.ids[id]
-    if previous and not previous.clearOnly then
-        recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
-            restored = previous.home and previous.home ~= audience }
-    end
+    if previous and previous.home and previous.home ~= audience then recent.ids[previous.id].restored = true end
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
@@ -441,16 +440,14 @@ local function receive(tag, payload, channel, sender)
     end
 
     if version then
-        if not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
         if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
-        local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
-        showPeerHold(channel, canonical, id, isBreakID, strings.warningMessage(name, seconds))
+        showPeerHold(channel, canonical, id, isBreakID, fullName, unit, seconds)
         return
     end
 

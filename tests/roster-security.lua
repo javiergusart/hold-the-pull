@@ -947,6 +947,41 @@ test("an unreadable zone pauses a queued Done", function()
     expect(w.sounds, 8959)
 end)
 
+for _, channel in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT" }) do
+    test(channel .. " cancels a queued Done when a new break arrives in an unreadable zone", function()
+        local id = "dd10000abcdef00000002"
+        local zone = channel == "RAID" and "raid" or "party"
+        for _, inCombat in ipairs({ true, false }) do
+            local w = new(nil, function(peer) peer.group, peer.zone = channel, zone end)
+            queueDone(w)
+            w.zone = secret
+            if not inCombat then client.setCombat(w, false) end
+            w:receive("D3:" .. id .. ":0", "Lin")
+            if inCombat then client.setCombat(w, false) end
+            w.zone = zone
+            w:event("GROUP_ROSTER_UPDATE")
+            w:receive("F1:a1", "Lin")
+            w:receive("F1:" .. id, "Lin")
+            expect(w.warnings, hold)
+            expect(w.sounds, 8959)
+        end
+    end)
+end
+
+test("an unreadable zone preserves a queued Done for legacy and wrong-group Holds", function()
+    local wrongGroup = taggedBreak("PARTY", "Party-B")
+    local w = new()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    queueDone(w)
+    w.zone = secret
+    w:receive("D3:a2:0", "Lin")
+    w:receive(wrongGroup, "Lin")
+    w.zone = "none"
+    client.setCombat(w, false)
+    expect(w.warnings, hold, done)
+    expect(w.sounds, 8959)
+end)
+
 for _, scenario in ipairs({
     { "both loading events", true, true },
     { "only the start event available", true, false },
@@ -1208,4 +1243,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 93)
+report("Roster security scenarios", 97)
