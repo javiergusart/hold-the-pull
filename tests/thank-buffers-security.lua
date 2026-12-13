@@ -692,23 +692,33 @@ test("a later restricted buff gets its own retry after the previous one expired"
     expect(w.emotes, "THANK focus")
 end)
 
-test("staggered caster lookups expire separately and a full update can reuse an aura ID", function()
-    local w = world()
-    local lin, paz, tao = threeCasters(w)
-    w.roster.target, paz.sourceUnit = nil, nil
-    added(w, lin)
-    w:advance(4)
-    w.auras[2] = paz
-    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
-    w:advance(4)
-    w.roster.target, paz.sourceUnit = { "Lin", "Vale" }, "focus"
-    w:advance(2)
-    expect(w.emotes, "THANK focus")
-
-    tao.auraInstanceID = paz.auraInstanceID
-    w:buffs(tao)
-    expect(w.emotes, "THANK focus", "THANK party1")
-end)
+for gap = 2, 4 do
+    test("caster lookups " .. gap .. " seconds apart expire independently", function()
+        for _, delay in ipairs({ 0.5, 4, 6 }) do
+            local w = world()
+            local lin, paz, tao = threeCasters(w)
+            w.roster.target, paz.sourceUnit = nil, nil
+            added(w, lin)
+            w:advance(gap)
+            w.auras[2] = paz
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            w:advance(delay)
+            expect(w.emotes)
+            w.roster.target, paz.sourceUnit = { "Lin", "Vale" }, "focus"
+            w:advance(2)
+            if delay + gap < 5 then
+                expect(w.emotes, "THANK target", "THANK focus")
+            elseif delay < 5 then
+                expect(w.emotes, "THANK focus")
+                tao.auraInstanceID = paz.auraInstanceID
+                w:buffs(tao)
+                expect(w.emotes, "THANK focus", "THANK party1")
+            else
+                expect(w.emotes)
+            end
+        end
+    end)
+end
 
 test("regen skips missing instances, unknown sources and sources that resolve to the player", function()
     local w = world()
@@ -1439,4 +1449,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 72)
+report("Thank Buffers security scenarios", 74)
