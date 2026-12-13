@@ -18,6 +18,8 @@ local changes = {
             .. " Keep Icons Showing leaves the icons visible after you click.",
         "Under Tank & Healer Marks, turn on Show in Raids to see role icons on compact raid frames."
             .. " The icons don't glow, respond to clicks or place marks.",
+        "Tank Marker and Healer Marker let you pick any of the eight raid markers, even the same one for both roles."
+            .. " The defaults are Square for tanks and Triangle for healers.",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
         "Thank Buffers starts off for new players. You can now choose where it works."
             .. " Dungeons, raids and the open world all start checked.",
