@@ -170,8 +170,10 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_Settings_Shared", function() hookMenu(SettingsPanel) end)
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_GameMenu", function() hookMenu(GameMenuFrame) end)
+    if EventUtil and EventUtil.ContinueOnAddOnLoaded then
+        EventUtil.ContinueOnAddOnLoaded("Blizzard_Settings_Shared", function() hookMenu(SettingsPanel) end)
+        EventUtil.ContinueOnAddOnLoaded("Blizzard_GameMenu", function() hookMenu(GameMenuFrame) end)
+    end
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -227,7 +229,7 @@ local function open(mode)
     if window:IsVisible() then manualRequested = nil end
 end
 
-local function update()
+local function updateWindow()
     if not installedVersion or not inWorld or loading then return end
     if openMode and not window:IsVisible() then interrupt() end
     local db = HoldThePullDB
@@ -265,7 +267,19 @@ local function update()
         end
     end
 
-    if not retryQueued then
+    return delay
+end
+
+local function update()
+    local delay = updateWindow()
+    if openMode then
+        hookMenu(SettingsPanel)
+        hookMenu(GameMenuFrame)
+        if openMode == "automatic" and not (hookedMenus[SettingsPanel] and hookedMenus[GameMenuFrame]) then
+            delay = delay or retryDelay
+        end
+    end
+    if delay and not retryQueued then
         retryQueued = true
         C_Timer.After(delay, function()
             retryQueued = nil

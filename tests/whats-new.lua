@@ -415,6 +415,45 @@ end
 
 for _, name in ipairs({ "SettingsPanel", "GameMenuFrame" }) do
     local other = name == "SettingsPanel" and "GameMenuFrame" or "SettingsPanel"
+    test(name .. " dismisses automatic notes without a load callback", function()
+        local w = loginWithoutMenus()
+        local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
+        menu:Hide()
+        w:advance(5)
+        assert(w:visible())
+        menu:Show()
+        assert(not w:visible())
+        menu:Hide()
+        w.load(menuAddOns[name])
+        w:advance(6)
+        assertSeen(w, "1.1.0")
+        assert(w:visible() and menu.showHooks == 1)
+        menu:Show()
+        assert(not w:visible())
+    end)
+
+    test(name .. " appears after its load callback and the notes count as read", function()
+        for _, visible in ipairs({ false, true }) do
+            local w = loginWithoutMenus()
+            w.load(menuAddOns[name])
+            w:advance(10.25)
+            assertSeen(w, "1.1.0")
+            assert(w:visible())
+            local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
+            if not visible then menu:Hide() end
+            w:advance(1)
+            if not visible then
+                assert(w:visible())
+                menu:Show()
+            end
+            assert(not w:visible())
+            menu:Hide()
+            w:manual()
+            menu:Show()
+            assert(w:visible() and menu.showHooks == 1)
+        end
+    end)
+
     test(name .. " loads first over unread automatic notes", function()
         local w = loginWithoutMenus()
         w:advance(5.5)
@@ -468,7 +507,7 @@ test("late menus leave manually requested notes open", function()
     assert(w:visible())
 end)
 
-test("missing frames at menu load leave notes readable without polling", function()
+test("missing frames at menu load leave notes readable without an OnUpdate handler", function()
     local w = loginWithoutMenus()
     w.load(menuAddOns.SettingsPanel)
     w:advance(5)
@@ -1172,4 +1211,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 56 + readingCases)
+report("What's New", 60 + readingCases)
