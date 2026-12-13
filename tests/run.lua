@@ -2191,24 +2191,29 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
 end)
 
-test("a new drink discards the previous instance Done", function()
-    local w = categoryClient("PARTY", "PARTY")
-    w.zone = "party"
-    w:buffs(w:drink(1))
-    local start = assert(w.markers[1]:match("^INSTANCE_CHAT D3:%x+:0$"))
-    w:nextFrame()
-    w.addonRestricted = true
-    w:buffs()
-    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
-    w:buffs(w:drink(2))
-    w:nextFrame()
-    w.addonRestricted = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.markers, start)
-    w:buffs()
-    expect(w.chat, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. hold, "PARTY " .. done)
-    expect(w.markers, start)
-end)
+for _, first in ipairs({ "drink", "food" }) do
+    for _, second in ipairs({ "drink", "food" }) do
+        test("a new " .. second .. " discards the previous instance Done for " .. first, function()
+            local w = categoryClient("PARTY", "PARTY")
+            w.zone = "party"
+            w:buffs(w[first](w, 1))
+            local start = assert(w.markers[1]:match("^INSTANCE_CHAT D3:%x+:0$"))
+            w:nextFrame()
+            w.addonRestricted = true
+            w:buffs()
+            expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+            w:buffs(w[second](w, 2))
+            w:nextFrame()
+            w.addonRestricted = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.markers, start)
+            w:buffs()
+            w:advance(2)
+            expect(w.chat, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. hold, "PARTY " .. done)
+            expect(w.markers, start)
+        end)
+    end
+end
 
 test("a restricted instance banner finish stays pending after home Done", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
@@ -3454,4 +3459,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 249)
+report("Settings and messaging scenarios", 252)
