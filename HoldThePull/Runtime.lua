@@ -1354,6 +1354,7 @@ local function checkEnd(owner, readings, event, now, combat)
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
     local expiredAfterGrace = expired and owner.doneAt and now >= owner.doneAt
+    if expiredAfterGrace then owner.auraCleared = true end
     owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
         or ((ended and owner.auraCleared or expiredAfterGrace)
         and (not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
@@ -1516,7 +1517,7 @@ local function observeDeferred(pending, readings, event, now, combat)
         return
     end
     local previousDeadline = pending.doneAt
-    if not delivery.interrupted and pending.auraCleared and (observation.drink or observation.food) then
+    if not delivery.interrupted and pending.auraCleared and (observation.live or observation.anonymous) then
         delivery.tracked = { ids = {} }
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
         pending.expiry, pending.sawLiveMeal = nil, nil
@@ -1578,7 +1579,7 @@ local function observe(event, setting, update, readings)
     local auraGap = scanned and scanAuras(now, update, prefix)
     local previousHome
     if scanned then
-        local active = observation.drink or observation.food
+        local active = observation.live or observation.anonymous
         local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
         local completedHomes
         for key, pending in pairs(suspendedFinishes) do

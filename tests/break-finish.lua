@@ -3560,4 +3560,24 @@ test("a queued refill needs a full mana bar if the break started with one", func
     end
 end)
 
-report("Break finish scenarios", 289 + interruptionCases + resourceCases + firstActionCases)
+test("SEATED a confirmed expiry rearms the next meal with a hidden Shield", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, gap in ipairs({ false, true }) do
+            local w = immediate()
+            local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+            w:buffs(shield, w[kind](w, 81, 2))
+            w.secretIndex = 1
+            w:advance(3)
+            expect(w.chat, hold, done)
+            if gap then w:buffs(shield) end
+            w:buffs(shield, w[kind](w, 84, 40))
+            w:advance(1)
+            expect(w.chat, hold, done, hold)
+            w.secretIndex = nil
+            fullUpdate(w)
+            expect(w.chat, hold, done, hold)
+        end
+    end
+end)
+
+report("Break finish scenarios", 290 + interruptionCases + resourceCases + firstActionCases)
