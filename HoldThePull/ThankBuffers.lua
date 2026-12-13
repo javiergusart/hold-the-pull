@@ -292,12 +292,16 @@ local retrySeconds = 5
 local pending, retryTimer, scanDeadline = {}
 local rescan
 
--- Keep spell and caster history without any binding to the old ID or slot.
+-- An unreadable slot has only a retry deadline. It carries no aura ID or caster history.
 local function withoutIDs(cache)
     local unbound = {}
-    for _, record in pairs(cache) do
-        record.slot = nil
-        unbound[record] = record
+    for id, record in pairs(cache) do
+        if type(id) == "string" then
+            unbound[id] = record
+        else
+            record.slot = nil
+            unbound[record] = record
+        end
     end
     return unbound
 end
@@ -476,7 +480,7 @@ local function matchRetries(byID, order, now)
     for _, entry in ipairs(order) do
         if not entry.window then
             local key, spell = retryIdentity(entry.aura)
-            local match, slot, ambiguous
+            local match, fallback, ambiguous
             for id, window in pairs(missing) do
                 if key and key == window.key then
                     local guid = window.guid and retryCaster(entry, spell, now)
@@ -487,17 +491,18 @@ local function matchRetries(byID, order, now)
                         if match then ambiguous = true end
                         if not match or window.deadline < missing[match].deadline then match = id end
                     end
-                elseif entry.slot == window.slot and not (key and window.key)
-                    and (entry.id or type(id) == "string") then
-                    slot = id
+                elseif (entry.slot == window.slot and not (key and window.key)
+                    and (entry.id or type(id) == "string")) or (key and not window.key and type(id) == "table") then
+                    -- An ID-only update can leave just a deadline once the ID is invalidated.
+                    if not fallback or window.deadline < missing[fallback].deadline then fallback = id end
                 end
             end
             if ambiguous then
                 -- No readable caster distinguishes the copies. Do not extend the earliest deadline.
                 local window = missing[match]
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
-            elseif match or slot then
-                local id = match or slot
+            elseif match or fallback then
+                local id = match or fallback
                 entry.window, missing[id], pending[id] = missing[id], nil, nil
             end
         end
@@ -580,9 +585,13 @@ function rescan(info, retrying)
     end
 
     matchRetries(byID, order, now)
+    local hiddenRetries = 0
     if not readable then
         for id, window in pairs(pending) do
-            if type(id) ~= "string" and not byID[id] then waitFor(id, nil, window) end
+            if type(id) ~= "string" and not byID[id] then
+                waitFor(id, nil, window)
+                hiddenRetries = hiddenRetries + 1
+            end
         end
     end
     local hiddenAddition
@@ -605,7 +614,10 @@ function rescan(info, retrying)
         end
     end
     for _, entry in ipairs(order) do
-        if full or entry.window or not entry.aura then
+        if not entry.aura and not entry.window and hiddenRetries > 0 then
+            -- A delta already started a retry for a buff missing from the readable slots.
+            hiddenRetries = hiddenRetries - 1
+        elseif full or entry.window or not entry.aura then
             local added = hiddenAddition and not entry.aura and (#order == 1 or not entry.window)
             observe(entry, added)
         end

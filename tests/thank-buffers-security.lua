@@ -2025,4 +2025,39 @@ test("rebuilding buff IDs keeps retry deadlines with the spell and caster", func
     end
 end)
 
-report("Thank Buffers security scenarios", 100)
+test("rebuilding IDs cannot restart a completely hidden buff's five-second retry", function()
+    for _, event in ipairs({ "full", "world" }) do
+        for _, delay in ipairs({ 4.75, 5.25 }) do
+            for _, identified in ipairs({ false, true }) do
+                local w = world()
+                w.secretIndex, w.roster.target = 1, nil
+                w.auras = { timedBuff(w, "target", 1243, 10) }
+                if identified then updated(w, 10) else w:buffs(w.auras[1]) end
+                w:advance(4.5)
+                if identified then w.secretIndex = nil end
+                rebuild(w, event, w.auras[1])
+                w:advance(delay - w.now)
+                w.secretIndex, w.roster.target = nil, { "Lin", "Vale" }
+                w:advance(6)
+                expect(w.emotes, delay < 5 and "THANK Lin Vale" or nil)
+            end
+        end
+    end
+end)
+
+test("a hidden addition has one retry and cannot shorten a different caster's window", function()
+    for _, event in ipairs({ "full", "world" }) do
+        local w = world()
+        w.secretIndex = 1
+        applyBuff(w, "target", 10)
+        w:advance(4.8)
+        w.secretIndex, w.roster.focus = nil, nil
+        rebuild(w, event, timedBuff(w, "focus", 1243, 10))
+        w:advance(4.5)
+        w.roster.focus = { "Paz", "Other" }
+        w:advance(1)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+report("Thank Buffers security scenarios", 102)
