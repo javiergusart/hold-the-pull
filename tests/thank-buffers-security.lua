@@ -1722,4 +1722,50 @@ test("same-spell buffs with no source get separate GUID deadlines even when slot
     end
 end)
 
-report("Thank Buffers security scenarios", 88)
+test("a second active instance of the same buff is distinct from a changed ID", function()
+    for _, event in ipairs({ "update", "full" }) do
+        local w = world()
+        local first = timedBuff(w, "target", 1243, 10)
+        first.duration, first.expirationTime = 600, 600
+        added(w, first)
+        w:advance(301)
+        local second = timedBuff(w, "target", 1243, 20)
+        second.duration, second.expirationTime = 600, w.now + 599
+        w.auras[2] = second
+        if event == "update" then updated(w, 20) else w:buffs(first, second) end
+        expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
+        w:advance(301)
+        second.auraInstanceID, second.expirationTime = 21, second.expirationTime + 1
+        w:buffs(second)
+        expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
+    end
+end)
+
+test("queued thanks use the current expiration when a cast finishes", function()
+    for _, event in ipairs({ "update", "full", "cast stop", "changed ID before cast stop" }) do
+        for _, extend in ipairs({ false, true }) do
+            local w = world()
+            w:advance(100)
+            w.casting = "Heal"
+            local aura = timedBuff(w, "focus", 1243, 10)
+            aura.duration, aura.expirationTime = 30, extend and 102 or 104
+            added(w, aura)
+            w:advance(1)
+            aura.expirationTime = extend and 104 or 102
+            if event == "update" then updated(w, 10)
+            elseif event == "full" then
+                aura.auraInstanceID = 11
+                w:buffs(aura)
+            elseif event == "changed ID before cast stop" then
+                aura.auraInstanceID = 11
+            end
+            w:advance(2)
+            w.casting = nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            expect(w.emotes, extend and "THANK Paz Other" or nil)
+            assert((w.api.HoldThePullDB.thankBufferServerCooldowns ~= nil) == extend)
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 90)

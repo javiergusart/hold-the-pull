@@ -230,39 +230,15 @@ local function available()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
 end
 
-local function drain()
-    if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
-    if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
-    local now = GetTime()
-    while queue[1] do
-        if now < nextAttempt then
-            local function resume()
-                if deliveryTimer ~= resume then return end
-                deliveryTimer = nil
-                drain()
-            end
-            deliveryTimer = resume
-            C_Timer.After(nextAttempt - now, resume)
-            return
-        end
-        local entry = table.remove(queue, 1)
-        queued[entry.key] = nil
-        if (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
-            nextAttempt = now + 1
-            thank(entry.key, entry.name, now)
-        end
-    end
-end
-
-local function enqueue(name, expires, now)
+local function enqueue(name, buff, now)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
-        entry = { key = key, name = name, expires = expires }
+        entry = { key = key, name = name, buffs = {} }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.expires = math.max(entry.expires, expires)
+    entry.buffs[buff] = true
 end
 
 local function auraField(aura, field)
@@ -318,40 +294,91 @@ local function activeAuras()
     return byID, order, complete
 end
 
-local function inspect(entry, snapshot, now, eligible, added)
+local function eligibleTiming(aura, spell, now)
+    local expires = readAuraField(aura, "expirationTime")
+    local duration = readAuraField(aura, "duration")
+    if type(expires) ~= "number" or type(duration) ~= "number" then return end
+    if duration == 0 and expires == 0 then return deliberateAreaCasts[spell] == true end
+    return duration >= 30 and expires > now, expires >= now + duration
+end
+
+local function casterName(entry)
+    local source = readAuraField(entry.aura, "sourceUnit")
+    if source == nil then return casterByGUID(entry.id) end
+    if type(source) ~= "string" or source == "" then return end
+    local ok, name, retry = pcall(caster, source)
+    if ok then return name, retry end
+    return nil, true
+end
+
+local function stillActive(entry, now, byID)
+    for buff in pairs(entry.buffs) do
+        if byID and buff.observed == now then return true end
+        if not byID then byID = activeAuras() end
+        if not byID then return false end
+        local current = byID[buff.id]
+        if current and known[buff.id] == buff and readAuraField(current.aura, "spellId") == buff.spell
+            and eligibleTiming(current.aura, buff.spell, now) then return true end
+        if not current then
+            for id, candidate in pairs(byID) do
+                if not known[id] and not pending[id] and readAuraField(candidate.aura, "spellId") == buff.spell
+                    and readAuraField(candidate.aura, "isHelpful") and eligibleTiming(candidate.aura, buff.spell, now)
+                    and casterName(candidate) == entry.name then return true end
+            end
+        end
+    end
+    return false
+end
+
+local function drain(byID)
+    if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
+    if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
+    local now = GetTime()
+    while queue[1] do
+        if now < nextAttempt then
+            local function resume()
+                if deliveryTimer ~= resume then return end
+                deliveryTimer = nil
+                drain()
+            end
+            deliveryTimer = resume
+            C_Timer.After(nextAttempt - now, resume)
+            return
+        end
+        local entry = table.remove(queue, 1)
+        queued[entry.key] = nil
+        if ready(entry.key, now) and stillActive(entry, now, byID) then
+            nextAttempt = now + 1
+            thank(entry.key, entry.name, now)
+        end
+    end
+end
+
+local function inspect(entry, snapshot, displaced, now, eligible, added)
     local aura = entry.aura
     if not aura then return false end
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
     if not helpful or not readableID(spell) or proximityAuras[spell] then return true end
-    local expires = readAuraField(aura, "expirationTime")
-    local duration = readAuraField(aura, "duration")
-    if type(expires) ~= "number" or type(duration) ~= "number" then return false end
-    if duration == 0 and expires == 0 then
-        if not deliberateAreaCasts[spell] then return true end
-    elseif duration < 30 or expires <= now then
-        return true
-    end
-    local source = readAuraField(aura, "sourceUnit")
-    local name, retry
-    if source == nil then
-        name, retry = casterByGUID(entry.id)
-    elseif type(source) == "string" and source ~= "" then
-        local ok
-        ok, name, retry = pcall(caster, source)
-        if not ok then return false end
-    end
+    local active, full = eligibleTiming(aura, spell, now)
+    if not active then return active == false end
+    local name, retry = casterName(entry)
     if retry then return false end
     if name then
         local key = spell .. ":" .. name:lower()
-        local previous = known[key]
-        local full = duration > 0 and expires >= now + duration
-        snapshot[key] = { observed = now, full = full }
-        local refreshed = full and previous and (not previous.full or previous.observed < now)
-        if eligible and (added or not previous or refreshed) then
-            enqueue(name, expires, now)
+        local previous = known[entry.id]
+        if not previous or previous.key ~= key then
+            previous = not added and displaced[key]
+            if previous then
+                displaced[key], known[previous.id] = nil, nil
+            end
         end
+        local refreshed = full and previous and (not previous.full or previous.observed < now)
+        local buff = previous or { key = key, spell = spell }
+        buff.id, buff.observed, buff.full = entry.id, now, full
+        snapshot[entry.id] = buff
+        if eligible and (added or not previous or refreshed) then enqueue(name, buff, now) end
     end
     return true
 end
@@ -455,6 +482,11 @@ function rescan(info, retrying)
     end
 
     local full = not primed or scanDeadline ~= nil or (not retrying and not info) or (removed and #removed > 0)
+    -- Only an absent ID can have moved. Two copies of one spell can be active together.
+    local displaced = {}
+    for id, buff in pairs(known) do
+        if not byID[id] then displaced[buff.key] = buff end
+    end
     local snapshot = full and {} or known
     local waiting, nextDeadline, complete = {}, nil, readable
     local function waitFor(id, slot, window)
@@ -473,7 +505,7 @@ function rescan(info, retrying)
         local deadline = window and window.deadline or (not added and scanDeadline) or now + retrySeconds
         local explicit = added or (window and window.added)
         local eligible = (primed or explicit) and now <= deadline
-        if inspect(entry, snapshot, now, eligible, explicit) then return end
+        if inspect(entry, snapshot, displaced, now, eligible, explicit) then return end
         if not slot then return end
         if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit) end
         waitFor(entry.id, slot, window)
@@ -513,10 +545,10 @@ function rescan(info, retrying)
     if full and complete then
         known, primed = snapshot, true
     elseif full then
-        for key, buff in pairs(snapshot) do known[key] = buff end
+        for id, buff in pairs(snapshot) do known[id] = buff end
     end
     if nextDeadline then retry(now, nextDeadline, retrying) else retryTimer = nil end
-    drain()
+    drain(byID)
 end
 
 local function onAura(info, inCombat)
