@@ -154,13 +154,14 @@ local function unitForGUID(guid)
 end
 
 local function casterByGUID(id)
-    if not readableID(id) then return end
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
-    if not ok or not readableGUID(guid) then return end
-    if protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid) ~= true then return end
+    if not ok or not readableGUID(guid) then return nil, nil, true end
+    local player = protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid)
+    if player ~= true then return nil, nil, player == nil end
 
     local gotPlayer, playerGUID = pcall(UnitGUID, "player")
-    if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
+    if not gotPlayer or not readableGUID(playerGUID) then return nil, nil, true end
+    if playerGUID == guid then return end
 
     local unit = unitForGUID(guid)
     if unit then
@@ -171,7 +172,8 @@ local function casterByGUID(id)
     local name = gotInfo and fullCasterName(raw)
     if name then return name end
     local gotName, unitName = pcall(UnitNameFromGUID, guid)
-    if gotName then return fullCasterName(unitName) end
+    name = gotName and fullCasterName(unitName)
+    return name, nil, not name
 end
 
 local function ready(key, now)
@@ -300,23 +302,18 @@ end
 
 local function readAuraField(aura, field)
     local ok, value = pcall(auraField, aura, field)
-    if not ok or isSecret(value) then return nil, true, not ok end
+    if not ok or isSecret(value) then return nil, true end
     return value, false
 end
 
 -- Instance IDs associate events with slots only within the current scan.
 local known, primed = {}, false
-local retryTimer
+local retrySeconds = 5
+local pending, retryTimer, restrictedUntil = {}
 local rescan
 
-local function canRead()
-    return not fighting and not addon.access.inCombat()
-        and protectedUnitCheck(C_Secrets and C_Secrets.ShouldAurasBeSecret) == false
-end
-
 local function readSlot(slot)
-    if isSecret(slot) or type(slot) ~= "number"
-        or protectedUnitCheck(C_Secrets.ShouldUnitAuraSlotBeSecret, "player", slot) ~= false then return end
+    if protectedUnitCheck(C_Secrets.ShouldUnitAuraSlotBeSecret, "player", slot) ~= false then return end
     local ok, aura = pcall(C_UnitAuras.GetAuraDataBySlot, "player", slot)
     if ok and not isSecret(aura) and aura then return aura end
 end
@@ -327,17 +324,24 @@ local function slotBatch(ok, token, ...)
 end
 
 local function activeAuras()
+    if protectedUnitCheck(C_Secrets and C_Secrets.ShouldAurasBeSecret) ~= false
+        or type(C_Secrets.ShouldUnitAuraSlotBeSecret) ~= "function"
+        or type(C_UnitAuras and C_UnitAuras.GetAuraDataBySlot) ~= "function" then return end
     local byID, order, complete = {}, {}, true
     local token
     repeat
-        local slots, more = slotBatch(pcall(C_UnitAuras and C_UnitAuras.GetAuraSlots, "player", "HELPFUL", 32, token))
-        if not slots or (more and more == token) then return byID, order, false end
+        local slots, more = slotBatch(pcall(C_UnitAuras.GetAuraSlots, "player", "HELPFUL", 32, token))
+        if not slots or (more and more == token) then return end
         token = more
         for _, slot in ipairs(slots) do
+            if isSecret(slot) or type(slot) ~= "number" then return end
             local aura = readSlot(slot)
             local id = aura and readAuraField(aura, "auraInstanceID")
+            local entry = { slot = slot }
+            order[#order + 1] = entry
             if readableID(id) then
-                byID[id], order[#order + 1] = aura, id
+                entry.aura, entry.id = aura, id
+                byID[id] = entry
             else
                 complete = false
             end
@@ -346,7 +350,9 @@ local function activeAuras()
     return byID, order, complete
 end
 
-local function inspect(aura, id, snapshot, now, event)
+local function inspect(entry, snapshot, now, eligible, added)
+    local aura = entry.aura
+    if not aura then return false end
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -359,13 +365,10 @@ local function inspect(aura, id, snapshot, now, event)
     elseif duration < 30 or expires <= now then
         return true
     end
-    local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
+    local source = readAuraField(aura, "sourceUnit")
     local name, unit, retry
-    if source == nil and not failed then
-        name, unit = casterByGUID(id)
-        retry = not name and (hiddenSource or event ~= "retry")
-    elseif failed then
-        retry = true
+    if source == nil then
+        name, unit, retry = casterByGUID(entry.id)
     elseif type(source) == "string" and source ~= "" then
         name, unit, retry = liveCaster(source)
     end
@@ -376,75 +379,126 @@ local function inspect(aura, id, snapshot, now, event)
         local full = duration > 0 and expires >= now + duration
         snapshot[key] = { observed = now, full = full }
         local refreshed = full and previous and (not previous.full or previous.observed < now)
-        if event == "added" or (primed and (not previous or refreshed)) then
+        if eligible and (added or not previous or refreshed) then
             enqueue(name, unit, expires, now)
         end
     end
     return true
 end
 
-local function retry(deadline)
-    if retryTimer or fighting or addon.access.inCombat() then return end
-    local now = GetTime()
-    local delay = deadline and math.min(0.25, deadline - now) or 0
-    deadline = deadline or now + 5
-    if now >= deadline then return end
+local function retry(now, deadline, retrying)
+    if retryTimer or now >= deadline then return end
     local function check()
         if retryTimer ~= check then return end
         retryTimer = nil
-        if GetTime() <= deadline then rescan(deadline) end
+        rescan(nil, true)
     end
     retryTimer = check
-    C_Timer.After(delay, check)
+    C_Timer.After(retrying and math.min(0.25, deadline - now) or 0, check)
 end
 
-function rescan(deadline)
-    if not available() then return end
-    if not canRead() then return retry(deadline) end
-    local snapshot, now = {}, GetTime()
-    local byID, order, complete = activeAuras()
-    for _, id in ipairs(order) do
-        if not inspect(byID[id], id, snapshot, now, deadline and "retry") then complete = false end
+local function auraDelta(info)
+    if isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate) or info.isFullUpdate then return end
+    local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
+    if isSecret(added) or isSecret(updated) or isSecret(removed) then return end
+    if (added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0) then return info end
+end
+
+local function retryKey(aura)
+    if not aura then return end
+    local spell = readAuraField(aura, "spellId")
+    if not readableID(spell) or proximityAuras[spell] then return end
+    local source = readAuraField(aura, "sourceUnit")
+    return spell .. ":" .. (type(source) == "string" and source or "")
+end
+
+function rescan(info, retrying)
+    if fighting or not available() or addon.access.inCombat() then return end
+    local now = GetTime()
+    local byID, order, readable = activeAuras()
+    if not byID then
+        restrictedUntil = restrictedUntil or now + retrySeconds
+        return retry(now, restrictedUntil, retrying)
     end
-    if complete then
-        known, primed, retryTimer = snapshot, true, nil
-    else
+
+    info = auraDelta(info)
+    local removed = info and info.removedAuraInstanceIDs
+    local full = not primed or restrictedUntil ~= nil or (not retrying and not info) or (removed and #removed > 0)
+    local snapshot = full and {} or known
+    local waiting, nextDeadline, complete = {}, nil, readable
+    local function waitFor(slot, window)
+        waiting[slot] = window
+        if window.key then waiting[window.key] = window end
+        complete = false
+        local deadline = window.deadline
+        if now < deadline then nextDeadline = math.min(nextDeadline or deadline, deadline) end
+    end
+    local function observe(entry, added)
+        if entry.seen then return end
+        entry.seen = true
+        local slot = entry.slot
+        local window = not added and entry.window
+        if window and now > window.deadline and (retrying or not full) then
+            return waitFor(slot, window)
+        end
+        local deadline = window and window.deadline or (not added and restrictedUntil) or now + retrySeconds
+        local explicit = added or (window and window.added)
+        local eligible = (primed or explicit) and now <= deadline
+        if inspect(entry, snapshot, now, eligible, explicit) then return end
+        if not slot then return end
+        waitFor(slot, window or { key = retryKey(entry.aura), deadline = deadline, added = explicit })
+    end
+
+    -- A hidden slot has no readable identity. Match by spell and source when they are available.
+    if next(pending) then
+        for _, entry in ipairs(order) do
+            local window = pending[entry.slot]
+            local key = retryKey(entry.aura)
+            if key and (not window or window.key ~= key) then window = pending[key] or window end
+            entry.window = window
+        end
+    end
+    local hiddenAddition
+    if info and info.addedAuras then
+        for _, aura in ipairs(info.addedAuras) do
+            local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
+            if readableID(id) and byID[id] then
+                observe(byID[id], true)
+            elseif readableID(id) and readable then
+                observe({ aura = aura, id = id }, true)
+            else
+                hiddenAddition = true
+            end
+        end
+    end
+    if info and info.updatedAuraInstanceIDs then
+        for _, id in ipairs(info.updatedAuraInstanceIDs) do
+            if readableID(id) and byID[id] then observe(byID[id]) end
+        end
+    end
+    for _, entry in ipairs(order) do
+        if full or entry.window or not entry.aura then
+            local added = hiddenAddition and not entry.aura and (#order == 1 or not entry.window)
+            observe(entry, added)
+        end
+    end
+    pending, restrictedUntil = waiting, nil
+    if full and complete then
+        known, primed = snapshot, true
+    elseif full then
         for key, buff in pairs(snapshot) do known[key] = buff end
-        retry(deadline)
     end
+    if nextDeadline then retry(now, nextDeadline, retrying) else retryTimer = nil end
     drain()
 end
 
 local function onAura(info, inCombat)
-    if not available() or inCombat or fighting then return end
-    if not canRead() then return retry() end
-    if isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
-        or info.isFullUpdate then return rescan() end
-    local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
-    if isSecret(added) or isSecret(updated) or isSecret(removed)
-        or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
-        return rescan()
-    end
-    local now = GetTime()
-    local byID, _, complete = activeAuras()
-    if added then
-        for _, aura in ipairs(added) do
-            local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
-            if not readableID(id) or not (byID[id] or complete)
-                or not inspect(byID[id] or aura, id, known, now, "added") then retry() end
-        end
-    end
-    if updated then
-        for _, id in ipairs(updated) do
-            if not readableID(id) or not byID[id] or not inspect(byID[id], id, known, now) then retry() end
-        end
-    end
-    if not primed or (removed and #removed > 0) then return rescan() end
-    drain()
+    if not inCombat then rescan(info) end
 end
 
 local function reset()
     known, primed, retryTimer = {}, false, nil
+    pending, restrictedUntil = {}, nil
     queue, queued, deliveryTimer = {}, {}, nil
 end
 
@@ -452,6 +506,7 @@ local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
         fighting = true
+        pending, retryTimer, restrictedUntil = {}, nil, nil
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         fighting = false

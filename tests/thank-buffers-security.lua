@@ -756,6 +756,19 @@ test("an unreadable initial slot does not hide a later explicit addition", funct
     expect(w.emotes, "THANK focus")
 end)
 
+test("an expired startup restriction cannot shorten an explicit addition's retry window", function()
+    local w = world(nil, function(initial) initial.aurasSecret = true end)
+    w:advance(6)
+    w.aurasSecret = false
+    w.roster.focus = nil
+    applyBuff(w, "focus", 20)
+    w:advance(4.8)
+    expect(w.emotes)
+    w.roster.focus = { "Paz", "Other" }
+    w:advance(1)
+    expect(w.emotes, "THANK focus")
+end)
+
 test("a later restricted buff gets its own retry after the previous one expired", function()
     local w = world()
     w.secretInstances[10] = true
@@ -766,6 +779,105 @@ test("a later restricted buff gets its own retry after the previous one expired"
     applyBuff(w, "focus", 20)
     w.secretInstances[20] = nil
     w:advance(1)
+    expect(w.emotes, "THANK focus")
+end)
+
+for _, arrival in ipairs({ 4.8, 6 }) do
+    test("a restricted addition at " .. arrival .. " seconds keeps its own retry window", function()
+        local w = world()
+        w.secretInstances[10] = true
+        applyBuff(w, "target", 10)
+        w:advance(arrival)
+        local paz = timedBuff(w, "focus", 1243, 20)
+        w.secretInstances[20] = true
+        w.auras[2] = paz
+        w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+        w:advance(0.7)
+        expect(w.emotes)
+        w.secretInstances[10], w.secretInstances[20] = nil, nil
+        w:advance(2)
+        expect(w.emotes, "THANK focus")
+        w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        w:advance(2)
+        expect(w.emotes, "THANK focus")
+    end)
+end
+
+test("an unresolved caster GUID gets the whole retry window with no source unit", function()
+    for _, missing in ipairs({ "GUID", "name" }) do
+        for _, delay in ipairs({ 4.8, 5.2 }) do
+            local w = world()
+            local visible = false
+            mockGUIDLookups(w, {
+                GetAuraCasterGUID = function()
+                    if missing ~= "GUID" or visible then return casterGUID end
+                end,
+                GetPlayerInfoByGUID = function()
+                    if missing ~= "name" or visible then return playerInfo("Lin Vale") end
+                end,
+                UnitNameFromGUID = false,
+            })
+            local aura = timedBuff(w, nil, 1243, 10)
+            added(w, aura)
+            w:advance(delay)
+            expect(w.emotes)
+            visible = true
+            aura.auraInstanceID = 11
+            w:advance(1)
+            if delay < 5 then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
+        end
+    end
+end)
+
+test("an unrelated retry never revives a caster whose name was unavailable for five seconds", function()
+    local w = world()
+    w.roster.target = nil
+    applyBuff(w, "target", 10)
+    w:advance(6)
+    w.roster.target, w.roster.focus = { "Lin", "Vale" }, nil
+    local paz = timedBuff(w, "focus", 19742, 20)
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(1)
+    expect(w.emotes)
+    w.roster.focus = { "Paz", "Other" }
+    w:advance(2)
+    expect(w.emotes, "THANK focus")
+end)
+
+test("a later retry stops querying the earlier buff's unavailable caster GUID", function()
+    local w = world()
+    local lateReads = 0
+    mockGUIDLookups(w, {
+        GetAuraCasterGUID = function(_, id)
+            if id == 10 and w.now > 5 then lateReads = lateReads + 1 end
+            if id == 20 and w.now >= 5.5 then return casterGUID end
+        end,
+    })
+    added(w, timedBuff(w, nil, 1243, 10))
+    w:advance(4.8)
+    local paz = timedBuff(w, nil, 19742, 20)
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(2)
+    expect(w.emotes, "THANK Lin Vale")
+    assert(lateReads == 0)
+end)
+
+test("distinct buffs keep their retry deadlines when the slot order changes", function()
+    local w = world()
+    w.roster.target, w.roster.focus = nil, nil
+    local lin = timedBuff(w, "target", 1243, 10)
+    added(w, lin)
+    w:advance(4.8)
+    local paz = timedBuff(w, "focus", 1243, 20)
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(0.7)
+    w.auras = { paz, lin }
+    lin.auraInstanceID, paz.auraInstanceID = 31, 32
+    w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Paz", "Other" }
+    w:advance(2)
     expect(w.emotes, "THANK focus")
 end)
 
@@ -1539,4 +1651,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 78)
+report("Thank Buffers security scenarios", 85)
