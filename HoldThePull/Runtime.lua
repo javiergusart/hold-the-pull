@@ -1636,7 +1636,7 @@ local function observe(event, setting, update, readings)
             return
         else
             state = resumeWatcher(state, now, event, setting, zoneReadable, readings)
-            if not state then wakeAt = nil end
+            if not state and not next(suspendedFinishes) then wakeAt = nil end
             if not zoneReadable then return end
         end
     end
@@ -1694,7 +1694,8 @@ local function observe(event, setting, update, readings)
             state.holdUntil = nil
             return
         end
-        state, wakeAt = nil, nil
+        state = nil
+        if not next(suspendedFinishes) then wakeAt = nil end
         return
     end
 
