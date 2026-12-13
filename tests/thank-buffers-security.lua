@@ -102,6 +102,35 @@ local function mockGUIDLookups(w, overrides, auraID)
     return calls
 end
 
+test("existing buffs stay silent through full updates and repeated additions", function()
+    for _, entry in ipairs({ "login", "reload", "loading screen" }) do
+        local attempts, buffs
+        local w = world(nil, function(player)
+            attempts = recordAttemptTimes(player)
+            player.reloading = entry == "reload"
+            buffs = { timedBuff(player, "target", 1243, 10), timedBuff(player, "focus", 19742, 20) }
+            if entry ~= "loading screen" then player.auras = buffs end
+        end)
+        if entry == "loading screen" then
+            w:event("LOADING_SCREEN_ENABLED")
+            w.auras = buffs
+            w:event("LOADING_SCREEN_DISABLED")
+        end
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
+        expect(attempts)
+        combat(w, true)
+        combat(w, false)
+        w:advance(6)
+        expect(attempts)
+
+        applyBuff(w, "target", 30)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
 test("Thank Buffers makes no emote attempt without a caster name", function()
     local w = world()
     local attempts = recordAttemptTimes(w)
@@ -1460,4 +1489,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 75)
+report("Thank Buffers security scenarios", 76)
