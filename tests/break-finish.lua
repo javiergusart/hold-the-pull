@@ -3733,4 +3733,29 @@ test("a queued seated refill survives repeated changes to a visible meal's ID or
     end
 end)
 
-report("Break finish scenarios", 295 + interruptionCases + resourceCases + firstActionCases)
+test("missing secrecy checks never authorize a hidden meal lookup or a finish", function()
+    for _, field in ipairs({ "ShouldAurasBeSecret", "ShouldUnitAuraInstanceBeSecret" }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        w:buffs(shield, w:drink(81, 30))
+        w:nextFrame()
+        local check = w.api.C_Secrets[field]
+        w.api.C_Secrets[field] = nil
+        w.secretIndex = 1
+        local lookup = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        local attempted = false
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(...)
+            attempted = true
+            return lookup(...)
+        end
+        w:buffs(shield)
+        w:nextFrame()
+        expect(w.chat, hold)
+        assert(not attempted)
+        w.api.C_Secrets[field], w.secretIndex = check, nil
+        fullUpdate(w)
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 296 + interruptionCases + resourceCases + firstActionCases)

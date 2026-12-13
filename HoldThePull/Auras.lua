@@ -85,6 +85,7 @@ end
 
 local hiddenSlot = {}
 local function unrestricted()
+    if not C_Secrets or type(C_Secrets.ShouldAurasBeSecret) ~= "function" then return false end
     local restricted = C_Secrets.ShouldAurasBeSecret()
     return not isSecret(restricted) and restricted == false
 end
@@ -111,7 +112,7 @@ end
 -- prefix for that scan so each protected index is read once, even on the first Hold.
 local function mealPrefix()
     if not unrestricted() then return end
-    if not C_Secrets.ShouldUnitAuraIndexBeSecret then return {} end
+    if type(C_Secrets.ShouldUnitAuraIndexBeSecret) ~= "function" then return {} end
     local prefix
     for index = 1, 255 do
         local aura = readSlot(index)
@@ -128,9 +129,9 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
     local seen, slots = {}, {}
     if not prefix and not unrestricted() then return seen, true, slots end
     local auraSlots
-    if not C_Secrets.ShouldUnitAuraIndexBeSecret then
+    if type(C_Secrets.ShouldUnitAuraIndexBeSecret) ~= "function" then
         if not C_UnitAuras.GetAuraSlots or not C_UnitAuras.GetAuraDataBySlot
-            or not C_Secrets.ShouldUnitAuraSlotBeSecret then
+            or type(C_Secrets.ShouldUnitAuraSlotBeSecret) ~= "function" then
             return seen, true, slots
         end
         auraSlots = { C_UnitAuras.GetAuraSlots("player", "HELPFUL", 255) }
@@ -763,10 +764,9 @@ end
 
 local function knownOtherBuff(id, spell)
     local restricted = C_Secrets.ShouldUnitAuraInstanceBeSecret
-    if restricted then
-        local hidden = restricted("player", id)
-        if isSecret(hidden) or hidden ~= false then return false end
-    end
+    if type(restricted) ~= "function" then return false end
+    local hidden = restricted("player", id)
+    if isSecret(hidden) or hidden ~= false then return false end
     local aura = C_UnitAuras.GetAuraDataByAuraInstanceID("player", id)
     if isSecret(aura) or type(aura) ~= "table" or isSecret(aura.isHelpful) or aura.isHelpful == false then return end
     local kind, currentSpell, currentID = classify(aura, {})
@@ -809,6 +809,7 @@ end
 
 local function spellReadable(spell)
     if spell == 0 then return true end
+    if type(C_Secrets.ShouldSpellAuraBeSecret) ~= "function" then return false end
     local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
     return ok and not isSecret(restricted) and restricted == false
 end
