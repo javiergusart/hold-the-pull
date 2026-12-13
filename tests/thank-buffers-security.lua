@@ -1683,4 +1683,43 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 87)
+test("same-spell buffs with no source get separate GUID deadlines even when slots move", function()
+    for _, event in ipairs({ "add", "update", "full", "unavailable", "hidden slots", "hidden update" }) do
+        for _, hidden in ipairs({ false, true }) do
+            local w = world()
+            local lateReads = 0
+            mockGUIDLookups(w, {
+                GetAuraCasterGUID = function(_, id)
+                    if id == 10 and w.now > 5 then lateReads = lateReads + 1 end
+                    if w.now >= 5.5 then return id == 10 and casterGUID or "Player-1-3" end
+                    if hidden then return client.secret end
+                end,
+                GUIDIsPlayer = function() return true end,
+                GetPlayerInfoByGUID = function(guid)
+                    return playerInfo(guid == casterGUID and "Lin Vale" or "Paz Other")
+                end,
+            })
+            local slots = w.api.C_UnitAuras.GetAuraSlots
+            if event == "unavailable" then w.api.C_UnitAuras.GetAuraSlots = nil end
+            if event == "hidden slots" or event == "hidden update" then
+                w.secretInstances[10], w.secretInstances[20] = true, true
+            end
+            local lin = timedBuff(w, nil, 1243, 10)
+            added(w, lin)
+            w:advance(4.8)
+            local paz = timedBuff(w, nil, 1243, 20)
+            w.auras[2] = paz
+            if event == "update" or event == "hidden update" then updated(w, 20)
+            elseif event == "full" then w:buffs(lin, paz)
+            else w:event("UNIT_AURA", "player", { addedAuras = { paz } }) end
+            w:advance(0.6)
+            w.auras, w.api.C_UnitAuras.GetAuraSlots = { paz, lin }, slots
+            w.secretInstances[10], w.secretInstances[20] = nil, nil
+            w:advance(5)
+            expect(w.emotes, "THANK Paz Other")
+            assert(lateReads == 0)
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 88)

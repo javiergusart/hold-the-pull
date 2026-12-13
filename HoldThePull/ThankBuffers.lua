@@ -275,7 +275,6 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- Instance IDs associate events with slots only within the current scan.
 local known, primed = {}, false
 local retrySeconds = 5
 local pending, retryTimer, scanDeadline = {}
@@ -389,20 +388,63 @@ local function retryWindow(aura, deadline, added)
     return { key = key, spell = spell, source = source, deadline = deadline, added = added }
 end
 
+local function matchRetries(byID, order)
+    if not next(pending) then return end
+    local slots, displaced = {}, {}
+    -- Reserve each readable ID first. Two casters can have the same spell and no source token.
+    for id, window in pairs(pending) do
+        if byID[id] then
+            byID[id].window = window
+        else
+            window.index = id
+            if window.slot then slots[window.slot] = window end
+            if window.key then
+                local other = displaced[window.key]
+                if not other or other.deadline > window.deadline then displaced[window.key] = window end
+            end
+        end
+    end
+    for _, entry in ipairs(order) do
+        if not entry.window then
+            local key, spell, source = retryIdentity(entry.aura)
+            local window = displaced[key] or slots[entry.slot]
+            if window and not entry.id and type(window.index) == "number" then window = nil end
+            if window and not (spell and window.spell and spell ~= window.spell)
+                and not (source and window.source and source ~= window.source) then
+                entry.window = window
+                pending[window.index] = nil
+                if window.slot then slots[window.slot] = nil end
+                if window.key then displaced[window.key] = nil end
+            end
+        end
+    end
+end
+
 function rescan(info, retrying)
     if fighting or not available() or addon.access.inCombat() then return end
     local now = GetTime()
     info = auraDelta(info)
     local byID, order, readable = activeAuras()
-    if not byID then
-        scanDeadline = scanDeadline or now + retrySeconds
-        -- A readable addition can arrive while the slot list is unavailable. Wait for a checked slot to thank.
-        if info and info.addedAuras then
-            for _, aura in ipairs(info.addedAuras) do
-                local window = retryWindow(aura, now + retrySeconds, true)
-                if window.key then pending[window.key] = window end
+    local removed = info and info.removedAuraInstanceIDs
+    for _, id in ipairs(removed or {}) do
+        if readableID(id) then pending[id] = nil end
+    end
+    if info and not readable then
+        -- Deltas can identify a buff before its slot is safe to read.
+        for _, aura in ipairs(info.addedAuras or {}) do
+            local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
+            if readableID(id) and not (byID and byID[id]) then
+                pending[id] = retryWindow(aura, now + retrySeconds, true)
             end
         end
+        for _, id in ipairs(info.updatedAuraInstanceIDs or {}) do
+            if readableID(id) and not (byID and byID[id]) and not pending[id] then
+                pending[id] = retryWindow(nil, now + retrySeconds)
+            end
+        end
+    end
+    if not byID then
+        scanDeadline = scanDeadline or now + retrySeconds
         local deadline = scanDeadline
         for _, window in pairs(pending) do
             if window.deadline > now and (deadline <= now or window.deadline < deadline) then
@@ -412,13 +454,12 @@ function rescan(info, retrying)
         return retry(now, deadline, retrying)
     end
 
-    local removed = info and info.removedAuraInstanceIDs
     local full = not primed or scanDeadline ~= nil or (not retrying and not info) or (removed and #removed > 0)
     local snapshot = full and {} or known
     local waiting, nextDeadline, complete = {}, nil, readable
-    local function waitFor(slot, window)
-        waiting[slot] = window
-        if window.key then waiting[window.key] = window end
+    local function waitFor(id, slot, window)
+        window.slot = slot
+        waiting[id or ("slot" .. slot)] = window
         complete = false
         local deadline = window.deadline
         if now < deadline then nextDeadline = math.min(nextDeadline or deadline, deadline) end
@@ -428,29 +469,20 @@ function rescan(info, retrying)
         entry.seen = true
         local slot = entry.slot
         local window = not added and entry.window
-        if window and now > window.deadline and (retrying or not full) then
-            return waitFor(slot, window)
-        end
+        if window and now > window.deadline then return waitFor(entry.id, slot, window) end
         local deadline = window and window.deadline or (not added and scanDeadline) or now + retrySeconds
         local explicit = added or (window and window.added)
         local eligible = (primed or explicit) and now <= deadline
         if inspect(entry, snapshot, now, eligible, explicit) then return end
         if not slot then return end
         if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit) end
-        waitFor(slot, window)
+        waitFor(entry.id, slot, window)
     end
 
-    -- A hidden slot has no readable identity. Match by spell and source when they are available.
-    if next(pending) then
-        for _, entry in ipairs(order) do
-            local window = pending[entry.slot]
-            local key, spell, source = retryIdentity(entry.aura)
-            if key and (not window or window.key ~= key) then
-                if window and window.spell and (window.spell ~= spell
-                    or (source and window.source and source ~= window.source)) then window = nil end
-                window = pending[key] or window
-            end
-            entry.window = window
+    matchRetries(byID, order)
+    if not readable then
+        for id, window in pairs(pending) do
+            if type(id) == "number" and not byID[id] then waitFor(id, nil, window) end
         end
     end
     local hiddenAddition
