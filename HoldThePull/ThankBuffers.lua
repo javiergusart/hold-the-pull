@@ -346,7 +346,7 @@ local function activeAuras()
     return byID, order, complete
 end
 
-local function inspect(aura, id, snapshot, now, retrying)
+local function inspect(aura, id, snapshot, now, event)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -361,13 +361,13 @@ local function inspect(aura, id, snapshot, now, retrying)
     end
     local previous = known[id]
     snapshot[id] = expires
-    if not primed or (previous and expires <= previous) then return true end
+    if event ~= "added" and (not primed or (previous and expires <= previous)) then return true end
 
     local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
     local name, unit, retry
     if source == nil and not failed then
         name, unit = casterByGUID(id)
-        retry = not name and (hiddenSource or not retrying)
+        retry = not name and (hiddenSource or event ~= "retry")
     elseif failed then
         retry = true
     elseif type(source) == "string" and source ~= "" then
@@ -402,7 +402,7 @@ function rescan(deadline)
     local snapshot, now = {}, GetTime()
     local byID, order, complete = activeAuras()
     for _, id in ipairs(order) do
-        if not inspect(byID[id], id, snapshot, now, deadline) then complete = false end
+        if not inspect(byID[id], id, snapshot, now, deadline and "retry") then complete = false end
     end
     if complete then
         known, primed, retryTimer = snapshot, true, nil
@@ -416,7 +416,7 @@ end
 local function onAura(info, inCombat)
     if not available() or inCombat or fighting then return end
     if not canRead() then return retry() end
-    if not primed or isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
+    if isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
         or info.isFullUpdate then return rescan() end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
@@ -434,7 +434,7 @@ local function onAura(info, inCombat)
         for _, aura in ipairs(added) do
             local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
             if not readableID(id) or not (byID[id] or complete)
-                or not inspect(byID[id] or aura, id, known, now) then retry() end
+                or not inspect(byID[id] or aura, id, known, now, "added") then retry() end
         end
     end
     if updated then
@@ -442,6 +442,7 @@ local function onAura(info, inCombat)
             if not readableID(id) or not byID[id] or not inspect(byID[id], id, known, now) then retry() end
         end
     end
+    if not primed then return rescan() end
     drain()
 end
 

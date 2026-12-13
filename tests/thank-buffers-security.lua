@@ -725,6 +725,37 @@ test("missing or restricted slot functions cannot authorize a thank", function()
     end
 end)
 
+test("the first explicit buff after death thanks its caster without replaying older buffs", function()
+    local w = world()
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    local lin, paz = threeCasters(w)
+    added(w, lin)
+    expect(w.emotes)
+    w.dead = false
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:event("UNIT_AURA", "player", { isFullUpdate = true })
+    w:advance(2)
+    expect(w.emotes, "THANK focus")
+end)
+
+test("an unreadable initial slot does not hide a later explicit addition", function()
+    local w = world(nil, function(initial)
+        initial.auras = { timedBuff(initial, "target", 1243, 10) }
+        initial.secretInstances[10] = true
+    end)
+    w:advance(6)
+    local paz = timedBuff(w, "focus", 19742, 20)
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    expect(w.emotes, "THANK focus")
+    w.secretInstances[10] = nil
+    w:event("UNIT_AURA", "player", { isFullUpdate = true })
+    w:advance(2)
+    expect(w.emotes, "THANK focus")
+end)
+
 test("a later restricted buff gets its own retry after the previous one expired", function()
     local w = world()
     w.secretInstances[10] = true
@@ -1467,4 +1498,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 72)
+report("Thank Buffers security scenarios", 74)
