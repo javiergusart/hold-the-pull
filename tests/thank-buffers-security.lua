@@ -131,6 +131,45 @@ test("existing buffs stay silent through full updates and repeated additions", f
     end
 end)
 
+test("world entry and full updates record current buffs without thanking", function()
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA" }) do
+        local w = world()
+        local attempts = recordAttemptTimes(w)
+        w.auras = { timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20) }
+        if event == "UNIT_AURA" then
+            w:event(event, "player", { isFullUpdate = true, addedAuras = w.auras })
+        else
+            w:event(event, false, false)
+        end
+        w:advance(6)
+        expect(attempts)
+        updated(w, 10, 20)
+        combat(w, true)
+        combat(w, false)
+        expect(attempts)
+        applyBuff(w, "focus", 30)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("a full update retires queued thanks and pending caster lookups", function()
+    local w = world()
+    local attempts = recordAttemptTimes(w)
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit = nil
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w:buffs(lin, paz)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    paz.sourceUnit = "focus"
+    w:advance(6)
+    combat(w, true)
+    combat(w, false)
+    w:advance(2)
+    expect(attempts)
+end)
+
 test("Thank Buffers makes no emote attempt without a caster name", function()
     local w = world()
     local attempts = recordAttemptTimes(w)
@@ -752,6 +791,8 @@ for gap = 2, 4 do
                 expect(w.emotes, "THANK focus")
                 tao.auraInstanceID = paz.auraInstanceID
                 w:buffs(tao)
+                expect(w.emotes, "THANK focus")
+                applyBuff(w, "party1", 31)
                 expect(w.emotes, "THANK focus", "THANK party1")
             else
                 expect(w.emotes)
@@ -1489,4 +1530,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 76)
+report("Thank Buffers security scenarios", 78)
