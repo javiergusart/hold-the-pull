@@ -271,9 +271,10 @@ local function drain()
         end
         local entry = table.remove(queue, 1)
         queued[entry.key] = nil
-        if (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
+        local name = fullCasterName(entry.name)
+        if name and (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
             nextAttempt = now + 1
-            thank(entry.key, entry.name, now)
+            thank(entry.key, name, now)
         end
     end
 end
