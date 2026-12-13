@@ -456,14 +456,20 @@ local function retryCaster(entry, spell, now)
     end
 end
 
-local function matchRetries(byID, order, now)
+local function matchRetries(byID, order, now, updated)
     if not next(pending) then return end
+    if updated then
+        for _, id in ipairs(updated) do
+            if readableID(id) and byID[id] then byID[id].updated = true end
+        end
+    end
     local slots, displaced, ambiguous = {}, {}, {}
     local casters, unknownCaster = {}, {}
-    -- A readable caster can rule out a reused ID even before the caster's name is available.
+    -- After the deadline, only a direct update needs the caster checked again.
     for id, window in pairs(pending) do
         local entry = byID[id]
-        local guid = entry and window.guid and retryCaster(entry, window.spell, now)
+        local guid = entry and window.guid and (now <= window.deadline or entry.updated)
+            and retryCaster(entry, window.spell, now)
         if entry and (not guid or guid == window.guid) then
             entry.window = window
         else
@@ -577,7 +583,7 @@ function rescan(info, retrying)
         waitFor(entry.id, slot, window)
     end
 
-    matchRetries(byID, order, now)
+    matchRetries(byID, order, now, info and info.updatedAuraInstanceIDs)
     if not readable then
         for id, window in pairs(pending) do
             if type(id) == "number" and not byID[id] then waitFor(id, nil, window) end

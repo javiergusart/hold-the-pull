@@ -897,6 +897,37 @@ test("a later retry stops querying the earlier buff's unavailable caster GUID", 
     assert(lateReads == 0)
 end)
 
+test("unrelated retries and updates skip a known caster after its name lookup expires", function()
+    for _, hiddenLater in ipairs({ false, true }) do
+        local w = world()
+        local lateReads = 0
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function(_, id)
+                if id == 20 then return "Player-1-3" end
+                if w.now > 5 then lateReads = lateReads + 1 end
+                if hiddenLater and w.now > 4 then return client.secret end
+                return casterGUID
+            end,
+            GUIDIsPlayer = function() return true end,
+            GetPlayerInfoByGUID = function(guid)
+                if w.now >= 8.5 then return playerInfo(guid == casterGUID and "Lin Vale" or "Paz Other") end
+            end,
+            UnitNameFromGUID = false,
+        })
+        added(w, timedBuff(w, nil, 1243, 10))
+        w:advance(4.8)
+        local paz = timedBuff(w, nil, 19742, 20)
+        w.auras[2] = paz
+        w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+        w:advance(6)
+        local duringRetries = lateReads
+        for _ = 1, 5 do updated(w, 20) end
+        expect(w.emotes, "THANK Paz Other")
+        assert(lateReads == 0, ("expired GUID lookups: %d during retries, %d during updates")
+            :format(duringRetries, lateReads - duringRetries))
+    end
+end)
+
 test("distinct buffs keep their retry deadlines when the slot order changes", function()
     local w = world()
     w.roster.target, w.roster.focus = nil, nil
@@ -1901,4 +1932,4 @@ test("a changed ID never borrows an indistinguishable buff's later GUID deadline
     end
 end)
 
-report("Thank Buffers security scenarios", 95)
+report("Thank Buffers security scenarios", 96)
