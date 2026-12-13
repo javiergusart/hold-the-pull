@@ -152,7 +152,6 @@ local function registerControl(category, layout, key, default, label, tooltip)
     else
         setting = Settings.RegisterAddOnSetting(category, variable, key, HoldThePullDB, type(default), label, default)
     end
-    registered[key] = setting
     setting:SetValueChangedCallback(function() changed(key) end)
 
     if key == "manaPercent" then
@@ -160,32 +159,68 @@ local function registerControl(category, layout, key, default, label, tooltip)
         slider:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
             return L.manaPercent:format(value)
         end)
-        Settings.CreateSlider(category, setting, slider, tooltip)
+        return Settings.CreateSlider(category, setting, slider, tooltip), setting
     elseif key == "heal" then
-        Settings.CreateDropdown(category, setting, spellChoices, tooltip)
+        return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
         local initializer = Settings.CreateSettingInitializer("HoldThePullMessageControlTemplate", data)
         initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
-    else
-        Settings.CreateCheckbox(category, setting, tooltip)
+        return initializer, setting
     end
+    return Settings.CreateCheckbox(category, setting, tooltip), setting
+end
+
+local function linkControls(rows)
+    local function link(parent, keys, alternative)
+        local setting = registered[parent]
+        local function enabled()
+            if not registered.enabled:GetValue() then return false end
+            if alternative and alternative() then return true end
+            return setting:GetValue()
+        end
+        for _, key in ipairs(keys) do
+            rows[key]:SetParentInitializer(rows[parent], enabled)
+            if parent ~= "enabled" then rows[key]:AddEvaluateStateCVar(registered.enabled:GetVariable()) end
+        end
+    end
+
+    link("enabled", { "drinks", "foods", "ready", "announceInterrupted", "chatTime",
+        "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
+        "dungeons", "raids", "openWorld", "thankBuffers" })
+    link("drinks", { "manaPercent", "needMana", "heal" })
+    link("ready", { "doneMessage" })
+    link("announceInterrupted", { "interruptedMessage" })
+    link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
+    link("sendBanner", { "showOwnBanner" })
+    link("showBanners", { "bannerCountdown" }, function() return registered.sendBanner:GetValue() end)
+    link("showBanners", { "sound" }, function()
+        return registered.sendBanner:GetValue() and registered.showOwnBanner:GetValue()
+    end)
+    rows.bannerCountdown:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
+    rows.sound:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
+    rows.sound:AddEvaluateStateCVar(registered.showOwnBanner:GetVariable())
 end
 
 local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local category, layout = Settings.RegisterVerticalLayoutCategory(L.title)
+    local rows = {}
     for _, section in ipairs(L.sections) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name))
-        for _, option in ipairs(section) do registerControl(category, layout, unpack(option)) end
+        for _, option in ipairs(section) do
+            local key = option[1]
+            rows[key], registered[key] = registerControl(category, layout, unpack(option))
+        end
         if section.preview then
             layout:AddInitializer(CreateSettingsButtonInitializer(
                 L.preview, L.previewButton, access.preview, L.previewTooltip, true))
         end
     end
+    linkControls(rows)
     Settings.RegisterAddOnCategory(category)
     addon.settings.category = category
 end

@@ -137,6 +137,19 @@ test("native settings are in their approved sections with their labels and defau
     local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
     assert(compartment:find("beside the minimap", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+
+    local zone = controls[option.settings.thankDungeons]
+    local message = controls[option.settings.doneMessage]
+    assert(zone.parent == controls[option.settings.thankBuffers] and not zone.predicate())
+    w:set("thankBuffers", true)
+    assert(zone.predicate() and message.predicate())
+    w:set("enabled", false)
+    assert(not zone.predicate() and not message.predicate())
+    w:set("enabled", true)
+    w:set("ready", false)
+    assert(zone.predicate() and not message.predicate())
+    w:set("ready", true)
+    assert(message.predicate())
 end)
 
 test("Key Heal lists sorted spells with readable names and ranks", function()

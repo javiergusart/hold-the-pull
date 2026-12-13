@@ -16,8 +16,9 @@ local function install(env, world)
     }
     env.MinimalSliderWithSteppersMixin = { Label = { Right = "Right" } }
 
-    local function makeSetting(key, label, default, get, set)
+    local function makeSetting(variable, key, label, default, get, set)
         local setting = { label = label, default = default, GetValue = get, controls = {} }
+        function setting.GetVariable() return variable end
         function setting:SetValue(value)
             assert(type(value) == type(self.default))
             if value ~= self:GetValue() then set(value) end
@@ -33,11 +34,21 @@ local function install(env, world)
         return setting
     end
 
+    local function makeInitializer(row)
+        function row:SetParentInitializer(parent, predicate)
+            self.parent, self.predicate = assert(parent), predicate
+        end
+        function row.AddEvaluateStateCVar(_, variable) assert(type(variable) == "string") end
+        return row
+    end
+
     local function addControl(setting, kind, tooltip, choices)
         local option = world.option
-        option.rows[#option.rows + 1] = {
+        local row = makeInitializer({
             setting = setting, label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
-        }
+        })
+        option.rows[#option.rows + 1] = row
+        return row
     end
 
     env.Settings = {
@@ -51,17 +62,17 @@ local function install(env, world)
             end }
             return category, layout
         end,
-        RegisterAddOnSetting = function(_, _, key, db, varType, label, default)
+        RegisterAddOnSetting = function(_, variable, key, db, varType, label, default)
             assert(type(default) == varType)
-            return makeSetting(key, label, default, function() return db[key] end,
+            return makeSetting(variable, key, label, default, function() return db[key] end,
                 function(value) db[key] = value end)
         end,
         RegisterProxySetting = function(_, variable, varType, label, default, get, set)
             assert(variable == "HoldThePullMinimap" and varType == "boolean")
-            return makeSetting("minimap", label, default, get, set)
+            return makeSetting(variable, "minimap", label, default, get, set)
         end,
         CreateCheckbox = function(_, setting, tooltip)
-            addControl(setting, "checkbox", tooltip)
+            return addControl(setting, "checkbox", tooltip)
         end,
         CreateSliderOptions = function(min, max, step)
             return { min = min, max = max, step = step, SetLabelFormatter = function(self, position, format)
@@ -69,10 +80,10 @@ local function install(env, world)
             end }
         end,
         CreateSlider = function(_, setting, options, tooltip)
-            addControl(setting, "slider", tooltip, options)
+            return addControl(setting, "slider", tooltip, options)
         end,
         CreateDropdown = function(_, setting, options, tooltip)
-            addControl(setting, "dropdown", tooltip, options)
+            return addControl(setting, "dropdown", tooltip, options)
         end,
         CreateControlTextContainer = function()
             local entries = {}
@@ -85,7 +96,7 @@ local function install(env, world)
             return { name = setting.label, setting = setting, tooltip = tooltip }
         end,
         CreateSettingInitializer = function(template, data)
-            return { template = template, data = data, AddSearchTags = function() end }
+            return makeInitializer({ template = template, data = data, AddSearchTags = function() end })
         end,
         -- luacheck: push ignore 631
         -- https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L134-L138
