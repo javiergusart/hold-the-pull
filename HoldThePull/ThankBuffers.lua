@@ -130,50 +130,22 @@ local function readableGUID(guid)
     return not isSecret(guid) and type(guid) == "string" and guid ~= ""
 end
 
-local function liveCaster(unit)
-    local ok, name, retry = pcall(caster, unit)
-    if ok and name then return name, unit end
-    return nil, nil, not ok or retry
-end
-
-local function unitForGUID(guid)
-    local function matches(unit)
-        local ok, value = pcall(UnitGUID, unit)
-        return ok and readableGUID(value) and value == guid
-    end
-    if matches("target") then return "target" end
-    if matches("focus") then return "focus" end
-    if matches("mouseover") then return "mouseover" end
-    local raid, count = IsInRaid(), GetNumGroupMembers()
-    if isSecret(raid) or isSecret(count) or type(count) ~= "number" then return end
-    local prefix = raid and "raid" or "party"
-    for i = 1, math.min(count, raid and 40 or 4) do
-        local unit = prefix .. i
-        if matches(unit) then return unit end
-    end
-end
-
 local function casterByGUID(id)
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
-    if not ok or not readableGUID(guid) then return nil, nil, true end
+    if not ok or not readableGUID(guid) then return nil, true end
     local player = protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid)
-    if player ~= true then return nil, nil, player == nil end
+    if player ~= true then return nil, player == nil end
 
     local gotPlayer, playerGUID = pcall(UnitGUID, "player")
-    if not gotPlayer or not readableGUID(playerGUID) then return nil, nil, true end
+    if not gotPlayer or not readableGUID(playerGUID) then return nil, true end
     if playerGUID == guid then return end
 
-    local unit = unitForGUID(guid)
-    if unit then
-        local name, token, retry = liveCaster(unit)
-        if name or not retry then return name, token end
-    end
     local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
     local name = gotInfo and fullCasterName(raw)
     if name then return name end
     local gotName, unitName = pcall(UnitNameFromGUID, guid)
     name = gotName and fullCasterName(unitName)
-    return name, nil, not name
+    return name, not name
 end
 
 local function ready(key, now)
@@ -238,8 +210,8 @@ local function pruneCooldowns(now, serverNow)
     end
 end
 
-local function thank(key, target, now)
-    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", target)
+local function thank(key, casterName, now)
+    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", casterName)
     if not ok or isSecret(sent) or sent ~= true then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
@@ -276,15 +248,13 @@ local function drain()
         local entry = table.remove(queue, 1)
         queued[entry.key] = nil
         if (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
-            local unit = entry.unit
-            if unit and liveCaster(unit) ~= entry.name then unit = nil end
             nextAttempt = now + 1
-            thank(entry.key, unit or entry.name, now)
+            thank(entry.key, entry.name, now)
         end
     end
 end
 
-local function enqueue(name, unit, expires, now)
+local function enqueue(name, expires, now)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
@@ -292,7 +262,6 @@ local function enqueue(name, unit, expires, now)
         entry = { key = key, name = name, expires = expires }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.unit = unit or entry.unit
     entry.expires = math.max(entry.expires, expires)
 end
 
@@ -366,11 +335,13 @@ local function inspect(entry, snapshot, now, eligible, added)
         return true
     end
     local source = readAuraField(aura, "sourceUnit")
-    local name, unit, retry
+    local name, retry
     if source == nil then
-        name, unit, retry = casterByGUID(entry.id)
+        name, retry = casterByGUID(entry.id)
     elseif type(source) == "string" and source ~= "" then
-        name, unit, retry = liveCaster(source)
+        local ok
+        ok, name, retry = pcall(caster, source)
+        if not ok then return false end
     end
     if retry then return false end
     if name then
@@ -380,7 +351,7 @@ local function inspect(entry, snapshot, now, eligible, added)
         snapshot[key] = { observed = now, full = full }
         local refreshed = full and previous and (not previous.full or previous.observed < now)
         if eligible and (added or not previous or refreshed) then
-            enqueue(name, unit, expires, now)
+            enqueue(name, expires, now)
         end
     end
     return true

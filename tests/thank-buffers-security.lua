@@ -73,7 +73,6 @@ local function mockGUIDLookups(w, overrides, auraID)
         if override == false then return end
         read = override or read
         return function(...)
-            if name == "UnitGUID" and (...) ~= "player" then return end
             calls[#calls + 1] = name
             return read(...)
         end
@@ -130,15 +129,15 @@ test("a secret source uses the GUID fallback only after combat", function()
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
 end)
 
-test("readable sources use their unit tokens and skip GUID lookups even when their names are unavailable", function()
+test("readable sources use the caster's full name and skip GUID lookups", function()
     local w = world()
     local calls = mockGUIDLookups(w)
     added(w, timedBuff(w, "focus", 1243, 20))
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     w.roster.target = nil
     applyBuff(w, "target", 21)
     w:advance(6)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     expect(calls)
 end)
 
@@ -261,7 +260,7 @@ test("caster property uses only full names from eligible identities", function()
             assert(#w.emotes == (case.target and 1 or 0), case.name .. ", event mode " .. mode)
             local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
             if case.target then
-                expect(w.emotes, "THANK " .. (case.unit or case.target))
+                expect(w.emotes, "THANK " .. case.target)
                 assert(saved and saved[case.target:lower()] == serverNow, case.name)
             else
                 assert(saved == nil, case.name)
@@ -290,7 +289,7 @@ test("combat leaves the aura and its caster unread until the active buff can be 
     w.aurasSecret = false
     w.auras = { timedBuff(w, "target", 1243, 20) }
     combat(w, false)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     expect(calls)
 end)
 
@@ -311,7 +310,7 @@ local function expectRejectedPlayerCheck(checkPlayer)
 
     w.api.UnitIsPlayer = unitIsPlayer
     applyBuff(w, "target", 21)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end
 
 test("only a readable true player result permits a thank", function()
@@ -369,7 +368,7 @@ test("proximity auras skip before reading source or timing", function()
     expect(w.emotes)
     aura.expirationTime = 120
     updated(w, aura.auraInstanceID)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("an unavailable identity check cannot authorize a thank", function()
@@ -382,7 +381,7 @@ test("an unavailable identity check cannot authorize a thank", function()
     end
     local w = world()
     applyBuff(w, "target", 20)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("unavailable caster names skip the thank and still announce the drink", function()
@@ -408,10 +407,10 @@ test("solo and grouped players thank eligible timed buff casters once", function
             local aura = timedBuff(w, "target", spell, 1)
             aura.isFromPlayerOrPlayerPet = false
             deliverBuff(w, aura, grouped)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
             w:advance(3)
             applyBuff(w, "target", 2)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
         end
     end
 
@@ -430,7 +429,7 @@ test("solo and grouped players thank eligible timed buff casters once", function
         expect(w.emotes)
         aura.sourceUnit, aura.auraInstanceID = "target", 3
         added(w, aura)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
     end
 end)
 
@@ -470,11 +469,11 @@ local function expectRecoverableField(field, throws, event)
     w:advance(60)
     w.auras = { timedBuff(w, "focus", 1243, 74) }
     combat(w, false)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     updated(w, 74)
     added(w, w.auras[1])
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     expect(w.printed)
     assert(not touchedSecret)
 end
@@ -518,7 +517,7 @@ test("regen rechecks instance 77 when a known caster's identity was restricted",
             if outcome == "passive" then aura.duration = 0 end
             combat(w, false)
             w:advance(6)
-            if outcome == "recovered" then expect(w.emotes, "THANK party1") else expect(w.emotes) end
+            if outcome == "recovered" then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
         end
     end
 end)
@@ -539,7 +538,7 @@ test("regen rejects self, pets, controlled units and non-player sources", functi
     w:advance(6)
     expect(w.emotes)
     applyBuff(w, "target", 6)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 for _, delivery in ipairs({
@@ -555,7 +554,7 @@ for _, delivery in ipairs({
             local name = first .. " " .. surname
             local fields = { { name }, { first, surname }, { name, "" }, { name, surname },
                 { first }, { name .. "-TestRealm" } }
-            local expected = shape == 5 and {} or { "THANK target" }
+            local expected = shape == 5 and {} or { "THANK " .. name }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
             if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end
@@ -603,12 +602,12 @@ for _, source in ipairs({ "hidden added", "hidden updated", "restricted instance
             w:advance(2)
             local eligible = result == "helpful" or result == "became readable"
             if eligible then
-                expect(w.emotes, "THANK focus")
+                expect(w.emotes, "THANK Paz Other")
                 updated(w, id)
                 added(w, recovered)
             else expect(w.emotes) end
             w:advance(2)
-            if eligible then expect(w.emotes, "THANK focus") else expect(w.emotes) end
+            if eligible then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
         end)
     end
 end
@@ -620,27 +619,27 @@ test("one mixed aura event spaces three distinct casters and skips duplicate IDs
     w.auras = { lin, paz, tao }
     w:advance(10)
     w:event("UNIT_AURA", "player", { addedAuras = { lin }, updatedAuraInstanceIDs = { 10, 20, 30 } })
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     w:event("UNIT_AURA", "player", { addedAuras = { paz }, updatedAuraInstanceIDs = { 10, 30 } })
     w:advance(4)
-    expect(w.emotes, "THANK target", "THANK focus", "THANK party1")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
     expect(times, 10, 11, 12)
 end)
 
 test("regen checks the current buff for cast eligibility", function()
     for _, sample in ipairs({
-        { spell = 1243, expected = "THANK focus" },
+        { spell = 1243, expected = "THANK Paz Other" },
         { spell = 1243, helpful = false },
         { spell = 1243, source = "totem" },
         { spell = 1243, duration = 29, expirationTime = 89 },
-        { spell = 1243, duration = 30, expirationTime = 90, expected = "THANK focus" },
+        { spell = 1243, duration = 30, expirationTime = 90, expected = "THANK Paz Other" },
         { spell = 1243, expirationTime = 60 },
         { spell = 465 },
         { spell = 8258 },
         { spell = 1999999, duration = 0 },
         { spell = 1999999, expirationTime = 0 },
         { spell = client.secret },
-        { spell = 416863, duration = 0, expirationTime = 0, expected = "THANK focus" },
+        { spell = 416863, duration = 0, expirationTime = 0, expected = "THANK Paz Other" },
     }) do
         local w = world()
         w.roster.totem = { "Totem" }
@@ -668,7 +667,7 @@ test("a restricted snapshot recovers only while the post-combat retry is pending
         expect(w.emotes)
         w.aurasSecret = false
         w:advance(2)
-        if delay == 4 then expect(w.emotes, "THANK focus") else expect(w.emotes) end
+        if delay == 4 then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
     end
 end)
 
@@ -701,11 +700,11 @@ test("only readable aura slots are queried without index or instance secrecy API
     buffers.onAura({ addedAuras = { lin }, updatedAuraInstanceIDs = { 20 } })
     expect(checked, 42, 7)
     expect(reads, 7)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     restricted = false
     buffers.onAura({ isFullUpdate = true })
     w:advance(2)
-    expect(w.emotes, "THANK focus", "THANK target")
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
 end)
 
 test("missing or restricted slot functions cannot authorize a thank", function()
@@ -720,7 +719,7 @@ test("missing or restricted slot functions cannot authorize a thank", function()
             expect(w.emotes)
             api[field] = read
             w:advance(1)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
         end
     end
 end)
@@ -737,7 +736,7 @@ test("the first explicit buff after death thanks its caster without replaying ol
     w:event("UNIT_AURA", "player", { addedAuras = { paz } })
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("an unreadable initial slot does not hide a later explicit addition", function()
@@ -749,11 +748,11 @@ test("an unreadable initial slot does not hide a later explicit addition", funct
     local paz = timedBuff(w, "focus", 19742, 20)
     w.auras[2] = paz
     w:event("UNIT_AURA", "player", { addedAuras = { paz } })
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     w.secretInstances[10] = nil
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("an expired startup restriction cannot shorten an explicit addition's retry window", function()
@@ -766,7 +765,7 @@ test("an expired startup restriction cannot shorten an explicit addition's retry
     expect(w.emotes)
     w.roster.focus = { "Paz", "Other" }
     w:advance(1)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("a later restricted buff gets its own retry after the previous one expired", function()
@@ -779,7 +778,7 @@ test("a later restricted buff gets its own retry after the previous one expired"
     applyBuff(w, "focus", 20)
     w.secretInstances[20] = nil
     w:advance(1)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 for _, arrival in ipairs({ 4.8, 6 }) do
@@ -796,10 +795,10 @@ for _, arrival in ipairs({ 4.8, 6 }) do
         expect(w.emotes)
         w.secretInstances[10], w.secretInstances[20] = nil, nil
         w:advance(2)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
         w:event("UNIT_AURA", "player", { isFullUpdate = true })
         w:advance(2)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
     end)
 end
 
@@ -813,7 +812,7 @@ test("a different buff revealed in the same slot gets its own retry window", fun
         w:advance(0.7)
         w.roster.focus = { "Paz", "Other" }
         w:advance(2)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
     end
 end)
 
@@ -830,10 +829,10 @@ test("explicit additions keep separate deadlines while slot enumeration is unava
     expect(w.emotes)
     w.api.C_UnitAuras.GetAuraSlots = slots
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("an unresolved caster GUID gets the whole retry window with no source unit", function()
@@ -875,7 +874,7 @@ test("an unrelated retry never revives a caster whose name was unavailable for f
     expect(w.emotes)
     w.roster.focus = { "Paz", "Other" }
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("a later retry stops querying the earlier buff's unavailable caster GUID", function()
@@ -911,7 +910,7 @@ test("distinct buffs keep their retry deadlines when the slot order changes", fu
     lin.auraInstanceID, paz.auraInstanceID = 31, 32
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Paz", "Other" }
     w:advance(2)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
 end)
 
 test("regen skips missing instances, unknown sources and sources that resolve to the player", function()
@@ -927,7 +926,7 @@ test("regen skips missing instances, unknown sources and sources that resolve to
     expect(w.emotes)
     assert(not w.secretInstanceLookup)
     applyBuff(w, "target", 13)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("an unavailable instance lookup cannot invent a caster or prevent a later add", function()
@@ -938,7 +937,7 @@ test("an unavailable instance lookup cannot invent a caster or prevent a later a
         updated(w, 74)
         expect(w.emotes)
         applyBuff(w, "focus", 75)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
     end
 end)
 
@@ -959,7 +958,7 @@ test("a failed combat-end attempt consumes the one-second gap but no caster cool
     expect(times, 31)
     w:advance(0.5)
     expect(times, 31, 32)
-    expect(w.emotes, "THANK target", "THANK target")
+    expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
     w.serverNow = w.serverNow + 500
     w:advance(299)
     applyBuff(w, "target", 12)
@@ -977,9 +976,9 @@ test("emote property starts the five-minute cooldown only on a true result", fun
             local w = world()
             local times = {}
             local performEmote = w.api.C_ChatInfo.PerformEmote
-            w.api.C_ChatInfo.PerformEmote = function(emote, unit)
+            w.api.C_ChatInfo.PerformEmote = function(emote, name)
                 times[#times + 1] = w.now
-                performEmote(emote, unit)
+                performEmote(emote, name)
                 return #times > 1 or success
             end
             local id, start, delay = random(10000), random(100), random(29)
@@ -1020,8 +1019,8 @@ test("emote property starts the five-minute cooldown only on a true result", fun
             w:advance(1)
             deliverBuff(w, timedBuff(w, "target", 1243, id + 3), not isUpdate)
             assert(#times == attempts + 1 and times[#times] == cooldownAt + 300)
-            local expected = { "THANK target", "THANK target" }
-            if failed then expected[3] = "THANK target" end
+            local expected = { "THANK Lin Vale", "THANK Lin Vale" }
+            if failed then expected[3] = "THANK Lin Vale" end
             expect(w.emotes, unpack(expected))
         end
     end
@@ -1038,10 +1037,10 @@ test("expired combat buffs neither delay fresher casters nor start a cooldown", 
     expect(w.emotes)
     w:advance(6)
     combat(w, false)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     w:advance(1)
     applyBuff(w, "target", 11)
-    expect(w.emotes, "THANK focus", "THANK target")
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
 end)
 
 test("Thank Buffers honors enable and PvP settings even outside groups and with break zones off", function()
@@ -1056,7 +1055,7 @@ test("Thank Buffers honors enable and PvP settings even outside groups and with 
         expect(w.emotes)
         if setting then w:set(blocked, true) else w.zone = "none" end
         applyBuff(w, "focus", 21)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
     end
 end)
 
@@ -1067,9 +1066,9 @@ test("ending combat in the same frame preserves the gap between attempts", funct
     combat(w, true)
     applyBuff(w, "focus", 20)
     combat(w, false)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     w:advance(2)
-    expect(w.emotes, "THANK target", "THANK focus")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     expect(times, 0, 1)
 end)
 
@@ -1084,10 +1083,10 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     paz.expirationTime, tao.expirationTime = w.now + 120, w.now + 120
     w.auras = { lin, paz, tao }
     updated(w, 10, 20, 30)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     combat(w, false)
     w:advance(3)
-    expect(w.emotes, "THANK target", "THANK focus", "THANK party1")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
     expect(times, 0, 301, 302)
     combat(w, true)
     lin.expirationTime = w.now + 3600
@@ -1095,7 +1094,7 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     combat(w, false)
     w:advance(2)
     expect(times, 0, 301, 302, 304)
-    expect(w.emotes, "THANK target", "THANK focus", "THANK party1", "THANK target")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East", "THANK Lin Vale")
 end)
 
 test("separate aura events share one queue while casting or channeling", function()
@@ -1106,7 +1105,7 @@ test("separate aura events share one queue while casting or channeling", functio
         w:advance(17)
         w.auras = { paz }
         updated(w, 20)
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Paz Other")
         w[activity] = "Heal"
         w.auras = { paz, tao, lin }
         w:event("UNIT_AURA", "player", { addedAuras = { tao } })
@@ -1116,7 +1115,7 @@ test("separate aura events share one queue while casting or channeling", functio
         w[activity] = nil
         w:event(activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
         w:advance(4)
-        expect(w.emotes, "THANK focus", "THANK party1", "THANK target")
+        expect(w.emotes, "THANK Paz Other", "THANK Tao East", "THANK Lin Vale")
         assert(times[2] >= 19 and times[3] - times[2] >= 1)
     end
 end)
@@ -1140,7 +1139,7 @@ test("Retribution Aura leaves the paladin eligible for a later Blessing of Wisdo
             intellect.duration, intellect.expirationTime = 3600, mageAt + 3600
             w.auras = { intellect }
             updated(w, 20)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
         end
         w:advance(gaps[#gaps])
         local wisdom = timedBuff(w, "focus", 19742, 30)
@@ -1148,10 +1147,10 @@ test("Retribution Aura leaves the paladin eligible for a later Blessing of Wisdo
         w.auras = { wisdom }
         updated(w, 30)
         if #gaps > 1 then
-            expect(w.emotes, "THANK target", "THANK focus")
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
             expect(times, mageAt, w.now)
         else
-            expect(w.emotes, "THANK focus")
+            expect(w.emotes, "THANK Paz Other")
             expect(times, w.now)
         end
     end
@@ -1173,15 +1172,15 @@ test("an active Blessing waits for a readable caster and the one-second gap", fu
             if missing == "first name" then w.roster.focus = { "Paz" } end
             if missing == "secret surname" then w.roster.focus = { "Paz", client.secret } end
             deliverBuff(w, wisdom, delivery == "updated")
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
 
             w.auras[1], w.roster.focus = timedBuff(w, "focus", 19742, 20), { "Paz", "Other" }
             w:advance(2)
-            expect(w.emotes, "THANK target", "THANK focus")
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
             assert(times[1] == 0 and times[2] >= 1)
             updated(w, 20)
             w:nextFrame()
-            expect(w.emotes, "THANK target", "THANK focus")
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
         end
     end
 end)
@@ -1201,7 +1200,7 @@ test("Bloodlust, Drums of War and Aura Mastery retry a briefly unreadable caster
             if expires == 0.01 then
                 expect(w.emotes)
             else
-                expect(w.emotes, "THANK focus")
+                expect(w.emotes, "THANK Paz Other")
             end
         end
     end
@@ -1233,12 +1232,12 @@ test("queued aura attempts recheck both switches and PvP eligibility", function(
         local setting = w.option.settings[blocked]
         if setting then w:set(blocked, false) else w.zone = blocked end
         w:advance(2)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
         if setting then w:set(blocked, true) else w.zone = "none" end
         w:advance(2)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
         applyBuff(w, "focus", 21)
-        expect(w.emotes, "THANK target", "THANK focus")
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     end
 end)
 
@@ -1254,7 +1253,7 @@ test("same-frame bursts thank each distinct caster once at least a second apart"
             local aura = timedBuff(w, unit, 1243, index)
             w.auras[index] = aura
             buffs[#buffs + 1], buffs[#buffs + 2] = aura, aura
-            expected[index] = "THANK " .. unit
+            expected[index] = "THANK " .. name
             if mode == "same-frame events" then
                 w:event("UNIT_AURA", "player", { addedAuras = { aura, aura } })
             end
@@ -1288,7 +1287,7 @@ test("a long combat keeps active buffs and discards removed ones", function()
         w:advance(age - 29)
         combat(w, false)
         w:advance(2)
-        expect(w.emotes, "THANK target", "THANK party1")
+        expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
     end
 end)
 
@@ -1303,11 +1302,11 @@ test("restriction recovery compares active buffs with the last readable snapshot
     w.auras = { lin, paz, tao }
     updated(w, 10, 20, 30)
     w:advance(1)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     w.aurasSecret = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(3)
-    expect(w.emotes, "THANK target", "THANK focus", "THANK party1")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
 end)
 
 for _, change in ipairs({ "a changed instance ID", "expiration drift", "both changes" }) do
@@ -1329,10 +1328,10 @@ for _, change in ipairs({ "a changed instance ID", "expiration drift", "both cha
                 combat(w, false)
             end
             w:advance(2)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
             w:buffs(aura, timedBuff(w, "focus", 1243, 20))
             w:advance(2)
-            expect(w.emotes, "THANK target", "THANK focus")
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
         end
     end)
 end
@@ -1348,7 +1347,7 @@ test("an observed removal rearms the same spell and caster", function()
     local replacement = timedBuff(w, "target", 1243, 12)
     w:advance(1)
     w:buffs(replacement)
-    expect(w.emotes, "THANK target", "THANK target")
+    expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
 end)
 
 test("unchanged updates after cooldown are silent until the buffs refresh", function()
@@ -1359,7 +1358,7 @@ test("unchanged updates after cooldown are silent until the buffs refresh", func
     for _, aura in ipairs(w.auras) do aura.duration, aura.expirationTime = 3600, 3600 end
     updated(w, 30, 20, 10)
     w:advance(3)
-    expect(w.emotes, "THANK party1", "THANK focus", "THANK target")
+    expect(w.emotes, "THANK Tao East", "THANK Paz Other", "THANK Lin Vale")
     for _, aura in ipairs(w.auras) do aura.expirationTime = 3603 end
     updated(w, 30, 20, 10)
     w:advance(299)
@@ -1369,8 +1368,8 @@ test("unchanged updates after cooldown are silent until the buffs refresh", func
     for _, aura in ipairs(w.auras) do aura.expirationTime = 3905 end
     updated(w, 10, 20, 30)
     w:advance(3)
-    expect(w.emotes, "THANK party1", "THANK focus", "THANK target",
-        "THANK target", "THANK focus", "THANK party1")
+    expect(w.emotes, "THANK Tao East", "THANK Paz Other", "THANK Lin Vale",
+        "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
     expect(times, 0, 1, 2, 305, 306, 307)
 end)
 
@@ -1378,10 +1377,10 @@ test("reload discards unattempted combat buffs and never restores failed attempt
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
     w.emoteResult = false
     applyBuff(w, "target", 10)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     combat(w, true)
     applyBuff(w, "focus", 20)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
     w:event("PLAYER_LOGOUT")
 
     local reloadServerNow = w.serverNow + 1
@@ -1396,7 +1395,7 @@ test("reload discards unattempted combat buffs and never restores failed attempt
     w.roster.target = { "Lin Vale" }
     added(w, timedBuff(w, "target", 1243, 11), timedBuff(w, "focus", 1243, 21))
     w:advance(2)
-    expect(w.emotes, "THANK target", "THANK focus")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
 end)
 
 test("reload waits for a full five minutes across floored server ticks", function()
@@ -1408,7 +1407,7 @@ test("reload waits for a full five minutes across floored server ticks", functio
         floorServerTime(w)
     end)
     applyBuff(first, "target", 10)
-    expect(first.emotes, "THANK target")
+    expect(first.emotes, "THANK Lin Vale")
     local db = first.api.HoldThePullDB
     assert(db.thankBufferServerCooldowns["lin vale"] == 1000000)
 
@@ -1428,7 +1427,7 @@ test("reload waits for a full five minutes across floored server ticks", functio
             expect(reloaded.emotes)
             reloaded:advance(1000301 - reloaded.serverNow)
             applyBuff(reloaded, "target", 13)
-            expect(reloaded.emotes, "THANK target")
+            expect(reloaded.emotes, "THANK Lin Vale")
         end
     end
 end)
@@ -1453,7 +1452,7 @@ test("reload discards malformed, expired, and future cooldowns", function()
     local lin, paz, tao = threeCasters(w)
     added(w, tao, lin, paz)
     w:advance(2)
-    expect(w.emotes, "THANK target", "THANK focus")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
 end)
 
 test("untagged caster stamps cannot restore a cooldown even if they match server time", function()
@@ -1461,7 +1460,7 @@ test("untagged caster stamps cannot restore a cooldown even if they match server
     local w = world(db)
     assert(db.thankBufferCooldowns == nil)
     applyBuff(w, "target", 10)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("namesake caster identity requires a full name and survives combat and reload", function()
@@ -1531,7 +1530,7 @@ test("namesake caster identity requires a full name and survives combat and relo
         nextBuff(units[order[2]])
         nextBuff(units[order[1]])
         w:advance(2)
-        expect(w.emotes, "THANK " .. units[order[2]], "THANK " .. units[order[1]])
+        expect(w.emotes, "THANK " .. names[order[2]], "THANK " .. names[order[1]])
     end
 end)
 
@@ -1553,7 +1552,7 @@ test("8abab25 namesake caster cooldowns use full names across added and updated 
             local aura = timedBuff(w, source, 1243, random(10000))
             added(w, aura)
             updated(w, aura.auraInstanceID)
-            if not seen[name] then expected[#expected + 1], seen[name] = "THANK " .. source, true end
+            if not seen[name] then expected[#expected + 1], seen[name] = "THANK " .. name, true end
             w:advance(2)
             expect(w.emotes, unpack(expected))
         end
@@ -1564,20 +1563,20 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
     added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(2)
     w.roster.focus = { "Lin" }
     applyBuff(w, "focus", 21)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(295)
     applyBuff(w, "target", 11)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(1)
     applyBuff(w, "target", 12)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(1)
     applyBuff(w, "target", 13)
-    expect(w.emotes, "THANK focus", "THANK target")
+    expect(w.emotes, "THANK Lin West", "THANK Lin Vale")
 end)
 
 test("compound surnames retain their full target and cooldown across save formats", function()
@@ -1585,10 +1584,10 @@ test("compound surnames retain their full target and cooldown across save format
         local w = world({ thankBuffers = true, thankBufferServerCooldowns = { [key] = 999998 } })
         w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
         added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
-        expect(w.emotes, "THANK focus")
+        expect(w.emotes, "THANK Lin De West")
         w:advance(299)
         applyBuff(w, "target", 11)
-        expect(w.emotes, "THANK focus", "THANK target")
+        expect(w.emotes, "THANK Lin De West", "THANK Lin De Vale")
         local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
         assert(saved["lin de west"] and saved["lin de vale"])
     end
@@ -1601,7 +1600,7 @@ test("175 paced casters keep independent cooldowns across reload", function()
     for index = 1, 175 do
         local unit, name = "raid" .. index, "Caster " .. index
         w.roster[unit], w.playerUnits[unit] = { name }, true
-        auras[index], expected[index] = timedBuff(w, unit, 1243, index), "THANK " .. unit
+        auras[index], expected[index] = timedBuff(w, unit, 1243, index), "THANK " .. name
         auras[index].duration, auras[index].expirationTime = 3600, 3600
     end
     added(w, unpack(auras))
@@ -1627,13 +1626,13 @@ test("175 paced casters keep independent cooldowns across reload", function()
     expect(reloaded.emotes)
     reloaded:advance(1)
     applyBuff(reloaded, "raid1", 177)
-    expect(reloaded.emotes, "THANK raid1")
+    expect(reloaded.emotes, "THANK Caster 1")
     reloaded:advance(173)
     applyBuff(reloaded, "raid175", 178)
-    expect(reloaded.emotes, "THANK raid1")
+    expect(reloaded.emotes, "THANK Caster 1")
     reloaded:advance(1)
     applyBuff(reloaded, "raid175", 179)
-    expect(reloaded.emotes, "THANK raid1", "THANK raid175")
+    expect(reloaded.emotes, "THANK Caster 1", "THANK Caster 175")
     local saved = db.thankBufferServerCooldowns
     assert(saved["caster 2"] == nil and saved["caster 175"] == reloaded.serverNow)
 end)
@@ -1680,7 +1679,7 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     expect(reloaded.emotes)
     reloaded:advance(1)
     applyBuff(reloaded, "target", 177)
-    expect(reloaded.emotes, "THANK target")
+    expect(reloaded.emotes, "THANK Recent175 Vale")
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 

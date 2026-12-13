@@ -221,7 +221,7 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     w:event("UNIT_AURA", "target", { addedAuras = { buff } })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources", function()
@@ -240,7 +240,7 @@ test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources
         { sourceUnit = "target", isHelpful = false }, { sourceUnit = "target", isHelpful = secret })
     expect(w.emotes)
     addedBuffs(w, buff)
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("Thank Buffers requires a full name before thanking a live caster", function()
@@ -252,12 +252,12 @@ test("Thank Buffers requires a full name before thanking a live caster", functio
     expect(w.emotes)
     w.roster.target = { "Unknown", "Vale" }
     addedBuffs(w, buffFrom("target"))
-    expect(w.emotes, "THANK target")
+    expect(w.emotes, "THANK Unknown Vale")
 
     w:advance(2)
     w.api.UNKNOWNOBJECT = nil
     addedBuffs(w, buffFrom("focus"))
-    expect(w.emotes, "THANK target", "THANK focus")
+    expect(w.emotes, "THANK Unknown Vale", "THANK Paz Other")
 end)
 
 do
@@ -282,7 +282,7 @@ do
         expect(w.emotes)
         receive(w, timedBuff(w, "target", 3, 30))
         w:advance(1)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
     end)
 
     test("Thank Buffers distinguishes unchanged updates from refreshes and new instances", function()
@@ -330,7 +330,7 @@ do
             expect(w.emotes)
             order[3](w)
             w:advance(5)
-            expect(w.emotes, "THANK focus")
+            expect(w.emotes, "THANK Paz Other")
         end)
     end
 
@@ -358,7 +358,7 @@ do
         expect(w.emotes)
         w.secretInstances[1] = nil
         w:advance(1)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
     end)
 
     for _, stop in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
@@ -370,10 +370,11 @@ do
             w:event(stop, "party1")
             w:advance(2)
             expect(w.emotes)
+            w.roster.target = nil
             w.casting, w.channeling = nil, nil
             w:event(stop, "player")
             w:advance(1)
-            expect(w.emotes, "THANK target")
+            expect(w.emotes, "THANK Lin Vale")
         end)
     end
 
@@ -388,18 +389,19 @@ do
         w.channeling = nil
         w:event("UNIT_SPELLCAST_CHANNEL_STOP", "player")
         expect(w.emotes, "THANK Lin Vale")
+        expect({ w.api.UnitName("target") }, "Lin", "East")
     end)
 
     test("Thank Buffers reconciles missing and empty updates without duplicate thanks", function()
         local w = thankWorld({ thankBuffers = true })
         w.auras = { timedBuff(w, "target", 1, 900) }
         w:event("UNIT_AURA", "player")
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
         w:advance(301)
         w.auras[2] = timedBuff(w, "focus", 2)
         w:event("UNIT_AURA", "player", {})
         w:advance(1)
-        expect(w.emotes, "THANK target", "THANK focus")
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     end)
 
     test("Thank Buffers spaces attempts for simultaneous casters by one second", function()
@@ -413,7 +415,7 @@ do
         w:advance(2)
         assert(#times == 2 and times[2] - times[1] >= 1)
         table.sort(w.emotes)
-        expect(w.emotes, "THANK focus", "THANK target")
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     end)
 
     test("Thank Buffers starts the player cooldown only after a successful emote", function()
@@ -437,7 +439,7 @@ do
         assert(#w.emotes == 3)
     end)
 
-    test("Thank Buffers uses the party unit matching the caster GUID or falls back to the full name", function()
+    test("Thank Buffers uses the full name for caster GUIDs inside and outside the party", function()
         local w = thankWorld({ thankBuffers = true })
         local api = w.api
         w.playerUnits.party2 = true
@@ -451,10 +453,10 @@ do
         end
         receive(w, timedBuff(w, nil, 1))
         w:advance(2)
-        expect(w.emotes, "THANK party2")
+        expect(w.emotes, "THANK Paz Other")
         receive(w, timedBuff(w, nil, 2))
         w:advance(1)
-        expect(w.emotes, "THANK party2", "THANK Tao East")
+        expect(w.emotes, "THANK Paz Other", "THANK Tao East")
     end)
 
     test("Thank Buffers remembers a still-active buff received over 30 seconds before combat ends", function()
@@ -465,7 +467,7 @@ do
         expect(w.emotes)
         setCombat(w, false)
         w:advance(5)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
     end)
 
     test("Thank Buffers keeps the checked option and saved caster cooldown from 1.2.1", function()
@@ -479,7 +481,7 @@ do
         w:advance(2)
         receive(w, timedBuff(w, "target", 2))
         w:advance(1)
-        expect(w.emotes, "THANK target")
+        expect(w.emotes, "THANK Lin Vale")
     end)
 end
 
@@ -2706,7 +2708,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs()
         w:set("thankBuffers", true)
         addedBuffs(w, buff)
-        expect(w.emotes, channel == "PARTY" and "THANK party1" or "THANK raid2")
+        expect(w.emotes, "THANK Lin Vale")
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         expect(w.markers)
         assert(w.blockedCalls == 0)
