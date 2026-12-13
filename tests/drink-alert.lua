@@ -2142,6 +2142,10 @@ for _, scan in ipairs({ "readable", "hidden Drink", "alternating" }) do
             w.secretIndex = nil
             w:event("UNIT_AURA", "player")
         end
+        if scan ~= "hidden Drink" then
+            expectQuiet(w)
+            w:power(100)
+        end
         local seconds = math.floor((18 - gain) * (secondGainAt - firstGainAt) / gain + 0.5)
         local timed = partyHold .. (" (ready in about %ds)"):format(seconds)
         expect(w.chat, timed)
@@ -4632,6 +4636,52 @@ test("Time to Full requires both resources to reach full on a mixed meal", funct
     end
 end)
 
+test("Time to Full includes mana above the Drink threshold when Food starts the Hold", function()
+    for _, case in ipairs({
+        { mana = 77, health = 85, banner = 11, doneAt = 13 },
+        { mana = 78, health = 85, banner = 6, doneAt = 6.25, reachesFull = true },
+        { mana = 78, health = 100, banner = 6, doneAt = 6.25, reachesFull = true },
+    }) do
+        local w = new(nil, function(world) world.mana = 75 end)
+        w:buffs(w:food(2, 12), w:drink(1, 12))
+        manaAfter(w, 0.25, 76)
+        w:heal(82)
+        manaAfter(w, 0.5, case.mana)
+        w:heal(case.health)
+        local message = partyHold .. (case.reachesFull and " (ready in about 6s)" or "")
+        expect(w.chat, message)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:" .. case.banner .. "$"))
+
+        healthAfter(w, 2.5, 100)
+        expect(w.chat, message)
+        if case.reachesFull then
+            manaAfter(w, case.doneAt - w.now, 100)
+        else
+            w:advance(12 - w.now)
+            w:buffs()
+            w:advance(1)
+        end
+        expect(w.chat, message, partyDone)
+        expect(w.chatTimes, 0.75, case.doneAt)
+    end
+end)
+
+test("Time to Full cannot rely on mana alone while expired Food still requires health", function()
+    local w = new(nil, function(world) world.mana = 40 end)
+    w:buffs(w:food(2, 0.5), w:drink(1, 12))
+    manaAfter(w, 0.25, 45)
+    manaAfter(w, 0.5, 50)
+    expect(w.chat, partyHold)
+    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    manaAfter(w, 5, 100)
+    expect(w.chat, partyHold)
+    w:advance(12 - w.now)
+    w:buffs()
+    w:advance(1)
+    expect(w.chat, partyHold, partyDone)
+    expect(w.chatTimes, 0.75, 13)
+end)
+
 for _, case in ipairs({
     { name = "party text", settings = { sendBanner = false } },
     { name = "instance text", group = "INSTANCE_CHAT" },
@@ -5274,4 +5324,4 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
 end
 assert(estimateCases == 12)
 
-report("Drink and food scenarios", 632 + estimateCases)
+report("Drink and food scenarios", 634 + estimateCases)

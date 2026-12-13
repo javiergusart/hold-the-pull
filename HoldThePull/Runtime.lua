@@ -839,13 +839,12 @@ local function sampledDrinkIDs(owner, previous, visible)
     return ids
 end
 
-local function sampleResources(owner, kind, aura, now, event, current, maximum)
-    local sample = owner.samples[kind]
-    local entry = kind == "drink" and owner.entryDrink
+local function sampleResources(sample, kind, aura, now, event, current, maximum, admission)
+    local entry = admission and admission.entryDrink
     if not (sample and sample.histories) then sample = { histories = entry and entry.histories or {} } end
     local histories, best = sample.histories, nil
     if entry then entry.histories = histories end
-    local ids = kind == "drink" and sampledDrinkIDs(owner, histories, aura.ids) or aura.ids
+    local ids = admission and sampledDrinkIDs(admission, histories, aura.ids) or aura.ids
     for id in pairs(histories) do
         local spell = observation.ids[id]
         local previous = histories[id].spell
@@ -900,6 +899,10 @@ local function retireWatchedDrink(owner, zone)
     owner.samples.drink, owner.entryDrink, owner.qualifiedDrink = nil, nil, nil
 end
 
+local function resourceEnabled(kind)
+    return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
+end
+
 local function recovery(breakState, now, event, setting, readings)
     local db = HoldThePullDB
     local samples = breakState.samples
@@ -935,7 +938,8 @@ local function recovery(breakState, now, event, setting, readings)
         end
         if aura and db[kind .. "s"] and eligible then
             local sameAura
-            sample, sameAura = sampleResources(breakState, kind, aura, now, event, current, maximum)
+            sample, sameAura = sampleResources(sample, kind, aura, now, event, current, maximum,
+                kind == "drink" and breakState)
             continuing = continuing or sameAura
             samples[kind] = sample
             allFull = allFull and current and current == maximum
@@ -956,7 +960,23 @@ local function recovery(breakState, now, event, setting, readings)
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous and not continuing then breakState.holdUntil = nil end
-    return allFull, unknown, fresh
+
+    local extra = breakState.estimateOnly
+    breakState.estimateOnly = nil
+    if breakState.phase ~= "watching" or unknown or not (db.chatTime or db.bannerCountdown) then return end
+    if allFull and not (samples.food and extra) then return end
+    local missing = not samples.drink and "drink" or not samples.food and "food"
+    if not missing or not observation[missing] or not resourceEnabled(missing) then return samples, fresh end
+    local current, maximum, noPool = resource(readings, missing)
+    if noPool or (current and current == maximum) then return samples, fresh end
+
+    -- An above-threshold Drink can delay Done without qualifying to start a Hold.
+    local aura = seen[missing]
+    if not current or not aura then return end
+    extra = sampleResources(extra, missing, aura, now, event, current, maximum)
+    extra.expires = aura.expires
+    breakState.estimateOnly = extra
+    return { food = samples.food or extra, drink = samples.drink or extra }, fresh
 end
 
 local function watcher(zone, channel)
@@ -994,10 +1014,6 @@ local function matchesWatcherMeal(window, meals)
             end
         end
     end
-end
-
-local function resourceEnabled(kind)
-    return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
 end
 
 local refillRequirements = { food = "needsHealth", drink = "needsMana" }
@@ -1785,7 +1801,7 @@ local function observe(event, setting, update, readings)
     if state.phase == "holding" and state.pendingSamples then
         resumeSamples(state, now, event, setting, true, readings)
     end
-    local allFull, unknown, fresh = recovery(state, now, event, setting, readings)
+    local estimates, fresh = recovery(state, now, event, setting, readings)
     state.resumeKinds = nil
     if state.phase == "holding" then return end
     if scanned then watchFirstRefill(state, readings, event, now) end
@@ -1809,7 +1825,7 @@ local function observe(event, setting, update, readings)
     end
     state.holdUntil = state.holdUntil or now + holdTimeLimit
     if event == "SETTINGS" and not rearmed then return end
-    announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
+    announce(state, channel, zone, now, estimates, fresh, pendingRecovery, readings)
 end
 
 local function showOwnBanner(delivery, seconds)
@@ -1844,15 +1860,15 @@ local function commitHold(candidate, delivery, zone, now, readings)
     watchRefill(state, now)
 end
 
-announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
+announce = function(candidate, channel, zone, now, estimates, fresh, pendingRecovery, readings)
     local pending = suspendedFinishes[unnamedHome]
     local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
     local chatSeconds, bannerSeconds, waiting
-    if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
-        chatSeconds, bannerSeconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
+    if estimates then
+        chatSeconds, bannerSeconds, waiting = timing.estimate(estimates, now, candidate.holdUntil)
         -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
         local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
         if not fresh or unmeasured then chatSeconds, bannerSeconds = nil, nil end
