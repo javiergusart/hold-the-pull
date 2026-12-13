@@ -1841,6 +1841,38 @@ test("distinct caster GUIDs keep their own deadlines when both IDs change before
     end
 end)
 
+test("a distinct caster gets a full retry after two same-spell name retries expire", function()
+    local function check(first, second, delay, expected)
+        local w = world()
+        local guids = { [10] = first, [20] = second, [30] = "Player-1-4" }
+        local resolveAt
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function(_, id) return guids[id] end,
+            GUIDIsPlayer = function() return true end,
+            GetPlayerInfoByGUID = function(guid)
+                if guid == guids[30] and resolveAt and w.now >= resolveAt then return playerInfo("Tao East") end
+            end,
+            UnitNameFromGUID = false,
+        })
+        added(w, timedBuff(w, nil, 1243, 10))
+        w:advance(1)
+        w:buffs(w.auras[1], timedBuff(w, nil, 1243, 20))
+        w:advance(6)
+        expect(w.emotes)
+        resolveAt = w.now + delay
+        w:buffs(timedBuff(w, nil, 1243, 30))
+        if delay > 0 then expect(w.emotes) end
+        w:advance(6)
+        expect(w.emotes, expected)
+    end
+    check(casterGUID, "Player-1-3", 0, "THANK Tao East")
+    check(casterGUID, "Player-1-3", 4.75, "THANK Tao East")
+    check(casterGUID, "Player-1-3", 5.25)
+    check(client.secret, "Player-1-3", 0)
+    check(casterGUID, client.secret, 0)
+    check(casterGUID, "Player-1-4", 0)
+end)
+
 test("a changed ID never borrows an indistinguishable buff's later GUID deadline", function()
     for _, changeBoth in ipairs({ false, true }) do
         local w = world()
@@ -1869,4 +1901,4 @@ test("a changed ID never borrows an indistinguishable buff's later GUID deadline
     end
 end)
 
-report("Thank Buffers security scenarios", 94)
+report("Thank Buffers security scenarios", 95)

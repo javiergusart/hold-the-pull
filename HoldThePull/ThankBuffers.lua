@@ -458,7 +458,8 @@ end
 
 local function matchRetries(byID, order, now)
     if not next(pending) then return end
-    local slots, displaced, ambiguous, casters = {}, {}, {}, {}
+    local slots, displaced, ambiguous = {}, {}, {}
+    local casters, unknownCaster = {}, {}
     -- A readable caster can rule out a reused ID even before the caster's name is available.
     for id, window in pairs(pending) do
         local entry = byID[id]
@@ -474,8 +475,11 @@ local function matchRetries(byID, order, now)
                 if not other or other.deadline > window.deadline then displaced[window.key] = window end
                 if window.guid then
                     local matches = casters[window.key] or {}
+                    -- False means this caster was seen but has no unique retry left to claim.
                     matches[window.guid] = matches[window.guid] == nil and window or false
                     casters[window.key] = matches
+                else
+                    unknownCaster[window.key] = true
                 end
             end
         end
@@ -488,7 +492,7 @@ local function matchRetries(byID, order, now)
             local exact = guid and matches[guid]
             local window = exact or displaced[key] or slots[entry.slot]
             if window and not entry.id and type(window.index) == "number" then window = nil end
-            if window and guid and window.guid and guid ~= window.guid and not ambiguous[key] then window = nil end
+            if guid and not unknownCaster[key] and matches[guid] == nil then window = nil end
             if not exact and window and ambiguous[window.key] and window.key == key then
                 -- Both IDs changed. Only retry while every possible match is still eligible.
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
@@ -496,7 +500,7 @@ local function matchRetries(byID, order, now)
                 and not (source and window.source and source ~= window.source) then
                 entry.window = window
                 pending[window.index] = nil
-                if exact then matches[window.guid] = nil end
+                if exact then matches[window.guid] = false end
                 if window.slot then slots[window.slot] = nil end
                 if window.key and not ambiguous[window.key] then displaced[window.key] = nil end
             end
