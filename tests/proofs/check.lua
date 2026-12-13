@@ -973,10 +973,13 @@ prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
         if action == "move" then w:event("PLAYER_STARTED_MOVING") end
         if action == "sent" then w:event("UNIT_SPELLCAST_SENT", "player", secret, "Cast-1", 585) end
         if action == "start" then w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1) end
-        local expected = hold .. "|" .. interrupted
-        check(table.concat(w.chat, "|") == hold, action)
+        local inCombat = not gap and combat == true
+        local expected = hold .. "|" .. (inCombat and interrupted or "PARTY " .. client.done)
+        local immediate = not gap and not chatLocked and type(combat) == "boolean"
+        local moved = immediate and action == "move" and combat == false
+        check(table.concat(w.chat, "|") == (moved and expected or hold), action)
         w:buffs()
-        check(table.concat(w.chat, "|") == ((gap or chatLocked) and hold or expected), action)
+        check(table.concat(w.chat, "|") == (immediate and expected or hold), action)
 
         w.locked, w.addonRestricted, w.aurasSecret = false, false, false
         w.api.UnitAffectingCombat = readCombat
@@ -986,7 +989,7 @@ prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
         w:advance(2)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
         check(table.concat(w.chat, "|") == expected)
-        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
+        check(id and #w.markers == (inCombat and 2 or 1) and (not inCombat or w.markers[2] == "PARTY I1:" .. id))
         check(w.blockedCalls == 0)
     end)
 end)
