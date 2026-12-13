@@ -15,6 +15,15 @@ local function markerFor(unit, raid)
     return key and HoldThePullDB[key]
 end
 
+local function sizeMarker(member, icon, glow)
+    local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
+    icon:SetSize(size, size)
+    if glow then
+        local diameter = size * 1.6
+        glow:SetSize(diameter, diameter)
+    end
+end
+
 local function updateRaidIcon(member)
     if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
     local icon = raidIcons[member]
@@ -25,10 +34,10 @@ local function updateRaidIcon(member)
     end
     if not icon then
         icon = raidLayer:CreateTexture(nil, "OVERLAY")
-        icon:SetSize(18, 18)
-        icon:SetPoint("TOPRIGHT", member, "TOPRIGHT", -1, -1)
+        icon:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
         raidIcons[member] = icon
     end
+    sizeMarker(member, icon)
     icon:SetTexture(iconPath .. marker)
     icon:Show()
 end
@@ -59,8 +68,7 @@ end
 
 local function createButton(member)
     local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    button:SetSize(18, 18)
-    button:SetPoint("TOPRIGHT", member, "TOPRIGHT", -1, -1)
+    button:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
     button:SetFrameStrata(member:GetFrameStrata())
     button:SetFrameLevel(member:GetFrameLevel() + 5)
     button:RegisterForClicks("LeftButtonUp")
@@ -69,9 +77,9 @@ local function createButton(member)
     button:SetAttribute("action", "set")
 
     local glow = button:CreateTexture(nil, "BACKGROUND")
-    glow:SetAtlas("LootBanner-IconGlow")
+    glow:SetAtlas("GarrLanding-CircleGlow")
     glow:SetBlendMode("ADD")
-    glow:SetSize(32, 32)
+    glow:SetAlpha(0.35)
     glow:SetPoint("CENTER")
     button.glow = glow
     button:SetScript("PostClick", function(self)
@@ -107,6 +115,7 @@ local function sync()
                 button = createButton(member)
                 buttons[member] = button
             end
+            sizeMarker(member, button, button.glow)
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
             button:SetNormalTexture(iconPath .. marker)
