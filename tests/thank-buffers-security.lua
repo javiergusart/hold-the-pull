@@ -2062,6 +2062,86 @@ test("a hidden addition has one retry and cannot shorten a different caster's wi
     end
 end)
 
+test("combat keeps each caster's original five-second retry deadline", function()
+    local function check(finish, withSecond, expected)
+        local w = world()
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function()
+                if w.now >= finish then return casterGUID end
+            end,
+        })
+        local lin = timedBuff(w, nil, 1243, 10)
+        added(w, lin)
+        w:advance(6)
+        if withSecond then
+            w.roster.focus = nil
+            local paz = timedBuff(w, "focus", 19742, 20)
+            w.auras[2] = paz
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+        end
+        combat(w, true)
+        w:advance(finish - w.now)
+        expect(w.emotes)
+        if withSecond then
+            lin.auraInstanceID, w.auras[2].auraInstanceID = 31, 32
+            w.roster.focus = { "Paz", "Other" }
+        end
+        combat(w, false)
+        w:advance(2)
+        expect(w.emotes, expected)
+    end
+    check(16)
+    check(7, true, "THANK Paz Other")
+    check(12, true)
+end)
+
+test("a readable combat removal rearms a later application by the same caster", function()
+    for _, event in ipairs({ "removed", "secret", "full", "world" }) do
+        local w = world()
+        local lin = timedBuff(w, "target", 1243, 10)
+        lin.duration, lin.expirationTime = 3600, 3600
+        added(w, lin)
+        w:advance(301)
+        combat(w, true)
+        if event == "full" or event == "world" then
+            lin.auraInstanceID = 20
+            rebuild(w, event, lin)
+        elseif event == "removed" then
+            w.auras = {}
+        end
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { event == "secret" and client.secret or 10 } })
+        w:advance(5)
+        if event == "removed" then applyBuff(w, "target", 20) end
+        w:advance(1)
+        expect(w.emotes, "THANK Lin Vale")
+        combat(w, false)
+        expect(w.emotes, "THANK Lin Vale", event == "removed" and "THANK Lin Vale" or nil)
+    end
+end)
+
+test("an unresolved login caster cannot hide a new combat buff", function()
+    for _, removed in ipairs({ true, false }) do
+        local w = world(nil, function(initial)
+            initial.roster.target = nil
+            initial.auras = { timedBuff(initial, "target", 1243, 10) }
+        end)
+        combat(w, true)
+        if removed then
+            w.auras = {}
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10 } })
+        end
+        local paz = timedBuff(w, "focus", 1243, 20)
+        w.auras[#w.auras + 1] = paz
+        w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+        w:advance(1)
+        w.roster.target = { "Lin", "Vale" }
+        expect(w.emotes)
+        combat(w, false)
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
 test("a visible Shield cannot take a hidden buff's retry on a full update or world entry", function()
     for _, event in ipairs({ "full", "world" }) do
         for _, mode in ipairs({ "hidden", "visible", "eligible Shield", "both visible", "slot only" }) do
@@ -2164,4 +2244,4 @@ test("a readable caster GUID survives a different token and a gap in scans", fun
     end
 end)
 
-report("Thank Buffers security scenarios", 106)
+report("Thank Buffers security scenarios", 109)

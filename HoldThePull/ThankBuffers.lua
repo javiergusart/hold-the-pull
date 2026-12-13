@@ -514,6 +514,7 @@ local function matchRetries(byID, order, now, readable)
             if ambiguous or (window and id == window and not window.key and entry.aura) then
                 -- An ambiguous deadline limits possible matches. Scan order cannot decide which buff owns it.
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
+                entry.window.initial = window.initial
             elseif window then
                 entry.window, missing[id], pending[id] = window, nil, nil
             elseif distinct and scanDeadline then
@@ -591,11 +592,13 @@ function rescan(info, retrying)
         if window and now > window.deadline then return waitFor(entry.id, slot, window) end
         local deadline = window and window.deadline or (not added and scanDeadline) or now + retrySeconds
         local explicit = added or (window and window.added)
-        local eligible = (primed or explicit) and now <= deadline
+        local initial = not explicit and (not primed or (window and window.initial))
+        local eligible = not initial and now <= deadline
         if inspect(entry, snapshot, displaced, now, eligible, explicit) then return end
         if not slot then return end
         if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit, entry.guid)
         elseif entry.guid then window.guid = entry.guid end
+        window.initial = initial
         waitFor(entry.id, slot, window)
     end
 
@@ -638,8 +641,9 @@ function rescan(info, retrying)
         end
     end
     pending, scanDeadline = waiting, nil
+    if readable then primed = true end
     if full and complete then
-        known, primed = snapshot, true
+        known = snapshot
     elseif full then
         for id, buff in pairs(snapshot) do known[id] = buff end
     end
@@ -648,16 +652,26 @@ function rescan(info, retrying)
 end
 
 local function onAura(info, inCombat)
-    if inCombat then return end
-    local delta, full = auraDelta(info)
+    local delta, full, removed
+    if inCombat then
+        if not next(known) and not next(pending) then return end
+        if isSecret(info) or type(info) ~= "table" then return end
+        local hidden
+        full, hidden = readAuraField(info, "isFullUpdate")
+        if hidden then return end
+        if not full then removed = readAuraField(info, "removedAuraInstanceIDs") end
+    else
+        delta, full = auraDelta(info)
+        removed = delta and delta.removedAuraInstanceIDs
+    end
     if full then
         known, pending = withoutIDs(known), withoutIDs(pending)
-    elseif delta and delta.removedAuraInstanceIDs then
-        for _, id in ipairs(delta.removedAuraInstanceIDs) do
+    elseif type(removed) == "table" then
+        for _, id in ipairs(removed) do
             if readableID(id) then known[id], pending[id] = nil, nil end
         end
     end
-    rescan(delta)
+    if not inCombat then rescan(delta) end
 end
 
 local function reset()
@@ -670,10 +684,14 @@ local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
         fighting = true
-        known = withoutIDs(known)
-        pending, retryTimer, scanDeadline = {}, nil, nil
+        retryTimer, scanDeadline = nil, nil
+        -- A hidden slot without a spell cannot identify a caster's buff after combat.
+        for id, window in pairs(pending) do
+            if not window.spell then pending[id] = nil end
+        end
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
+        if fighting then known, pending = withoutIDs(known), withoutIDs(pending) end
         fighting = false
     elseif event == "LOADING_SCREEN_ENABLED" then
         loading = true
