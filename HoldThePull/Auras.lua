@@ -888,6 +888,25 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     return readable and (complete or tracked.removed), readable
 end
 
+local function mealExpired(tracked, observation, pastDeadline)
+    if observation.live or observation.anonymous or observation.missingIdentity or not observation.reachedEnd then
+        return false
+    end
+    if observation.complete then return observation.expired end
+    if not observation.hidden or not next(tracked.ids) or tracked.pendingUpdates then return false end
+    for id in pairs(tracked.ids) do
+        if not (observation.expires and observation.expires[id] == 0) then
+            -- The buff can leave the list before the timer runs. A deadline alone cannot prove it ended.
+            if not pastDeadline then return false end
+            local ok, hidden = pcall(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
+            if not ok or isSecret(hidden) or hidden ~= false then return false end
+            local found, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
+            if not found or isSecret(aura) or aura ~= nil then return false end
+        end
+    end
+    return true
+end
+
 local function allowsCombatAction(now, tracked, expiry)
     local _, _, _, _, _, _, current = scanAuras(now)
     if expiry and now >= expiry then
@@ -1259,7 +1278,7 @@ local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
 end
 
 addon.auras = { mealPrefix = mealPrefix, isMealSpell = isMealSpell, allowsCombatAction = allowsCombatAction,
-    allVisible = allVisible,
+    allVisible = allVisible, mealExpired = mealExpired,
     matchDrinkGroup = matchDrinkGroup,
     alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

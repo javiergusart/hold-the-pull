@@ -2165,6 +2165,64 @@ test("combat during world loading leaves an unobserved meal loss silent", functi
     end
 end)
 
+test("SEATED a drink expires at half mana with a hidden Shield", function()
+    for _, removal in ipairs({ "still listed", "before the timer", "during grace" }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        w.mana = 50
+        w:buffs(shield, w:drink(81, 2))
+        w.secretIndex = 1
+        if removal == "before the timer" then w.auras = { shield } end
+        w:advance(2)
+        if removal == "during grace" then w:buffs(shield) end
+        w:advance(63 / 64)
+        expect(w.chat, hold)
+        w:advance(1 / 64)
+        expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, 3)
+        w.secretIndex = nil
+        w:buffs(shield)
+        w:advance(2)
+        expect(w.chat, hold, done)
+        client.assert(not w.secretAuraRead and not w.secretInstanceLookup)
+    end
+end)
+
+test("SEATED a hidden meal needs proof of expiry even after its original deadline", function()
+    for _, restricted in ipairs({ true, false }) do
+        local w, drink = startedDrink(81, 2)
+        w.secretIndex = 1
+        w.secretInstances[81] = restricted
+        local read = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if w.secretInstances[id] then w.secretInstanceLookup = true end
+            return read(unit, id)
+        end
+        if restricted then w.auras = {} else drink.expires = 5 end
+        w:advance(3)
+        expect(w.chat, hold)
+        client.assert(not w.secretAuraRead and not w.secretInstanceLookup)
+        w.secretIndex, w.secretInstances[81] = nil, nil
+        fullUpdate(w)
+        if not restricted then expect(w.chat, hold) end
+        w:advance(3)
+        expect(w.chat, hold, done)
+    end
+end)
+
+test("SEATED an expired Drink cannot finish a mixed meal while Food is hidden", function()
+    local w = immediate()
+    w:buffs(w:drink(81, 2), w:food(82, 5))
+    w.secretIndex = 2
+    w:advance(3)
+    expect(w.chat, hold)
+    w.secretIndex = nil
+    fullUpdate(w)
+    w:advance(3)
+    expect(w.chat, hold, done)
+    expect(w.chatTimes, 0, 6)
+end)
+
 test("the natural expiry check confirms readable loss once without an aura event", function()
     for _, evidence in ipairs({ "gone", "expired slot", "hidden", "unreported renewal", "reported renewal" }) do
         local w = immediate()
@@ -2187,7 +2245,7 @@ test("the natural expiry check confirms readable loss once without an aura event
         w:advance(63 / 64)
         expect(w.chat, hold)
         w:advance(1 / 64)
-        local finished = evidence == "gone"
+        local finished = evidence == "gone" or evidence == "expired slot"
         if finished then
             expect(w.chat, hold, done)
             expect(w.chatTimes, 0, 3)
@@ -2611,7 +2669,7 @@ for _, case in ipairs({
     { name = "timer before aura event at grace deadline", ends = 5, eventAt = 6, chatAt = 6 },
     { name = "aura event before timer at grace deadline", ends = 5, eventAt = 6, chatAt = 6, deferTimer = true },
     { name = "aura event after grace deadline", ends = 5, eventAt = 6.5, chatAt = 6 },
-    { name = "listed but expired aura", ends = 6.5, eventAt = 6.5, chatAt = 6.5 },
+    { name = "listed but expired aura", ends = 6.5, eventAt = 6.5, chatAt = 6 },
 }) do
     test("Done chat latency for " .. case.name, function()
         local wake
@@ -2625,7 +2683,7 @@ for _, case in ipairs({
         w:buffs(w:drink(81, 5))
         if case.ends > 6 then
             w:advance(6)
-            expect(w.chat, hold)
+            expect(w.chat, hold, done)
         end
         w:advance(case.ends - w.now)
         w.auras = {}
@@ -3375,4 +3433,4 @@ test("a queued refill needs a full mana bar if the break started with one", func
     end
 end)
 
-report("Break finish scenarios", 281 + interruptionCases + resourceCases + firstActionCases)
+report("Break finish scenarios", 284 + interruptionCases + resourceCases + firstActionCases)

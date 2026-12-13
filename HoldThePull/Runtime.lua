@@ -1161,6 +1161,7 @@ end
 
 local function observeMealExpiry(owner, tracked)
     if not observation.live then return end
+    owner.sawLiveMeal = true
     local latest
     for id in pairs(observation.ids) do
         local expires = observation.expires and observation.expires[id]
@@ -1304,7 +1305,9 @@ local function checkEnd(owner, readings, event, now, combat)
     local ended, spellsReadable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", expiryClockOffset)
     if spellsReadable then observeMealExpiry(owner, tracked) end
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
-    local expired = clearScan and observation.expired and not observation.live
+    -- A partial first scan after loading can hide a meal that started while we were away.
+    local expired = spellsReadable and not ended and (clearScan or (owner.sawLiveMeal and not owner.pendingSamples))
+        and auras.mealExpired(tracked, observation, owner.expiry and now >= owner.expiry)
     local combatBoundary = event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED"
     local mealCombat = delivery.mealCombat
     if combat ~= false or combatBoundary or mealCombat then
@@ -1348,7 +1351,7 @@ local function checkEnd(owner, readings, event, now, combat)
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
         local sources = visible and observation.refillIDs or nil
         full, needsSource = refillObserved(owner, tracked, readings, sources, now, event)
-        full = full and (clearScan or (allKinds and mealsVisible(tracked)))
+        full = full and (clearScan or (allKinds and not owner.pendingSamples))
     end
     owner.refillUnconfirmed = needsSource and (finishUncertain or not spellsReadable) and not full or nil
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
@@ -1382,8 +1385,9 @@ local function checkEnd(owner, readings, event, now, combat)
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
+    local expiredAfterGrace = expired and owner.doneAt and now >= owner.doneAt
     owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
-        or (ended and owner.auraCleared
+        or ((ended and owner.auraCleared or expiredAfterGrace)
         and (not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
         and (not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
     if not combat and not owner.endConfirmed then watchRefill(owner, now) end
@@ -1547,7 +1551,7 @@ local function observeDeferred(pending, readings, event, now, combat)
     if not delivery.interrupted and pending.auraCleared and (observation.drink or observation.food) then
         delivery.tracked = { ids = {} }
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
-        pending.expiry = nil
+        pending.expiry, pending.sawLiveMeal = nil, nil
     end
     checkEnd(pending, readings, event, now, combat)
     delivery.tracked.breakExpiry = pending.expiry or false
@@ -2644,6 +2648,7 @@ local function onEvent(event, unit, detail, ...)
         if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
         if state then
             state.resuming, state.proofRetryUntil, state.refill = true, nil, nil
+            state.sawLiveMeal = nil
         end
         local delivery = state and state.delivery
         if delivery and (delivery.mealCombat or playerCombat() ~= false) then delivery.mealCombat = "gap" end

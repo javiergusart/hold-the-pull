@@ -28,6 +28,7 @@ files["HoldThePull/Banner.lua"].read_globals = {
 }
 files["HoldThePull/Auras.lua"].read_globals = {
     "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_UnitAuras.GetAuraDataByAuraInstanceID",
     "C_UnitAuras.GetAuraDataByIndex",
     "C_UnitAuras.GetAuraDuration",
 }
