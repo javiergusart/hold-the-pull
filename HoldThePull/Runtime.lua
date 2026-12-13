@@ -1488,7 +1488,6 @@ end
 
 local function waitingForRecovery(owner, readings)
     local pending = owner.pendingSamples
-    -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
     if pending and (owner.qualifiedDrink or pending.food) then
         for kind in pairs(pending) do
             if not owner.samples[kind] and not resourceFull(readings, kind) then return true end
