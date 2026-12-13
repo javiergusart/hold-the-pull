@@ -68,6 +68,29 @@ local function expectQueuedFinish(w, reload, finished)
     expect(w.chat, unpack(chat))
 end
 
+test("MEAL-REFILL-OWNER a hidden Shield does not block the original Drink's refill", function()
+    for _, scenario in ipairs({ "refill", "from the start", "chat locked" }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        if scenario == "from the start" then w.secretIndex = 2 end
+        w:buffs(w:drink(81, 30), shield)
+        expect(w.chat, hold)
+        w:nextFrame()
+        w.secretIndex = 2
+        w.locked = scenario == "chat locked"
+        w:power(100)
+        if w.locked then
+            expect(w.chat, hold)
+            unlock(w)
+        end
+        expect(w.chat, hold, done)
+        w.secretIndex = nil
+        w:buffs(shield)
+        w:advance(2)
+        expect(w.chat, hold, done)
+    end
+end)
+
 for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed duration" }) do
     test("MEAL-REFILL-OWNER revealing a " .. change .. " after mana reached full", function()
         local w = immediate()
@@ -76,13 +99,12 @@ for _, change in ipairs({ "same drink", "new instance", "new spell", "refreshed 
         w:buffs(original, shield)
         expect(w.chat, hold)
         w:nextFrame()
-        w.secretIndex = 2
+        w.secretIndex = 1
         w:power(100)
         expect(w.chat, hold)
 
         local drink = w:drink(change == "new instance" and 83 or 81, change == "refreshed duration" and 60 or 30)
         if change == "new spell" then drink.spellId = 431 end
-        w.secretIndex = 1
         w:buffs(drink, shield)
         expect(w.chat, hold)
         w.secretIndex = nil
@@ -113,7 +135,7 @@ for _, kind in ipairs({ "drink", "food" }) do
                 end
                 w:buffs(meal, shield)
                 w:advance(0.25)
-                w.secretIndex = 2
+                w.secretIndex = 1
                 changeResource(w, 100)
                 expect(w.chat, hold)
                 w:advance(0.25)
@@ -144,7 +166,7 @@ test("an updated meal waits for its hidden duration before using an earlier refi
         local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
         w:buffs(drink, shield)
         w:advance(0.25)
-        w.secretIndex = 2
+        w.secretIndex = 1
         w:power(100)
         expect(w.chat, hold)
         w.secretIndex = nil
@@ -174,7 +196,7 @@ test("MEAL-UPDATE-REFILL revealing an updated meal's expiry preserves a refill e
                 local shield = { name = "Shield", spellId = 17, auraInstanceID = 82 }
                 w:buffs(meal, shield)
                 w:advance(0.25)
-                w.locked, w.secretIndex = locked, not locked and 2 or nil
+                w.locked, w.secretIndex = locked, not locked and 1 or nil
                 refill(w, 100)
                 expect(w.chat, hold)
                 w:advance(0.25)
@@ -319,7 +341,7 @@ test("only a continuing Drink can supply the mana gain after two Drinks overlap"
         local shield = { name = "Shield", spellId = 17, auraInstanceID = 83 }
         w:buffs(original, shield)
         w:nextFrame()
-        w.secretIndex = 2
+        w.secretIndex = 1
         w:power(100)
         w:buffs(original, shield, added)
         w:buffs(keepOriginal and original or added, shield)
@@ -2823,13 +2845,20 @@ test("SEATED registered unit gain events finish promptly on and after the Hold f
 end)
 
 test("SEATED a refill which triggers an estimated Hold also finishes it", function()
-    for _, mixed in ipairs({ false, true }) do
+    for _, companion in ipairs({ "none", "drink", "hidden Shield" }) do
         local w = party()
         local food = w:food(81, 30)
-        if mixed then w:buffs(food, w:drink(82, 30)) else w:buffs(food) end
+        if companion == "hidden Shield" then
+            w.secretIndex = 2
+            w:buffs(food, { spellId = 17, name = "Shield", auraInstanceID = 82 })
+        elseif companion == "drink" then
+            w:buffs(food, w:drink(82, 30))
+        else
+            w:buffs(food)
+        end
         expect(w.chat)
         w:advance(0.25)
-        if mixed then w.mana = 100 end
+        if companion == "drink" then w.mana = 100 end
         w:heal(100)
         expect(w.chat, hold)
         w:advance(1)
@@ -3346,4 +3375,4 @@ test("a queued refill needs a full mana bar if the break started with one", func
     end
 end)
 
-report("Break finish scenarios", 280 + interruptionCases + resourceCases + firstActionCases)
+report("Break finish scenarios", 281 + interruptionCases + resourceCases + firstActionCases)

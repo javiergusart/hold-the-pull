@@ -1004,18 +1004,17 @@ end
 local refillRequirements = { food = "needsHealth", drink = "needsMana" }
 
 local function needsResource(tracked, kind)
+    if not tracked[kind] then return false end
     local field = refillRequirements[kind]
-    if tracked[field] ~= nil then return tracked[field] end
-    local enabled = resourceEnabled(kind)
-    if tracked[kind] then tracked[field] = enabled end
-    return enabled
+    if tracked[field] == nil then tracked[field] = resourceEnabled(kind) end
+    return tracked[field]
 end
 
 canSendDone = function(tracked)
     if deadOrGhost() then return false end
     if not tracked.refillEnd then return true end
     for _, kind in ipairs(auraKinds) do
-        if tracked[kind] and needsResource(tracked, kind) then
+        if needsResource(tracked, kind) then
             local current, maximum, noPool = power.resource(kind)
             if noPool then
                 if not (tracked.startedWithoutMana or tracked.drinkGoneAtRefill) then return false end
@@ -1069,7 +1068,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs, now, event)
     owner.refill = baseline
     local allFull, allAtCap, gained, possibleGain, missingSource = true, true, false, false, false
     for _, kind in ipairs(auraKinds) do
-        if tracked[kind] and needsResource(tracked, kind) then
+        if needsResource(tracked, kind) then
             local current, maximum, noPool = resource(readings, kind)
             local sample = baseline[kind] or { auras = {} }
             baseline[kind] = sample
@@ -1145,7 +1144,7 @@ local function watchRefill(owner, now)
         end
         local tracked, readings, changed = owner.delivery.tracked, {}, false
         for _, kind in ipairs(auraKinds) do
-            if tracked[kind] and needsResource(tracked, kind) then
+            if needsResource(tracked, kind) then
                 local current, maximum, noPool = resource(readings, kind)
                 local last = owner.refill and owner.refill[kind]
                 changed = changed or not last or last.maxEventAt ~= nil
@@ -1180,6 +1179,11 @@ local function observeMealExpiry(owner, tracked)
     elseif latest and owner.expiry then
         owner.expiry = math.max(owner.expiry, latest)
     end
+end
+
+local function mealsVisible(tracked)
+    return observation.reachedEnd and not observation.anonymous and not observation.missingIdentity
+        and auras.allVisible(tracked.ids, observation.ids)
 end
 
 local function observeMealChanges(tracked)
@@ -1231,7 +1235,7 @@ local function observeMealChanges(tracked)
 end
 
 local function watchFirstRefill(owner, readings, event, now)
-    if not observation.complete or observation.missingIdentity or not observation.live then
+    if not observation.live then
         owner.refill, owner.refillTracked = nil, nil
         return
     end
@@ -1243,7 +1247,7 @@ local function watchFirstRefill(owner, readings, event, now)
     for id, spell in pairs(observation.ids) do
         if spell == 0 or not (observation.expires and observation.expires[id]) then readable = false end
     end
-    if readable then
+    if readable and mealsVisible(tracked) then
         owner.refillTracked = tracked
         refillObserved(owner, tracked, readings, observation.refillIDs, now, event)
     else
@@ -1344,7 +1348,7 @@ local function checkEnd(owner, readings, event, now, combat)
     if not combat and (owner.phase == "holding" or owner.signalEnd) then
         local sources = visible and observation.refillIDs or nil
         full, needsSource = refillObserved(owner, tracked, readings, sources, now, event)
-        full = full and (clearScan or allKinds)
+        full = full and (clearScan or (allKinds and mealsVisible(tracked)))
     end
     owner.refillUnconfirmed = needsSource and (finishUncertain or not spellsReadable) and not full or nil
     delivery.recheck = delivery.holdFrame and (ended or full) or nil
@@ -1371,15 +1375,17 @@ local function checkEnd(owner, readings, event, now, combat)
         end
         owner.signalEnd, owner.doneAt = true, nil
         if confirmedSignal then
-            owner.refill, finishUncertain = nil, nil
+            -- Recheck the same refill if chat unlocks while another slot is still hidden.
+            if not full or clearScan then owner.refill = nil end
+            finishUncertain = nil
         end
     end
     local mana, _, noManaPool
     if tracked.drink then mana, _, noManaPool = resource(readings, "drink") end
     owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
         or (ended and owner.auraCleared
-        and (not tracked.food or not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
-        and (not tracked.drink or not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
+        and (not needsResource(tracked, "food") or resource(readings, "food") ~= nil)
+        and (not needsResource(tracked, "drink") or mana ~= nil or noManaPool))
     if not combat and not owner.endConfirmed then watchRefill(owner, now) end
 end
 
