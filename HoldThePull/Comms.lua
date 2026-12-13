@@ -432,6 +432,7 @@ local function receive(tag, payload, channel, sender)
     if not canonical then return end
     local route = matchPacket(version, kind, id, channel, canonical)
     if not pending and not route then return end
+    if not pending and version and not recipientBannersEnabled() then return end
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
     if pending then
@@ -441,7 +442,7 @@ local function receive(tag, payload, channel, sender)
     end
 
     if version then
-        if not recipientBannersEnabled() then return end
+        if pending and not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
