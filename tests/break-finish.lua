@@ -707,7 +707,7 @@ end)
 
 test("same-frame removal waits and renewal cancels the pending Done", function()
     local function sameFrameRemoval(renew, secretIndex)
-        local w = immediate()
+        local w = party()
         local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 998 }
         w:buffs(w:drink(81, 30), shield)
         expect(w.chat, hold)
@@ -716,8 +716,10 @@ test("same-frame removal waits and renewal cancels the pending Done", function()
         expect(w.chat, hold)
         w:power(25)
         if renew then w:buffs(shield, w:drink(83, 30)) end
+        expect(w.chat, hold)
 
         w:nextFrame()
+        if not renew then expect(w.chatTimes, 0, w.now) end
         fullUpdate(w)
         if renew then
             w:advance(2)
@@ -2996,10 +2998,23 @@ end)
 test("SEATED registered unit gain events finish promptly on and after the Hold frame", function()
     for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_HEALTH" }) do
         for _, sameFrame in ipairs({ true, false }) do
-            local w = immediate()
+            local w = party()
+            local attempts = client.captureSends(w, { sameFrame and 0 or 8 })
             local food = event == "UNIT_HEALTH"
             w:buffs(food and w:food(81, 30) or w:drink(81, 30))
-            if not sameFrame then w:advance(0.125) end
+            expect(w.chat, hold)
+            expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+            local marker = assert(attempts[1])
+            client.assert(marker:match("^PARTY D3:%x+:0$"))
+            expect(attempts.times, 0)
+            if not sameFrame then
+                expect(w.markers)
+                w:nextFrame()
+                expect(attempts, marker, marker)
+                expect(attempts.times, 0, w.now)
+                w:advance(0.125 - w.now)
+            end
+            expect(w.markers, marker)
             if food then w:heal(100) else w:power(100, event) end
             if sameFrame then
                 expect(w.chat, hold)
@@ -3009,13 +3024,37 @@ test("SEATED registered unit gain events finish promptly on and after the Hold f
             expect(w.chatTimes, 0, sameFrame and 1 / 60 or 0.125)
             w:advance(1)
             expect(w.chat, hold, done)
+            expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+            expect(w.markers, marker)
         end
     end
 end)
 
-test("SEATED a refill which triggers an estimated Hold also finishes it", function()
+test("SEATED Hold uses gains observed during lockdown and Done follows the refill", function()
+    local timed = party()
+    timed.health, timed.locked = 50, true
+    timed:buffs(timed:food(81, 30))
+    timed:advance(0.25)
+    timed:heal(55)
+    timed:advance(0.5)
+    timed:heal(60)
+    expect(timed.chat)
+    expect(timed.warnings)
+    expect(timed.markers)
+    unlock(timed)
+    local estimated = hold .. " (ready in about 4s)"
+    expect(timed.chat, estimated)
+    expect(timed.warnings, "Hold the pull, Mira is eating/drinking, ready in about 4s.")
+    client.assert(#timed.markers == 1 and timed.markers[1]:match("^PARTY D3:%x+:4$"))
+    timed:advance(0.25)
+    timed:heal(100)
+    expect(timed.chat, estimated, done)
+    expect(timed.chatTimes, 0.75, 1)
+    client.assert(timed.blockedCalls == 0)
+
     for _, companion in ipairs({ "none", "drink", "hidden Shield" }) do
         local w = party()
+        w.locked = true
         local food = w:food(81, 30)
         if companion == "hidden Shield" then
             w.secretIndex = 2
@@ -3026,19 +3065,25 @@ test("SEATED a refill which triggers an estimated Hold also finishes it", functi
             w:buffs(food)
         end
         expect(w.chat)
+        expect(w.warnings)
+        expect(w.markers)
         w:advance(0.25)
         if companion == "drink" then w.mana = 100 end
+        w.locked = false
         w:heal(100)
         expect(w.chat, hold)
-        w:advance(1)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+        w:nextFrame()
         expect(w.chat, hold, done)
-        client.assert(w.chatTimes[2] > w.chatTimes[1] and w.chatTimes[2] <= 1.25)
+        expect(w.chatTimes, 0.25, w.now)
+        client.assert(w.blockedCalls == 0)
     end
 end)
 
 test("SEATED a Hold posted at full health needs proof from the same readable Food", function()
     for _, change in ipairs({ "renewal", "replacement", "hidden duration", "new maximum" }) do
         local w = party()
+        w.locked = true
         local food = w:food(81, 30)
         w:buffs(food)
         expect(w.chat)
@@ -3050,8 +3095,11 @@ test("SEATED a Hold posted at full health needs proof from the same readable Foo
             w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
         end
         if change == "new maximum" then w.healthMax = 125 end
+        w.locked = false
         w:heal(w.healthMax)
         expect(w.chat, hold)
+        expect(w.chatTimes, 0.25)
+        client.assert(w.blockedCalls == 0)
         w.api.C_UnitAuras.GetAuraDuration = read
         w:advance(1)
         expect(w.chat, hold)
