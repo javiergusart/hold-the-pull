@@ -239,6 +239,7 @@ local function client(db, change, startup)
         C_ChatInfo = {
             PerformEmote = function(emote, target)
                 w.emotes[#w.emotes + 1] = emote .. " " .. target
+                if w.emoteError then error("restricted emote") end
                 return w.emoteResult ~= false
             end,
             InChatMessagingLockdown = function() return w.locked or false end,

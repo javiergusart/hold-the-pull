@@ -14,7 +14,6 @@
 
 - After combat, Thank Buffers checks for buffs that are still active, even in longer fights.
 - You no longer thank someone again just because the same buff is still active.
-- If WoW blocks a thank-you, you can thank that player for another buff without waiting five minutes.
 - If What's New opens automatically, it closes when you open Settings or the game menu.
 - A delayed Done message no longer appears during your next break.
 

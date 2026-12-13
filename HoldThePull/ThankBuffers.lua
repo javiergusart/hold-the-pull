@@ -241,8 +241,7 @@ local function pruneCooldowns(now, serverNow)
 end
 
 local function thank(key, name, now)
-    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", name)
-    if not ok or isSecret(sent) or sent ~= true then return end
+    if not pcall(C_ChatInfo.PerformEmote, "THANK", name) then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
     local expires = now + cooldown

@@ -723,7 +723,7 @@ end)
 test("a failed combat-end attempt consumes the one-second gap but no caster cooldown", function()
     local w = world()
     local times = recordAttemptTimes(w)
-    w.emoteResult = false
+    w.emoteError = true
     combat(w, true)
     applyBuff(w, "target", 10)
     w:advance(31)
@@ -731,7 +731,7 @@ test("a failed combat-end attempt consumes the one-second gap but no caster cool
     combat(w, false)
     expect(times, 31)
     assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
-    w.emoteResult = true
+    w.emoteError = false
     applyBuff(w, "target", 11)
     w:advance(0.5)
     expect(times, 31)
@@ -747,7 +747,7 @@ test("a failed combat-end attempt consumes the one-second gap but no caster cool
     expect(times, 31, 32, 332)
 end)
 
-test("emote property starts the five-minute cooldown only on a true result", function()
+test("emote property starts the five-minute cooldown unless the call throws", function()
     local random = generator()
     for _, success in ipairs({ false, true }) do
         for mode = 0, 3 do
@@ -758,7 +758,7 @@ test("emote property starts the five-minute cooldown only on a true result", fun
             w.api.C_ChatInfo.PerformEmote = function(emote, unit)
                 times[#times + 1] = w.now
                 performEmote(emote, unit)
-                return #times > 1 or success
+                if #times == 1 and not success then error("restricted emote") end
             end
             local id, start, delay = random(10000), random(100), random(29)
             w:advance(start)
@@ -1111,7 +1111,7 @@ test("unchanged updates after cooldown are silent until expiration increases", f
     expect(times, 0, 1, 2, 305, 306, 307)
 end)
 
-test("reload discards unattempted combat buffs and never restores failed attempts", function()
+test("reload keeps the cooldown after a false emote return and discards unattempted combat buffs", function()
     local w = world(nil, function(clientWorld) clientWorld.now = 1000 end)
     w.emoteResult = false
     applyBuff(w, "target", 10)
@@ -1133,7 +1133,7 @@ test("reload discards unattempted combat buffs and never restores failed attempt
     w.roster.target = { "Lin Vale" }
     added(w, timedBuff(w, "target", 1243, 11), timedBuff(w, "focus", 1243, 21))
     w:advance(2)
-    expect(w.emotes, "THANK target", "THANK focus")
+    expect(w.emotes, "THANK focus")
 end)
 
 test("reload waits for a full five minutes across floored server ticks", function()

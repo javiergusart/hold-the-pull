@@ -1415,14 +1415,14 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         w:event("UNIT_AURA", "player", delta)
         check(table.concat(w.emotes) == "THANK Caster1 Vale")
         local saved = w.api.HoldThePullDB.thankBufferServerCooldowns or {}
-        check((saved["caster1 vale"] ~= nil) == (result == true), "full name cooldown")
+        check(saved["caster1 vale"] == w.serverNow, "full name cooldown")
         w:advance(age)
         local same, other = addedBuff(w, 2), addedBuff(w, 3)
         w.roster[same.sourceUnit] = { "Caster1", "Vale" }
         w.roster[other.sourceUnit] = { "Caster1", "Lake" }
         w.auras[2], w.auras[3] = same, other
         w:event("UNIT_AURA", "player", { addedAuras = { same, other } })
-        local retry = result ~= true or age >= 300
+        local retry = age >= 300
         w:advance(2)
         check(times[2] == math.max(age, 1) and (not retry or times[3] == times[2] + 1), "attempt spacing")
         local targets = { w.emotes[2], w.emotes[3] }

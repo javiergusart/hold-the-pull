@@ -416,13 +416,26 @@ do
         expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     end)
 
-    test("Thank Buffers starts the player cooldown only after a successful emote", function()
+    test("Thank Buffers starts the five-minute cooldown even when PerformEmote returns false", function()
         local w = thankWorld({ thankBuffers = true })
         w.emoteResult = false
         receive(w, timedBuff(w, "target", 1))
+        assert(#w.emotes == 1)
+        w:advance(299)
+        receive(w, timedBuff(w, "target", 2))
+        assert(#w.emotes == 1)
+        w:advance(1)
+        receive(w, timedBuff(w, "target", 3))
+        assert(#w.emotes == 2)
+    end)
+
+    test("Thank Buffers starts the player cooldown only after a successful emote", function()
+        local w = thankWorld({ thankBuffers = true })
+        w.emoteError = true
+        receive(w, timedBuff(w, "target", 1))
         w:advance(0.5)
         assert(#w.emotes == 1)
-        w.emoteResult = true
+        w.emoteError = false
         receive(w, timedBuff(w, "target", 2))
         w:advance(0.49)
         assert(#w.emotes == 1)
@@ -3422,4 +3435,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 247)
+report("Settings and messaging scenarios", 248)
