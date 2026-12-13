@@ -1,7 +1,6 @@
 local _, addon = ...
 local isSecret, strings, group = addon.isSecret, addon.strings, addon.channels
 local finishMessage = strings.enUS.finishMessage
-local timedLineLimit = strings.chatVisibleBytes - #strings.enUS.timedChatSuffix:format(1)
 
 local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
@@ -139,14 +138,10 @@ local function recordMarker(delivery, route, id, audience, text)
     end
 end
 
-local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estimateDeadline)
+local function hold(channel, chatSeconds, bannerSeconds, markerAttempted)
     local db = HoldThePullDB
     local text, banner = holdOutputs(channel, markerAttempted)
     if not text and not banner then return end
-    if estimateDeadline and ((banner and db.bannerCountdown)
-        or (text and db.chatTime and #strings.chatHold() <= timedLineLimit)) then
-        return nil, nil, estimateDeadline
-    end
     local message = strings.chatHold(chatSeconds)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)

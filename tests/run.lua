@@ -3006,7 +3006,11 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                 w:buffs()
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:advance(10)
-                if kind == "D3" then expect(attempts, "D3") else expect(attempts, "D3", "F1") end
+                if kind == "D3" then
+                    expect(attempts, "D3", (code == 3 or code == 8) and "D3" or nil)
+                else
+                    expect(attempts, "D3", "F1")
+                end
                 expect(w.chat)
                 if channel == "PARTY" and kind == "F1" then
                     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
@@ -3018,19 +3022,18 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-test("throttled public Holds retry the same marker at one second without repeating chat or the local banner", function()
+test("throttled public Holds retry the same marker next frame without repeating chat or the local banner", function()
     for _, code in ipairs({ 3, 8 }) do
         local w = new()
         local attempts = client.captureSends(w, { code })
         w:buffs(w:drink())
         local payload = assert(attempts[1])
         assert(payload:match("^PARTY D3:%x+:0$"))
-        w:advance(0.99)
         expect(attempts, payload)
         expect(w.markers)
-        w:advance(0.01)
+        w:nextFrame()
         expect(attempts, payload, payload)
-        expect(attempts.times, 0, 1)
+        expect(attempts.times, 0, w.now)
         expect(w.chat, "PARTY " .. hold)
         expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         expect(w.sounds, 8959)
@@ -3095,7 +3098,6 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
             local attempts = client.captureSends(w, { code })
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink())
-            w:nextFrame()
             cancel(w)
             w:advance(2)
             assert(#attempts == 1)
@@ -3513,4 +3515,27 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 257)
+test("default alerts send Hold, both banners and the confirmed finish without waiting for an estimate", function()
+    for _, finish in ipairs({ "expiry", "early loss", "combat" }) do
+        local w = client.new()
+        local attempts = client.captureSends(w, {})
+        w:buffs(w:drink(1, 5))
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.chatTimes, 0)
+        expect(attempts.times, 0)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+        local at = finish == "expiry" and 5 or 2
+        w:advance(at)
+        if finish == "combat" then setCombat(w, true) end
+        if finish ~= "expiry" then w:buffs() end
+        local message = finish == "combat" and "Break interrupted, back in the fight." or done
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. message)
+        expect(w.chatTimes, 0, at)
+        w:buffs()
+        w:advance(3)
+        expect(w.chatTimes, 0, at)
+        assert(#w.warnings == 1)
+    end
+end)
+
+report("Settings and messaging scenarios", 258)
