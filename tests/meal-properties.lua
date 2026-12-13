@@ -182,17 +182,21 @@ property("MEAL-REFILL English Enriched Manna Biscuit", 48, checkRefill)
 property("MEAL-FRAME", 48, function(i, draw)
     local w = immediate()
     local drink = w:drink(draw(100000), 20 + draw(50))
-    local signal = (i - 1) % 4
-    if signal == 0 then w.mana = secret end
+    local signal = ({ "secret", "move", "temporary refill", "full", "loss" })[(i - 1) % 5 + 1]
+    if signal == "secret" then w.mana = secret end
     w:buffs(drink)
-    if signal <= 1 then move(w) else w:power(100) end
+    if signal == "secret" or signal == "move" then move(w)
+    elseif signal == "loss" then w:buffs()
+    else w:power(100) end
     expect(w.chat, hold)
-    if signal == 2 then w:power(draw(55)) end
+    if signal == "temporary refill" then w:power(draw(55)) end
     w:nextFrame()
+    local finished = signal == "full" or signal == "loss"
+    if finished then expect(w.chat, hold, done) end
     update(w)
-    if signal ~= 3 then
+    if not finished then
         expect(w.chat, hold)
-        if signal == 2 then w:power(100) else move(w) end
+        if signal == "temporary refill" then w:power(100) else move(w) end
     end
     expect(w.chat, hold, done)
     for _ = 1, draw(6) do
@@ -206,7 +210,8 @@ end)
 
 property("MEAL-ETA", 96, function(i, draw)
     local food, lateRoute = i % 2 == 0, math.floor((i - 1) / 2) % 2 == 1
-    local secondGain = math.floor((i - 1) / 4) % 2 == 0
+    local sampled = math.floor((i - 1) / 4) % 2 == 0
+    local lateGain = not sampled and math.floor((i - 1) / 8) % 3 == 0
     local chatETA, bannerETA = i % 3 ~= 1, i % 3 ~= 2
     local w = client.new({ chatTime = chatETA, bannerCountdown = bannerETA })
     local chatTimes, markerTimes = {}, {}
@@ -221,14 +226,22 @@ property("MEAL-ETA", 96, function(i, draw)
     local openAt = lateRoute and 3 + draw(12) / 8 or 0
     local meal = food and w:food(id, openAt + cap) or w:drink(id, openAt + cap)
     local refill = food and w.heal or w.power
+    w.locked = sampled or lateGain
     w:buffs(meal)
     if lateRoute then
         w:advance(openAt)
         expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings)
         w.api.IsInRaid = readRaid
         if i % 3 == 0 then update(w) else w:event("UNIT_AURA", "player") end
     end
-    local deadline = w.serverNow + 1
+    local postAt = w.serverNow
+    if not w.locked then
+        expect(w.chat, hold)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+        expect(markerTimes, postAt)
+    end
     local expiresAt = w.serverNow + (meal.expires - w.now)
     w:advance(0.125)
     if not food then w:power(start + 1, "UNIT_MAXPOWER") end
@@ -239,32 +252,24 @@ property("MEAL-ETA", 96, function(i, draw)
     refill(w, start + firstGain)
     w:event("UNIT_POWER_UPDATE", "party1", "MANA")
     w:event("UNIT_POWER_FREQUENT", "player", "ENERGY")
-    expect(w.chat)
-    expect(w.markers)
     local current = start + firstGain + gain
-    local chatSeconds, bannerSeconds, postAt = 0, 0, deadline
-    if secondGain then
-        w:advance(interval / 2)
-        local secondAt = w.serverNow
+    local chatSeconds, bannerSeconds = 0, 0
+    if lateGain then w:advance(postAt + 1 + 1 / 64 - w.serverNow) else w:advance(interval / 2) end
+    refill(w, current)
+    if w.locked then
         expect(w.chat)
         expect(w.markers)
-        refill(w, current)
-        postAt = secondAt
-        local projected = (100 - current) * (secondAt - firstAt) / gain
+        expect(w.warnings)
+        postAt = w.serverNow
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    end
+    if sampled then
+        local projected = (100 - current) * (postAt - firstAt) / gain
         local remaining = expiresAt - postAt
         local rounded = math.floor(projected + 0.5)
         chatSeconds = projected <= remaining and rounded or 0
         bannerSeconds = math.min(rounded, math.floor(remaining))
-    else
-        w:advance(deadline - w.serverNow - 1 / 64)
-        expect(w.chat)
-        expect(w.markers)
-        w:advance(1 / 64)
-        check(#w.chat == 1 and #w.markers == 1, "Hold should post on both routes at the one-second deadline")
-        if i % 3 == 0 then
-            w:advance(1 / 64)
-            refill(w, current)
-        end
     end
     local text = chatETA and chatSeconds > 0 and (" (ready in about %ds)"):format(chatSeconds) or ""
     expect(w.chat, hold .. text)
@@ -272,6 +277,9 @@ property("MEAL-ETA", 96, function(i, draw)
     expect(w.markers, ("PARTY D3:%s:%d"):format(marker, bannerETA and bannerSeconds or 0))
     expect(chatTimes, postAt)
     expect(markerTimes, postAt)
+    local about = bannerETA and bannerSeconds > 0 and (", ready in about %ds"):format(bannerSeconds) or ""
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking" .. about .. ".")
+    check(w.blockedCalls == 0)
 end)
 
 local etaRoutes = { "PARTY", "RAID", "INSTANCE_CHAT", "RAID_WARNING" }
@@ -294,16 +302,19 @@ property("MEAL-ETA-EXPIRY", #etaRoutes * #expiryOffsets * 2, function(i, draw)
     local field, refill = "mana", w.power
     if kind == "food" then field, refill = "health", w.heal end
     w[field] = current - 8
+    w.locked = true
     w:buffs(w[kind](w, draw(100000), sampleAt + projected + offset))
     w:advance(0.25)
     refill(w, current - 4)
     w:advance(0.5)
+    refill(w, current)
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
 
-    refill(w, current)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     local suffix = (" (ready in about %ds)"):format(seconds)
     expect(w.chat, route .. " " .. client.hold .. (offset >= 0 and suffix or ""))
     expect(w.chatTimes, sampleAt)
@@ -322,9 +333,7 @@ property("MEAL-ETA-EXPIRY", #etaRoutes * #expiryOffsets * 2, function(i, draw)
     check(w.blockedCalls == 0)
 end)
 
--- The known expiration starts the grace period, even if the loss is observed later.
--- Another observation, a party conversion or a reload cannot restart that clock.
-property("MEAL-GRACE", 96, function(i, draw)
+property("MEAL-EXPIRY", 96, function(i, draw)
     local deferred = i % 2 == 0
     local boundary = ({ "combat", "settings", "raid", "reload" })[math.floor((i - 1) / 2) % 4 + 1]
     local frame = 1 / 64
@@ -350,12 +359,12 @@ property("MEAL-GRACE", 96, function(i, draw)
         w:power(60 + draw(39))
     end
     w:buffs(w:drink(id + 1, expires))
-    w.locked = false
-    local deadline = w.serverNow - w.now + expires + 1
-    w:advance(expires - w.now + (natural and lossLag or -1))
-    local lossAt = w.serverNow
-    if natural and boundary == "settings" then w:set("sound", false) else w:buffs() end
+    w.locked = natural and boundary == "reload"
+    local expiry = w.serverNow - w.now + expires
     if not natural then
+        w:advance(expires - w.now - 1)
+        local lossAt = w.serverNow
+        w:buffs()
         expect(w.chat, hold, done)
         expect(chatTimes, holdAt, lossAt)
         update(w)
@@ -363,12 +372,21 @@ property("MEAL-GRACE", 96, function(i, draw)
         expect(w.chat, hold, done)
         return
     end
+    w:advance(expires - w.now - frame)
     expect(w.chat, hold)
-    local elapsed = draw(48) * frame
-    w:advance(elapsed)
+    w:advance(frame)
+    if w.locked then
+        expect(w.chat, hold)
+    else
+        expect(w.chat, hold, done)
+        expect(chatTimes, holdAt, expiry)
+    end
+    w:advance(lossLag)
+    if boundary == "settings" then w:set("sound", false) else w:buffs() end
+    w:advance(draw(48) * frame)
     local channel = "PARTY"
     if boundary == "raid" then
-        w.group, channel = "RAID", "RAID"
+        w.group = "RAID"
         w:event("GROUP_ROSTER_UPDATE")
     elseif boundary == "combat" then
         w.locked, w.aurasSecret = true, true
@@ -388,7 +406,12 @@ property("MEAL-GRACE", 96, function(i, draw)
             w:event("GROUP_ROSTER_UPDATE")
         end
         w:event("PLAYER_LOGOUT")
-        w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
+        local db = client.copySave(w.api.HoldThePullDB)
+        local record = db.resumeBreak
+        if deferred then record = select(2, next(record.deferredFinishes)) end
+        record.doneAt, record.doneServerAt = expires + 1, expiry + 1
+        record.mealEnded = nil
+        w = client.new(db, function(fresh)
             recordSends(fresh, "SendChatMessage", chatTimes)
             fresh.reloading, fresh.group, fresh.serverNow = true, channel, w.serverNow
             if convertOnReload then
@@ -397,16 +420,12 @@ property("MEAL-GRACE", 96, function(i, draw)
             end
         end)
         w:event("GROUP_JOINED", 1, "original")
-        expect(w.chat)
+        expect(w.chat, channel .. " " .. client.done)
+        expect(chatTimes, holdAt, w.serverNow)
     end
-    local prior = boundary == "reload" and {} or { hold }
-    w:advance(deadline - w.serverNow - frame)
+    local prior = boundary == "reload" and { channel .. " " .. client.done } or { hold, done }
     update(w)
     expect(w.chat, unpack(prior))
-    w:advance(frame)
-    prior[#prior + 1] = channel .. " " .. client.done
-    expect(w.chat, unpack(prior))
-    expect(chatTimes, holdAt, deadline)
     w:buffs()
     w:advance(2)
     expect(w.chat, unpack(prior))
