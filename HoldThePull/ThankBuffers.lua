@@ -292,6 +292,16 @@ local retrySeconds = 5
 local pending, retryTimer, scanDeadline = {}
 local rescan
 
+-- Keep spell and caster history without any binding to the old ID or slot.
+local function withoutIDs(cache)
+    local unbound = {}
+    for _, record in pairs(cache) do
+        record.slot = nil
+        unbound[record] = record
+    end
+    return unbound
+end
+
 local function readSlot(slot)
     if protectedUnitCheck(C_Secrets.ShouldUnitAuraSlotBeSecret, "player", slot) ~= false then return end
     local ok, aura = pcall(C_UnitAuras.GetAuraDataBySlot, "player", slot)
@@ -401,12 +411,13 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
         local previous = known[entry.id]
         if not previous or previous.key ~= key then
             local copies = not added and displaced[key]
-            previous = copies and table.remove(copies)
-            if previous then known[previous.id] = nil end
+            local index = copies and table.remove(copies)
+            previous = known[index]
+            if index then known[index] = nil end
         end
         local refreshed = full and previous and (not previous.full or previous.observed < now)
         local buff = previous or { key = key }
-        buff.id, buff.observed, buff.full = entry.id, now, full
+        buff.observed, buff.full = now, full
         buff.source = readAuraField(aura, "sourceUnit")
         snapshot[entry.id] = buff
         if eligible and (added or not previous or refreshed) then enqueue(name, spell, now) end
@@ -426,7 +437,8 @@ local function retry(now, deadline, retrying)
 end
 
 local function auraDelta(info)
-    if isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate) or info.isFullUpdate then return end
+    if isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate) then return end
+    if info.isFullUpdate then return nil, true end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed) then return end
     if (added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0) then return info end
@@ -456,49 +468,37 @@ end
 
 local function matchRetries(byID, order, now)
     if not next(pending) then return end
-    local slots, displaced, ambiguous = {}, {}, {}
-    local casters, unknownCaster = {}, {}
+    local missing = {}
     for id, window in pairs(pending) do
-        local entry = byID[id]
-        if entry then
-            entry.window = window
-        else
-            window.index = id
-            if window.slot then slots[window.slot] = window end
-            if window.key then
-                local other = displaced[window.key]
-                if other then ambiguous[window.key] = true end
-                if not other or other.deadline > window.deadline then displaced[window.key] = window end
-                if window.guid then
-                    local matches = casters[window.key] or {}
-                    -- False means this caster was seen but has no unique retry left to claim.
-                    matches[window.guid] = matches[window.guid] == nil and window or false
-                    casters[window.key] = matches
-                else
-                    unknownCaster[window.key] = true
-                end
-            end
-        end
+        if byID[id] then byID[id].window = window else missing[id] = window end
     end
+    if not next(missing) then return end
     for _, entry in ipairs(order) do
         if not entry.window then
-            local key, spell, source = retryIdentity(entry.aura)
-            local matches = casters[key]
-            local guid = matches and retryCaster(entry, spell, now)
-            local exact = guid and matches[guid]
-            local window = exact or displaced[key] or slots[entry.slot]
-            if window and not entry.id and type(window.index) == "number" then window = nil end
-            if guid and not unknownCaster[key] and matches[guid] == nil then window = nil end
-            if not exact and window and ambiguous[window.key] and window.key == key then
-                -- Both IDs changed. Only retry while every possible match is still eligible.
+            local key, spell = retryIdentity(entry.aura)
+            local match, slot, ambiguous
+            for id, window in pairs(missing) do
+                if key and key == window.key then
+                    local guid = window.guid and retryCaster(entry, spell, now)
+                    if guid and guid == window.guid then
+                        match, ambiguous = id, false
+                        break
+                    elseif not guid then
+                        if match then ambiguous = true end
+                        if not match or window.deadline < missing[match].deadline then match = id end
+                    end
+                elseif entry.slot == window.slot and not (key and window.key)
+                    and (entry.id or type(id) == "string") then
+                    slot = id
+                end
+            end
+            if ambiguous then
+                -- No readable caster distinguishes the copies. Do not extend the earliest deadline.
+                local window = missing[match]
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
-            elseif window and not (spell and window.spell and spell ~= window.spell)
-                and not (source and window.source and source ~= window.source) then
-                entry.window = window
-                pending[window.index] = nil
-                if exact then matches[window.guid] = false end
-                if window.slot then slots[window.slot] = nil end
-                if window.key and not ambiguous[window.key] then displaced[window.key] = nil end
+            elseif match or slot then
+                local id = match or slot
+                entry.window, missing[id], pending[id] = missing[id], nil, nil
             end
         end
     end
@@ -540,12 +540,11 @@ function rescan(info, retrying)
     end
 
     local full = not primed or scanDeadline ~= nil or (not retrying and not info) or (removed and #removed > 0)
-    -- Only an absent ID can have moved. Two copies of one spell can be active together.
     local displaced = {}
     for id, buff in pairs(known) do
         if not byID[id] then
             local copies = displaced[buff.key] or {}
-            copies[#copies + 1] = buff
+            copies[#copies + 1] = id
             displaced[buff.key] = copies
         end
     end
@@ -583,7 +582,7 @@ function rescan(info, retrying)
     matchRetries(byID, order, now)
     if not readable then
         for id, window in pairs(pending) do
-            if type(id) == "number" and not byID[id] then waitFor(id, nil, window) end
+            if type(id) ~= "string" and not byID[id] then waitFor(id, nil, window) end
         end
     end
     local hiddenAddition
@@ -623,13 +622,15 @@ end
 
 local function onAura(info, inCombat)
     if inCombat then return end
-    info = auraDelta(info)
-    if info and info.removedAuraInstanceIDs then
-        for _, id in ipairs(info.removedAuraInstanceIDs) do
+    local delta, full = auraDelta(info)
+    if full then
+        known, pending = withoutIDs(known), withoutIDs(pending)
+    elseif delta and delta.removedAuraInstanceIDs then
+        for _, id in ipairs(delta.removedAuraInstanceIDs) do
             if readableID(id) then known[id], pending[id] = nil, nil end
         end
     end
-    rescan(info)
+    rescan(delta)
 end
 
 local function reset()
@@ -642,6 +643,7 @@ local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
         fighting = true
+        known = withoutIDs(known)
         pending, retryTimer, scanDeadline = {}, nil, nil
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
@@ -654,6 +656,7 @@ local function onEvent(event)
         leaving = true
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = false
+        known, pending = withoutIDs(known), withoutIDs(pending)
     end
     if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving then reset() end
     retryTimer = nil

@@ -1970,4 +1970,59 @@ test("queued thanks recheck the live spell and caster even in the same frame", f
     end
 end)
 
-report("Thank Buffers security scenarios", 98)
+local function rebuild(w, event, ...)
+    w.auras = { ... }
+    if event == "world" then w:event("PLAYER_ENTERING_WORLD", false, false)
+    else w:event("UNIT_AURA", "player", { isFullUpdate = true }) end
+end
+
+test("a full update or world entry can give a continuing buff's ID to another caster", function()
+    for _, event in ipairs({ "full", "world", "combat" }) do
+        local w = world()
+        local lin = timedBuff(w, "target", 1243, 10)
+        lin.duration, lin.expirationTime = 3600, 3600
+        added(w, lin)
+        w:advance(301)
+        if event == "combat" then combat(w, true) end
+        lin.auraInstanceID = 31
+        rebuild(w, event, timedBuff(w, "focus", 1243, 10), lin)
+        if event == "combat" then combat(w, false) end
+        w:advance(2)
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+    end
+end)
+
+test("rebuilding buff IDs keeps retry deadlines with the spell and caster", function()
+    for _, event in ipairs({ "full", "world" }) do
+        for _, change in ipairs({ "caster", "spell", "continuing", "restricted" }) do
+            local w = world()
+            local ids = { [10] = casterGUID, [31] = casterGUID }
+            mockGUIDLookups(w, {
+                GetAuraCasterGUID = function(_, id) return ids[id] end,
+                GUIDIsPlayer = function() return true end,
+                GetPlayerInfoByGUID = function(guid)
+                    if w.now >= 9.5 then return playerInfo(guid == casterGUID and "Lin Vale" or "Paz Other") end
+                end,
+                UnitNameFromGUID = false,
+            })
+            local lin = timedBuff(w, nil, 1243, 10)
+            added(w, lin)
+            w:advance(4.8)
+            lin.auraInstanceID = 31
+            local slots = w.api.C_UnitAuras.GetAuraSlots
+            if change == "restricted" then w.api.C_UnitAuras.GetAuraSlots = nil end
+            if change == "continuing" then rebuild(w, event, lin)
+            elseif change == "spell" then rebuild(w, event, timedBuff(w, nil, 19742, 10))
+            else
+                ids[10] = "Player-1-3"
+                rebuild(w, event, timedBuff(w, nil, 1243, 10), lin)
+            end
+            w.api.C_UnitAuras.GetAuraSlots = slots
+            w:advance(6)
+            if change == "continuing" then expect(w.emotes)
+            else expect(w.emotes, change == "spell" and "THANK Lin Vale" or "THANK Paz Other") end
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 100)
