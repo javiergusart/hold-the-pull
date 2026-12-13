@@ -3580,4 +3580,34 @@ test("SEATED a confirmed expiry rearms the next meal with a hidden Shield", func
     end
 end)
 
-report("Break finish scenarios", 290 + interruptionCases + resourceCases + firstActionCases)
+test("SEATED a continuing meal can refill across ID and timer changes", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, change in ipairs({ "ID", "expiry", "both", "update", "replacement" }) do
+            local w = immediate()
+            local meal = w[kind](w, 81, 3)
+            w:buffs(meal)
+            w:nextFrame()
+            if change ~= "expiry" then meal.auraInstanceID = 82 end
+            if change ~= "ID" then meal.expires = 3.01 end
+            if change == "update" then
+                w.mana, w.health = 100, 100
+                w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 82 } })
+            end
+            if change == "replacement" then
+                w.mana, w.health = 100, 100
+                w:event("UNIT_AURA", "player", { addedAuras = { meal }, removedAuraInstanceIDs = { 81 } })
+            end
+            local refill = kind == "drink" and w.power or w.heal
+            if change == "replacement" then
+                refill(w, 75)
+                expect(w.chat, hold)
+            end
+            refill(w, 100)
+            expect(w.chat, hold, done)
+            w:advance(5)
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 291 + interruptionCases + resourceCases + firstActionCases)

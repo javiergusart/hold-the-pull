@@ -711,6 +711,8 @@ local function readDelta(update, observation, occupiedIDs)
                 local ok, kind, _, id = pcall(classify, aura, observation)
                 if ok and kind then
                     observation.live = true
+                    observation.added = observation.added or {}
+                    observation.added[id] = true
                     observation.changed = observation.changed or {}
                     observation.changed[id] = true
                 end

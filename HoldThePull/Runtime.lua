@@ -7,7 +7,7 @@ local thankBuffers = addon.thankBuffers
 local restriction = "ADDON_RESTRICTION_STATE_CHANGED"
 local naturalFinishDelay = 1
 local refillCheckInterval = 0.5
-local expiryTolerance = 0.001
+local expiryTolerance = 0.05
 local holdTimeLimit = 1
 local sampleProofWindow, sampleProofHorizon, sampleRetryInterval = 2.5, 5, 0.5
 local maxDrinkIDs = 255
@@ -1027,6 +1027,22 @@ end
 local function retainRefillSources(samples, tracked, kind)
     local visible = observation.refillIDs[kind]
     local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
+    local current = visible and next(visible)
+    local previous = next(samples)
+    local continuing
+    -- A single continuously visible spell can change IDs. Never transfer a gain across a gap or removal.
+    if previous and current and previous ~= current and not next(samples, previous) and not next(visible, current)
+        and samples[previous].visible and tracked.ids[previous] and tracked.ids[previous] > 0
+        and tracked.ids[previous] == observation.ids[current] and not observation.ids[previous]
+        and not (observation.removed and observation.removed[previous])
+        and not (observation.added and observation.added[current])
+        and not (observation.otherBuffs and observation.otherBuffs[previous]) then
+        local expires = observation.expires and observation.expires[current]
+        if not renewedDuration(samples[previous].expires, expires) then
+            continuing = samples[previous]
+            continuing.expires = expires or continuing.expires
+        end
+    end
     for id, sample in pairs(samples) do
         local original, spell = tracked.ids[id], observation.ids[id]
         local expires = observation.expires and observation.expires[id]
@@ -1041,6 +1057,7 @@ local function retainRefillSources(samples, tracked, kind)
             sample.expires = expires or sample.expires
         end
     end
+    if continuing then samples[previous], samples[current] = nil, continuing end
 end
 
 local function refillReading(sample, current, maximum, visible)
@@ -1090,6 +1107,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs, now, event)
                 local sawSource
                 for id, aura in pairs(sample.auras) do
                     local visible = ids and ids[id]
+                    aura.visible = visible
                     local filled, refilled = refillReading(aura, current, maximum, visible)
                     possibleGain = possibleGain or refilled
                     if visible then
@@ -1305,7 +1323,7 @@ local function checkEnd(owner, readings, event, now, combat)
         and (observation.food or not needsResource(tracked, "food"))
     if owner.phase == "holding" and not owner.signalEnd then
         if (expired and not combat) or ended then
-            local natural = expired or (owner.expiry and now >= owner.expiry - 0.05)
+            local natural = expired or (owner.expiry and now >= owner.expiry - expiryTolerance)
             local endedAt = math.min(now, owner.expiry or now)
             owner.doneAt = owner.doneAt or (natural and endedAt + naturalFinishDelay or 0)
         elseif observation.live then
