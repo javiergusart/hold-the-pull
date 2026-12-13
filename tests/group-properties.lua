@@ -187,15 +187,16 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     check(sender.blockedCalls == 0 and peer.blockedCalls == 0)
 end)
 
-property("regular party senders see one local banner per eligible break", 24, function(random, index)
+property("regular party senders can hide their own banner without changing delivery", 48, function(random, index)
     local result = ({ 0, 3, 5 })[(index - 1) % 3 + 1]
     local send = math.floor((index - 1) / 3) % 2 == 0
     local showOthers = math.floor((index - 1) / 6) % 2 == 0
-    local text = index <= 12
+    local text = (index - 1) % 24 < 12
+    local showOwn = index <= 24
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
-    local w = client.new({ sendBanner = send, showBanners = showOthers, partyChat = text, raidWarning = true,
-        chatTime = false, bannerCountdown = false }, function(world)
+    local w = client.new({ sendBanner = send, showBanners = showOthers, showOwnBanner = showOwn,
+        partyChat = text, raidWarning = true, chatTime = false, bannerCountdown = false }, function(world)
         world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
@@ -205,7 +206,7 @@ property("regular party senders see one local banner per eligible break", 24, fu
     local drink = w:drink()
     w:buffs(drink)
     local function localOutput(shown)
-        if shown then
+        if showOwn and shown then
             expect(w.warnings, banner(name))
             expect(w.sounds, 8959)
         else
@@ -610,4 +611,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 252)
+report("Group properties (seed " .. seed .. ")", 276)
