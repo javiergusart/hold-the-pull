@@ -264,41 +264,48 @@ assert(migrated == 162, "B5 migration coverage changed")
 print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
     #formats, migrated))
 
--- A loss on the Hold frame has one frame left. A natural loss has two half-seconds
--- left. A replacement inside the Hold frame continues that Hold. After a confirmed
--- natural loss it starts a fresh Hold and supersedes the still-pending Done.
+-- Only a loss on the Hold frame waits for a recheck. A replacement during that
+-- frame continues the Hold. After Done it starts a fresh Hold.
 local function deadline(natural, history)
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
-    local expected, ticks, replacement = { hold }, natural and 2 or 1, false
-    w:buffs(w:drink(1, 2))
-    if natural then w:advance(2) end
-    w:buffs()
+    local w = client.new({ sendBanner = false })
+    local expected, phase = { hold }, "guarded"
     local function matches(prefix)
         assert(table.concat(w.chat, "\n") == table.concat(expected, "\n"),
             ("B6 %s > %s: expected [%s], got [%s]"):format(natural and "natural loss" or "same-frame loss",
                 prefix, table.concat(expected, ", "), table.concat(w.chat, ", ")))
     end
+    w:buffs(w:drink(1, 2))
+    matches("admission")
+    if natural then
+        w:advance(2)
+        expected[2], phase = done, "finished"
+        matches("expiry timer")
+        assert(w.chatTimes[2] == 2, "B6 Done must arrive at expiry")
+    end
+    w:buffs()
     matches("loss observed")
     for index, action in ipairs(history) do
         if action == "tick" then
             if natural then w:advance(0.5) else w:nextFrame() end
-            if not replacement and ticks > 0 then
-                ticks = ticks - 1
-                if ticks == 0 then expected[#expected + 1] = done end
+            if phase == "guarded" then
+                expected[#expected + 1], phase = done, "finished"
             end
         elseif action == "replace" then
             w:buffs(w:drink(2, 20))
-            if not replacement and (natural or ticks == 0) then expected[#expected + 1] = hold end
-            replacement = true
+            if phase == "finished" then expected[#expected + 1] = hold end
+            phase = "live"
         else
             w:event("UNIT_AURA", "player", { isFullUpdate = true })
         end
         matches(table.concat(history, " > ", 1, index))
     end
     w:nextFrame()
+    if phase == "guarded" then expected[#expected + 1] = done end
+    matches(table.concat(history, " > ") .. " > next frame")
     w:buffs()
+    if phase == "live" then expected[#expected + 1] = done end
+    matches(table.concat(history, " > ") .. " > clear")
     w:advance(2)
-    if replacement or ticks > 0 then expected[#expected + 1] = done end
     matches(table.concat(history, " > ") .. " > clear and advance")
 end
 

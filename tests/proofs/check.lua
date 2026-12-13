@@ -326,17 +326,18 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     end
     cases({ unitEvents, { absent, "player", "party1", secret }, { absent, "MANA", "RAGE", secret, {} } },
         function(event, unit, detail)
-            local w = client.new({ chatTime = false, bannerCountdown = false })
-            w.auras[1] = w:drink(1)
+            local w = client.new()
+            w.auras[1] = w:drink(1, 20)
             w:event(event, value(unit), value(detail))
-            check(#w.chat == (event == "UNIT_AURA" and unit == "player" and 1 or 0), event)
+            local expected = event == "UNIT_AURA" and unit == "player" and 1 or 0
+            check(#w.chat == expected and #w.warnings == expected and #w.markers == expected, event)
             check(#w.emotes == 0)
         end)
 
     local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
-    local food = client.new({ chatTime = false, bannerCountdown = false })
-    food:buffs(food:food())
-    check(#food.chat == 1 and food.chat[1] == hold, "Food sends Hold")
+    local food = client.new()
+    food:buffs(food:food(2, 20))
+    check(#food.chat == 1 and food.chat[1] == hold and food.chatTimes[1] == 0, "Food sends Hold on admission")
     food:nextFrame()
     food.health, food.auras = food.healthMax, {}
     food:event("UNIT_HEALTH", "party1")
@@ -344,9 +345,9 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     food:event("UNIT_HEALTH", "player")
     check(#food.chat == 2 and food.chat[1] == hold and food.chat[2] == done, "player health rechecks for Food")
 
-    local drink = client.new({ chatTime = false, bannerCountdown = false })
-    drink:buffs(drink:drink())
-    check(#drink.chat == 1 and drink.chat[1] == hold, "Drink sends Hold")
+    local drink = client.new()
+    drink:buffs(drink:drink(1, 20))
+    check(#drink.chat == 1 and drink.chat[1] == hold and drink.chatTimes[1] == 0, "Drink sends Hold on admission")
     drink:nextFrame()
     drink.mana, drink.auras = drink.manaMax, {}
     drink:event("UNIT_POWER_UPDATE", "player", "RAGE")
