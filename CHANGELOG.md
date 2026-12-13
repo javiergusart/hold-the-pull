@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.2.2
+
+### Improved
+
+- Thank Buffers skips buffs that last less than 30 seconds.
+- It waits until you finish casting or channeling and spaces out thanks to different players.
+- Done now posts when your mana fills or your drink or food runs out, even if you stay seated.
+- Interrupted now posts whenever combat ends your break, never while you're still eating or drinking.
+
+### Fixed
+
+- After combat, Thank Buffers checks for buffs that are still active, even in longer fights.
+- You no longer thank someone again just because the same buff is still active.
+- If What's New opens automatically, it closes when you open Settings or the game menu.
+- A delayed Done message no longer appears during your next break.
+
 ## v1.2.1
 
 ### New

@@ -179,14 +179,6 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted, estima
     return nil, result
 end
 
-local function interruptChat(delivery, channel, liveCombat)
-    if delivery.bannerOnly or (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if not (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage)
-        or not group.textEnabled(channel) or not restrictionAllows("InChatMessagingLockdown") then return end
-    local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
-    if liveCombat() == true then pcall(C_ChatInfo.SendChatMessage, message, channel) end
-end
-
 local function retryHold(delivery, active)
     delivery.retry = nil
     local retry = pendingRetry
@@ -249,10 +241,18 @@ local function clearInterrupted(delivery, channel)
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
-local function done(delivery, channel, recheck)
+local function done(delivery, channel, recheck, interruptChat)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if delivery.interrupted then return clearInterrupted(delivery, channel) end
+    if delivery.interrupted then
+        if interruptChat and group.textEnabled(channel)
+            and C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage then
+            local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
+            pcall(C_ChatInfo.SendChatMessage, message, channel)
+        end
+        if delivery.markerRoute or not delivery.marker then return true end
+        return clearInterrupted(delivery, channel)
+    end
     local target = group.textEnabled(channel) and channel
         or (delivery.route == channel and delivery.native and warningAllowed(channel) and "RAID_WARNING")
     local marker = delivery.marker
@@ -384,7 +384,11 @@ local function showPeerHold(route, sender, id, isBreakID, message)
     end
     local previous = holds[route][sender]
     local shown, banner = addon.banner.show(message, false, true)
-    if not shown then return end
+    if not shown then
+        -- Combat can hide the next break. Its sender's previous Done is already stale.
+        if isBreakID and previous then finishPeerHold(route, sender) end
+        return
+    end
     for key, prior in pairs(history) do
         if now >= prior.expires then history[key] = nil end
     end
@@ -427,6 +431,7 @@ local function receive(tag, payload, channel, sender)
     if not canonical then return end
     local route = matchPacket(version, kind, id, channel, canonical)
     if not pending and not route then return end
+    if not pending and version and not recipientBannersEnabled() then return end
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
     if pending then
@@ -436,7 +441,7 @@ local function receive(tag, payload, channel, sender)
     end
 
     if version then
-        if not recipientBannersEnabled() then return end
+        if pending and not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
@@ -649,6 +654,6 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
-    interruptChat = interruptChat, finishSeparateBanner = finishSeparateBanner,
+    finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

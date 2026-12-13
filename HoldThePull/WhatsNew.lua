@@ -6,19 +6,16 @@ local startDelay, readDelay, retryDelay = 5, 5, 1
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
-    { "New",
-        'Group Chat Line now starts with "Hold the pull" and you edit the words after it.' },
     { "Improved",
-        'Group Chat Line now defaults to "Hold the pull, eating/drinking."',
-        'Clear the words after the opening to send "Hold the pull."',
-        'Done Chat Line now defaults to "Done eating/drinking, ready."',
-        'Break banners now start with "Hold the pull," followed by your name,'
-            .. ' "is eating/drinking" and any time estimate.',
-        "The AddOns list, minimap and addon compartment have a new blue flask icon." },
+        "Thank Buffers skips buffs that last less than 30 seconds.",
+        "It waits until you finish casting or channeling and spaces out thanks to different players.",
+        "Done now posts when your mana fills or your drink or food runs out, even if you stay seated.",
+        "Interrupted now posts whenever combat ends your break, never while you're still eating or drinking." },
     { "Fixed",
-        "When you update, chat lines that match an old default switch to the new wording.",
-        "Done no longer posts while you're dead or a ghost."
-            .. " After a full refill, it checks that your mana or health is still full before posting." },
+        "After combat, Thank Buffers checks for buffs that are still active, even in longer fights.",
+        "You no longer thank someone again just because the same buff is still active.",
+        "If What's New opens automatically, it closes when you open Settings or the game menu.",
+        "A delayed Done message no longer appears during your next break." },
 }
 
 local function rememberVersion()
@@ -45,6 +42,10 @@ end
 local function interrupt()
     openMode, readingSince = nil, nil
     if window then window:Hide() end
+end
+
+local function hideAutomatic()
+    if openMode == "automatic" then interrupt() end
 end
 
 local function onHide(frame)
@@ -150,6 +151,8 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
+    if SettingsPanel then SettingsPanel:HookScript("OnShow", hideAutomatic) end
+    if GameMenuFrame then GameMenuFrame:HookScript("OnShow", hideAutomatic) end
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -216,7 +219,6 @@ local function update()
     local now, delay = GetTime(), retryDelay
     local safeToRead = outsideCombat()
     local menuVisible = (SettingsPanel and SettingsPanel:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible())
-    if menuVisible and openMode == "automatic" then interrupt() end
     if not openMode and UIParent:IsVisible() then
         if manualRequested then
             open("manual")
@@ -239,7 +241,7 @@ local function update()
             delay = math.min(delay, remaining)
         else
             readingSince = nil
-            if openMode == "automatic" then interrupt() end
+            hideAutomatic()
         end
     end
 
@@ -278,7 +280,7 @@ end
 local function skipAutomatic()
     if not installedVersion then return end
     rememberVersion()
-    if openMode == "automatic" then interrupt() end
+    hideAutomatic()
 end
 
 local function onEvent(event)

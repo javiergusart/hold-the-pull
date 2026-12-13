@@ -11,7 +11,8 @@ files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
     "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
-    "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "GameMenuFrame.IsVisible",
+    "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "SettingsPanel.HookScript",
+    "GameMenuFrame.IsVisible", "GameMenuFrame.HookScript",
 }
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
@@ -27,6 +28,7 @@ files["HoldThePull/Banner.lua"].read_globals = {
 }
 files["HoldThePull/Auras.lua"].read_globals = {
     "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_UnitAuras.GetAuraDataByAuraInstanceID",
     "C_UnitAuras.GetAuraDataByIndex",
     "C_UnitAuras.GetAuraDuration",
 }
@@ -46,6 +48,9 @@ files["HoldThePull/ThankBuffers.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitName", "UnitIsUnit",
     "UnitIsPlayer", "UnitIsOwnerOrControllerOfUnit", "C_ChatInfo.PerformEmote", "C_UnitAuras.GetAuraDataByAuraInstanceID",
     "C_UnitAuras.GetAuraCasterGUID", "C_PlayerInfo.GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID",
+    "UnitCastingInfo", "UnitChannelInfo", "UnitIsDead", "UnitIsGhost", "IsInRaid", "GetNumGroupMembers",
+    "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldUnitAuraInstanceBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
+    "C_UnitAuras.GetAuraDataByIndex",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.midBreak",
     "HoldThePullDB.midDrink", "HoldThePullDB.midDrinkChannels", "HoldThePullDB.midDrinkWarning",

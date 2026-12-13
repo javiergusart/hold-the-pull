@@ -117,6 +117,24 @@ test("MEAL-NAME unrelated auras stay quiet with localized meal names", function(
     end
 end)
 
+for _, first in ipairs({ "food", "drink" }) do
+    test("a biscuit still announces when " .. first .. " alerts are off and other buffs drop", function()
+        local w = immediate()
+        w:set(first .. "s", false)
+        w:buffs({ spellId = 1243, name = "Fortitude", auraInstanceID = 1 },
+            { spellId = 17, name = "Shield", auraInstanceID = 2 })
+        expect(w.chat)
+        local biscuit = biscuits[1]
+        local other = first == "food" and "drink" or "food"
+        w:buffs({ spellId = biscuit[first].spellId, name = biscuit[first].name, auraInstanceID = 3 },
+            { spellId = biscuit[other].spellId, name = biscuit[other].name, auraInstanceID = 4 })
+        expect(w.chat, hold)
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
 local function checkRefill(i, draw, localized)
     local w = immediate()
     local id, expires = draw(100000), 10 + draw(60)
@@ -527,4 +545,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 602)
+report("Meal properties", 604)

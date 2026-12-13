@@ -32,6 +32,15 @@ class DocumentationLinks(unittest.TestCase):
         self.assertIn("Break interrupted, back in the fight.", instructions)
         self.assertEqual(instructions, published)
 
+    def test_break_wording(self):
+        for path in ("HoldThePull/Strings.lua", "README.md", "docs/curseforge-description.md"):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn("when combat interrupts your break.", text)
+            self.assertNotIn("move or start casting in combat", text)
+            self.assertNotIn("Food and drink spells don't count", text)
+        for path in ("CHANGELOG.md", "HoldThePull/WhatsNew.lua"):
+            self.assertIn("your drink or food runs out", (ROOT / path).read_text(encoding="utf-8"))
+
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
         self.assertTrue(intro.endswith("\n</p>\n"))

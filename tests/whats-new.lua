@@ -377,6 +377,24 @@ for _, order in ipairs({ "settings first", "automatic notes first", "manual note
     end)
 end
 
+test("Settings and the game menu dismiss automatic notes even after they count as read", function()
+    for _, openMenu in ipairs({
+        function(w) w.api.SlashCmdList.HTP("") end,
+        function(w) w.api.GameMenuFrame:Show() end,
+    }) do
+        for _, manual in ipairs({ true, false }) do
+            local w = upgrade()
+            w:login()
+            w:advance(10.25)
+            assert(w:visible())
+            assertSeen(w, "1.1.0")
+            if manual then w:manual() end
+            openMenu(w)
+            assert(w:visible() == manual)
+        end
+    end
+end)
+
 test("the title bar Close button acknowledges notes the player chose to dismiss", function()
     local w = upgrade()
     w:login()
@@ -808,7 +826,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "New", "Improved", "Fixed")
+    client.expect(headings, "Improved", "Fixed")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -1060,4 +1078,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 48 + readingCases)
+report("What's New", 49 + readingCases)
