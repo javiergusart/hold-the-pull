@@ -3183,7 +3183,7 @@ for _, meal in ipairs({ "drink", "food", "mixed" }) do
                 fullUpdate(w)
                 expect(w.chat, hold)
             end
-            w:advance(0.5)
+            w:nextFrame()
             expect(w.chat, hold, done)
         end
     end)

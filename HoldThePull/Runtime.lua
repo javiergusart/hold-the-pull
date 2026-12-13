@@ -1059,8 +1059,9 @@ local function refillObserved(owner, tracked, readings, visibleIDs, now, event)
             local sample = baseline[kind] or { auras = {} }
             baseline[kind] = sample
             if resourceEvents[event] == kind and maximum == sample.maximum then
-                -- The max event can arrive while the API still returns the old maximum.
+                -- Don't count a change to the limit itself as a refill.
                 sample.maxEventAt = now
+                if current and current == maximum then waitUntil(now) end
             end
             if sample.maxEventAt == now then
                 allFull, allAtCap = false, false
