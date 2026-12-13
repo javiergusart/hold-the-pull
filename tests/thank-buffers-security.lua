@@ -106,12 +106,12 @@ test("a missing source shares the full-name cooldown with a readable unit", func
     local w = world()
     local calls = mockGUIDLookups(w)
     added(w, timedBuff(w, nil, 1243, 20))
-    expect(w.emotes, "THANK Lin Vale-TestRealm")
+    expect(w.emotes, "THANK Lin Vale")
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
 
     w:advance(2)
     applyBuff(w, "target", 21)
-    expect(w.emotes, "THANK Lin Vale-TestRealm")
+    expect(w.emotes, "THANK Lin Vale")
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
 end)
 
@@ -130,11 +130,11 @@ test("a secret source uses the GUID fallback only after combat", function()
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
 end)
 
-test("a live target receives the thank by its realm-qualified player name", function()
+test("Thank Buffers strips the suffix from a live caster's full name", function()
     local w = world()
     w.roster.target = { "Lin Vale-TestRealm" }
     applyBuff(w, "target", 20)
-    expect(w.emotes, "THANK Lin Vale-TestRealm")
+    expect(w.emotes, "THANK Lin Vale")
 end)
 
 test("readable sources use the caster's full name and skip GUID lookups", function()
@@ -214,10 +214,10 @@ end)
 test("caster property uses only full names from eligible identities", function()
     local random = generator()
     local cases = {
-        { name = "player info wins", target = "Lin Vale-TestRealm", primary = "Lin Vale" },
-        { name = "complete suffixed player info", target = "Lin Vale-TestRealm", primary = "Lin Vale-TestRealm" },
+        { name = "player info wins", target = "Lin Vale", primary = "Lin Vale" },
+        { name = "complete suffixed player info", target = "Lin Vale", primary = "Lin Vale-TestRealm" },
         { name = "malformed suffix falls back", target = "Paz Other", primary = "Lin-Bad Realm" },
-        { name = "complete suffixed fallback", target = "Paz Other-TestRealm", fallback = "Paz Other-TestRealm" },
+        { name = "complete suffixed fallback", target = "Paz Other", fallback = "Paz Other-TestRealm" },
         { name = "secret player info falls back", target = "Paz Other", primary = client.secret },
         { name = "throwing player info falls back", target = "Paz Other", throw = true },
         { name = "first name falls back", target = "Paz Other", primary = "Lin" },
@@ -230,7 +230,7 @@ test("caster property uses only full names from eligible identities", function()
         { name = "non-player GUID", isPlayer = false },
         { name = "readable unit wins", unit = "target", target = "Lin Vale" },
         { name = "split suffixes", unit = "target", first = "Lin-FirstRealm",
-            surname = "Vale-SecondRealm", target = "Lin Vale-SecondRealm" },
+            surname = "Vale-SecondRealm", target = "Lin Vale" },
         { name = "secret unit first name", unit = "target", first = client.secret },
         { name = "secret unit surname", unit = "target", surname = client.secret },
         { name = "self unit", unit = "target", self = true },
@@ -269,7 +269,7 @@ test("caster property uses only full names from eligible identities", function()
             local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
             if case.target then
                 expect(w.emotes, "THANK " .. case.target)
-                assert(saved and saved[case.target:match("^[^%-]+"):lower()] == serverNow, case.name)
+                assert(saved and saved[case.target:lower()] == serverNow, case.name)
             else
                 assert(saved == nil, case.name)
             end
@@ -562,7 +562,7 @@ for _, delivery in ipairs({
             local name = first .. " " .. surname
             local fields = { { name }, { first, surname }, { name, "" }, { name, surname },
                 { first }, { name .. "-TestRealm" } }
-            local expected = shape == 5 and {} or { "THANK " .. (shape == 6 and fields[shape][1] or name) }
+            local expected = shape == 5 and {} or { "THANK " .. name }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
             if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end

@@ -1,4 +1,4 @@
--- luacheck: read globals C_Timer.After UNKNOWNOBJECT GetNormalizedRealmName
+-- luacheck: read globals C_Timer.After UNKNOWNOBJECT
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
@@ -87,12 +87,9 @@ local function nameWithoutRealm(raw)
     return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
-local function fullCasterName(raw, realm)
+local function fullCasterName(raw)
     local name = nameWithoutRealm(raw)
-    if not name or not name:find(" ", 1, true) then return end
-    if raw ~= name or not channels.validName(realm) or realm:find("%s")
-        or (GetNormalizedRealmName and realm == GetNormalizedRealmName()) then return raw end
-    return channels.validName(name .. "-" .. realm)
+    if name and name:find(" ", 1, true) then return name end
 end
 
 local function unitCheck(fn, ...)
@@ -122,12 +119,10 @@ local function caster(source)
         local placeholder = UNKNOWNOBJECT
         return nil, raw == nil or (not isSecret(placeholder) and raw == placeholder)
     end
-    if name:find(" ", 1, true) then return raw end
+    if name:find(" ", 1, true) then return name end
     if surname == nil or surname == "" then return nil, true end
-    local family = nameWithoutRealm(surname)
-    if not family then return end
-    local suffix = surname:match("%-.*") or raw:match("%-.*") or ""
-    return channels.validName(name .. " " .. family .. suffix)
+    surname = nameWithoutRealm(surname)
+    if surname then return channels.validName(name .. " " .. surname) end
 end
 
 local function readableGUID(guid)
@@ -171,11 +166,11 @@ local function casterByGUID(id)
         local name, retry = liveCaster(unit)
         if name or not retry then return name end
     end
-    local gotInfo, _, _, _, _, _, raw, realm = pcall(GetPlayerInfoByGUID, guid)
-    local name = gotInfo and fullCasterName(raw, realm)
+    local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
+    local name = gotInfo and fullCasterName(raw)
     if name then return name end
-    local gotName, unitName, unitRealm = pcall(UnitNameFromGUID, guid)
-    if gotName then return fullCasterName(unitName, unitRealm) end
+    local gotName, unitName = pcall(UnitNameFromGUID, guid)
+    if gotName then return fullCasterName(unitName) end
 end
 
 local function ready(key, now)
@@ -284,7 +279,7 @@ local function drain()
 end
 
 local function enqueue(name, expires, now)
-    local key = nameWithoutRealm(name):lower()
+    local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
