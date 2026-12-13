@@ -53,7 +53,16 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## What's new
 
-Version 1.2.2 improves **Thank Buffers**. It skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
+Version 1.2.2 changes when your group sees Done and Interrupted.
+
+- Done now posts when your mana fills or your drink or food runs out, even if you stay seated.
+- Interrupted now posts when your break ends while you're in combat, never while you're still drinking.
+- If group chat is locked, Interrupted waits until you can send messages again.
+- A delayed Done message no longer appears during your next break.
+
+### Extras
+
+**Thank Buffers** skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
 
 ## Feedback, credits, and license
 

@@ -9,7 +9,7 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 local changes = {
     { "Improved",
         "Done now posts when your mana fills or your drink or food runs out, even if you stay seated.",
-        "Interrupted now posts whenever combat ends your break, never while you're still drinking.",
+        "Interrupted now posts when your break ends while you're in combat, never while you're still drinking.",
         "If group chat is locked, Interrupted waits until you can send messages again." },
     { "Fixed",
         "If What's New opens automatically, it closes when you open Settings or the game menu.",
