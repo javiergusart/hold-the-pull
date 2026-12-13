@@ -3580,19 +3580,33 @@ test("party marks use the assigned role of each party token", function()
     assert(markerFor("party2") == nil)
 end)
 
-test("party marks wait until combat ends before touching the compact party frame", function()
-    local w = new({ tankHealerMarks = true })
-    local accessed = false
+test("raid icons follow the current assigned roles of all tanks and healers", function()
+    local w = new()
+    local roles = { raid1 = "TANK", raid2 = "NONE", raid3 = "HEALER", raid19 = "TANK", raid40 = "HEALER" }
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
+    local markerFor = w.addon.partyMarks.markerFor
+    assert(markerFor("raid1", true) == 6 and markerFor("raid19", true) == 6)
+    assert(markerFor("raid3", true) == 4 and markerFor("raid40", true) == 4)
+    assert(markerFor("raid2", true) == nil)
+    roles.raid1, roles.raid3 = roles.raid3, roles.raid1
+    assert(markerFor("raid1", true) == 4 and markerFor("raid3", true) == 6)
+end)
+
+test("party marks and raid icons wait until combat ends before accessing compact frames", function()
+    local w = new({ tankHealerMarks = true, showMarksInRaids = true })
+    local party, raid = false, false
     getmetatable(w.api).__index = function(_, key)
-        if key == "CompactPartyFrame" then accessed = true end
+        if key == "CompactPartyFrame" then party = true end
+        if key == "CompactRaidFrameContainer" then raid = true end
         return _G[key]
     end
     setCombat(w, true)
+    w.group = "RAID"
     w:event("GROUP_ROSTER_UPDATE")
     w:event("PLAYER_ROLES_ASSIGNED")
-    assert(not accessed)
+    assert(not party and not raid)
     setCombat(w, false)
-    assert(accessed)
+    assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 260)
+report("Settings and messaging scenarios", 261)
