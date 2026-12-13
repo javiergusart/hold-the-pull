@@ -118,6 +118,7 @@ local function client(db, change, startup)
         if first and surname and surname ~= "" then return first .. " " .. surname end
         return first
     end
+    w.emotes.unitName = getUnitName
 
     local api = {
         HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
@@ -306,6 +307,13 @@ end
 
 local function expect(actual, ...)
     local expected = { ... }
+    -- Fixtures can identify a recipient by unit. Compare the untouched emote with the player's name.
+    if actual.unitName then
+        for i, line in ipairs(expected) do
+            local unit = line:match("^THANK (%S+)$")
+            if unit then expected[i] = "THANK " .. assert(actual.unitName(unit)) end
+        end
+    end
     scenarioAssert(#actual == #expected, ("expected [%s], got [%s]"):format(
         table.concat(expected, ", "), table.concat(actual, ", ")))
     for index, value in ipairs(expected) do

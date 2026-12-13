@@ -413,7 +413,7 @@ do
         w:advance(2)
         assert(#times == 2 and times[2] - times[1] >= 1)
         table.sort(w.emotes)
-        expect(w.emotes, "THANK focus", "THANK target")
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
     end)
 
     test("Thank Buffers starts the player cooldown only after a successful emote", function()
@@ -437,7 +437,7 @@ do
         assert(#w.emotes == 3)
     end)
 
-    test("Thank Buffers uses the party unit matching the caster GUID or falls back to the full name", function()
+    test("Thank Buffers uses the caster name for GUIDs inside and outside the party", function()
         local w = thankWorld({ thankBuffers = true })
         local api = w.api
         w.playerUnits.party2 = true
@@ -451,10 +451,10 @@ do
         end
         receive(w, timedBuff(w, nil, 1))
         w:advance(2)
-        expect(w.emotes, "THANK party2")
+        expect(w.emotes, "THANK Paz Other")
         receive(w, timedBuff(w, nil, 2))
         w:advance(1)
-        expect(w.emotes, "THANK party2", "THANK Tao East")
+        expect(w.emotes, "THANK Paz Other", "THANK Tao East")
     end)
 
     test("Thank Buffers remembers a still-active buff received over 30 seconds before combat ends", function()

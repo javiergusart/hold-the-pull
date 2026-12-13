@@ -1309,7 +1309,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         buff.spellId, buff.duration, buff.expirationTime = aura.spell, aura.duration, aura.expiration
         w:event("UNIT_AURA", "player", delta)
         local eligible = aura.eligible or (aura.addedOnly and event == "added")
-        local expected = eligible and "THANK buffCaster1" or ""
+        local expected = eligible and "THANK Caster1 Vale" or ""
         check(table.concat(w.emotes) == expected, event .. " / spell " .. tostring(aura.spell))
     end)
 
@@ -1328,7 +1328,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         w:advance(count + 30)
         check(#w.emotes == count, "one thank per eligible caster")
         local expected = {}
-        for index = 1, count do expected["THANK buffCaster" .. index] = true end
+        for index = 1, count do expected["THANK Caster" .. index .. " Vale"] = true end
         for index = 1, count do
             local emote = w.emotes[index]
             check(expected[emote], "unique live target " .. emote)
@@ -1392,7 +1392,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         check(#w.emotes == 0, "wait while " .. field)
         w[field] = nil
         w:event(stop, "player")
-        check(table.concat(w.emotes) == "THANK buffCaster1", "resume after " .. field)
+        check(table.concat(w.emotes) == "THANK Caster1 Vale", "resume after " .. field)
     end
 
     for _, change in ipairs({ -1, 0, 1 }) do
@@ -1406,14 +1406,14 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         local other = addedBuff(w, 2)
         w.auras[2] = other
         w:event("UNIT_AURA", "player", { addedAuras = { other } })
-        check(w.emotes[#w.emotes] == "THANK buffCaster2", "new buff after ordinary update")
+        check(w.emotes[#w.emotes] == "THANK Caster2 Vale", "new buff after ordinary update")
     end
 
     cases({ booleans, { 0, 1, 2, 299, 300, 301 } }, function(result, age)
         local w, _, delta = buffEvent("added")
         local times = recordAttempts(w, result)
         w:event("UNIT_AURA", "player", delta)
-        check(table.concat(w.emotes) == "THANK buffCaster1")
+        check(table.concat(w.emotes) == "THANK Caster1 Vale")
         local saved = w.api.HoldThePullDB.thankBufferServerCooldowns or {}
         check((saved["caster1 vale"] ~= nil) == (result == true), "full name cooldown")
         w:advance(age)
@@ -1427,7 +1427,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         check(times[2] == math.max(age, 1) and (not retry or times[3] == times[2] + 1), "attempt spacing")
         local targets = { w.emotes[2], w.emotes[3] }
         table.sort(targets)
-        local expected = retry and "THANK buffCaster2|THANK buffCaster3" or "THANK buffCaster3"
+        local expected = retry and "THANK Caster1 Lake|THANK Caster1 Vale" or "THANK Caster1 Lake"
         check(#w.emotes == (retry and 3 or 2) and table.concat(targets, "|") == expected, "cooldown at " .. age)
     end)
 end)

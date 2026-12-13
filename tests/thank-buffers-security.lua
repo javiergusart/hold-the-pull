@@ -106,12 +106,12 @@ test("a missing source shares the full-name cooldown with a readable unit", func
     local w = world()
     local calls = mockGUIDLookups(w)
     added(w, timedBuff(w, nil, 1243, 20))
-    expect(w.emotes, "THANK Lin Vale")
+    expect(w.emotes, "THANK Lin Vale-TestRealm")
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
 
     w:advance(2)
     applyBuff(w, "target", 21)
-    expect(w.emotes, "THANK Lin Vale")
+    expect(w.emotes, "THANK Lin Vale-TestRealm")
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID")
 end)
 
@@ -130,15 +130,22 @@ test("a secret source uses the GUID fallback only after combat", function()
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
 end)
 
-test("readable sources use their unit tokens and skip GUID lookups even when their names are unavailable", function()
+test("a live target receives the thank by its realm-qualified player name", function()
+    local w = world()
+    w.roster.target = { "Lin Vale-TestRealm" }
+    applyBuff(w, "target", 20)
+    expect(w.emotes, "THANK Lin Vale-TestRealm")
+end)
+
+test("readable sources use the caster's full name and skip GUID lookups", function()
     local w = world()
     local calls = mockGUIDLookups(w)
     added(w, timedBuff(w, "focus", 1243, 20))
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     w.roster.target = nil
     applyBuff(w, "target", 21)
     w:advance(6)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Paz Other")
     expect(calls)
 end)
 
@@ -207,10 +214,10 @@ end)
 test("caster property uses only full names from eligible identities", function()
     local random = generator()
     local cases = {
-        { name = "player info wins", target = "Lin Vale", primary = "Lin Vale" },
-        { name = "complete suffixed player info", target = "Lin Vale", primary = "Lin Vale-TestRealm" },
+        { name = "player info wins", target = "Lin Vale-TestRealm", primary = "Lin Vale" },
+        { name = "complete suffixed player info", target = "Lin Vale-TestRealm", primary = "Lin Vale-TestRealm" },
         { name = "malformed suffix falls back", target = "Paz Other", primary = "Lin-Bad Realm" },
-        { name = "complete suffixed fallback", target = "Paz Other", fallback = "Paz Other-TestRealm" },
+        { name = "complete suffixed fallback", target = "Paz Other-TestRealm", fallback = "Paz Other-TestRealm" },
         { name = "secret player info falls back", target = "Paz Other", primary = client.secret },
         { name = "throwing player info falls back", target = "Paz Other", throw = true },
         { name = "first name falls back", target = "Paz Other", primary = "Lin" },
@@ -223,7 +230,7 @@ test("caster property uses only full names from eligible identities", function()
         { name = "non-player GUID", isPlayer = false },
         { name = "readable unit wins", unit = "target", target = "Lin Vale" },
         { name = "split suffixes", unit = "target", first = "Lin-FirstRealm",
-            surname = "Vale-SecondRealm", target = "Lin Vale" },
+            surname = "Vale-SecondRealm", target = "Lin Vale-SecondRealm" },
         { name = "secret unit first name", unit = "target", first = client.secret },
         { name = "secret unit surname", unit = "target", surname = client.secret },
         { name = "self unit", unit = "target", self = true },
@@ -261,8 +268,8 @@ test("caster property uses only full names from eligible identities", function()
             assert(#w.emotes == (case.target and 1 or 0), case.name .. ", event mode " .. mode)
             local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
             if case.target then
-                expect(w.emotes, "THANK " .. (case.unit or case.target))
-                assert(saved and saved[case.target:lower()] == serverNow, case.name)
+                expect(w.emotes, "THANK " .. case.target)
+                assert(saved and saved[case.target:match("^[^%-]+"):lower()] == serverNow, case.name)
             else
                 assert(saved == nil, case.name)
             end
@@ -555,7 +562,7 @@ for _, delivery in ipairs({
             local name = first .. " " .. surname
             local fields = { { name }, { first, surname }, { name, "" }, { name, surname },
                 { first }, { name .. "-TestRealm" } }
-            local expected = shape == 5 and {} or { "THANK target" }
+            local expected = shape == 5 and {} or { "THANK " .. (shape == 6 and fields[shape][1] or name) }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
             if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end
@@ -1294,20 +1301,20 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
     added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(2)
     w.roster.focus = { "Lin" }
     applyBuff(w, "focus", 21)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(295)
     applyBuff(w, "target", 11)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(1)
     applyBuff(w, "target", 12)
-    expect(w.emotes, "THANK focus")
+    expect(w.emotes, "THANK Lin West")
     w:advance(1)
     applyBuff(w, "target", 13)
-    expect(w.emotes, "THANK focus", "THANK target")
+    expect(w.emotes, "THANK Lin West", "THANK Lin Vale")
 end)
 
 test("compound surnames retain their full target and cooldown across save formats", function()
@@ -1414,4 +1421,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 70)
+report("Thank Buffers security scenarios", 71)

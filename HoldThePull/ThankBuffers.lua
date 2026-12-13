@@ -1,4 +1,4 @@
--- luacheck: read globals C_Timer.After UNKNOWNOBJECT
+-- luacheck: read globals C_Timer.After UNKNOWNOBJECT GetNormalizedRealmName
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
@@ -87,9 +87,12 @@ local function nameWithoutRealm(raw)
     return channels.validName(raw:match("^([^%-]+)%-[^%s]+$"))
 end
 
-local function fullCasterName(raw)
+local function fullCasterName(raw, realm)
     local name = nameWithoutRealm(raw)
-    if name and name:find(" ", 1, true) then return name end
+    if not name or not name:find(" ", 1, true) then return end
+    if raw ~= name or not channels.validName(realm) or realm:find("%s")
+        or (GetNormalizedRealmName and realm == GetNormalizedRealmName()) then return raw end
+    return channels.validName(name .. "-" .. realm)
 end
 
 local function unitCheck(fn, ...)
@@ -119,10 +122,12 @@ local function caster(source)
         local placeholder = UNKNOWNOBJECT
         return nil, raw == nil or (not isSecret(placeholder) and raw == placeholder)
     end
-    if name:find(" ", 1, true) then return name end
+    if name:find(" ", 1, true) then return raw end
     if surname == nil or surname == "" then return nil, true end
-    surname = nameWithoutRealm(surname)
-    if surname then return channels.validName(name .. " " .. surname) end
+    local family = nameWithoutRealm(surname)
+    if not family then return end
+    local suffix = surname:match("%-.*") or raw:match("%-.*") or ""
+    return channels.validName(name .. " " .. family .. suffix)
 end
 
 local function readableGUID(guid)
@@ -131,8 +136,8 @@ end
 
 local function liveCaster(unit)
     local ok, name, retry = pcall(caster, unit)
-    if ok and name then return name, unit end
-    return nil, nil, not ok or retry
+    if ok then return name, retry end
+    return nil, true
 end
 
 local function unitForGUID(guid)
@@ -163,14 +168,14 @@ local function casterByGUID(id)
 
     local unit = unitForGUID(guid)
     if unit then
-        local name, token, retry = liveCaster(unit)
-        if name or not retry then return name, token end
+        local name, retry = liveCaster(unit)
+        if name or not retry then return name end
     end
-    local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
-    local name = gotInfo and fullCasterName(raw)
+    local gotInfo, _, _, _, _, _, raw, realm = pcall(GetPlayerInfoByGUID, guid)
+    local name = gotInfo and fullCasterName(raw, realm)
     if name then return name end
-    local gotName, unitName = pcall(UnitNameFromGUID, guid)
-    if gotName then return fullCasterName(unitName) end
+    local gotName, unitName, unitRealm = pcall(UnitNameFromGUID, guid)
+    if gotName then return fullCasterName(unitName, unitRealm) end
 end
 
 local function ready(key, now)
@@ -235,8 +240,8 @@ local function pruneCooldowns(now, serverNow)
     end
 end
 
-local function thank(key, target, now)
-    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", target)
+local function thank(key, name, now)
+    local ok, sent = pcall(C_ChatInfo.PerformEmote, "THANK", name)
     if not ok or isSecret(sent) or sent ~= true then return end
     local serverNow = GetServerTime()
     if now >= nextCooldownExpiry or serverNow >= nextServerExpiry then pruneCooldowns(now, serverNow) end
@@ -273,23 +278,20 @@ local function drain()
         local entry = table.remove(queue, 1)
         queued[entry.key] = nil
         if (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
-            local unit = entry.unit
-            if unit and liveCaster(unit) ~= entry.name then unit = nil end
             nextAttempt = now + 1
-            thank(entry.key, unit or entry.name, now)
+            thank(entry.key, entry.name, now)
         end
     end
 end
 
-local function enqueue(name, unit, expires, now)
-    local key = name:lower()
+local function enqueue(name, expires, now)
+    local key = nameWithoutRealm(name):lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
         entry = { key = key, name = name, expires = expires }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.unit = unit or entry.unit
     entry.expires = math.max(entry.expires, expires)
 end
 
@@ -339,20 +341,20 @@ local function inspect(aura, id, snapshot, now, retrying)
     if not primed or (previous and expires <= previous) then return true end
 
     local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
-    local name, unit, retry
+    local name, retry
     if source == nil and not failed then
-        name, unit = casterByGUID(id)
+        name = casterByGUID(id)
         retry = not name and (hiddenSource or not retrying)
     elseif failed then
         retry = true
     elseif type(source) == "string" and source ~= "" then
-        name, unit, retry = liveCaster(source)
+        name, retry = liveCaster(source)
     end
     if retry then
         snapshot[id] = previous
         return false
     end
-    if name then enqueue(name, unit, expires, now) end
+    if name then enqueue(name, expires, now) end
     return true
 end
 
