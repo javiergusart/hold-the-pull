@@ -1,5 +1,5 @@
 local _, addon = ...
-local markers = { TANK = 6, HEALER = 4 }
+local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local buttons, clicked = {}, {}
 local watching, raidLayer
@@ -11,7 +11,8 @@ local function markerFor(unit, raid)
     elseif unit ~= "player" and not unit:match("^party[1-4]$") then
         return
     end
-    return markers[UnitGroupRolesAssigned(unit)]
+    local key = markerKeys[UnitGroupRolesAssigned(unit)]
+    return key and HoldThePullDB[key]
 end
 
 local function updateRaidIcon(member)
@@ -75,7 +76,7 @@ local function createButton(member)
     button.glow = glow
     button:SetScript("PostClick", function(self)
         if addon.access.inCombat() then return end
-        clicked[self:GetAttribute("unit")] = true
+        clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
         glow:Hide()
         if not HoldThePullDB.keepMarkIcons then self:Hide() end
     end)
@@ -100,7 +101,8 @@ local function sync()
     for _, member in ipairs(party.memberUnitFrames) do
         local button, unit = buttons[member], member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        if marker and (db.keepMarkIcons or not clicked[unit]) then
+        local pending = clicked[unit] ~= marker
+        if marker and (db.keepMarkIcons or pending) then
             if not button then
                 button = createButton(member)
                 buttons[member] = button
@@ -108,7 +110,7 @@ local function sync()
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
             button:SetNormalTexture(iconPath .. marker)
-            button.glow:SetShown(not clicked[unit])
+            button.glow:SetShown(pending)
             button:Show()
         elseif button then
             button:Hide()
@@ -122,4 +124,4 @@ local function update(reset)
     syncRaid()
 end
 
-addon.partyMarks = { update = update, markerFor = markerFor }
+addon.partyMarks = { update = update, markerFor = markerFor, iconPath = iconPath }

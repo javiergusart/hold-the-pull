@@ -3,6 +3,7 @@ local strings, access = addon.strings, addon.access
 local L, isSecret = strings.enUS, addon.isSecret
 
 local registered = {}
+local markerSettings = { tankMarker = true, healerMarker = true }
 local legacyHeal
 
 local function resolveLegacyHeal(spell)
@@ -26,7 +27,9 @@ local function load()
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
-            if type(default) == "boolean" and key ~= "minimap" and type(db[key]) ~= "boolean" then
+            if markerSettings[key] then
+                if not addon.isPositiveInteger(db[key]) or db[key] > 8 then db[key] = default end
+            elseif type(default) == "boolean" and key ~= "minimap" and type(db[key]) ~= "boolean" then
                 db[key] = default
             end
         end
@@ -66,7 +69,7 @@ local function load()
 end
 
 local function changed(key)
-    if key == "keepMarkIcons" or key == "showMarksInRaids" then
+    if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
         addon.partyMarks.update()
         return
     end
@@ -150,6 +153,15 @@ local function spellChoices()
     return container:GetData()
 end
 
+local function markerChoices()
+    local container = Settings.CreateControlTextContainer()
+    for index = 1, 8 do
+        local icon = "|T" .. addon.partyMarks.iconPath .. index .. ":16|t"
+        container:Add(index, icon .. " " .. _G["RAID_TARGET_" .. index])
+    end
+    return container:GetData()
+end
+
 local function registerControl(category, layout, key, default, label, tooltip)
     local variable = "HoldThePull" .. key:sub(1, 1):upper() .. key:sub(2)
     local setting
@@ -170,6 +182,8 @@ local function registerControl(category, layout, key, default, label, tooltip)
         return Settings.CreateSlider(category, setting, slider, tooltip), setting
     elseif key == "heal" then
         return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
+    elseif markerSettings[key] then
+        return Settings.CreateDropdown(category, setting, markerChoices, tooltip), setting
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
@@ -201,7 +215,7 @@ local function linkControls(rows)
     link("drinks", { "manaPercent", "needMana", "heal" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
-    link("tankHealerMarks", { "keepMarkIcons", "showMarksInRaids" })
+    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
     link("showBanners", { "bannerCountdown" }, function() return registered.sendBanner:GetValue() end)

@@ -109,6 +109,8 @@ enUS.sections = {
         { "tankHealerMarks", false, "Tank & Healer Marks",
             "With raid-style party frames and assigned roles, click the glowing blue square to mark a tank"
                 .. " or the green triangle to mark a healer. The icon hides after you click it." },
+        { "tankMarker", 6, "Tank Marker", "Choose the marker for tanks. The default is Square." },
+        { "healerMarker", 4, "Healer Marker", "Choose the marker for healers. The default is Triangle." },
         { "keepMarkIcons", false, "Keep Icons Showing",
             "Keep the icon visible after you click it. It stops glowing until the group or roles change." },
         { "showMarksInRaids", false, "Show in Raids",
