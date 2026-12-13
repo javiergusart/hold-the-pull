@@ -1165,7 +1165,48 @@ test("restriction recovery compares active buffs with the last readable snapshot
     expect(w.emotes, "THANK target", "THANK focus", "THANK party1")
 end)
 
-test("unchanged updates after cooldown are silent until expiration increases", function()
+for _, change in ipairs({ "a changed instance ID", "expiration drift", "both changes" }) do
+    test("a continuous buff stays silent after cooldown despite " .. change, function()
+        for _, event in ipairs({ "updated", "full", "combat" }) do
+            local w = world()
+            local aura = timedBuff(w, "target", 1243, 10)
+            aura.duration, aura.expirationTime = 3600, 3600
+            added(w, aura)
+            if event == "combat" then combat(w, true) end
+            w:advance(301)
+            if change ~= "expiration drift" then aura.auraInstanceID = 11 end
+            if change ~= "a changed instance ID" then aura.expirationTime = 3600.01 end
+            if event == "updated" then
+                updated(w, aura.auraInstanceID)
+            elseif event == "full" then
+                w:buffs(aura)
+            else
+                combat(w, false)
+            end
+            w:advance(2)
+            expect(w.emotes, "THANK target")
+            w:buffs(aura, timedBuff(w, "focus", 1243, 20))
+            w:advance(2)
+            expect(w.emotes, "THANK target", "THANK focus")
+        end
+    end)
+end
+
+test("an observed removal rearms the same spell and caster", function()
+    local w = world()
+    local aura = timedBuff(w, "target", 1243, 10)
+    aura.duration, aura.expirationTime = 3600, 3600
+    added(w, aura)
+    w:advance(301)
+    w.auras = {}
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 11 } })
+    local replacement = timedBuff(w, "target", 1243, 12)
+    w:advance(1)
+    w:buffs(replacement)
+    expect(w.emotes, "THANK target", "THANK target")
+end)
+
+test("unchanged updates after cooldown are silent until the buffs refresh", function()
     local w = world()
     local times = recordAttemptTimes(w)
     local lin, paz, tao = threeCasters(w)
@@ -1498,4 +1539,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 74)
+report("Thank Buffers security scenarios", 78)

@@ -304,7 +304,7 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- The last readable expiration for each active aura is the pre-combat baseline.
+-- Instance IDs associate events with slots only within the current scan.
 local known, primed = {}, false
 local retryTimer
 local rescan
@@ -359,10 +359,6 @@ local function inspect(aura, id, snapshot, now, event)
     elseif duration < 30 or expires <= now then
         return true
     end
-    local previous = known[id]
-    snapshot[id] = expires
-    if event ~= "added" and (not primed or (previous and expires <= previous)) then return true end
-
     local source, hiddenSource, failed = readAuraField(aura, "sourceUnit")
     local name, unit, retry
     if source == nil and not failed then
@@ -373,11 +369,17 @@ local function inspect(aura, id, snapshot, now, event)
     elseif type(source) == "string" and source ~= "" then
         name, unit, retry = liveCaster(source)
     end
-    if retry then
-        snapshot[id] = previous
-        return false
+    if retry then return false end
+    if name then
+        local key = spell .. ":" .. name:lower()
+        local previous = known[key]
+        local full = duration > 0 and expires >= now + duration
+        snapshot[key] = { observed = now, full = full }
+        local refreshed = full and previous and (not previous.full or previous.observed < now)
+        if event == "added" or (primed and (not previous or refreshed)) then
+            enqueue(name, unit, expires, now)
+        end
     end
-    if name then enqueue(name, unit, expires, now) end
     return true
 end
 
@@ -407,7 +409,7 @@ function rescan(deadline)
     if complete then
         known, primed, retryTimer = snapshot, true, nil
     else
-        for id, expires in pairs(snapshot) do known[id] = expires end
+        for key, buff in pairs(snapshot) do known[key] = buff end
         retry(deadline)
     end
     drain()
@@ -424,11 +426,6 @@ local function onAura(info, inCombat)
         return rescan()
     end
     local now = GetTime()
-    if removed then
-        for _, id in ipairs(removed) do
-            if readableID(id) then known[id] = nil end
-        end
-    end
     local byID, _, complete = activeAuras()
     if added then
         for _, aura in ipairs(added) do
@@ -442,7 +439,7 @@ local function onAura(info, inCombat)
             if not readableID(id) or not byID[id] or not inspect(byID[id], id, known, now) then retry() end
         end
     end
-    if not primed then return rescan() end
+    if not primed or (removed and #removed > 0) then return rescan() end
     drain()
 end
 

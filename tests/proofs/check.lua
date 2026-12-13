@@ -10,7 +10,7 @@ local expectedChecks = {
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 444, C6 = 800, C7 = 192,
     A1 = 432, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
-    T1 = 1828,
+    T1 = 1830,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1398,14 +1398,15 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         check(table.concat(w.emotes) == "THANK buffCaster1", "resume after " .. field)
     end
 
-    for _, change in ipairs({ -1, 0, 1 }) do
+    for _, change in ipairs({ -1, 0, 1, "refresh" }) do
         local w, buff, delta = buffEvent("added")
         w:event("UNIT_AURA", "player", delta)
         w:advance(301)
-        buff.expirationTime = buff.expirationTime + change
+        local refreshed = change == "refresh"
+        buff.expirationTime = refreshed and w.now + buff.duration or buff.expirationTime + change
         w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 1 } })
         w:advance(1)
-        check(#w.emotes == (change > 0 and 2 or 1), "expiration change " .. change)
+        check(#w.emotes == (refreshed and 2 or 1), "expiration change " .. change)
         local other = addedBuff(w, 2)
         w.auras[2] = other
         w:event("UNIT_AURA", "player", { addedAuras = { other } })
