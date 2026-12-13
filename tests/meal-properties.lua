@@ -487,7 +487,7 @@ property("MEAL-REMOVAL", 96, function(i, draw)
     auras[count + 1] = shield
     w:buffs(unpack(auras))
     w:nextFrame()
-    w:power(secret)
+    w.locked = true
     w.auras, w.secretIndex = { shield }, 1
     if draw(2) == 1 then ids[1], ids[count] = ids[count], ids[1] end
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = ids })
@@ -500,6 +500,7 @@ property("MEAL-REMOVAL", 96, function(i, draw)
     end
     local restricted = auras[draw(count)].spellId
     w.secretSpells[restricted] = true
+    w.locked = false
     w:power(draw(50))
     w.secretIndex = nil
     w:buffs(shield)

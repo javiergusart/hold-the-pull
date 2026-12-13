@@ -949,12 +949,12 @@ test("combat, unreadable resources, and an obscured Food sample preserve the Hol
     end
 end)
 
-test("unknown mana can start a drink and delays Done until mana becomes readable", function()
+test("unknown mana allows Hold and Done when the drink ends", function()
     local w = new(nil, function(clientWorld) clientWorld.mana = secret end)
     w:buffs(w:drink(1, 20))
     expect(w.chat, partyHold)
     clearAurasNextFrame(w)
-    expect(w.chat, partyHold)
+    expect(w.chat, partyHold, partyDone)
     w:power(40)
     expect(w.chat, partyHold, partyDone)
 end)
@@ -1648,7 +1648,7 @@ test("unlock skips a full drink and still announces a drink with unreadable mana
             expect(w.chat, partyHold)
             assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
             w:buffs()
-            expect(w.chat, partyHold)
+            expect(w.chat, partyHold, partyDone)
             w:power(40)
             expect(w.chat, partyHold, partyDone)
         end
@@ -4910,7 +4910,7 @@ for _, legacy in ipairs({ "mixed pending drink", "untyped finished" }) do
         end)
         for _ = 1, draw(3) do
             w:power(pending and secret or 0)
-            expect(w.chat)
+            expect(w.chat, partyDone)
         end
         if not pending then w.manaMax = 0 end
         w:power(pending and draw(99) or 0)
@@ -4925,7 +4925,7 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     w:buffs(w:drink(71), w:food(72))
     expect(w.chat, partyHold)
     w:nextFrame()
-    w:power(secret)
+    w.locked = true
     w.auras, w.secretIndex = { { name = "Shield", spellId = 17, auraInstanceID = 73 } }, 1
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
     expect(w.chat, partyHold)
@@ -4933,7 +4933,7 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
         world.reloading, world.auras, world.secretIndex, world.mana = true, w.auras, 1, secret
         world.serverNow = w.serverNow
     end)
-    expect(reloaded.chat)
+    expect(reloaded.chat, partyDone)
     reloaded:power(25)
     expect(reloaded.chat, partyDone)
 

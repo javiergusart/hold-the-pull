@@ -5,6 +5,10 @@ local actions = { "lose aura", "scan", "other unit", "leave", "join A", "join B"
     "open", "chat", "zone", "route", "aura", "mana" }
 local gates = { open = true, chat = true, zone = true, route = true, aura = true, mana = true }
 
+local function canFinish(gate)
+    return gate == "open" or gate == "mana"
+end
+
 -- One drink, one ordinary-chat Hold, two named parties on the same channel. A change in
 -- a client reading and the registered event that observes it are separate transitions.
 local function step(s, action)
@@ -26,7 +30,7 @@ local function step(s, action)
         if phase ~= "gone" or gate ~= "chat" then return end
         phase = "expired"
     end
-    if observe and phase == "gone" and home == "A" and gate == "open" then phase = "done" end
+    if observe and phase == "gone" and home == "A" and canFinish(gate) then phase = "done" end
     return { phase = phase, home = home, gate = gate }
 end
 
@@ -59,7 +63,8 @@ local function apply(w, before, action)
         w:advance(1)
         w:event("UNIT_AURA", "player", { isFullUpdate = true })
     elseif action == "other unit" then
-        w:advance(1)
+        -- Isolate this event from the timer that rescans when mana becomes unreadable.
+        if before.gate ~= "mana" then w:advance(1) end
         w:event("UNIT_AURA", "party1", { isFullUpdate = true })
     elseif action == "leave" then
         w.group = nil
@@ -162,14 +167,14 @@ for _, s in ipairs(states) do
     end
     -- If loss, readable inputs and return to A persist, a fair scan discharges
     -- every outstanding obligation. Every edge preserves both terminal outcomes.
-    if s.phase == "gone" and s.gate == "open" and s.home == "A" then
+    if s.phase == "gone" and canFinish(s.gate) and s.home == "A" then
         assert(s.edges.scan.phase == "done")
         opportunities = opportunities + 1
     end
     for _, nextState in pairs(s.edges) do
         if s.phase == "done" or s.phase == "expired" then assert(nextState.phase == s.phase) end
         if nextState.phase == "done" and s.phase ~= "done" then
-            assert(s.phase == "gone" and nextState.home == "A" and nextState.gate == "open")
+            assert(s.phase == "gone" and nextState.home == "A" and canFinish(nextState.gate))
         end
     end
 end
