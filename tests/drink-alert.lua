@@ -105,7 +105,7 @@ test("chat unlocking at full mana retires the drink before its first Hold", func
     expect(w.chat, partyHold, partyDone)
 end)
 
-test("full mana retires a Drink after its banner was throttled", function()
+test("a throttled banner retries next frame only if the Drink is still eligible", function()
     local w = immediate({ partyChat = false })
     local attempts = 0
     w.markerFailure = function()
@@ -118,7 +118,7 @@ test("full mana retires a Drink after its banner was throttled", function()
 
     w:power(100)
     w:power(25)
-    w:advance(1)
+    w:nextFrame()
     expect(w.markers)
     assert(attempts == 1, "the retired drink retried its Hold")
 
@@ -131,8 +131,19 @@ test("full mana retires a Drink after its banner was throttled", function()
     w:buffs(drink)
     expect(w.markers)
     w:buffs()
+    local retry = client.captureSends(w, { 3 })
     w:buffs(w:drink(2))
-    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    local payload = assert(retry[1])
+    assert(payload:match("^PARTY D3:%x+:0$"))
+    expect(retry, payload)
+    expect(w.markers)
+    local sentAt = w.now
+    w:nextFrame()
+    expect(retry, payload, payload)
+    expect(retry.times, sentAt, w.now)
+    expect(w.markers, payload)
+    w:advance(1)
+    expect(retry, payload, payload)
 end)
 
 test("a known-full unannounced Drink stays retired with newly unreadable mana", function()
@@ -799,6 +810,14 @@ test("natural expiry and early loss finish immediately, but remaining Food keeps
     w:buffs()
     expect(w.chat, partyHold, partyDone)
     expect(w.chatTimes, 0, 2)
+
+    w = new()
+    w:buffs(w:drink(1, 5))
+    w:buffs()
+    expect(w.chat, partyHold)
+    w:nextFrame()
+    expect(w.chat, partyHold, partyDone)
+    expect(w.chatTimes, 0, w.now)
 end)
 
 test("reload delivers a blocked natural finish once as soon as chat is available", function()
@@ -4553,28 +4572,29 @@ end)
 
 test("a health gain after Food expires cannot announce a first Hold", function()
     local w = new()
+    w.locked = true
     w:buffs(w:food(21, 1))
-    healthAfter(w, 1.01, 82)
+    w:advance(1.01)
+    w.locked = false
+    w:heal(82)
     expectQuiet(w)
 end)
 
 test("Food refreshed past its original expiry can supply a timely estimate", function()
     for _, secondAt in ipairs({ 0.875, 1.125 }) do
         local w = new()
+        w.locked = true
         local food = w:food(21, 0.375)
         w:buffs(food)
         food.expires = 10
         healthAfter(w, 0.5, 82)
         expectQuiet(w)
-        if secondAt > 1 then
-            w:advance(0.5)
-            expect(w.chat, partyHold)
-        end
+        w.locked = false
         healthAfter(w, secondAt - w.now, 84)
         local expected = secondAt < 1 and partyHold .. " (ready in about 3s)" or partyHold
         local seconds = secondAt < 1 and 3 or 0
         expect(w.chat, expected)
-        expect(w.chatTimes, math.min(1, secondAt))
+        expect(w.chatTimes, secondAt)
         assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:" .. seconds .. "$"))
     end
 end)
@@ -4588,6 +4608,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     }) do
         test(route .. " times only qualifying auras with " .. scenario.name, function()
             local w = new({ partyChat = false, raidChat = false }, function(world) world.group = route end)
+            w.locked = true
             local first, second, food = w:drink(81, 4), w:drink(82, 40), w:food(83, 8)
             local mixed = scenario.name == "mixed Food and Drink"
             if scenario.name == "two qualified Drinks" then
@@ -4608,6 +4629,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             else
                 w:buffs(first, second)
             end
+            w.locked = false
             manaAfter(w, 0.125, 62)
             local peer = markerRecipient(route)
             local relayed = relayMarkers(w, peer, w.now, 0)
@@ -4648,10 +4670,12 @@ test("Time to Full uses the drink's unrounded projection before adding a chat es
             { mana = 46, expires = 7.625, chatSeconds = 7 },
         }) do
             local w = new({ bannerCountdown = bannerCountdown }, function(world) world.mana = case.mana - 10 end)
+            w.locked = true
             w:buffs(w:drink(1, case.expires))
             manaAfter(w, 0.25, case.mana - 5)
             expectQuiet(w)
             expect(w.warnings)
+            w.locked = false
             manaAfter(w, 0.625, case.mana)
             local suffix = case.chatSeconds and (" (ready in about %ds)"):format(case.chatSeconds) or ""
             expect(w.chat, partyHold .. suffix)
@@ -4668,6 +4692,7 @@ end)
 test("Time to Full requires both resources to reach full on a mixed meal", function()
     for _, limited in ipairs({ "drink", "food", "neither", "already full" }) do
         local w = new(nil, function(world) world.mana = 40 end)
+        w.locked = true
         local drink = w:drink(1, limited == "drink" and 7 or 20)
         local food = w:food(2, (limited == "food" or limited == "already full") and 1.875 or 20)
         w:buffs(drink, food)
@@ -4675,6 +4700,7 @@ test("Time to Full requires both resources to reach full on a mixed meal", funct
         manaAfter(w, 0.125, 45)
         healthAfter(w, 0.5, limited == "already full" and 100 or 90)
         expectQuiet(w)
+        w.locked = false
         manaAfter(w, 0.125, 50)
         local reachesFull = limited == "neither" or limited == "already full"
         expect(w.chat, partyHold .. (reachesFull and " (ready in about 6s)" or ""))
@@ -4737,16 +4763,22 @@ for _, case in ipairs({
     { name = "instance text", group = "INSTANCE_CHAT", prefix = "INSTANCE_CHAT" },
     { name = "native warning", group = "RAID", prefix = "RAID_WARNING" },
 }) do
-    test(case.name .. " with chat ETA enabled waits for measured gains", function()
-        local w = new({ raidWarning = case.prefix == "RAID_WARNING", raidChat = case.prefix == "RAID",
-            sendBanner = false, bannerCountdown = false },
-            function(world) world.group, world.leader = case.group, true end)
-        w:buffs(w:drink(1, 60))
-        manaAfter(w, 0.25, 30)
-        expect(w.chat)
-        manaAfter(w, 0.625, 35)
-        expect(w.chat, case.prefix .. " " .. hold .. " (ready in about 8s)")
-        expect(w.markers)
+    test(case.name .. " uses gains only when already available at the first eligible event", function()
+        for _, locked in ipairs({ false, true }) do
+            local w = new({ raidWarning = case.prefix == "RAID_WARNING", raidChat = case.prefix == "RAID",
+                sendBanner = false, bannerCountdown = false },
+                function(world) world.group, world.leader = case.group, true end)
+            w.locked = locked
+            w:buffs(w:drink(1, 60))
+            local message = case.prefix .. " " .. hold
+            if locked then expectQuiet(w) else expect(w.chat, message) end
+            manaAfter(w, 0.25, 30)
+            w.locked = false
+            manaAfter(w, 0.625, 35)
+            expect(w.chat, message .. (locked and " (ready in about 8s)" or ""))
+            expect(w.chatTimes, locked and 0.875 or 0)
+            expect(w.markers)
+        end
     end)
 end
 
@@ -4778,9 +4810,11 @@ test("a raid member's fallback banner uses its own ETA", function()
     local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
         world.group = "RAID"
     end)
+    w.locked = true
     w:buffs(w:drink(1, 60))
     manaAfter(w, 0.25, 30)
     expect(w.markers)
+    w.locked = false
     manaAfter(w, 0.5, 35)
     local id = assert(w.markers[1]:match("^RAID D3:(%x+):7$"))
     clearAurasNextFrame(w)
@@ -4788,16 +4822,18 @@ test("a raid member's fallback banner uses its own ETA", function()
     expect(w.chat)
 end)
 
-test("promotion allows a native Hold while the fallback banner waits for an ETA", function()
+test("promotion allows a native Hold when chat unlocks", function()
     local w = new({ raidWarning = true, raidChat = false, chatTime = false }, function(world)
         world.group = "RAID"
     end)
+    w.locked = true
     local drink = w:drink(1, 60)
     w:buffs(drink)
     expect(w.chat)
     expect(w.markers)
     w:advance(0.25)
     w.assist = true
+    w.locked = false
     w:event("GROUP_ROSTER_UPDATE")
     w:buffs(drink)
     expect(w.chat, "RAID_WARNING " .. hold)
@@ -4922,25 +4958,29 @@ for _, id in ipairs({ 2, 3 }) do
         w:buffs(w:drink(2, 2))
         manaAfter(w, 0.25, 30)
         w:advance(1)
-        w.auras, w.locked = { w:drink(id, 40) }, false
+        w.auras = { w:drink(id, 40) }
         w:power(35)
         manaAfter(w, 0.25, 40)
         w:advance(0.5)
         assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+        w.locked = false
         w:power(45)
         assert(w.chat[#w.chat] == partyHold .. " (ready in about 6s)")
         assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:6$"))
     end)
 end
 
-test("a Drink refreshed before expiry keeps its initial sampling deadline", function()
+test("refreshing a Drink does not extend the window for measuring gains during lockdown", function()
     local w = new()
+    w.locked = true
     w:buffs(w:drink(1, 2))
     manaAfter(w, 0.75, 30)
     w:buffs(w:drink(1, 40))
-    w:advance(0.24)
-    expect(w.chat)
-    w:advance(0.01)
+    w:advance(0.375)
+    expectQuiet(w)
+    w.locked = false
+    w:power(35)
+    expect(w.chatTimes, 1.125)
     expect(w.chat, partyHold)
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
 end)
@@ -4970,11 +5010,11 @@ for _, scenario in ipairs({
         local cap = 40 + draw(15)
         w:event("LOADING_SCREEN_ENABLED")
         w:advance(scenario.delay)
-        w.auras, w.locked = { w:drink(2, cap) }, false
+        w.auras = { w:drink(2, cap) }
         if scenario.hiddenZone then w.zone = secret end
         w:event("LOADING_SCREEN_DISABLED")
         w:advance(scenario.hiddenZone and 0.5 or 0.125)
-        w.zone = "none"
+        w.zone, w.locked = "none", false
         local gainAt = w.now
         w:power(61)
         w:advance(3)
@@ -5264,14 +5304,16 @@ test("enabling ordinary raid chat during lockdown makes it the preferred Done ro
 end)
 
 
-test("opting into raid warnings can send Hold while the fallback banner waits for an ETA", function()
+test("opting into raid warnings during lockdown sends a native Hold when chat unlocks", function()
     local w = new({ raidWarning = false, raidChat = false, chatTime = false }, function(world)
         world.group, world.assist = "RAID", true
     end)
+    w.locked = true
     w:buffs(w:drink(1, 60))
     w:advance(0.5)
     expectQuiet(w)
     w:set("raidWarning", true)
+    w.locked = false
     w:power(30)
     expect(w.chat, "RAID_WARNING " .. hold)
     w:advance(0.5)
@@ -5291,6 +5333,7 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
                 local w = new(nil, function(world)
                     world.mana, world.health = 10 + draw(30), 10 + draw(30)
                 end)
+                w.locked = true
                 local secondAt, gain = 0.75, 4
                 local manaMissing, healthMissing = 32 + draw(7), 16
                 local manaETA, healthETA = manaMissing / 8, healthMissing / 8
@@ -5302,6 +5345,7 @@ for _, limiting in ipairs({ "Drink", "Food" }) do
                 w:heal(100 - healthMissing - gain)
                 healthAfter(w, 0.5, 100 - healthMissing)
                 expectQuiet(w)
+                w.locked = false
                 w:power(100 - manaMissing, powerEvent)
 
                 local rounded = math.floor(manaETA + 0.5)
