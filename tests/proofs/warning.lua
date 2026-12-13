@@ -137,7 +137,11 @@ local function reload(w, configure)
     w:event("PLAYER_LOGOUT")
     return new(client.copySave(w.api.HoldThePullDB), function(loaded)
         loaded.reloading, loaded.serverNow, loaded.now = true, w.serverNow, 1000
-        loaded.group, loaded.leader, loaded.auras, loaded.mana = w.group, w.leader, w.auras, w.mana
+        loaded.group, loaded.leader, loaded.mana = w.group, w.leader, w.mana
+        loaded.auras = client.copySave(w.auras)
+        for _, aura in ipairs(loaded.auras) do
+            if aura.expires then aura.expires = loaded.now + (aura.expires - w.now) end
+        end
         if configure then configure(loaded) end
     end)
 end
