@@ -81,6 +81,7 @@ When you update, chat lines that match an old default switch to the new wording.
 | Chat | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break normally. |
 | Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when a fight interrupts your break. |
 | Banners | **Send Banner to Group** | On | Shows your banner to groupmates who use the addon. |
+| Banners | **Show My Own Banner** | On | Shows your own break banner in a regular party when **Send Banner to Group** is on. |
 | Banners | **Show Banners From Others** | On | Shows banners from groupmates. |
 | Banners | **Banner Countdown** | On | Shows the estimated wait on the banner. The number stays the same. |
 | Banners | **Play Sound With Banner** | On | Plays a sound when a new break banner appears. |

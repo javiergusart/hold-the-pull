@@ -78,7 +78,8 @@ test("native settings are in their approved sections with their labels and defau
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
-        { "sendBanner", "Send Banner to Group", true }, { "showBanners", "Show Banners From Others", true },
+        { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
+        { "showBanners", "Show Banners From Others", true },
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
@@ -97,8 +98,8 @@ test("native settings are in their approved sections with their labels and defau
         "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line",
-        "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
-        "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
+        "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others", "Banner Countdown",
+        "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
         "[Extras]", "Thank Buffers")
     local count = 0
@@ -1005,6 +1006,16 @@ for _, suffix in ipairs({
     upgradeCases(message, message, suffix)
 end
 
+test("Show My Own Banner starts on after a v1.2.2 upgrade and remembers off after reload", function()
+    local w = new({ lastSeenVersion = "1.2.2", upgradedChatDefaults = true, announceInterrupted = true,
+        sendBanner = true, showBanners = false, sound = false })
+    assert(w.option.settings.showOwnBanner:GetValue() == true)
+    w:set("showOwnBanner", false)
+    local options = reloadUpgrade(w).option.settings
+    assert(options.showOwnBanner:GetValue() == false)
+    assert(options.sendBanner:GetValue() and not options.showBanners:GetValue() and not options.sound:GetValue())
+end)
+
 test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", function()
     local saved = {
         enabled = false, showWhatsNew = false, drinks = false, foods = false, ready = false,
@@ -1020,6 +1031,8 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
         for key, setting in pairs(w.option.settings) do
             if key == "minimap" then
                 assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
+            elseif key == "showOwnBanner" then
+                assert(setting:GetValue() == true)
             else
                 assert(setting:GetValue() == saved[key], key)
             end
@@ -1220,7 +1233,7 @@ for _, sound in ipairs({ false, true }) do
     test("a8832e6 local previews follow raid-warning color and sound=" .. tostring(sound), function()
         local random = generator()
         local r, g, b = random(255) / 255, random(255) / 255, random(255) / 255
-        local w = new({ sound = sound, openWorld = false }, function(world)
+        local w = new({ sound = sound, openWorld = false, showOwnBanner = false }, function(world)
             world.group = nil
             world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
             world.api.RaidWarningUtil.AddMessage = function(message, color)
@@ -2446,6 +2459,28 @@ test("the lead-or-assist setting falls back to ordinary raid chat for members", 
     end
 end)
 
+test("Show My Own Banner off keeps group delivery and incoming banners", function()
+    local sender = new()
+    sender:set("showOwnBanner", false)
+    sender:buffs(sender:drink())
+    local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
+    sender:receive(start, "Mira")
+    expect(sender.warnings)
+    expect(sender.sounds)
+    expect(sender.chat, "PARTY " .. hold)
+
+    local peer = new(nil, function(w)
+        w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    peer:receive(start, "Mira")
+    expect(peer.warnings, "Hold the pull, Mira is eating/drinking.")
+    expect(peer.sounds, 8959)
+
+    sender:receive("D3:a1:0", "Lin")
+    expect(sender.warnings, "Hold the pull, Lin is eating/drinking.")
+    expect(sender.sounds, 8959)
+end)
+
 test("the PARTY sender banner follows Send Banner to Group", function()
     local warning = "Hold the pull, Mira is eating/drinking."
     local sender = new({ partyChat = false, showBanners = false })
@@ -3458,4 +3493,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 252)
+report("Settings and messaging scenarios", 254)

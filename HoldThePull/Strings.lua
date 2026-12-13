@@ -82,9 +82,10 @@ enUS.sections = {
     { name = "Banners", preview = true,
         { "sendBanner", true, "Send Banner to Group",
             "Send a banner to players who use Hold the Pull. Inside an instance, banners go to your instance group"
-                .. " if you have one. Otherwise, they go to your regular party or raid."
-                .. " With Send Banner to Group on, you see your own banner when you announce a break"
-                .. " in a regular party." },
+                .. " if you have one. Otherwise, they go to your regular party or raid." },
+        { "showOwnBanner", true, "Show My Own Banner",
+            "Show your own break banner in a regular party when Send Banner to Group is on."
+                .. " Turn this off to hide the banner and mute its sound for you only." },
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
         { "bannerCountdown", true, "Banner Countdown",
