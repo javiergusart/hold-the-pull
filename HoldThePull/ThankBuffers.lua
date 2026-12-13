@@ -416,7 +416,7 @@ function rescan(deadline)
 end
 
 local function onAura(info, inCombat)
-    if not available() or inCombat or fighting then return end
+    if inCombat or fighting or not available() then return end
     if not canRead() then return retry() end
     if not primed or isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
         or info.isFullUpdate then return rescan() end
@@ -451,7 +451,7 @@ local function onAura(info, inCombat)
 end
 
 local function reset()
-    known, primed, retryTimer = {}, false, nil
+    known, primed = {}, false
     queue, queued, deliveryTimer = {}, {}, nil
 end
 

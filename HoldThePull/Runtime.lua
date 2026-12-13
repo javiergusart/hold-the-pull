@@ -179,9 +179,10 @@ local function deadOrGhost()
 end
 
 local function unsafe(combat)
+    if combat ~= false then return true end
     local dead = UnitIsDead("player")
     local ghost = UnitIsGhost("player")
-    return combat ~= false or isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
+    return isSecret(dead) or dead == true or isSecret(ghost) or ghost == true
 end
 
 local function observeResource(sample, kind, now, event, current, maximum)
