@@ -9,6 +9,9 @@ local changes = {
     { "New",
         "Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound."
             .. " This doesn't change what your group sees." },
+    { "Improved",
+        "Your break message and banner go out without waiting for a time estimate.",
+        "Done no longer waits an extra second when your food or drink runs out." },
     { "Extras",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
         "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world.",

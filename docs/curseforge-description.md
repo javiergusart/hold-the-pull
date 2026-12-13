@@ -7,7 +7,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on.
 - Drink alerts default to below 60% mana. They can still appear if WoW hides your mana. Set **Only Announce Below Mana %** to 0% to disable them.
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
-- **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
+- **Include Time to Full** starts on. Chat shows an estimate only if it's ready when the message goes out, it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
 - **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
 
@@ -58,6 +58,11 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 Version 1.2.3 · **New**
 
 - Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound. This doesn't change what your group sees.
+
+**Improved**
+
+- Your break message and banner go out without waiting for a time estimate.
+- Done no longer waits an extra second when your food or drink runs out.
 
 **Extras**
 
