@@ -803,6 +803,39 @@ for _, arrival in ipairs({ 4.8, 6 }) do
     end)
 end
 
+test("a different buff revealed in the same slot gets its own retry window", function()
+    for _, spell in ipairs({ 1243, 19742 }) do
+        local w = world()
+        w.roster.target, w.roster.focus = nil, nil
+        applyBuff(w, "target", 10)
+        w:advance(4.8)
+        w:buffs(timedBuff(w, "focus", spell, 20))
+        w:advance(0.7)
+        w.roster.focus = { "Paz", "Other" }
+        w:advance(2)
+        expect(w.emotes, "THANK focus")
+    end
+end)
+
+test("explicit additions keep separate deadlines while slot enumeration is unavailable", function()
+    local w = world()
+    local slots = w.api.C_UnitAuras.GetAuraSlots
+    w.api.C_UnitAuras.GetAuraSlots = nil
+    applyBuff(w, "target", 10)
+    w:advance(4.8)
+    local paz = timedBuff(w, "focus", 19742, 20)
+    w.auras[2] = paz
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(0.7)
+    expect(w.emotes)
+    w.api.C_UnitAuras.GetAuraSlots = slots
+    w:advance(2)
+    expect(w.emotes, "THANK focus")
+    w:event("UNIT_AURA", "player", { isFullUpdate = true })
+    w:advance(2)
+    expect(w.emotes, "THANK focus")
+end)
+
 test("an unresolved caster GUID gets the whole retry window with no source unit", function()
     for _, missing in ipairs({ "GUID", "name" }) do
         for _, delay in ipairs({ 4.8, 5.2 }) do
@@ -1651,4 +1684,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 85)
+report("Thank Buffers security scenarios", 87)

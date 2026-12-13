@@ -309,7 +309,7 @@ end
 -- Instance IDs associate events with slots only within the current scan.
 local known, primed = {}, false
 local retrySeconds = 5
-local pending, retryTimer, restrictedUntil = {}
+local pending, retryTimer, scanDeadline = {}
 local rescan
 
 local function readSlot(slot)
@@ -404,26 +404,45 @@ local function auraDelta(info)
     if (added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0) then return info end
 end
 
-local function retryKey(aura)
-    if not aura then return end
+local function retryIdentity(aura)
+    if isSecret(aura) or not aura then return end
     local spell = readAuraField(aura, "spellId")
     if not readableID(spell) or proximityAuras[spell] then return end
     local source = readAuraField(aura, "sourceUnit")
-    return spell .. ":" .. (type(source) == "string" and source or "")
+    if type(source) ~= "string" or source == "" then source = nil end
+    return spell .. ":" .. (source or ""), spell, source
+end
+
+local function retryWindow(aura, deadline, added)
+    local key, spell, source = retryIdentity(aura)
+    return { key = key, spell = spell, source = source, deadline = deadline, added = added }
 end
 
 function rescan(info, retrying)
     if fighting or not available() or addon.access.inCombat() then return end
     local now = GetTime()
+    info = auraDelta(info)
     local byID, order, readable = activeAuras()
     if not byID then
-        restrictedUntil = restrictedUntil or now + retrySeconds
-        return retry(now, restrictedUntil, retrying)
+        scanDeadline = scanDeadline or now + retrySeconds
+        -- A readable addition can arrive while the slot list is unavailable. Wait for a checked slot to thank.
+        if info and info.addedAuras then
+            for _, aura in ipairs(info.addedAuras) do
+                local window = retryWindow(aura, now + retrySeconds, true)
+                if window.key then pending[window.key] = window end
+            end
+        end
+        local deadline = scanDeadline
+        for _, window in pairs(pending) do
+            if window.deadline > now and (deadline <= now or window.deadline < deadline) then
+                deadline = window.deadline
+            end
+        end
+        return retry(now, deadline, retrying)
     end
 
-    info = auraDelta(info)
     local removed = info and info.removedAuraInstanceIDs
-    local full = not primed or restrictedUntil ~= nil or (not retrying and not info) or (removed and #removed > 0)
+    local full = not primed or scanDeadline ~= nil or (not retrying and not info) or (removed and #removed > 0)
     local snapshot = full and {} or known
     local waiting, nextDeadline, complete = {}, nil, readable
     local function waitFor(slot, window)
@@ -441,20 +460,25 @@ function rescan(info, retrying)
         if window and now > window.deadline and (retrying or not full) then
             return waitFor(slot, window)
         end
-        local deadline = window and window.deadline or (not added and restrictedUntil) or now + retrySeconds
+        local deadline = window and window.deadline or (not added and scanDeadline) or now + retrySeconds
         local explicit = added or (window and window.added)
         local eligible = (primed or explicit) and now <= deadline
         if inspect(entry, snapshot, now, eligible, explicit) then return end
         if not slot then return end
-        waitFor(slot, window or { key = retryKey(entry.aura), deadline = deadline, added = explicit })
+        if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit) end
+        waitFor(slot, window)
     end
 
     -- A hidden slot has no readable identity. Match by spell and source when they are available.
     if next(pending) then
         for _, entry in ipairs(order) do
             local window = pending[entry.slot]
-            local key = retryKey(entry.aura)
-            if key and (not window or window.key ~= key) then window = pending[key] or window end
+            local key, spell, source = retryIdentity(entry.aura)
+            if key and (not window or window.key ~= key) then
+                if window and window.spell and (window.spell ~= spell
+                    or (source and window.source and source ~= window.source)) then window = nil end
+                window = pending[key] or window
+            end
             entry.window = window
         end
     end
@@ -482,7 +506,7 @@ function rescan(info, retrying)
             observe(entry, added)
         end
     end
-    pending, restrictedUntil = waiting, nil
+    pending, scanDeadline = waiting, nil
     if full and complete then
         known, primed = snapshot, true
     elseif full then
@@ -498,7 +522,7 @@ end
 
 local function reset()
     known, primed, retryTimer = {}, false, nil
-    pending, restrictedUntil = {}, nil
+    pending, scanDeadline = {}, nil
     queue, queued, deliveryTimer = {}, {}, nil
 end
 
@@ -506,7 +530,7 @@ local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
         fighting = true
-        pending, retryTimer, restrictedUntil = {}, nil, nil
+        pending, retryTimer, scanDeadline = {}, nil, nil
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         fighting = false
