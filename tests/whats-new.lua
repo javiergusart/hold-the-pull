@@ -826,7 +826,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "Improved", "Fixed")
+    client.expect(headings, "Extras")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -836,11 +836,18 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:login()
     w:manual()
     local scroll = assert(notesScroll(w))
+    local frame = w.api.HoldThePullWhatsNewFrame
+    -- Exercise scrolling even when this release has just one short note.
+    for _, label in ipairs(scroll.scrollChild.children) do
+        if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
+            label:SetText(string.rep(label:GetText() .. " ", 10))
+        end
+    end
+    frame:GetScript("OnSizeChanged")(frame, frame:GetSize())
     local defaultHeight = assertNotesLayout(scroll)
     local defaultRange = scroll:GetVerticalScrollRange()
     assert(scroll.ScrollBar:IsShown() == (defaultRange > 0) and scroll:GetVerticalScroll() == 0)
 
-    local frame = w.api.HoldThePullWhatsNewFrame
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)

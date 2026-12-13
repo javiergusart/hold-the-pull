@@ -19,6 +19,7 @@ class DocumentationLinks(unittest.TestCase):
         self.assertIn(f"# Hold the Pull {version}\n", readme)
         for guide in (readme, draft):
             self.assertIn(f"## What's new\n\nVersion {version} ", guide)
+            self.assertIn(changelog.split("\n- ", 1)[1].splitlines()[0], guide)
         self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
 
     def test_break_instructions_match_in_both_guides(self):
@@ -38,8 +39,7 @@ class DocumentationLinks(unittest.TestCase):
             self.assertIn("when combat interrupts your break.", text)
             self.assertNotIn("move or start casting in combat", text)
             self.assertNotIn("Food and drink spells don't count", text)
-        for path in ("CHANGELOG.md", "HoldThePull/WhatsNew.lua"):
-            self.assertIn("your drink or food runs out", (ROOT / path).read_text(encoding="utf-8"))
+        self.assertIn("your drink or food runs out", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]

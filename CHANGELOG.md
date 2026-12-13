@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.3
+
+### Extras
+
+- Fixed a missing name check in Thank Buffers. If it can't tell who buffed you at login, it stays quiet.
+
 ## v1.2.2
 
 ### Improved

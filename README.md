@@ -1,6 +1,6 @@
 ![Hold the Pull. Let healers drink. A healer raises a hand to stop the tank while she drinks.](docs/images/hold-the-pull-banner.png)
 
-# Hold the Pull 1.2.2
+# Hold the Pull 1.2.3
 
 Hold the Pull tells your WoW Forever group when you stop to eat or drink and when your break ends. Your group can read the chat alerts without the addon. Players with the addon can also see your banner.
 
@@ -96,7 +96,11 @@ When you update, chat lines that match an old default switch to the new wording.
 
 ## What's new
 
-Version 1.2.2 improves **Thank Buffers**. It skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. Your Done message now posts when your food or drink runs out, even if you stay seated, and your Interrupted message posts whenever combat ends your break. See the [changelog](CHANGELOG.md) for all changes.
+Version 1.2.3 · **Extras**
+
+- Fixed a missing name check in Thank Buffers. If it can't tell who buffed you at login, it stays quiet.
+
+See the [changelog](CHANGELOG.md) for all changes.
 
 ## Feedback, credits, and license
 
