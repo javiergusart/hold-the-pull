@@ -672,6 +672,59 @@ test("a restricted snapshot recovers only while the post-combat retry is pending
     end
 end)
 
+test("only readable aura slots are queried without index or instance secrecy APIs", function()
+    local w = world()
+    local secrets, auras = w.api.C_Secrets, w.api.C_UnitAuras
+    secrets.ShouldUnitAuraIndexBeSecret, secrets.ShouldUnitAuraInstanceBeSecret = nil, nil
+    local lin, paz = threeCasters(w)
+    local checked, reads = {}, {}
+    auras.GetAuraSlots = function(unit, filter, _, token)
+        assert(unit == "player" and filter == "HELPFUL")
+        if not token then return 84, 42 end
+        assert(token == 84)
+        return nil, 7
+    end
+    local restricted = true
+    secrets.ShouldUnitAuraSlotBeSecret = function(unit, slot)
+        assert(unit == "player")
+        checked[#checked + 1] = slot
+        return slot == 42 and restricted
+    end
+    auras.GetAuraDataBySlot = function(unit, slot)
+        assert(unit == "player")
+        reads[#reads + 1] = slot
+        if slot == 42 then return lin end
+        if slot == 7 then return paz end
+    end
+
+    local buffers = w.addon.thankBuffers
+    buffers.onAura({ addedAuras = { lin }, updatedAuraInstanceIDs = { 20 } })
+    expect(checked, 42, 7)
+    expect(reads, 7)
+    expect(w.emotes, "THANK focus")
+    restricted = false
+    buffers.onAura({ isFullUpdate = true })
+    w:advance(2)
+    expect(w.emotes, "THANK focus", "THANK target")
+end)
+
+test("missing or restricted slot functions cannot authorize a thank", function()
+    for _, field in ipairs({ "GetAuraSlots", "ShouldUnitAuraSlotBeSecret", "GetAuraDataBySlot" }) do
+        for _, unavailable in ipairs(unavailableAPIs) do
+            local w = world()
+            local api = field == "ShouldUnitAuraSlotBeSecret" and w.api.C_Secrets or w.api.C_UnitAuras
+            local read = api[field]
+            api[field] = unavailable or nil
+            applyBuff(w, "target", 10)
+            w:advance(1)
+            expect(w.emotes)
+            api[field] = read
+            w:advance(1)
+            expect(w.emotes, "THANK target")
+        end
+    end
+end)
+
 test("a later restricted buff gets its own retry after the previous one expired", function()
     local w = world()
     w.secretInstances[10] = true
@@ -1414,4 +1467,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 70)
+report("Thank Buffers security scenarios", 72)

@@ -107,6 +107,13 @@ local function client(db, change, startup)
             and (aura.auraInstanceID == secret or aura.spellId == secret or aura.name == secret))
     end
 
+    local slotOffset = 1000
+    local function restrictedSlot(unit, slot)
+        local index = slot - slotOffset
+        assert(unit == "player" and w.auras[index])
+        return w.aurasSecret or restrictedIndex(index) or w.secretInstances[w.auras[index].auraInstanceID] or false
+    end
+
     local function unitName(unit)
         local fields = w.roster[unit]
         if fields then return unpack(fields) end
@@ -186,6 +193,20 @@ local function client(db, change, startup)
         UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
         UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
         C_UnitAuras = {
+            GetAuraSlots = function(unit, filter, limit, token)
+                assert(unit == "player" and filter == "HELPFUL" and not w.aurasSecret)
+                local first, slots = (token or 0) + 1, {}
+                local last = math.min(#w.auras, first + (limit or #w.auras) - 1)
+                for i = first, last do slots[#slots + 1] = slotOffset + i end
+                return last < #w.auras and last or nil, unpack(slots)
+            end,
+            GetAuraDataBySlot = function(unit, slot)
+                if restrictedSlot(unit, slot) then
+                    w.secretAuraRead = true
+                    error("attempted to read restricted aura slot")
+                end
+                return w.auras[slot - slotOffset]
+            end,
             GetAuraDataByAuraInstanceID = function(unit, id)
                 if id == secret then w.secretInstanceLookup = true end
                 assert(unit == "player" and type(id) == "number")
@@ -221,6 +242,7 @@ local function client(db, change, startup)
         },
         C_Secrets = {
             ShouldAurasBeSecret = function() return w.aurasSecret end,
+            ShouldUnitAuraSlotBeSecret = restrictedSlot,
             ShouldUnitAuraInstanceBeSecret = function(unit, id)
                 assert(unit == "player" and type(id) == "number")
                 return w.secretInstances[id] or false

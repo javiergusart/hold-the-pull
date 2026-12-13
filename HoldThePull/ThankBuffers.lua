@@ -1,4 +1,5 @@
 -- luacheck: read globals C_Timer.After UNKNOWNOBJECT
+-- luacheck: read globals C_Secrets.ShouldUnitAuraSlotBeSecret C_UnitAuras.GetAuraSlots C_UnitAuras.GetAuraDataBySlot
 local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
@@ -308,17 +309,41 @@ local known, primed = {}, false
 local retryTimer
 local rescan
 
-local function readable(fn, ...)
-    local hidden = fn(...)
-    return not isSecret(hidden) and hidden == false
-end
-
 local function canRead()
-    return not fighting and not addon.access.inCombat() and readable(C_Secrets.ShouldAurasBeSecret)
+    return not fighting and not addon.access.inCombat()
+        and protectedUnitCheck(C_Secrets and C_Secrets.ShouldAurasBeSecret) == false
 end
 
-local function instanceReadable(id)
-    return readableID(id) and readable(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
+local function readSlot(slot)
+    if isSecret(slot) or type(slot) ~= "number"
+        or protectedUnitCheck(C_Secrets.ShouldUnitAuraSlotBeSecret, "player", slot) ~= false then return end
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataBySlot, "player", slot)
+    if ok and not isSecret(aura) and aura then return aura end
+end
+
+local function slotBatch(ok, token, ...)
+    if not ok or isSecret(token) or (token ~= nil and type(token) ~= "number") then return end
+    return { ... }, token
+end
+
+local function activeAuras()
+    local byID, order, complete = {}, {}, true
+    local token
+    repeat
+        local slots, more = slotBatch(pcall(C_UnitAuras and C_UnitAuras.GetAuraSlots, "player", "HELPFUL", 32, token))
+        if not slots or (more and more == token) then return byID, order, false end
+        token = more
+        for _, slot in ipairs(slots) do
+            local aura = readSlot(slot)
+            local id = aura and readAuraField(aura, "auraInstanceID")
+            if readableID(id) then
+                byID[id], order[#order + 1] = aura, id
+            else
+                complete = false
+            end
+        end
+    until token == nil
+    return byID, order, complete
 end
 
 local function inspect(aura, id, snapshot, now, retrying)
@@ -374,23 +399,10 @@ end
 function rescan(deadline)
     if not available() then return end
     if not canRead() then return retry(deadline) end
-    local snapshot, complete, now = {}, true, GetTime()
-    for index = 1, 255 do
-        if not readable(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", index, "HELPFUL") then
-            complete = false
-        else
-            local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
-            if isSecret(aura) then
-                complete = false
-            elseif not aura then
-                break
-            else
-                local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, deadline) then
-                    complete = false
-                end
-            end
-        end
+    local snapshot, now = {}, GetTime()
+    local byID, order, complete = activeAuras()
+    for _, id in ipairs(order) do
+        if not inspect(byID[id], id, snapshot, now, deadline) then complete = false end
     end
     if complete then
         known, primed, retryTimer = snapshot, true, nil
@@ -417,20 +429,17 @@ local function onAura(info, inCombat)
             if readableID(id) then known[id] = nil end
         end
     end
+    local byID, _, complete = activeAuras()
     if added then
         for _, aura in ipairs(added) do
             local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
-            if not instanceReadable(id) or not inspect(aura, id, known, now) then retry() end
+            if not readableID(id) or not (byID[id] or complete)
+                or not inspect(byID[id] or aura, id, known, now) then retry() end
         end
     end
     if updated then
         for _, id in ipairs(updated) do
-            if instanceReadable(id) then
-                local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
-                if not ok or isSecret(aura) or not aura or not inspect(aura, id, known, now) then retry() end
-            else
-                retry()
-            end
+            if not readableID(id) or not byID[id] or not inspect(byID[id], id, known, now) then retry() end
         end
     end
     drain()
