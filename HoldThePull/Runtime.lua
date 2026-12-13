@@ -1487,8 +1487,10 @@ local function resumeWatcher(owner, now, event, setting, confirmedZone, readings
 end
 
 local function waitingForRecovery(owner, readings)
-    if owner.pendingSamples then
-        for kind in pairs(owner.pendingSamples) do
+    local pending = owner.pendingSamples
+    -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
+    if pending and (owner.qualifiedDrink or pending.food) then
+        for kind in pairs(pending) do
             if not owner.samples[kind] and not resourceFull(readings, kind) then return true end
         end
     end
@@ -1678,7 +1680,6 @@ local function observe(event, setting, update, readings)
     if state and state.phase == "holding" then
         if state.endConfirmed then
             stop(not state.auraCleared, state.doneAt)
-            if state.auraCleared then state.rearm = "clear" end
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
             return
         else
@@ -1724,14 +1725,12 @@ local function observe(event, setting, update, readings)
     state.resumeKinds = nil
     if state.phase == "holding" then return end
     if scanned then watchFirstRefill(state, readings, event, now) end
-    if state.qualifiedDrink and not next(state.samples) then return end
-    local pendingRecovery = waitingForRecovery(state, readings)
     if not next(state.samples) then
+        if state.qualifiedDrink then return end
         if state.pendingSamples then
             state.holdUntil = nil
             return
         end
-        if pendingRecovery then return end
         state, wakeAt = nil, nil
         return
     end
@@ -1744,7 +1743,7 @@ local function observe(event, setting, update, readings)
     end
     state.holdUntil = state.holdUntil or now + holdTimeLimit
     if event == "SETTINGS" and not rearmed then return end
-    announce(state, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
+    announce(state, channel, zone, now, allFull, unknown, fresh, readings)
 end
 
 local function showOwnBanner(delivery, seconds)
@@ -1783,7 +1782,7 @@ local function commitHold(candidate, delivery, zone, now, readings)
     watchRefill(state, now)
 end
 
-announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pendingRecovery, readings)
+announce = function(candidate, channel, zone, now, allFull, unknown, fresh, readings)
     local pending = suspendedFinishes[unnamedHome]
     local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
@@ -1792,9 +1791,7 @@ announce = function(candidate, channel, zone, now, allFull, unknown, fresh, pend
     local chatSeconds, bannerSeconds, waiting
     if not allFull and not unknown and (db.chatTime or db.bannerCountdown) then
         chatSeconds, bannerSeconds, waiting = timing.estimate(candidate.samples, now, candidate.holdUntil)
-        -- A Drink past its observed deadline still awaits a possible refresh, but has no current qualification.
-        local unmeasured = pendingRecovery and (candidate.qualifiedDrink or candidate.pendingSamples.food)
-        if not fresh or unmeasured then chatSeconds, bannerSeconds = nil, nil end
+        if not fresh or waitingForRecovery(candidate, readings) then chatSeconds, bannerSeconds = nil, nil end
     end
     local waitForEstimate = waiting and now < candidate.holdUntil and candidate.holdUntil
     local delivery, result, readyAt = comms.hold(channel, chatSeconds, bannerSeconds, candidate.markerAttempted,
