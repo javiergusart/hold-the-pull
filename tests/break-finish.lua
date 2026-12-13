@@ -513,7 +513,7 @@ test("MEAL-EARLY-REMOVAL an early removal on the Hold frame stays early when che
     expect(w.chat, hold, done)
 end)
 
-test("mana becoming readable after expiry cannot turn an early removal into a natural end", function()
+test("an early removal finishes when mana becomes readable after expiry", function()
     local w = immediate()
     w:buffs(w:drink(81, 5))
     w:advance(2)
@@ -525,7 +525,7 @@ test("mana becoming readable after expiry cannot turn an early removal into a na
     expect(w.chat, hold, done)
 end)
 
-test("a natural removal starts its one-second grace while mana is still unreadable", function()
+test("a natural removal finishes as soon as mana is readable again", function()
     for _, delay in ipairs({ 0.5, 2 }) do
         local w = immediate()
         w:buffs(w:drink(81, 5))
@@ -536,26 +536,22 @@ test("a natural removal starts its one-second grace while mana is still unreadab
         w:advance(delay)
         expect(w.chat, hold)
         w:power(25)
-        if delay < 1 then
-            w:advance(0.49)
-            expect(w.chat, hold)
-            w:advance(0.02)
-        end
         expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, 5 + delay)
         fullUpdate(w)
         expect(w.chat, hold, done)
     end
 end)
 
-test("removing a listed buff after its verified expiry does not restart the grace period", function()
+test("removing a listed buff after its verified expiry does not repeat Done", function()
     for _, kind in ipairs({ "drink", "food" }) do
         local w = immediate()
         w:buffs(w[kind](w, 81, 5))
         w:advance(5)
+        expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, 5)
         fullUpdate(w)
-        w:advance(0.5)
-        expect(w.chat, hold)
-        w:advance(1.5)
+        w:advance(2)
         w:buffs()
         expect(w.chat, hold, done)
         fullUpdate(w)
@@ -563,7 +559,7 @@ test("removing a listed buff after its verified expiry does not restart the grac
     end
 end)
 
-test("only safe movement can shorten the grace for an original party", function()
+test("movement cannot bypass chat lockdown at expiry for an original party", function()
     for _, deferred in ipairs({ false, true }) do
         local w = immediate()
         if deferred then
@@ -574,6 +570,7 @@ test("only safe movement can shorten the grace for an original party", function(
             w:power(75)
         end
         w:buffs(w:drink(82, 5))
+        w.locked = true
         w:advance(5.125 - w.now)
         w:buffs()
         w.combat = true
@@ -582,12 +579,13 @@ test("only safe movement can shorten the grace for an original party", function(
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.chat, hold)
-        w.locked = true
         w:event("PLAYER_STARTED_MOVING")
         expect(w.chat, hold)
         w:advance(0.25)
         unlock(w)
         expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, 5.375)
+        client.assert(w.blockedCalls == 0)
         w:advance(2)
         expect(w.chat, hold, done)
     end
@@ -601,7 +599,6 @@ test("a predicted deadline alone cannot finish a listed drink with unreadable du
     w:advance(2)
     expect(w.chat, hold)
     w:buffs()
-    w:advance(1)
     expect(w.chat, hold, done)
 end)
 
@@ -1593,19 +1590,12 @@ local function checkSavedExpiry(kind, deferred, reloadAt, duration, shield, chan
         fullUpdate(w)
     end
     restrictAtFour(w)
-    local deadline = w.serverNow + 2
     if reloadAt then w = reloadRestricted(w, reloadAt) else w.chat = {} end
     w:buffs(shield)
     w:advance(1 + draw(31) / 32)
     expect(w.chat)
     w.aurasSecret, w.secretIndex = false, nil
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    if duration == "timed" or duration == "readable again" then
-        w:advance(deadline - w.serverNow - 1 / 64)
-        fullUpdate(w)
-        expect(w.chat)
-        w:advance(1 / 64)
-    end
     expect(w.chat, channel .. " " .. client.done)
     w:advance(1)
     fullUpdate(w)
@@ -2037,6 +2027,7 @@ test("COMBAT-ACTION a later action cannot repeat an interruption after a visible
                 local w = startedDrink(81, 5)
                 client.setCombat(w, true)
                 w:advance(delay)
+                expect(w.chatTimes, 0, 5)
                 if removeAura then w:buffs() else fullUpdate(w) end
                 expect(w.chat, hold, "PARTY " .. interrupted)
                 playerAction(w, event)
@@ -2088,8 +2079,9 @@ end)
 test("COMBAT-ACTION a renewed drink can still be interrupted without reading health or mana", function()
     local w, meal = startedDrink(81, 5)
     client.setCombat(w, true)
-    w:advance(5.25)
+    w:advance(4)
     meal.expires = 20
+    w:advance(1.25)
     local reads = 0
     for _, name in ipairs({ "UnitHealth", "UnitHealthMax", "UnitPower", "UnitPowerMax" }) do
         local read = w.api[name]
@@ -2277,20 +2269,19 @@ test("combat during world loading posts Interrupted when the loss is confirmed",
 end)
 
 test("SEATED a drink expires at half mana with a hidden Shield", function()
-    for _, removal in ipairs({ "still listed", "before the timer", "during grace" }) do
+    for _, removal in ipairs({ "still listed", "before the timer", "after the timer" }) do
         local w = immediate()
         local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
         w.mana = 50
         w:buffs(shield, w:drink(81, 2))
         w.secretIndex = 1
-        if removal == "before the timer" then w.auras = { shield } end
-        w:advance(2)
-        if removal == "during grace" then w:buffs(shield) end
-        w:advance(63 / 64)
+        w:advance(2 - 1 / 64)
         expect(w.chat, hold)
+        if removal == "before the timer" then w.auras = { shield } end
         w:advance(1 / 64)
         expect(w.chat, hold, done)
-        expect(w.chatTimes, 0, 3)
+        expect(w.chatTimes, 0, 2)
+        if removal == "after the timer" then w:buffs(shield) end
         w.secretIndex = nil
         w:buffs(shield)
         w:advance(2)
@@ -2329,9 +2320,9 @@ test("SEATED an expired Drink cannot finish a mixed meal while Food is hidden", 
     expect(w.chat, hold)
     w.secretIndex = nil
     fullUpdate(w)
-    w:advance(3)
+    w:advance(2)
     expect(w.chat, hold, done)
-    expect(w.chatTimes, 0, 6)
+    expect(w.chatTimes, 0, 5)
 end)
 
 test("the natural expiry check confirms readable loss once without an aura event", function()
@@ -2339,7 +2330,8 @@ test("the natural expiry check confirms readable loss once without an aura event
         local w = immediate()
         local meal = w:drink(81, 2)
         w:buffs(meal)
-        w:advance(2)
+        w:advance(2 - 1 / 64)
+        expect(w.chat, hold)
         if evidence == "gone" or evidence == "hidden" then w.auras = {} end
         if evidence == "hidden" then w.aurasSecret = true end
         local renewed = evidence == "reported renewal" or evidence == "unreported renewal"
@@ -2353,33 +2345,30 @@ test("the natural expiry check confirms readable loss once without an aura event
             return after(...)
         end
 
-        w:advance(63 / 64)
-        expect(w.chat, hold)
         w:advance(1 / 64)
         local finished = evidence == "gone" or evidence == "expired slot"
         if finished then
             expect(w.chat, hold, done)
-            expect(w.chatTimes, 0, 3)
+            expect(w.chatTimes, 0, 2)
         else
             expect(w.chat, hold)
         end
 
         if renewed then
-            w:advance(5)
-            w.auras = {}
-            w:advance(63 / 64)
+            w:advance(6 - 1 / 64)
             expect(w.chat, hold)
+            w.auras = {}
             w:advance(1 / 64)
             expect(w.chat, hold, done)
-            expect(w.chatTimes, 0, 9)
+            expect(w.chatTimes, 0, 8)
         elseif not finished then
             w:advance(10)
             expect(w.chat, hold)
-            client.assert(scheduled == 0, evidence .. " should not trigger polling after the natural grace period")
+            client.assert(scheduled == 0, evidence .. " should not trigger polling after expiry")
             w.aurasSecret = false
             w:buffs()
             expect(w.chat, hold, done)
-            expect(w.chatTimes, 0, 13)
+            expect(w.chatTimes, 0, 12)
         end
         w:advance(10)
         expect(w.chat, hold, done)
@@ -2782,60 +2771,53 @@ for _, reading in ipairs({ "gone", "gone after combat", "present", "unreadable" 
 end
 
 for _, case in ipairs({
-    { name = "early loss", ends = 2, eventAt = 2, chatAt = 2 },
-    { name = "natural loss", ends = 5, eventAt = 5, chatAt = 6 },
-    { name = "late aura event", ends = 5, eventAt = 5.25, chatAt = 6 },
-    { name = "timer before aura event at grace deadline", ends = 5, eventAt = 6, chatAt = 6 },
-    { name = "aura event before timer at grace deadline", ends = 5, eventAt = 6, chatAt = 6, deferTimer = true },
-    { name = "aura event after grace deadline", ends = 5, eventAt = 6.5, chatAt = 6 },
-    { name = "listed but expired aura", ends = 6.5, eventAt = 6.5, chatAt = 6 },
+    { name = "early loss", eventAt = 2 },
+    { name = "loss just before expiry", eventAt = 5 - 1 / 64 },
+    { name = "natural loss without an aura event", gone = true },
+    { name = "timer before aura event at expiry", eventAt = 5, gone = true },
+    { name = "aura event before timer at expiry", eventAt = 5, deferTimer = true },
+    { name = "late aura event", eventAt = 5.25, gone = true },
+    { name = "listed but expired aura", eventAt = 6.5 },
 }) do
     test("Done chat latency for " .. case.name, function()
-        local wake
+        local deferred = {}
         local w = immediate()
         if case.deferTimer then
             local after = w.api.C_Timer.After
             w.api.C_Timer.After = function(delay, callback)
-                if delay == 6 then wake = callback else after(delay, callback) end
+                if w.now + delay == 5 then
+                    deferred[#deferred + 1] = callback
+                else
+                    after(delay, callback)
+                end
             end
         end
         w:buffs(w:drink(81, 5))
-        if case.ends > 6 then
-            w:advance(6)
-            expect(w.chat, hold, done)
-        end
-        w:advance(case.ends - w.now)
-        w.auras = {}
-        if case.eventAt < case.chatAt then
-            w:advance(case.eventAt - w.now)
-            fullUpdate(w)
-        end
-        if case.chatAt > case.ends then
-            w:advance(case.chatAt - 1 / 64 - w.now)
+        local chatAt = math.min(case.eventAt or 5, 5)
+        w:advance(chatAt - 1 / 64)
+        expect(w.chat, hold)
+        if case.gone then w.auras = {} end
+        w:advance(1 / 64)
+        if chatAt < 5 or case.deferTimer then
             expect(w.chat, hold)
-            w:advance(1 / 64)
-        end
-        if case.eventAt == case.chatAt then
-            if case.deferTimer then expect(w.chat, hold) end
-            fullUpdate(w)
-        end
-        if case.deferTimer then
-            assert(wake)
-            wake()
+            w:buffs()
         end
         expect(w.chat, hold, done)
-        expect(w.chatTimes, 0, case.chatAt)
-        if case.eventAt > case.chatAt then
+        expect(w.chatTimes, 0, chatAt)
+        if case.deferTimer then
+            assert(#deferred > 0)
+            for _, callback in ipairs(deferred) do callback() end
+        elseif case.eventAt and case.eventAt >= 5 then
             w:advance(case.eventAt - w.now)
-            fullUpdate(w)
+            w:buffs()
         end
-        w:advance(2)
+        w:advance(5)
         expect(w.chat, hold, done)
         assert(w.blockedCalls == 0)
     end)
 end
 
-test("the natural grace timer reads a renewed aura and checks its new expiry", function()
+test("the expiry timer reads a renewed aura and checks its new expiry", function()
     local w = immediate()
     local drink = w:drink(81, 5)
     w:buffs(drink)
@@ -2843,28 +2825,27 @@ test("the natural grace timer reads a renewed aura and checks its new expiry", f
     drink.expires = 9
     w:advance(2)
     expect(w.chat, hold)
-    w:advance(3)
-    w.auras = {}
-    w:advance(63 / 64)
+    w:advance(3 - 1 / 64)
     expect(w.chat, hold)
+    w.auras = {}
     w:advance(1 / 64)
     expect(w.chat, hold, done)
-    expect(w.chatTimes, 0, 10)
+    expect(w.chatTimes, 0, 9)
     fullUpdate(w)
     expect(w.chat, hold, done)
 end)
 
-test("the natural grace timer cannot prove a hidden loss and does not poll", function()
+test("the expiry timer cannot prove a hidden loss and does not poll", function()
     local w = immediate()
     w:buffs(w:drink(81, 5))
-    w:advance(5)
+    w:advance(5 - 1 / 64)
     w.auras, w.aurasSecret = {}, true
     local after, reschedules = w.api.C_Timer.After, 0
     w.api.C_Timer.After = function(...)
         reschedules = reschedules + 1
         after(...)
     end
-    w:advance(1.5)
+    w:advance(6.5 - w.now)
     expect(w.chat, hold)
     assert(reschedules == 0)
     w.aurasSecret = false
@@ -2874,31 +2855,41 @@ test("the natural grace timer cannot prove a hidden loss and does not poll", fun
     assert(w.blockedCalls == 0)
 end)
 
-test("Done chat keeps the original grace when reload first sees the natural loss", function()
-    local w = immediate()
-    w:buffs(w:drink(81, 5))
-    w:advance(5)
-    w.auras = {}
-    w:advance(0.25)
-    w:event("PLAYER_LOGOUT")
-    local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
-        world.now, world.serverNow, world.reloading, world.zone = w.now, w.serverNow, true, w.zone
-    end)
-    reloaded:advance(47 / 64)
-    expect(reloaded.chat)
-    reloaded:advance(1 / 64)
-    expect(reloaded.chat, done)
-    expect(reloaded.chatTimes, 6)
-    reloaded:advance(2)
-    fullUpdate(reloaded)
-    expect(reloaded.chat, done)
+test("reload confirms natural loss immediately and ignores legacy Done deadlines", function()
+    for _, legacy in ipairs({ false, true }) do
+        local w = startedDrink(81, 5)
+        w:advance(4.75 - w.now)
+        if legacy then
+            w.locked = true
+            w:advance(0.25)
+            w:buffs()
+        end
+        w:event("PLAYER_LOGOUT")
+        expect(w.chat, hold)
+        local db = client.copySave(w.api.HoldThePullDB)
+        if legacy then
+            local record = assert(db.resumeBreak)
+            record.mealEnded = nil
+            record.doneAt, record.doneServerAt = 6, w.serverNow + 1
+        end
+        local reloaded = client.new(db, function(world)
+            world.now, world.serverNow = 5.25, w.serverNow + (5.25 - w.now)
+            world.reloading, world.zone = true, w.zone
+        end)
+        expect(reloaded.chat, done)
+        expect(reloaded.chatTimes, 5.25)
+        reloaded:advance(2)
+        fullUpdate(reloaded)
+        expect(reloaded.chat, done)
+    end
 end)
 
-test("Done chat latency when lockdown outlasts the natural grace", function()
+test("Done chat resumes immediately when lockdown ends after expiry", function()
     local w = immediate()
     w:buffs(w:drink(81, 5))
-    w:advance(5)
+    w:advance(4)
     w.locked = true
+    w:advance(1)
     w:buffs()
     w:advance(1.5)
     expect(w.chat, hold)
@@ -2941,7 +2932,7 @@ for _, case in ipairs({ "later frame", "Hold frame", "under chat lockdown" }) do
     end)
 end
 
-test("native-only Done arrives within one second of early loss or natural expiry", function()
+test("native-only Done arrives on early loss or natural expiry", function()
     for _, natural in ipairs({ false, true }) do
         local w = client.new({ raidChat = false, raidWarning = true, chatTime = false }, function(world)
             world.group, world.leader = "RAID", true
@@ -2949,15 +2940,14 @@ test("native-only Done arrives within one second of early loss or natural expiry
         local nativeHold, nativeDone = "RAID_WARNING " .. client.hold, "RAID_WARNING " .. client.done
         local expires = natural and 2 or 30
         w:buffs(w:drink(81, expires))
-        w:advance(natural and expires or 0.25)
+        local endedAt = natural and expires or 0.25
+        w:advance(endedAt - 1 / 64)
         expect(w.chat, nativeHold)
-        local endedAt = w.now
-        w:buffs()
-        w:advance(1)
+        w:advance(1 / 64)
+        if not natural then w:buffs() end
         expect(w.chat, nativeHold, nativeDone)
-        local latency = w.chatTimes[2] - endedAt
-        assert(latency >= 0 and latency <= 1, ("native Done latency was %.3fs"):format(latency))
-        fullUpdate(w)
+        expect(w.chatTimes, 0, endedAt)
+        w:buffs()
         w:advance(6)
         expect(w.chat, nativeHold, nativeDone)
         expect(w.markers)
@@ -3462,6 +3452,7 @@ local function checkFirstCombatAction(first, offset, evidence, gate)
     local w = immediate()
     local id, expiry = draw(100000), 4 + draw(16) / 8
     local drink, food = w:drink(id, expiry), w:food(id + 1, expiry)
+    local readDuration = hideDuration(w)
     w:buffs(drink, food)
     local start = assert(w.markers[1])
     local marker = assert(start:match("^PARTY D3:(%x+):0$"))
@@ -3473,10 +3464,12 @@ local function checkFirstCombatAction(first, offset, evidence, gate)
     w:event("UNIT_SPELLCAST_START", "player", "Food", 433, 1)
     expect(w.chat, hold)
 
-    w:advance(expiry + offset - w.now)
     w.locked = gate == "locked"
     if gate == "unreadable combat" then w.combat = client.secret end
     if gate == "no live combat" then w.combat = false end
+    w:advance(expiry + offset - w.now)
+    expect(w.chat, hold)
+    w.api.C_UnitAuras.GetAuraDuration = readDuration
     playerAction(w, first)
     local expired = offset >= 0 and evidence == "listed"
     local sent = expired and not w.locked
