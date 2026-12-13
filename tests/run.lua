@@ -26,15 +26,14 @@ end)
 
 test("the README lists the registered controls in order with their displayed defaults", function()
     local option = new().option
-    local defaults = {}
-    for _, setting in pairs(option.settings) do defaults[setting.label] = setting.default end
     local expected, section = {}, nil
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
         else
-            local default = defaults[label]
+            local setting = row.setting or (row.data and row.data.setting)
+            local default = setting and setting.default
             local shown
             if row.buttonText then
                 shown = "Button"
@@ -83,12 +82,16 @@ test("native settings are in their approved sections with their labels and defau
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
         { "thankBuffers", "Thank Buffers", false },
+        { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
+        { "thankOpenWorld", "Open World", true },
     }
     local option = w.option
     expect(w.registeredCategories, "HoldThePull")
-    local names = {}
+    local names, controls = {}, {}
     for _, row in ipairs(option.rows) do
         names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
+        local setting = row.setting or (row.data and row.data.setting)
+        if setting then controls[setting] = row end
     end
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
@@ -100,7 +103,7 @@ test("native settings are in their approved sections with their labels and defau
         "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
         "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Thank Buffers")
+        "[Extras]", "Thank Buffers", "[Where It's Active]", "Dungeons", "Raids", "Open World")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
     assert(count == #approved)
@@ -108,7 +111,7 @@ test("native settings are in their approved sections with their labels and defau
         local key, label, default = unpack(expected)
         local setting = option.settings[key]
         assert(setting and setting.label == label and setting.default == default and setting:GetValue() == default, key)
-        local control = settings.findRow(option, label)
+        local control = assert(controls[setting], key)
         local tooltip = control.tooltip or control.data.tooltip
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
         if key == "manaPercent" then
@@ -223,6 +226,23 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     addedBuffs(w, buff)
     expect(w.emotes, "THANK target")
 end)
+
+for zone, key in pairs({ none = "thankOpenWorld", party = "thankDungeons", raid = "thankRaids" }) do
+    test("Thank Buffers uses its own " .. zone .. " switch and skips buffs from before it was enabled", function()
+        local w = thankWorld({ thankBuffers = true, openWorld = false, dungeons = false, raids = false },
+            function(world) world.zone = zone end)
+        w:set(key, false)
+        local buff = buffFrom("target")
+        w.auras = { buff }
+        addedBuffs(w, buff)
+        expect(w.emotes)
+        w:set(key, true)
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { buff.auraInstanceID } })
+        expect(w.emotes)
+        addedBuffs(w, buffFrom("focus"))
+        expect(w.emotes, "THANK focus")
+    end)
+end
 
 test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources", function()
     local unreadable = setmetatable({}, { __index = function() error("read a secret field") end })
@@ -1020,6 +1040,8 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
         for key, setting in pairs(w.option.settings) do
             if key == "minimap" then
                 assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
+            elseif saved[key] == nil then
+                assert(setting:GetValue() == setting.default, key)
             else
                 assert(setting:GetValue() == saved[key], key)
             end
@@ -3458,4 +3480,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 252)
+report("Settings and messaging scenarios", 255)

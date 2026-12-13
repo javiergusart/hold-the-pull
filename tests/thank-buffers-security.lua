@@ -1116,8 +1116,8 @@ test("caster retries ignore absent, expired, disabled and persistently unreadabl
     end
 end)
 
-test("queued aura attempts recheck both switches and PvP eligibility", function()
-    for _, blocked in ipairs({ "enabled", "thankBuffers", "arena", "pvp" }) do
+test("queued aura attempts recheck the addon, Thank Buffers and zone settings and PvP eligibility", function()
+    for _, blocked in ipairs({ "enabled", "thankBuffers", "thankOpenWorld", "arena", "pvp" }) do
         local w = world()
         added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
         local setting = w.option.settings[blocked]
@@ -1130,6 +1130,14 @@ test("queued aura attempts recheck both switches and PvP eligibility", function(
         applyBuff(w, "focus", 21)
         expect(w.emotes, "THANK target", "THANK focus")
     end
+end)
+
+test("changing a different Thank Buffers zone keeps queued thanks in the current zone", function()
+    local w = world()
+    added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
+    w:set("thankDungeons", false)
+    w:advance(2)
+    expect(w.emotes, "THANK target", "THANK focus")
 end)
 
 test("same-frame bursts thank each distinct caster once at least a second apart", function()
@@ -1533,4 +1541,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 78)
+report("Thank Buffers security scenarios", 79)

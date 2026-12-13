@@ -76,9 +76,14 @@ local cooldownUntil, serverAttempts = {}, {}
 local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
 local legacyServerExpiry = 0
 
+local zoneSettings = { dungeons = "thankDungeons", raids = "thankRaids", openWorld = "thankOpenWorld" }
+local function zoneSetting()
+    return zoneSettings[channels.zone()]
+end
+
 local function enabled()
     local db = HoldThePullDB
-    return db.enabled and db.thankBuffers and channels.zone() ~= nil
+    return db.enabled and db.thankBuffers and db[zoneSetting()]
 end
 
 local function nameWithoutRealm(raw)
@@ -480,4 +485,4 @@ local function onEvent(event)
     rescan()
 end
 
-addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, onEvent = onEvent }
+addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, onEvent = onEvent, zoneSetting = zoneSetting }

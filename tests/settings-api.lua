@@ -36,7 +36,7 @@ local function install(env, world)
     local function addControl(setting, kind, tooltip, choices)
         local option = world.option
         option.rows[#option.rows + 1] = {
-            label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
+            setting = setting, label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
         }
     end
 

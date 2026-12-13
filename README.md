@@ -91,6 +91,9 @@ When you update, chat lines that match an old default switch to the new wording.
 | Access | **Show Minimap Button** | On | Shows the button on the minimap. |
 | Access | **Show in Addon Compartment** | On | Adds a shortcut to the numbered button beside the minimap. |
 | Extras | **Thank Buffers** | Off | Tries to thank players who buff you with `/thank`. |
+| Where It's Active | **Dungeons** | On | Allows Thank Buffers in dungeons. |
+| Where It's Active | **Raids** | On | Allows Thank Buffers in raids. |
+| Where It's Active | **Open World** | On | Allows Thank Buffers outside instances. |
 
 </details>
 
