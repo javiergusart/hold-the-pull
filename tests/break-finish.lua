@@ -3075,8 +3075,13 @@ test("SEATED a Hold posted at full health needs proof from the same readable Foo
         w:buffs(food)
         expect(w.chat)
         w:advance(0.25)
-        if change == "renewal" then food.expires = 45 end
-        if change == "replacement" then w.auras = { w:food(82, 45) } end
+        if change == "renewal" then
+            w.health, food.expires = 100, 45
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81 }, addedAuras = { food } })
+        elseif change == "replacement" then
+            w.auras = { w:food(82, 45) }
+            w.auras[1].spellId = 434
+        end
         local read = w.api.C_UnitAuras.GetAuraDuration
         if change == "hidden duration" then
             w.api.C_UnitAuras.GetAuraDuration = function() return client.secret end
@@ -3093,15 +3098,20 @@ test("SEATED a Hold posted at full health needs proof from the same readable Foo
     end
 end)
 
-test("SEATED a full Food bar and an unobserved renewal cannot use a prior refill", function()
-    for _, change in ipairs({ "starts full", "duration", "instance", "unreadable resource" }) do
+test("SEATED a full Food bar and a replacement meal cannot use a prior refill", function()
+    for _, change in ipairs({ "starts full", "same ID", "new spell", "unreadable resource" }) do
         local w = immediate()
         if change == "starts full" then w.health = 100 end
         local food = w:food(81, 30)
         w:buffs(food)
         w:advance(0.125)
-        if change == "duration" then food.expires = 45 end
-        if change == "instance" then w.auras = { w:food(82, 45) } end
+        if change == "same ID" then
+            w.health, food.expires = 100, 45
+            w:event("UNIT_AURA", "player", { addedAuras = { food } })
+        elseif change == "new spell" then
+            w.auras = { w:food(82, 45) }
+            w.auras[1].spellId = 434
+        end
         if change == "unreadable resource" then
             w.health = client.secret
             w:advance(1)
@@ -3822,4 +3832,31 @@ test("a remove and add refresh cancels a queued finish even with the same ID and
     end
 end)
 
-report("Break finish scenarios", 298 + interruptionCases + resourceCases + firstActionCases)
+test("a visible meal keeps its refill when the expiration moves in either direction", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, event in ipairs({ "update", "full", "resource", "timer" }) do
+            for _, rekey in ipairs({ false, true }) do
+                local w = immediate()
+                local meal = w[kind](w, 81, 30)
+                w:buffs(meal)
+                w:advance(0.25)
+                meal.expires = 24
+                fullUpdate(w)
+                if rekey then meal.auraInstanceID = 82 end
+                meal.expires = 45
+                w.mana, w.health = 100, 100
+                if event == "update" then
+                    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { meal.auraInstanceID } })
+                elseif event == "full" then fullUpdate(w)
+                elseif event == "timer" then w:advance(1)
+                elseif kind == "drink" then w:power(100)
+                else w:heal(100) end
+                expect(w.chat, hold, done)
+                w:buffs()
+                expect(w.chat, hold, done)
+            end
+        end
+    end
+end)
+
+report("Break finish scenarios", 299 + interruptionCases + resourceCases + firstActionCases)

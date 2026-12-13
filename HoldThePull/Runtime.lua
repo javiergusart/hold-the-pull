@@ -1019,9 +1019,12 @@ canSendDone = function(tracked)
     return true
 end
 
-local function renewedDuration(before, expires, changed)
+local function timingUncertain(before, expires, changed, continuous)
     if changed and (not before or before == 0) then return true end
-    return before and expires and ((expires == 0 and before > 0) or expires > before + expiryTolerance)
+    if not before or not expires then return false end
+    if expires == 0 then return before > 0 end
+    -- A live meal's timer can shift in either direction without a new application.
+    return not continuous and expires > before + expiryTolerance
 end
 
 local function retainRefillSources(samples, tracked, kind)
@@ -1038,7 +1041,9 @@ local function retainRefillSources(samples, tracked, kind)
         and not (observation.added and observation.added[current])
         and not (observation.otherBuffs and observation.otherBuffs[previous]) then
         local expires = observation.expires and observation.expires[current]
-        if not renewedDuration(samples[previous].expires, expires) then
+        local continuous = not (tracked.pendingUpdates and tracked.pendingUpdates[previous])
+        if not timingUncertain(samples[previous].expires, expires, observation.changed and observation.changed[current],
+            continuous) then
             continuing = samples[previous]
             continuing.expires = expires or continuing.expires
         end
@@ -1047,12 +1052,14 @@ local function retainRefillSources(samples, tracked, kind)
         local original, spell = tracked.ids[id], observation.ids[id]
         local expires = observation.expires and observation.expires[id]
         local changed = observation.changed and observation.changed[id]
+        local continuous = sample.visible and visible and visible[id]
+            and not (tracked.pendingUpdates and tracked.pendingUpdates[id])
         if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
             or (observation.added and observation.added[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
-            or renewedDuration(sample.expires, expires, changed) then
+            or timingUncertain(sample.expires, expires, changed, continuous) then
             samples[id] = nil
         else
             sample.expires = expires or sample.expires
@@ -1231,7 +1238,7 @@ local function observeMealChanges(tracked)
             or observation.refillIDs.food and observation.refillIDs.food[id] and "food"
         local different = not original or (original > 0 and spell > 0 and spell ~= original)
             or (observation.added and observation.added[id])
-        local renewal = kind and renewedDuration(before, expires, changed)
+        local renewal = kind and timingUncertain(before, expires, changed)
         newIdentity = newIdentity or different
         if renewal or (kind and expires and before == nil) then refreshed = true end
         if different or renewal then
