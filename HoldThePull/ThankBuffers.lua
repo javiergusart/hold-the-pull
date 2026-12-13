@@ -153,9 +153,17 @@ local function unitForGUID(guid)
     end
 end
 
-local function casterByGUID(id)
-    local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
-    if not ok or not readableGUID(guid) then return nil, true end
+local function readCasterGUID(entry)
+    if entry.guid == nil then
+        local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", entry.id)
+        entry.guid = ok and readableGUID(guid) and guid or false
+    end
+    return entry.guid
+end
+
+local function casterByGUID(entry)
+    local guid = readCasterGUID(entry)
+    if not guid then return nil, true end
     local player = protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid)
     if player ~= true then return nil, player == nil end
 
@@ -332,7 +340,7 @@ end
 
 local function casterName(entry)
     local source = readAuraField(entry.aura, "sourceUnit")
-    if source == nil then return casterByGUID(entry.id) end
+    if source == nil then return casterByGUID(entry) end
     if type(source) ~= "string" or source == "" then return end
     return nameForUnit(source)
 end
@@ -440,13 +448,23 @@ local function retryWindow(aura, deadline, added)
     return { key = key, spell = spell, source = source, deadline = deadline, added = added }
 end
 
-local function matchRetries(byID, order)
+local function retryCaster(entry, spell, now)
+    local aura = entry.aura
+    if readAuraField(aura, "spellId") == spell and readAuraField(aura, "isHelpful")
+        and eligibleTiming(aura, spell, now) and readAuraField(aura, "sourceUnit") == nil then
+        return readCasterGUID(entry)
+    end
+end
+
+local function matchRetries(byID, order, now)
     if not next(pending) then return end
-    local slots, displaced, ambiguous = {}, {}, {}
-    -- Reserve each readable ID first. Two casters can have the same spell and no source token.
+    local slots, displaced, ambiguous, casters = {}, {}, {}, {}
+    -- A readable caster can rule out a reused ID even before the caster's name is available.
     for id, window in pairs(pending) do
-        if byID[id] then
-            byID[id].window = window
+        local entry = byID[id]
+        local guid = entry and window.guid and retryCaster(entry, window.spell, now)
+        if entry and (not guid or guid == window.guid) then
+            entry.window = window
         else
             window.index = id
             if window.slot then slots[window.slot] = window end
@@ -454,21 +472,31 @@ local function matchRetries(byID, order)
                 local other = displaced[window.key]
                 if other then ambiguous[window.key] = true end
                 if not other or other.deadline > window.deadline then displaced[window.key] = window end
+                if window.guid then
+                    local matches = casters[window.key] or {}
+                    matches[window.guid] = matches[window.guid] == nil and window or false
+                    casters[window.key] = matches
+                end
             end
         end
     end
     for _, entry in ipairs(order) do
         if not entry.window then
             local key, spell, source = retryIdentity(entry.aura)
-            local window = displaced[key] or slots[entry.slot]
+            local matches = casters[key]
+            local guid = matches and retryCaster(entry, spell, now)
+            local exact = guid and matches[guid]
+            local window = exact or displaced[key] or slots[entry.slot]
             if window and not entry.id and type(window.index) == "number" then window = nil end
-            if window and ambiguous[window.key] and window.key == key then
+            if window and guid and window.guid and guid ~= window.guid and not ambiguous[key] then window = nil end
+            if not exact and window and ambiguous[window.key] and window.key == key then
                 -- Both IDs changed. Only retry while every possible match is still eligible.
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
             elseif window and not (spell and window.spell and spell ~= window.spell)
                 and not (source and window.source and source ~= window.source) then
                 entry.window = window
                 pending[window.index] = nil
+                if exact then matches[window.guid] = nil end
                 if window.slot then slots[window.slot] = nil end
                 if window.key and not ambiguous[window.key] then displaced[window.key] = nil end
             end
@@ -541,10 +569,11 @@ function rescan(info, retrying)
         if inspect(entry, snapshot, displaced, now, eligible, explicit) then return end
         if not slot then return end
         if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit) end
+        if entry.guid then window.guid = entry.guid end
         waitFor(entry.id, slot, window)
     end
 
-    matchRetries(byID, order)
+    matchRetries(byID, order, now)
     if not readable then
         for id, window in pairs(pending) do
             if type(id) == "number" and not byID[id] then waitFor(id, nil, window) end

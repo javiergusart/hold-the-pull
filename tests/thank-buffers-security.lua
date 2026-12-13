@@ -1805,6 +1805,42 @@ test("a matching unit can supply the caster name when GUID name lookups are unav
     end
 end)
 
+test("distinct caster GUIDs keep their own deadlines when both IDs change before names resolve", function()
+    for _, change in ipairs({ "new IDs", "reordered slots", "exchanged IDs", "timer" }) do
+        for _, changeAt in ipairs({ 4.9, 5.4 }) do
+            local w = world()
+            local lin = timedBuff(w, nil, 1243, 10)
+            local paz = timedBuff(w, nil, 1243, 20)
+            local lateName = false
+            mockGUIDLookups(w, {
+                GetAuraCasterGUID = function(_, id)
+                    if id == lin.auraInstanceID then return casterGUID end
+                    if id == paz.auraInstanceID then return "Player-1-3" end
+                end,
+                GUIDIsPlayer = function() return true end,
+                GetPlayerInfoByGUID = function(guid)
+                    if guid == casterGUID and w.now > 5 then lateName = true end
+                    if w.now >= 5.5 then return playerInfo(guid == casterGUID and "Lin Vale" or "Paz Other") end
+                end,
+                UnitNameFromGUID = false,
+            })
+            added(w, lin)
+            w:advance(4.8)
+            w.auras[2] = paz
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            w:advance(changeAt - w.now)
+            lin.auraInstanceID, paz.auraInstanceID = 31, 32
+            if change == "reordered slots" then w.auras = { paz, lin } end
+            if change == "exchanged IDs" then lin.auraInstanceID, paz.auraInstanceID = 20, 10 end
+            if change ~= "timer" then updated(w, lin.auraInstanceID, paz.auraInstanceID) end
+            expect(w.emotes)
+            w:advance(6)
+            expect(w.emotes, "THANK Paz Other")
+            assert(not lateName)
+        end
+    end
+end)
+
 test("a changed ID never borrows an indistinguishable buff's later GUID deadline", function()
     for _, changeBoth in ipairs({ false, true }) do
         local w = world()
@@ -1833,4 +1869,4 @@ test("a changed ID never borrows an indistinguishable buff's later GUID deadline
     end
 end)
 
-report("Thank Buffers security scenarios", 93)
+report("Thank Buffers security scenarios", 94)
