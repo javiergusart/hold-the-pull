@@ -4838,6 +4838,7 @@ test("reload rechecks hidden auras before sending a delayed Done", function()
     w:power(secret)
     w.auras, w.secretIndex = { shield }, 1
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
+    w:nextFrame()
     expect(w.chat, partyHold)
     local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
         world.reloading, world.auras, world.secretIndex, world.mana = true, w.auras, 1, secret

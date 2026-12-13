@@ -1049,6 +1049,7 @@ local function retainRefillSources(samples, tracked, kind)
         local changed = observation.changed and observation.changed[id]
         if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
+            or (observation.added and observation.added[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
             or renewedDuration(sample.expires, expires, changed) then
@@ -1229,6 +1230,7 @@ local function observeMealChanges(tracked)
         local kind = observation.refillIDs.drink and observation.refillIDs.drink[id] and "drink"
             or observation.refillIDs.food and observation.refillIDs.food[id] and "food"
         local different = not original or (original > 0 and spell > 0 and spell ~= original)
+            or (observation.added and observation.added[id])
         local renewal = kind and renewedDuration(before, expires, changed)
         newIdentity = newIdentity or different
         if renewal or (kind and expires and before == nil) then refreshed = true end
@@ -1267,6 +1269,14 @@ local function watchFirstRefill(owner, readings, event, now)
     end
 end
 
+local function deferFinish(delivery)
+    delivery.waitingFrame = true
+    C_Timer.After(0, function()
+        delivery.waitingFrame = nil
+        if delivery.recheck then refresh("TIMER") end
+    end)
+end
+
 local function checkEnd(owner, readings, event, now, combat)
     local delivery = owner.delivery
     owner.endConfirmed = nil
@@ -1286,7 +1296,7 @@ local function checkEnd(owner, readings, event, now, combat)
     if owner.refill then
         for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
     end
-    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and combat == false
+    local moved = event == "PLAYER_STARTED_MOVING" and not delivery.waitingFrame and combat == false
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and finishUncertain and not tracked.anonymous and not tracked.pendingUpdates then
         -- A new gap breaks continuity. Keep the queued finish until its source can be checked again.
@@ -1309,10 +1319,20 @@ local function checkEnd(owner, readings, event, now, combat)
     -- A partial first scan after loading can hide a meal that started while we were away.
     local expired = spellsReadable and not ended and (clearScan or (owner.sawLiveMeal and not owner.pendingSamples))
         and auras.mealExpired(observation)
+    -- A refresh can remove the last meal and add its replacement in separate events.
+    if ended and observation.removed and not delivery.waitingFrame and not owner.auraCleared then
+        for id in pairs(observation.removed) do
+            if tracked.ids[id] then
+                deferFinish(delivery)
+                delivery.recheck = true
+                break
+            end
+        end
+    end
     if observation.live then owner.combatLoss = nil end
     if (combat == true or owner.combatLoss) and (ended or expired) and owner.phase == "holding"
         and not (owner.auraCleared or owner.doneAt or owner.signalEnd) then
-        if delivery.holdFrame then
+        if delivery.waitingFrame then
             -- The loss was in combat. Recheck that the meal stays gone on the next frame.
             owner.combatLoss = true
             delivery.recheck = true
@@ -1350,10 +1370,11 @@ local function checkEnd(owner, readings, event, now, combat)
         full = full and (clearScan or (allKinds and not owner.pendingSamples))
     end
     owner.refillUnconfirmed = needsSource and (finishUncertain or not spellsReadable) and not full or nil
-    delivery.recheck = delivery.holdFrame and (ended or full) or nil
-    if ended and not delivery.holdFrame then owner.auraCleared = true end
+    delivery.recheck = delivery.waitingFrame and (ended or full) or nil
+    if ended and delivery.waitingFrame then return end
+    if ended then owner.auraCleared = true end
     local observedMove = moved and (ended or (visible and auras.allVisible(tracked.ids, observation.ids)))
-    local confirmedSignal = not delivery.holdFrame and (full or observedMove)
+    local confirmedSignal = not delivery.waitingFrame and (full or observedMove)
     -- A known meal can refresh before this move even when its companion still needs a recheck.
     local hiddenMove = moved and not clearScan and next(tracked.ids) and (visible or not newIdentity)
     if confirmedSignal or hiddenMove then
@@ -1615,7 +1636,7 @@ local function observe(event, setting, update, readings)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
                     or channels.senderHome(channel) == home)
-                    and not (state and state.delivery and state.delivery.holdFrame) then
+                    and not (state and state.delivery and state.delivery.waitingFrame) then
                     finishDelivery(pending, channel, zoneEnabled, now)
                 end
             else
@@ -1794,11 +1815,7 @@ local function commitHold(candidate, delivery, zone, now, readings)
     local sources = spellsReadable and observation.refillIDs or nil
     delivery.recheck = refillObserved(state, delivery.tracked, readings, sources, now) or nil
     delivery.tracked.startedWithoutMana = state.refill.drink and state.refill.drink.noPool
-    delivery.holdFrame = true
-    C_Timer.After(0, function()
-        delivery.holdFrame = nil
-        if delivery.recheck then refresh("TIMER") end
-    end)
+    deferFinish(delivery)
     watchRefill(state, now)
 end
 

@@ -667,6 +667,7 @@ test("MEAL-UNCHANGED a full update with no change keeps the visible drink", func
     expect(w.chat, hold)
     w.auras = { shield }
     removed(w, 81)
+    w:nextFrame()
     expect(w.chat, hold, done)
     removed(w, 81)
     fullUpdate(w)
@@ -864,6 +865,7 @@ test("MEAL-NAME a replacement with a missing name keeps the previous Done out of
     w:power(client.secret)
     w.auras = {}
     removed(w, id)
+    w:nextFrame()
     w.auras = { second }
     w:event("UNIT_AURA", "player", { addedAuras = { second } })
     w:power(25)
@@ -889,6 +891,7 @@ test("MEAL-SHIELD a readable shield update preserves a matching removal in the s
     w:event("UNIT_AURA", "player", {
         updatedAuraInstanceIDs = { shield.auraInstanceID }, removedAuraInstanceIDs = { id },
     })
+    w:nextFrame()
     expect(w.chat, hold, done)
 end)
 
@@ -905,6 +908,7 @@ test("two independent drink removals finish only after the last instance goes", 
         expect(w.chat, hold)
         w.auras = { shield }
         removed(w, last.auraInstanceID)
+        w:nextFrame()
         expect(w.chat, hold, done)
         removed(w, last.auraInstanceID)
         expect(w.chat, hold, done)
@@ -962,6 +966,7 @@ test("MEAL-ADDITION a readable added Drink after an unreadable addition cancels 
             w:power(client.secret)
             w.auras = {}
             removed(w, 81)
+            w:nextFrame()
             expect(w.chat, hold)
 
             local getAura = w.api.C_UnitAuras.GetAuraDataByIndex
@@ -1066,6 +1071,7 @@ test("MEAL-NEW-SLOT a newly hidden aura slot invalidates an earlier drink remova
         w:power(client.secret)
         w.auras, w.secretIndex = { shield }, 1
         removed(w, 81)
+        w:nextFrame()
         expect(w.chat, hold)
 
         local replacement = w:drink(82, 30)
@@ -2438,6 +2444,7 @@ for _, evidence in ipairs({ "readable scan", "tracked removal", "after a secret 
             w.auras = { shield }
             w.secretIndex, w.mana = 1, client.secret
             removed(w, 81)
+            w:nextFrame()
         else
             w.aurasSecret = true
             w:buffs()
@@ -2487,6 +2494,7 @@ for _, action in ipairs({ "stand", "move", "cancel" }) do
         else
             w.auras = {}
             w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81, 82 } })
+            w:nextFrame()
         end
         expect(w.chat, hold, done)
         fullUpdate(w)
@@ -3758,4 +3766,60 @@ test("missing secrecy checks never authorize a hidden meal lookup or a finish", 
     end
 end)
 
-report("Break finish scenarios", 296 + interruptionCases + resourceCases + firstActionCases)
+test("a remove and add refresh keeps one Hold even across separate aura events", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, combat in ipairs({ false, true }) do
+            for _, id in ipairs({ 81, 82 }) do
+                for _, split in ipairs({ false, true }) do
+                    local w = immediate()
+                    w:buffs(w[kind](w, 81, 30))
+                    w:advance(2)
+                    local start = assert(w.markers[1])
+                    if combat then client.setCombat(w, true) end
+                    local meal = w[kind](w, id, 32)
+                    local update = { addedAuras = { meal } }
+                    if split then
+                        w.auras = {}
+                        removed(w, 81)
+                        expect(w.chat, hold)
+                        expect(w.markers, start)
+                    else
+                        update.removedAuraInstanceIDs = { 81 }
+                    end
+                    w.auras = { meal }
+                    w:event("UNIT_AURA", "player", update)
+                    w:advance(1)
+                    expect(w.chat, hold)
+                    expect(w.markers, start)
+                    w:buffs()
+                    expect(w.chat, hold, combat and "PARTY " .. interrupted or done)
+                end
+            end
+        end
+    end
+end)
+
+test("a remove and add refresh cancels a queued finish even with the same ID and expiry", function()
+    for _, split in ipairs({ false, true }) do
+        local w, drink = startedDrink(81, 30)
+        w.locked = true
+        w:power(100)
+        local update = { addedAuras = { drink } }
+        if split then
+            w.auras = {}
+            removed(w, 81)
+            w.auras = { drink }
+        else
+            update.removedAuraInstanceIDs = { 81 }
+        end
+        w:event("UNIT_AURA", "player", update)
+        unlock(w)
+        w:nextFrame()
+        expect(w.chat, hold)
+        w:power(70)
+        w:power(100)
+        expect(w.chat, hold, done)
+    end
+end)
+
+report("Break finish scenarios", 298 + interruptionCases + resourceCases + firstActionCases)

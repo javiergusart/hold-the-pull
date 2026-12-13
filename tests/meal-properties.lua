@@ -454,6 +454,7 @@ property("MEAL-REMOVAL", 96, function(i, draw)
     w.auras, w.secretIndex = { shield }, 1
     if draw(2) == 1 then ids[1], ids[count] = ids[count], ids[1] end
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = ids })
+    w:nextFrame()
     if math.floor((i - 1) / 3) % 2 == 1 then
         w.auras, w.secretIndex = { shield, w:drink(id + 4, 50) }, 2
         update(w)
