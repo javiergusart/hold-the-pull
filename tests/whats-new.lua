@@ -826,7 +826,7 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "Extras")
+    client.expect(headings, "New", "Extras")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -837,7 +837,7 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:manual()
     local scroll = assert(notesScroll(w))
     local frame = w.api.HoldThePullWhatsNewFrame
-    -- Exercise scrolling even when this release has just one short note.
+    -- Exercise scrolling even when the release notes fit on one screen.
     for _, label in ipairs(scroll.scrollChild.children) do
         if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
             label:SetText(string.rep(label:GetText() .. " ", 10))

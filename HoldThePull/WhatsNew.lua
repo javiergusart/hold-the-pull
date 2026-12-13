@@ -6,6 +6,9 @@ local startDelay, readDelay, retryDelay = 5, 5, 1
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
+    { "New",
+        "Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound."
+            .. " This doesn't change what your group sees." },
     { "Extras",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login." },
 }

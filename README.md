@@ -33,7 +33,8 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 - **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
 - **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break.
-- **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. In a regular party, you can see your own banner.
+- **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
+- **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
 - Break banners start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
 - **Banner Countdown** shows the estimated wait when available. The number stays the same. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
@@ -97,7 +98,11 @@ When you update, chat lines that match an old default switch to the new wording.
 
 ## What's new
 
-Version 1.2.3 · **Extras**
+Version 1.2.3 · **New**
+
+- Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound. This doesn't change what your group sees.
+
+**Extras**
 
 - Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
 
