@@ -4829,13 +4829,14 @@ for _, legacy in ipairs({ "mixed pending drink", "untyped finished" }) do
     end)
 end
 
-test("reload retains a confirmed removal while unrelated auras are still hidden", function()
+test("reload rechecks hidden auras before sending a delayed Done", function()
     local w = immediate()
-    w:buffs(w:drink(71), w:food(72))
+    local shield = { name = "Shield", spellId = 17, auraInstanceID = 73 }
+    w:buffs(w:drink(71), w:food(72), shield)
     expect(w.chat, partyHold)
     w:nextFrame()
     w:power(secret)
-    w.auras, w.secretIndex = { { name = "Shield", spellId = 17, auraInstanceID = 73 } }, 1
+    w.auras, w.secretIndex = { shield }, 1
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
     expect(w.chat, partyHold)
     local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
@@ -4844,6 +4845,9 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     end)
     expect(reloaded.chat)
     reloaded:power(25)
+    expect(reloaded.chat)
+    reloaded.secretIndex = nil
+    reloaded:buffs(shield)
     expect(reloaded.chat, partyDone)
 
     local concealed = new(copySave(w.api.HoldThePullDB), function(world)

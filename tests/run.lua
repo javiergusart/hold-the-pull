@@ -2131,8 +2131,7 @@ test("instance banner finishes after a reload with the same instance audience", 
                 else
                     expect(w.markers)
                 end
-                local finish = interrupted and "Break interrupted, back in the fight." or done
-                if home then expect(w.chat, home .. " " .. finish) else expect(w.chat) end
+                if home and not interrupted then expect(w.chat, home .. " " .. done) else expect(w.chat) end
                 assert(w.blockedCalls == 0)
             end
         end

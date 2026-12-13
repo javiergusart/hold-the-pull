@@ -76,7 +76,7 @@ local function classify(aura, observation)
         observation.missingIdentity = true
     elseif instanceID then
         observation.otherBuffs = observation.otherBuffs or {}
-        observation.otherBuffs[id] = true
+        observation.otherBuffs[id] = spellID
     end
     if hiddenName or hiddenSpell or (not instanceID and isSecret(id)) or (not spellID and type(name) ~= "string")
         or (kind and not instanceID) then return end
@@ -160,8 +160,6 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
             return seen, slots.hidden ~= nil, slots, drinkIDs
         elseif aura == hiddenSlot or readAura(aura) then
             slots.hidden = (slots.hidden or 0) + 1
-            observation.hidden = observation.hidden or {}
-            observation.hidden[index] = true
         end
     end
     slots.truncated = true
@@ -696,10 +694,7 @@ local function readDelta(update, observation, occupiedIDs)
     if type(update) ~= "table" then return end
     local full = update.isFullUpdate
     if isSecret(full) then return end
-    if full == true then
-        observation.fullUpdate = true
-        return true
-    end
+    if full == true then return true end
     if full ~= nil and full ~= false then return end
     local added = update.addedAuras
     local readable = not isSecret(added)
@@ -746,7 +741,35 @@ local function readDelta(update, observation, occupiedIDs)
     return true
 end
 
-local function scanAuras(now, observedDrinkSpells, update, prefix)
+local function knownOtherBuff(id, spell)
+    local restricted = C_Secrets.ShouldUnitAuraInstanceBeSecret
+    if restricted then
+        local hidden = restricted("player", id)
+        if isSecret(hidden) or hidden ~= false then return false end
+    end
+    local aura = C_UnitAuras.GetAuraDataByAuraInstanceID("player", id)
+    if isSecret(aura) or type(aura) ~= "table" or isSecret(aura.isHelpful) or aura.isHelpful == false then return end
+    local kind, currentSpell, currentID = classify(aura, {})
+    return kind == false and currentSpell == spell and currentID == id
+end
+
+local function accountForHiddenBuffs(observation, previous, unknown)
+    -- Previous IDs are lookup hints. Only distinct, currently readable non-meals can account for hidden slots.
+    local buffs = observation.otherBuffs or {}
+    for id, spell in pairs(previous) do
+        if not buffs[id] and not observation.ids[id] and not (observation.removed and observation.removed[id]) then
+            local ok, present = pcall(knownOtherBuff, id, spell)
+            if ok and present then
+                buffs[id] = spell
+                unknown = unknown - 1
+            end
+        end
+    end
+    observation.otherBuffs = buffs
+    return unknown == 0
+end
+
+local function scanAuras(now, observedDrinkSpells, update, prefix, previousBuffs)
     local expiredDrinks, occupiedIDs, replacedIDs = {}, {}, {}
     local observation = { ids = {} }
     local ok, seen, unclear, slots, drinkIDs = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
@@ -757,6 +780,9 @@ local function scanAuras(now, observedDrinkSpells, update, prefix)
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
+        if previousBuffs and slots and slots.hidden and observation.reachedEnd and parsed and readable then
+            observation.knownHidden = accountForHiddenBuffs(observation, previousBuffs, slots.hidden)
+        end
     end
     return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
 end
@@ -792,12 +818,7 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
                 or (hidden and not observation.scopedUpdate)) then tracked.signalExpires[id] = nil end
         end
     end
-    if not observation.unrestricted then
-        if auraUpdate and tracked.removed then
-            tracked.anonymous, tracked.removed, tracked.hidden = true, nil, nil
-        end
-        return
-    end
+    if not observation.unrestricted then return end
     local ids = tracked.ids
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
@@ -823,7 +844,6 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
         and observation.removed
     if observation.drink or observation.food then
-        tracked.removed, tracked.hidden = nil, nil
         tracked.drink = tracked.drink or observation.drink
         tracked.food = tracked.food or observation.food
         local replace = complete and readable
@@ -864,45 +884,13 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
         observePendingUpdates(tracked, observation)
         return false, readable
     end
-    -- A slot that became unreadable after the removal can conceal a new Food or Drink.
-    local lostVisibility = tracked.removed and (not observation.reachedEnd
-        or (observation.hidden and (observation.fullUpdate or not allVisible(observation.hidden, tracked.hidden))))
-    local uncertainUpdate = auraUpdate and not (readable and (observation.fullUpdate or removed))
-    if lostVisibility or observation.missingIdentity or uncertainUpdate then
-        if tracked.removed then tracked.anonymous = true end
-        tracked.removed = nil
-    elseif removed and not tracked.removed then
-        if next(ids) and allVisible(ids, removed) then
-            tracked.removed = true
-        else
-            for id in pairs(removed) do
-                ids[id] = nil
-                if tracked.signalExpires then tracked.signalExpires[id] = nil end
-            end
-        end
-    end
-    tracked.hidden = tracked.removed and observation.reachedEnd and observation.hidden or nil
     observePendingUpdates(tracked, observation)
-    return readable and (complete or tracked.removed), readable
+    return readable and (complete or (observation.knownHidden and not observation.missingIdentity)), readable
 end
 
-local function mealExpired(tracked, observation, pastDeadline)
-    if observation.live or observation.anonymous or observation.missingIdentity or not observation.reachedEnd then
-        return false
-    end
-    if observation.complete then return observation.expired end
-    if not observation.hidden or not next(tracked.ids) or tracked.pendingUpdates then return false end
-    for id in pairs(tracked.ids) do
-        if not (observation.expires and observation.expires[id] == 0) then
-            -- The buff can leave the list before the timer runs. A deadline alone cannot prove it ended.
-            if not pastDeadline then return false end
-            local ok, hidden = pcall(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
-            if not ok or isSecret(hidden) or hidden ~= false then return false end
-            local found, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
-            if not found or isSecret(aura) or aura ~= nil then return false end
-        end
-    end
-    return true
+local function mealExpired(observation)
+    return observation.expired and not observation.live and not observation.anonymous
+        and not observation.missingIdentity and (observation.complete or observation.knownHidden)
 end
 
 local function observeDrinkSpells(previous, slots, expired, unclear)

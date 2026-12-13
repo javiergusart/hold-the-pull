@@ -485,7 +485,7 @@ end
 local function scanAuras(now, update, prefix)
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
-        auras.scan(now, drinkSpellObservations, update, prefix)
+        auras.scan(now, drinkSpellObservations, update, prefix, observation and observation.otherBuffs)
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     lastOccupiedIDs = occupiedIDs
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
@@ -1269,9 +1269,15 @@ end
 
 local function checkEnd(owner, readings, event, now, combat)
     local delivery = owner.delivery
+    owner.endConfirmed = nil
     if delivery.interrupted then
-        owner.endConfirmed = true
-        if observation.live then delivery.interruptPending = nil end
+        if observation.live or observation.anonymous then delivery.interruptPending = nil end
+        if not delivery.interruptPending then
+            owner.endConfirmed = true
+            return
+        end
+        local ended, readable = auras.observeEnd(delivery.tracked, observation, event == "UNIT_AURA")
+        owner.endConfirmed = ended or (readable and auras.mealExpired(observation))
         return
     end
     -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
@@ -1298,7 +1304,7 @@ local function checkEnd(owner, readings, event, now, combat)
     local clearScan = spellsReadable and observation.complete and not observation.missingIdentity
     -- A partial first scan after loading can hide a meal that started while we were away.
     local expired = spellsReadable and not ended and (clearScan or (owner.sawLiveMeal and not owner.pendingSamples))
-        and auras.mealExpired(tracked, observation, owner.expiry and now >= owner.expiry)
+        and auras.mealExpired(observation)
     if observation.live then owner.combatLoss = nil end
     if (combat == true or owner.combatLoss) and (ended or expired) and owner.phase == "holding"
         and not (owner.auraCleared or owner.doneAt or owner.signalEnd) then
@@ -1310,7 +1316,7 @@ local function checkEnd(owner, readings, event, now, combat)
         end
         delivery.interrupted = true
         delivery.interruptPending = not delivery.bannerOnly and HoldThePullDB.announceInterrupted or nil
-        owner.endConfirmed, owner.auraCleared = true, ended
+        owner.endConfirmed, owner.auraCleared = true, true
         return
     end
     if combat and not (owner.doneAt or owner.signalEnd) then return end
@@ -2296,12 +2302,6 @@ local function restoreTracked(record)
         elseif savedExpiry ~= nil or not allTimed then
             expiry = nil
         end
-    end
-    if not restored.anonymous and next(restored.ids) and (restored.drink or restored.food)
-        and not isSecret(tracked.removed) and tracked.removed == true then
-        restored.removed = true
-        local hidden = readDrinkIDs(tracked.hidden)
-        restored.hidden = hidden and hidden.ids
     end
     return restored, expiry
 end

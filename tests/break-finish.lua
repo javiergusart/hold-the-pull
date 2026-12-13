@@ -805,6 +805,9 @@ test("plain water waits for readable mana after the aura is gone", function()
     expect(w.chat, hold)
     w:power(25)
     w:nextFrame()
+    expect(w.chat, hold)
+    w.secretIndex = nil
+    fullUpdate(w)
     expect(w.chat, hold, done)
     fullUpdate(w)
     expect(w.chat, hold, done)
@@ -1020,7 +1023,7 @@ test("an unreadable change prevents a partial scan from confirming removal", fun
     end
 end)
 
-test("a cached removal waits for current spell and aura restrictions", function()
+test("a removal waits until an unidentified slot becomes readable", function()
     for _, restriction in ipairs({ "spell", "auras", "hidden update" }) do
         local w = startedDrink(81, 30)
         w:power(client.secret)
@@ -1033,11 +1036,9 @@ test("a cached removal waits for current spell and aura restrictions", function(
         expect(w.chat, hold)
         w.secretSpells[430], w.aurasSecret = false, false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if restriction == "hidden update" then
-            expect(w.chat, hold)
-            w.secretIndex = nil
-            fullUpdate(w)
-        end
+        expect(w.chat, hold)
+        w.secretIndex = nil
+        fullUpdate(w)
         expect(w.chat, hold, done)
     end
 end)
@@ -2051,12 +2052,16 @@ test("COMBAT-ACTION a later action cannot repeat an interruption after a visible
 end)
 
 test("COMBAT-ACTION a deadline cannot interrupt a renewed or unreadable meal", function()
-    for _, evidence in ipairs({ "all hidden", "another slot hidden", "duration hidden", "renewed", "removed early" }) do
+    for _, evidence in ipairs({ "all hidden", "another slot hidden", "new hidden slot", "duration hidden",
+        "renewed", "removed early" }) do
         for _, event in ipairs({ "PLAYER_STARTED_MOVING", "UNIT_SPELLCAST_START" }) do
             local w, meal = startedDrink(81, 5)
             w.auras[2] = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+            if evidence == "another slot hidden" then fullUpdate(w) end
             w.aurasSecret = evidence == "all hidden"
-            if evidence == "another slot hidden" or evidence == "renewed" then w.secretIndex = 2 end
+            if evidence == "another slot hidden" or evidence == "new hidden slot" or evidence == "renewed" then
+                w.secretIndex = 2
+            end
             if evidence == "duration hidden" then hideDuration(w, 81) end
             client.setCombat(w, true)
             if evidence == "removed early" then w:buffs() end
@@ -2065,6 +2070,11 @@ test("COMBAT-ACTION a deadline cannot interrupt a renewed or unreadable meal", f
             playerAction(w, event)
             local ended = evidence == "removed early" or evidence == "another slot hidden"
             expect(w.chat, hold, ended and "PARTY " .. interrupted or nil)
+            if evidence == "new hidden slot" then
+                w.secretIndex = nil
+                fullUpdate(w)
+                expect(w.chat, hold, "PARTY " .. interrupted)
+            end
         end
     end
 end)
@@ -2415,7 +2425,8 @@ end
 for _, evidence in ipairs({ "readable scan", "tracked removal", "after a secret scan", "first seen after combat" }) do
     test("standing without moving or casting uses combat at confirmed loss on " .. evidence, function()
         local w = immediate()
-        w:buffs(w:drink(81, 30))
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        w:buffs(w:drink(81, 30), shield)
         w:nextFrame()
         client.setCombat(w, true)
         expect(w.chat, hold)
@@ -2424,7 +2435,7 @@ for _, evidence in ipairs({ "readable scan", "tracked removal", "after a secret 
         if evidence == "readable scan" then
             w:buffs()
         elseif evidence == "tracked removal" then
-            w.auras = { { spellId = 17, name = "Shield", auraInstanceID = 82 } }
+            w.auras = { shield }
             w.secretIndex, w.mana = 1, client.secret
             removed(w, 81)
         else
@@ -3610,4 +3621,58 @@ test("SEATED a continuing meal can refill across ID and timer changes", function
     end
 end)
 
-report("Break finish scenarios", 291 + interruptionCases + resourceCases + firstActionCases)
+test("a hidden replacement cannot finish the original meal at its deadline", function()
+    for _, combat in ipairs({ false, true }) do
+        for _, change in ipairs({ "new ID", "reused ID", "still visible", "removal" }) do
+            local w = immediate()
+            local shield = { spellId = 17, name = "Shield", auraInstanceID = 83 }
+            w:buffs(shield, w:drink(81, 2))
+            w:nextFrame()
+            client.setCombat(w, combat)
+            w.secretIndex = 1
+            local replacement = w:drink(change == "reused ID" and 83 or 82, 30)
+            if change == "removal" then
+                w.auras = { replacement }
+                removed(w, 81)
+            else
+                w:buffs(replacement, change == "still visible" and shield or nil)
+            end
+            w:advance(4)
+            expect(w.chat, hold)
+            w.secretIndex = nil
+            fullUpdate(w)
+            expect(w.chat, hold)
+            w:buffs()
+            expect(w.chat, hold, combat and "PARTY " .. interrupted or done)
+        end
+    end
+end)
+
+test("a hidden replacement blocks delayed Done and Interrupted when chat unlocks", function()
+    for _, reason in ipairs({ "expiry", "removal", "combat" }) do
+        for _, hidden in ipairs({ "slot", "all", "identity" }) do
+            local w = startedDrink(81, 2)
+            w.locked = true
+            if reason == "combat" then client.setCombat(w, true) end
+            if reason == "expiry" then w:advance(3) else w:buffs() end
+            if reason == "combat" then client.setCombat(w, false) end
+            local replacement = w:drink(82, 32)
+            w.secretIndex = hidden == "slot" and 1 or nil
+            w.aurasSecret = hidden == "all"
+            if hidden == "identity" then replacement.auraInstanceID = nil end
+            w:buffs(replacement)
+            unlock(w)
+            w:advance(1)
+            expect(w.chat, hold)
+            replacement.auraInstanceID = 82
+            w.secretIndex, w.aurasSecret = nil, false
+            fullUpdate(w)
+            w:advance(1)
+            expect(w.chat, hold, hold)
+            w:buffs()
+            expect(w.chat, hold, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 293 + interruptionCases + resourceCases + firstActionCases)
