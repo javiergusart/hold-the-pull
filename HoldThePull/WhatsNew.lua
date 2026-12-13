@@ -67,18 +67,7 @@ local function hookMenu(menu)
     if menuVisible(menu) then hideAutomatic() end
 end
 
-local function hookMenus()
-    hookMenu(SettingsPanel)
-    hookMenu(GameMenuFrame)
-    return hookedMenus[SettingsPanel] and hookedMenus[GameMenuFrame]
-end
-
-local function waitForMenus(frame)
-    if openMode ~= "automatic" or hookMenus() then frame:SetScript("OnUpdate", nil) end
-end
-
 local function onHide(frame)
-    frame:SetScript("OnUpdate", nil)
     if not openMode then return end
     openMode, readingSince = nil, nil
     if frame:IsShown() then
@@ -181,6 +170,8 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_Settings_Shared", function() hookMenu(SettingsPanel) end)
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_GameMenu", function() hookMenu(GameMenuFrame) end)
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -233,7 +224,6 @@ local function open(mode)
     end
     openMode = mode
     window:Show()
-    if mode == "automatic" and not hookMenus() then window:SetScript("OnUpdate", waitForMenus) end
     if window:IsVisible() then manualRequested = nil end
 end
 

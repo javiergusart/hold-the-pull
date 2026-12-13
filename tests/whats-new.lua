@@ -4,6 +4,8 @@ local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local function noop() end
 
+local menuAddOns = { SettingsPanel = "Blizzard_Settings_Shared", GameMenuFrame = "Blizzard_GameMenu" }
+
 local function installWindowAPI(w, version)
     local api = w.api
     api.CLOSE = "Close"
@@ -133,18 +135,22 @@ local function installWindowAPI(w, version)
     end
     api.UIParent = widget("Frame", "UIParent")
     api.UIParent:SetSize(1440, 900)
-    api.SettingsPanel = widget("Frame", "SettingsPanel", api.UIParent)
-    api.GameMenuFrame = widget("Frame", "GameMenuFrame", api.UIParent)
-    api.SettingsPanel:Hide()
-    api.GameMenuFrame:Hide()
     local settingsClosed
     api.EventRegistry = { RegisterCallback = function(_, event, fn)
         assert(event == "SettingsPanel.OnHide")
         settingsClosed = fn
     end }
-    api.SettingsPanel:SetScript("OnHide", function()
-        if settingsClosed then settingsClosed() end
-    end)
+    function w:loadMenu(name, visible)
+        local menu = widget("Frame", name, api.UIParent)
+        if not visible then menu:Hide() end
+        if name == "SettingsPanel" then
+            menu:SetScript("OnHide", function()
+                if settingsClosed then settingsClosed() end
+            end)
+        end
+        self.load(menuAddOns[name])
+        return menu
+    end
     local openSettings = api.Settings.OpenToCategory
     api.Settings.OpenToCategory = function(...)
         openSettings(...)
@@ -165,14 +171,6 @@ local function installWindowAPI(w, version)
             frame.ScrollBar = widget("Slider", nil, frame)
         end
         return frame
-    end
-    local nextFrame = w.nextFrame
-    function w:nextFrame()
-        local start = self.now
-        nextFrame(self)
-        for _, frame in ipairs(windows) do
-            if frame.OnUpdate and frame:IsVisible() then frame:OnUpdate(self.now - start) end
-        end
     end
     function w.closeSpecialWindows()
         local closed
@@ -198,9 +196,13 @@ local function installWindowAPI(w, version)
     end
 end
 
-local function session(db, version)
+local function session(db, version, deferMenus)
     local w = client.new(db, function(world) installWindowAPI(world, version) end,
         function(world, loaded) world.load = loaded end)
+    if not deferMenus then
+        w:loadMenu("SettingsPanel")
+        w:loadMenu("GameMenuFrame")
+    end
     w.db = db
     function w:login(reload)
         self:event("PLAYER_LOGIN")
@@ -404,16 +406,20 @@ test("Settings and the game menu dismiss automatic notes even after they count a
     end
 end)
 
+local function loginWithoutMenus()
+    local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0", true)
+    w.load()
+    w:login()
+    return w
+end
+
 for _, name in ipairs({ "SettingsPanel", "GameMenuFrame" }) do
-    test(name .. " first appears over unread automatic notes", function()
-        local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
-        w.api[name] = nil
-        w.load()
-        w:login()
+    local other = name == "SettingsPanel" and "GameMenuFrame" or "SettingsPanel"
+    test(name .. " loads first over unread automatic notes", function()
+        local w = loginWithoutMenus()
         w:advance(5.5)
         assert(w:visible())
-        local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
-        w:nextFrame()
+        local menu = w:loadMenu(name, true)
         assert(not w:visible())
         w:advance(5)
         assertUnseen(w, "1.1.0", "1.0.0")
@@ -423,19 +429,24 @@ for _, name in ipairs({ "SettingsPanel", "GameMenuFrame" }) do
         assert(w:visible())
         menu:Show()
         assert(not w:visible())
-        assert(w.api.SettingsPanel.showHooks == 1 and w.api.GameMenuFrame.showHooks == 1)
+        menu:Hide()
+        w:advance(1)
+        local second = w:loadMenu(other)
+        assert(w:visible())
+        second:Show()
+        assert(not w:visible())
+        assert(menu.showHooks == 1 and second.showHooks == 1)
     end)
 
     test(name .. " becomes available after automatic notes count as read", function()
-        local w = upgrade()
-        w.api[name] = nil
+        local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0", true)
+        local first = w:loadMenu(other)
+        w.load()
         w:login()
         w:advance(10.25)
         assert(w:visible())
         assertSeen(w, "1.1.0")
-        local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
-        menu:Hide()
-        w:nextFrame()
+        local menu = w:loadMenu(name)
         assert(w:visible())
         menu:Show()
         assert(not w:visible())
@@ -443,15 +454,33 @@ for _, name in ipairs({ "SettingsPanel", "GameMenuFrame" }) do
         menu:Hide()
         w:manual()
         menu:Show()
-        w:nextFrame()
         assert(w:visible())
+        assert(first.showHooks == 1 and menu.showHooks == 1)
     end)
 end
 
+test("late menus leave manually requested notes open", function()
+    local w = loginWithoutMenus()
+    w:advance(5)
+    w:manual()
+    w:loadMenu("SettingsPanel", true)
+    w:loadMenu("GameMenuFrame", true)
+    assert(w:visible())
+end)
+
+test("missing frames at menu load leave notes readable without polling", function()
+    local w = loginWithoutMenus()
+    w.load(menuAddOns.SettingsPanel)
+    w:advance(5)
+    assert(w:visible() and not w.api.HoldThePullWhatsNewFrame:GetScript("OnUpdate"))
+    w.load(menuAddOns.GameMenuFrame)
+    w:advance(5)
+    assert(w:visible())
+    assertSeen(w, "1.1.0")
+end)
+
 test("a late menu visible at the read deadline keeps the notes unread", function()
-    local w = upgrade()
-    w.api.SettingsPanel, w.api.GameMenuFrame = nil, nil
-    w:login()
+    local w = loginWithoutMenus()
     w:advance(9.99)
     assert(w:visible())
     w.api.CreateFrame("Frame", "GameMenuFrame", w.api.UIParent)
@@ -1143,4 +1172,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 54 + readingCases)
+report("What's New", 56 + readingCases)

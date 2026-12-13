@@ -11,7 +11,8 @@ files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
     "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
-    "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "SettingsPanel.HookScript",
+    "EventUtil.ContinueOnAddOnLoaded", "EventRegistry.RegisterCallback",
+    "SettingsPanel.IsVisible", "SettingsPanel.HookScript",
     "GameMenuFrame.IsVisible", "GameMenuFrame.HookScript",
 }
 files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }

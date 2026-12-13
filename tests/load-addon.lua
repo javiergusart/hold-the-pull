@@ -25,10 +25,10 @@ end
 
 return function(env)
     local addon = {}
-    local onLoaded
+    local loaded, pending = {}, {}
     env.EventUtil = { ContinueOnAddOnLoaded = function(name, callback)
-        assert(name == "HoldThePull" and not onLoaded)
-        onLoaded = callback
+        assert(not pending[name])
+        if loaded[name] then callback() else pending[name] = callback end
     end }
     env.CreateFromMixins = function(...)
         local result = {}
@@ -50,5 +50,11 @@ return function(env)
             env.HoldThePullMessageControlTemplate = entry.template
         end
     end
-    return addon, assert(onLoaded)
+    assert(pending.HoldThePull)
+    return addon, function(name)
+        name = name or "HoldThePull"
+        local callback = pending[name]
+        loaded[name], pending[name] = true, nil
+        if callback then callback() end
+    end
 end
