@@ -2652,8 +2652,8 @@ local function rejoinPartyA(world, loaded)
 end
 
 for _, chatLocked in ipairs({ false, true }) do
-    local restricted = chatLocked and "chat and the silent clear" or "the silent clear"
-    test("combat break loss with Done off waits through reload for " .. restricted, function()
+    local restricted = chatLocked and "locked" or "open"
+    test("only the silent clear survives reload with chat " .. restricted, function()
         local w = party({ chatTime = false, bannerCountdown = false, ready = false, announceInterrupted = true })
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
@@ -2680,11 +2680,11 @@ for _, chatLocked in ipairs({ false, true }) do
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         reloaded:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1)
         expect(reloaded.markers, "PARTY I1:" .. id)
-        expect(reloaded.chat, chatLocked and "PARTY " .. interrupted or nil)
+        expect(reloaded.chat)
         client.setCombat(reloaded, false)
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(reloaded.markers, "PARTY I1:" .. id)
-        expect(reloaded.chat, chatLocked and "PARTY " .. interrupted or nil)
+        expect(reloaded.chat)
         assert(reloaded.blockedCalls == 0)
     end)
 end
@@ -2696,6 +2696,7 @@ test("older latched Interrupted saves only clear the peer Hold", function()
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
     local saved = client.copySave(w.api.HoldThePullDB)
     saved.resumeBreak.interrupted = true
+    saved.resumeBreak.interruptPending = true
     for _, legacyChatSent in ipairs({ false, true }) do
         saved.resumeBreak.chatSent = legacyChatSent or nil
         for _, inCombat in ipairs({ false, true }) do

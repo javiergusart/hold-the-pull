@@ -1880,7 +1880,6 @@ save = function(watchWindow)
     local bannerOnly = delivery and delivery.bannerOnly
     local native = delivery and delivery.native
     local interrupted = delivery and delivery.interrupted
-    local interruptPending = delivery and delivery.interruptPending
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
     local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
@@ -1910,7 +1909,6 @@ save = function(watchWindow)
         and previous.bannerOnly == bannerOnly
         and previous.native == native and previous.home == home and previous.away == away
         and previous.interrupted == interrupted
-        and previous.interruptPending == interruptPending
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1938,7 +1936,7 @@ save = function(watchWindow)
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, native = native, home = home, away = away,
-        interrupted = interrupted, interruptPending = interruptPending,
+        interrupted = interrupted,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -2303,9 +2301,6 @@ local function restoreDelivery(resume)
         delivery.markerInstance = resume.markerInstance
     end
     delivery.interrupted = savedFlag(resume.interrupted)
-    if delivery.interrupted then
-        delivery.interruptPending = not delivery.bannerOnly and savedFlag(resume.interruptPending)
-    end
     delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then
