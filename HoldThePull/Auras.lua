@@ -89,7 +89,17 @@ local function unrestricted()
     return not isSecret(restricted) and restricted == false
 end
 
-local function readSlot(index)
+local function readSlot(index, slots)
+    if slots then
+        local slot = slots[index + 1]
+        if isSecret(slot) then return hiddenSlot end
+        if slot == nil then return end
+        local hidden = C_Secrets.ShouldUnitAuraSlotBeSecret("player", slot)
+        if isSecret(hidden) or hidden ~= false then return hiddenSlot end
+        local aura = C_UnitAuras.GetAuraDataBySlot("player", slot)
+        if isSecret(aura) or not aura then return hiddenSlot end
+        return aura
+    end
     local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
     if isSecret(hidden) or hidden ~= false then return hiddenSlot end
     local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
@@ -101,6 +111,7 @@ end
 -- prefix for that scan so each protected index is read once, even on the first Hold.
 local function mealPrefix()
     if not unrestricted() then return end
+    if not C_Secrets.ShouldUnitAuraIndexBeSecret then return {} end
     local prefix
     for index = 1, 255 do
         local aura = readSlot(index)
@@ -116,6 +127,15 @@ end
 local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation, prefix)
     local seen, slots = {}, {}
     if not prefix and not unrestricted() then return seen, true, slots end
+    local auraSlots
+    if not C_Secrets.ShouldUnitAuraIndexBeSecret then
+        if not C_UnitAuras.GetAuraSlots or not C_UnitAuras.GetAuraDataBySlot
+            or not C_Secrets.ShouldUnitAuraSlotBeSecret then
+            return seen, true, slots
+        end
+        auraSlots = { C_UnitAuras.GetAuraSlots("player", "HELPFUL", 255) }
+        if isSecret(auraSlots[1]) or auraSlots[1] ~= nil then return seen, true, slots end
+    end
     observation.unrestricted = true
     local drinkIDs
     local function readAura(aura)
@@ -154,7 +174,7 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         end
     end
     for index = 1, 255 do
-        local aura = prefix and prefix[index] or readSlot(index)
+        local aura = prefix and prefix[index] or readSlot(index, auraSlots)
         if not aura then
             observation.reachedEnd = true
             return seen, slots.hidden ~= nil, slots, drinkIDs

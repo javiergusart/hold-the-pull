@@ -3675,4 +3675,37 @@ test("a hidden replacement blocks delayed Done and Interrupted when chat unlocks
     end
 end)
 
-report("Break finish scenarios", 293 + interruptionCases + resourceCases + firstActionCases)
+test("real aura slots keep meal checks working without index or instance secrecy helpers", function()
+    local w = immediate()
+    local auras, secrets = w.api.C_UnitAuras, w.api.C_Secrets
+    secrets.ShouldUnitAuraIndexBeSecret, secrets.ShouldUnitAuraInstanceBeSecret = nil, nil
+    auras.GetAuraSlots = function(unit, filter)
+        assert(unit == "player" and filter == "HELPFUL")
+        if w.auras[1] then return nil, 57 end
+    end
+    local hidden, unsafeRead = false, false
+    secrets.ShouldUnitAuraSlotBeSecret = function(unit, slot)
+        assert(unit == "player" and slot == 57)
+        return hidden
+    end
+    auras.GetAuraDataBySlot = function(unit, slot)
+        if hidden or unit ~= "player" or slot ~= 57 then unsafeRead = true end
+        return w.auras[1]
+    end
+    w:buffs(w:drink(81, 30))
+    expect(w.chat, hold)
+    w:nextFrame()
+    hidden = true
+    w:buffs(w:drink(82, 30))
+    expect(w.chat, hold)
+    client.assert(not unsafeRead)
+    local check = secrets.ShouldUnitAuraSlotBeSecret
+    secrets.ShouldUnitAuraSlotBeSecret = nil
+    w:buffs()
+    expect(w.chat, hold)
+    secrets.ShouldUnitAuraSlotBeSecret = check
+    fullUpdate(w)
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 294 + interruptionCases + resourceCases + firstActionCases)
