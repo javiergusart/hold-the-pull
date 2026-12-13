@@ -1336,7 +1336,7 @@ local function checkEnd(owner, readings, event, now, combat)
             end
         end
     end
-    if observation.live then owner.combatLoss = nil end
+    if observation.live or observation.anonymous then owner.combatLoss = nil end
     if (combat == true or owner.combatLoss) and (ended or expired) and owner.phase == "holding"
         and not (owner.auraCleared or owner.doneAt or owner.signalEnd) then
         if delivery.waitingFrame then

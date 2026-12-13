@@ -3859,4 +3859,27 @@ test("a visible meal keeps its refill when the expiration moves in either direct
     end
 end)
 
-report("Break finish scenarios", 299 + interruptionCases + resourceCases + firstActionCases)
+test("a recognized meal without an ID clears a combat loss before the next frame", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, fighting in ipairs({ false, true }) do
+            local w = immediate()
+            w:buffs(w[kind](w, 81, 30))
+            w:nextFrame()
+            local start = assert(w.markers[1])
+            client.setCombat(w, true)
+            w.auras = {}
+            removed(w, 81)
+            local meal = w[kind](w, 82, 32)
+            meal.auraInstanceID = nil
+            w:buffs(meal)
+            if not fighting then client.setCombat(w, false) end
+            w:nextFrame()
+            expect(w.chat, hold)
+            expect(w.markers, start)
+            w:buffs()
+            expect(w.chat, hold, fighting and "PARTY " .. interrupted or done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 300 + interruptionCases + resourceCases + firstActionCases)
