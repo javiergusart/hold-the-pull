@@ -82,18 +82,28 @@ for _, output in ipairs({ "warnings", "printed" }) do
                     world.roster.player = { raw, "Suárez" }
                     world.mana = 40
                 end)
+                local expected = prefix .. holdText(plain, timed and 6)
+                w.locked = timed
                 w:buffs(w:drink(1, 7.125))
+                if not timed then expect(w[output], expected) end
                 w:advance(0.25)
                 w:power(45)
                 w:advance(0.625)
                 w:power(50)
-                local expected = prefix .. holdText(plain, timed and 6)
+                if timed then
+                    expect(w[output])
+                    expect(w.chat)
+                    w.locked = false
+                    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+                end
                 expect(w[output], expected)
+                expect(w.chat, "PARTY " .. client.hold)
                 w:nextFrame()
                 w:power(100)
+                expect(w.chat, "PARTY " .. client.hold, "PARTY " .. done)
                 w:advance(1)
                 expect(w[output], expected)
-                expect(w.chat, "PARTY Hold the pull, eating/drinking.", "PARTY " .. done)
+                expect(w.chat, "PARTY " .. client.hold, "PARTY " .. done)
             end
         end)
     end
