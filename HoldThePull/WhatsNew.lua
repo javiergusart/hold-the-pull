@@ -7,7 +7,7 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "Extras",
-        "Fixed a missing name check in Thank Buffers. If it can't tell who buffed you at login, it stays quiet." },
+        "Fixed an issue where Thank Buffers could thank players for buffs you already had at login." },
 }
 
 local function rememberVersion()

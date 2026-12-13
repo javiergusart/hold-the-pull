@@ -55,7 +55,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 Version 1.2.3 · **Extras**
 
-- Fixed a missing name check in Thank Buffers. If it can't tell who buffed you at login, it stays quiet.
+- Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
 
 See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
 

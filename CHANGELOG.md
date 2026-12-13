@@ -4,7 +4,7 @@
 
 ### Extras
 
-- Fixed a missing name check in Thank Buffers. If it can't tell who buffed you at login, it stays quiet.
+- Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
 
 ## v1.2.2
 
