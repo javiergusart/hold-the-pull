@@ -53,7 +53,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## What's new
 
-Version 1.2.2 improves **Thank Buffers**. It skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
+Version 1.2.2 improves **Thank Buffers**. It skips short buffs, waits for you to finish casting or channeling, and checks for missed buffs after combat. Your Done message now posts when your food or drink runs out, even if you stay seated, and your Interrupted message posts whenever combat ends your break. See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
 
 ## Feedback, credits, and license
 
