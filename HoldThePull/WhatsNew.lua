@@ -8,17 +8,20 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "Improved",
+        "Done now posts when your mana fills or your drink or food runs out, even if you stay seated.",
+        "Interrupted now posts whenever combat ends your break, never while you're still drinking.",
+        "If group chat is locked, Interrupted waits until you can send messages again." },
+    { "Fixed",
+        "If What's New opens automatically, it closes when you open Settings or the game menu.",
+        "A delayed Done message no longer appears during your next break." },
+    { "Extras",
         "Thank Buffers skips buffs that last less than 30 seconds.",
         "It waits until you finish casting or channeling and spaces out thanks to different players.",
         "When possible, it directs each thank-you to the player who cast the buff.",
-        "Done now posts when your mana fills or your drink runs out, even if you stay seated.",
-        "Interrupted now posts whenever combat ends your break, never while you're still drinking." },
-    { "Fixed",
         "After combat, Thank Buffers checks for buffs that are still active, even in longer fights.",
         "You no longer thank someone again just because the same buff is still active.",
         "If WoW blocks a thank-you, you can thank that player for another buff without waiting five minutes.",
-        "If What's New opens automatically, it closes when you open Settings or the game menu.",
-        "A delayed Done message no longer appears during your next break." },
+        "Thank Buffers now checks each buff separately if WoW hides who cast it." },
 }
 
 local function rememberVersion()
