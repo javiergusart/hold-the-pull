@@ -384,7 +384,11 @@ local function showPeerHold(route, sender, id, isBreakID, message)
     end
     local previous = holds[route][sender]
     local shown, banner = addon.banner.show(message, false, true)
-    if not shown then return end
+    if not shown then
+        -- Combat can hide the next break. Its sender's previous Done is already stale.
+        if isBreakID and previous then finishPeerHold(route, sender) end
+        return
+    end
     for key, prior in pairs(history) do
         if now >= prior.expires then history[key] = nil end
     end

@@ -3252,10 +3252,23 @@ local function receiveCombatDone(channel)
     peer:receive(finish, "Mira")
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
-    return peer, warning, finish
+    return peer, warning, finish, sender
 end
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
+    test("a new " .. channel .. " break supersedes a Done waiting for combat to end", function()
+        local peer, warning, finish, sender = receiveCombatDone(channel)
+        setCombat(sender, false)
+        sender:nextFrame()
+        sender:buffs(sender:drink(2))
+        local nextHold = assert(sender.markers[3]:match("^" .. channel .. " (D3:%x+:0)$"))
+        peer:receive(nextHold, "Mira")
+        peer:receive(finish, "Mira")
+        setCombat(peer, false)
+        expect(peer.warnings, warning)
+        expect(peer.sounds, 8959)
+    end)
+
     test("recipient combat " .. channel .. " shows Done once after combat", function()
         local peer, warning = receiveCombatDone(channel)
         local senderWarning, senderSound
@@ -3408,4 +3421,4 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 245)
+report("Settings and messaging scenarios", 247)
