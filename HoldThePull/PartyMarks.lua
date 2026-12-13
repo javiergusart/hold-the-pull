@@ -1,11 +1,59 @@
 local _, addon = ...
 local markers = { TANK = 6, HEALER = 4 }
+local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local buttons, clicked = {}, {}
-local watching
+local watching, raidLayer
+local raidIcons = {}
 
-local function markerFor(unit)
-    if unit ~= "player" and not unit:match("^party[1-4]$") then return end
+local function markerFor(unit, raid)
+    if raid then
+        if not unit:match("^raid%d+$") then return end
+    elseif unit ~= "player" and not unit:match("^party[1-4]$") then
+        return
+    end
     return markers[UnitGroupRolesAssigned(unit)]
+end
+
+local function updateRaidIcon(member)
+    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
+    local icon = raidIcons[member]
+    local marker = member:IsVisible() and member.unit and markerFor(member.unit, true)
+    if not marker then
+        if icon then icon:Hide() end
+        return
+    end
+    if not icon then
+        icon = raidLayer:CreateTexture(nil, "OVERLAY")
+        icon:SetSize(18, 18)
+        icon:SetPoint("TOPRIGHT", member, "TOPRIGHT", -1, -1)
+        raidIcons[member] = icon
+    end
+    icon:SetTexture(iconPath .. marker)
+    icon:Show()
+end
+
+local function syncRaid()
+    local db = HoldThePullDB
+    local enabled = db.enabled and db.tankHealerMarks and db.showMarksInRaids
+    if not enabled and not raidLayer then return end
+    if addon.access.inCombat() then return end
+    local raid = CompactRaidFrameContainer
+    if not enabled or not IsInRaid() or not raid then
+        if raidLayer then raidLayer:Hide() end
+        return
+    end
+    if not raidLayer then
+        raidLayer = CreateFrame("Frame", nil, UIParent)
+        raidLayer:SetAllPoints(UIParent)
+        raidLayer:SetFrameStrata(raid:GetFrameStrata())
+        raidLayer:SetFrameLevel(raid:GetFrameLevel() + 5)
+        raid:HookScript("OnShow", syncRaid)
+        raid:HookScript("OnHide", syncRaid)
+        -- Blizzard refreshes the size after separate raid groups finish assigning units.
+        hooksecurefunc(raid, "RefreshSize", syncRaid)
+    end
+    raidLayer:SetShown(raid:IsVisible())
+    if raidLayer:IsShown() then raid:ApplyToFrames("normal", updateRaidIcon) end
 end
 
 local function createButton(member)
@@ -59,7 +107,7 @@ local function sync()
             end
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
-            button:SetNormalTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. marker)
+            button:SetNormalTexture(iconPath .. marker)
             button.glow:SetShown(not clicked[unit])
             button:Show()
         elseif button then
@@ -71,6 +119,7 @@ end
 local function update(reset)
     if reset and next(clicked) then clicked = {} end
     sync()
+    syncRaid()
 end
 
 addon.partyMarks = { update = update, markerFor = markerFor }
