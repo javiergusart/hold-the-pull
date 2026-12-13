@@ -25,7 +25,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
-- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
+- **Announce When Interrupted** starts on. It tells your group when your break ends in combat.
 
 ## Chat and banners
 
@@ -43,11 +43,11 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 - **Group Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.` Any time estimate still appears.
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
-- **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
+- **Interrupted Chat Line** defaults to `Break ended in combat.`
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
-When you update, chat lines that match an old default switch to the new wording.
+On your first update from a version before 1.2.1, old **Group Chat Line** and **Done Chat Line** defaults switch to the new wording.
 
 ## Shortcuts and extras
 
@@ -69,7 +69,7 @@ When you update, chat lines that match an old default switch to the new wording.
 | Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
 | Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Announcements | **Announce When Done** | On | Announces the normal end of a break. |
-| Announcements | **Announce When Interrupted** | On | Tells your group when combat interrupts your break. |
+| Announcements | **Announce When Interrupted** | On | Tells your group when your break ends in combat. |
 | Announcements | **Include Time to Full** | On | Adds an estimate to chat when available. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the mana threshold for drinks. 0% turns drink alerts off. |
 | Announcements | **Only When Low on a Key Heal** | Off | Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it. |
@@ -79,7 +79,7 @@ When you update, chat lines that match an old default switch to the new wording.
 | Chat | **Raid Warning When Lead or Assist** | Off | When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break. |
 | Chat | **Group Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
 | Chat | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break normally. |
-| Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when a fight interrupts your break. |
+| Chat | **Interrupted Chat Line** | `Break ended in combat.` | The message when your break ends in combat. |
 | Banners | **Send Banner to Group** | On | Shows your banner to groupmates who use the addon. |
 | Banners | **Show Banners From Others** | On | Shows banners from groupmates. |
 | Banners | **Banner Countdown** | On | Shows the estimated wait on the banner. The number stays the same. |
@@ -98,9 +98,9 @@ When you update, chat lines that match an old default switch to the new wording.
 
 Version 1.2.2 changes when your group sees Done and Interrupted.
 
-- Done now posts when your mana fills or your drink or food runs out, even if you stay seated.
+- Done now posts when each bar you're refilling is full or your last food or drink runs out, even while seated.
 - Interrupted now posts when your break ends while you're in combat, never while you're still drinking.
-- If group chat is locked, Interrupted waits until you can send messages again.
+- If group chat is locked, Interrupted waits for it to reopen unless you start a new break or reload.
 - A delayed Done message no longer appears during your next break.
 
 ### Extras

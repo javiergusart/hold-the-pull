@@ -77,7 +77,7 @@ test("native settings are in their approved sections with their labels and defau
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
-        { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
+        { "interruptedMessage", "Interrupted Chat Line", "Break ended in combat." },
         { "sendBanner", "Send Banner to Group", true }, { "showBanners", "Show Banners From Others", true },
         { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
@@ -621,7 +621,7 @@ test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on
     end)
     local function checkSettings(world)
         expectUpgradedSettings(world, false, false)
-        expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
+        expectUpgradeChatEditors(world, done, "Break ended in combat.")
         assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
         assert(world.option.settings.showWhatsNew:GetValue() == true)
     end
@@ -928,7 +928,7 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
                 w:event("PLAYER_STARTED_MOVING")
                 w:buffs()
                 expected[#expected + 1] = first
-                if interrupted then expected[#expected + 1] = "PARTY Break interrupted, back in the fight." end
+                if interrupted then expected[#expected + 1] = "PARTY Break ended in combat." end
                 expect(w.chat, unpack(expected))
                 setCombat(w, false)
 
@@ -1080,7 +1080,7 @@ test("all three chat editors clean, preview and reset only their own line", func
     local lines = {
         { "Group Chat Line", "Old Hold", hold, "eating/drinking." },
         { "Done Chat Line", done, done },
-        { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
+        { "Interrupted Chat Line", "Break ended in combat.", "Break ended in combat." },
     }
     local rows = {}
     for i, line in ipairs(lines) do
@@ -2310,11 +2310,11 @@ test("a blocked interruption sends home chat once while its instance banner wait
     w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
-    expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
+    expect(w.chat, "PARTY " .. hold, "PARTY Break ended in combat.")
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
+    expect(w.chat, "PARTY " .. hold, "PARTY Break ended in combat.")
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
 end)
 

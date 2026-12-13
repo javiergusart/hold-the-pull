@@ -953,7 +953,7 @@ end)
 
 prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
     local hold = "PARTY " .. client.hold
-    local interrupted = "PARTY Break interrupted, back in the fight."
+    local interrupted = "PARTY Break ended in combat."
     local throws = {}
     local combatReadings = { absent, false, true, secret, throws }
     local actions = { "none", "move", "sent", "start" }

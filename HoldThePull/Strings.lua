@@ -6,7 +6,7 @@ local enUS = {
     title = "HoldThePull",
     defaultHold = holdPrefix .. "eating/drinking.",
     finishMessage = "Done eating/drinking, ready.",
-    interruptedMessage = "Break interrupted, back in the fight.",
+    interruptedMessage = "Break ended in combat.",
     localPrefix = "[HoldThePull] ",
     warning = "Hold the pull, %s is eating/drinking.",
     timedWarning = "Hold the pull, %s is eating/drinking, ready in about %ds.",
@@ -36,7 +36,7 @@ local enUS = {
                 .. " Any time estimate still appears." },
         doneMessage = { "Done Chat Line", "Choose what your group reads when a break ends normally." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Choose what your group reads when a fight interrupts your break." },
+            "Choose what your group reads when your break ends in combat." },
     },
 }
 
@@ -57,7 +57,7 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when your break ends normally." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Tell your group when combat interrupts your break." },
+            "Tell your group when your break ends in combat." },
         { "chatTime", true, "Include Time to Full",
             "Add an estimate to your break message if it fits and your current food or drink can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",

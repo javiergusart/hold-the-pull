@@ -29,7 +29,7 @@ class DocumentationLinks(unittest.TestCase):
         published = re.sub(r"https://raw\.githubusercontent\.com/[^)]+/docs/images/", "docs/images/", published)
         self.assertIn("Hold the pull, eating/drinking.", instructions)
         self.assertIn("Done eating/drinking, ready.", instructions)
-        self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertIn("Break ended in combat.", instructions)
         self.assertEqual(instructions, published)
 
     def test_readme_badges_follow_the_introduction(self):

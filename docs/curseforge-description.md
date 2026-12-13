@@ -9,7 +9,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
-- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
+- **Announce When Interrupted** starts on. It tells your group when your break ends in combat.
 
 ## Chat and banners
 
@@ -27,11 +27,11 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 
 - **Group Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.` Any time estimate still appears.
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
-- **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
+- **Interrupted Chat Line** defaults to `Break ended in combat.`
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
-When you update, chat lines that match an old default switch to the new wording.
+On your first update from a version before 1.2.1, old **Group Chat Line** and **Done Chat Line** defaults switch to the new wording.
 
 ## Shortcuts and extras
 
@@ -55,9 +55,9 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 Version 1.2.2 changes when your group sees Done and Interrupted.
 
-- Done now posts when your mana fills or your drink or food runs out, even if you stay seated.
+- Done now posts when each bar you're refilling is full or your last food or drink runs out, even while seated.
 - Interrupted now posts when your break ends while you're in combat, never while you're still drinking.
-- If group chat is locked, Interrupted waits until you can send messages again.
+- If group chat is locked, Interrupted waits for it to reopen unless you start a new break or reload.
 - A delayed Done message no longer appears during your next break.
 
 ### Extras

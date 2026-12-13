@@ -1108,7 +1108,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             sender:event("PLAYER_STARTED_MOVING")
             if chatEnabled then
                 expect(sender.markers, origin .. " " .. start)
-                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+                expect(sender.chat, destination .. " Break ended in combat.")
                 sender.addonRestricted = false
                 sender:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
@@ -1138,7 +1138,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             expect(peer.printed)
             expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
             if chatEnabled then
-                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+                expect(sender.chat, destination .. " Break ended in combat.")
             else
                 expect(sender.chat)
             end

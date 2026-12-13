@@ -5,7 +5,7 @@ local seed = os.getenv("HTP_TEST_SEED") or 1729
 local nextSeed, draw = generator(seed), nil
 local expect = client.expect
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
-local interrupted = "Break interrupted, back in the fight."
+local interrupted = "Break ended in combat."
 
 local function test(name, run)
     local caseSeed = nextSeed(2147483646)
