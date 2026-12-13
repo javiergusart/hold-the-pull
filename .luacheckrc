@@ -65,6 +65,10 @@ files["HoldThePull/Access.lua"].read_globals = {
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
+files["HoldThePull/PartyMarks.lua"].read_globals = {
+    "HoldThePullDB", "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
+    "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned",
+}
 files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
 files["HoldThePull/Settings.lua"].read_globals = {
     "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",

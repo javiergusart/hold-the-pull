@@ -23,6 +23,12 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, ...)
+    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then
+        addon.partyMarks.update(true)
+        if event == "PLAYER_ROLES_ASSIGNED" then return end
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+        addon.partyMarks.update()
+    end
     if event == "PLAYER_LOGIN" then
         settings.finishMigration()
     elseif event == "PLAYER_LOGOUT" then
@@ -76,6 +82,7 @@ if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
     addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
 end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)

@@ -66,6 +66,10 @@ local function load()
 end
 
 local function changed(key)
+    if key == "enabled" or key == "tankHealerMarks" or key == "keepMarkIcons" then
+        addon.partyMarks.update(key ~= "keepMarkIcons")
+        if key ~= "enabled" then return end
+    end
     if key == "showWhatsNew" then
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
         return
