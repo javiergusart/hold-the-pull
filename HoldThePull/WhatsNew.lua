@@ -10,7 +10,8 @@ local changes = {
         "Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound."
             .. " This doesn't change what your group sees." },
     { "Extras",
-        "Fixed an issue where Thank Buffers could thank players for buffs you already had at login." },
+        "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
+        "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world." },
 }
 
 local function rememberVersion()

@@ -109,6 +109,11 @@ enUS.sections = {
                 .. " It doesn't send thanks in battlegrounds."
                 .. " It skips buffs like those from nearby auras, totems and battle standards." },
     },
+    { name = "Where It's Active",
+        { "thankDungeons", true, "Dungeons", "Allow Thank Buffers in dungeons." },
+        { "thankRaids", true, "Raids", "Allow Thank Buffers in raid instances." },
+        { "thankOpenWorld", true, "Open World", "Allow Thank Buffers outside instances." },
+    },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
 local chatVisibleBytes = 255

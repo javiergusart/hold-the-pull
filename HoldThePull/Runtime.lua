@@ -2598,6 +2598,8 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
-        if setting == "enabled" or setting == "thankBuffers" then thankBuffers.onEvent("SETTINGS") end
+        if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
+            thankBuffers.onEvent("SETTINGS")
+        end
         refresh("SETTINGS", setting)
     end }
