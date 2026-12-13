@@ -14,7 +14,8 @@ local changes = {
         "Done no longer waits an extra second when your food or drink runs out." },
     { "Extras",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
-        "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world.",
+        "Thank Buffers starts off for new players. You can now choose where it works."
+            .. " Dungeons, raids and the open world all start checked.",
         "Thank Buffers now skips Battle Shout." },
 }
 
