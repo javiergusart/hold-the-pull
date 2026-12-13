@@ -16,6 +16,8 @@ local changes = {
     { "Extras",
         "Turn on Tank & Healer Marks to mark players on raid-style party frames out of combat."
             .. " Keep Icons Showing leaves the icons visible after you click.",
+        "Under Tank & Healer Marks, turn on Show in Raids to see role icons on compact raid frames."
+            .. " The icons don't glow, respond to clicks or place marks.",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
         "Thank Buffers starts off for new players. You can now choose where it works."
             .. " Dungeons, raids and the open world all start checked.",
