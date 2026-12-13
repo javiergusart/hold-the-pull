@@ -28,7 +28,7 @@ local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = tru
 local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true,
     PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true }
 
-local state, saved, leaving, loading, inCombat
+local state, saved, leaving, loading, inCombat, rebuildMealIDs
 local seen, unclear, observation = {}, false
 local retiredDrink, partialDrinkIDs, ambiguousRetirement, lastOccupiedIDs
 local drinkSpellObservations, drinkSpellZone
@@ -486,6 +486,10 @@ local function scanAuras(now, update, prefix)
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
         auras.scan(now, drinkSpellObservations, update, prefix, observation and observation.otherBuffs)
+    if rebuildMealIDs or observation.fullUpdate then
+        observation.fullUpdate, rebuildMealIDs = true, not observation.unrestricted
+        drinkSpellObservations, drinkDeadlines = nil, {}
+    end
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     lastOccupiedIDs = occupiedIDs
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
@@ -625,7 +629,8 @@ local function qualifiedDrinkExpiry(breakState, aura, admit, now)
             if reading then
                 latest = math.max(latest or 0, reading)
             elseif partialDrinkIDs then
-                possible = math.max(possible, drinkDeadlines[id] or math.huge)
+                local bound = type(record.ids[id]) == "number" and record.ids[id]
+                possible = math.max(possible, drinkDeadlines[id] or bound or math.huge)
             end
         end
     end
@@ -1027,16 +1032,16 @@ local function timingUncertain(before, expires, changed, continuous)
     return not continuous and expires > before + expiryTolerance
 end
 
-local function retainRefillSources(samples, tracked, kind)
+local function refillSourceReplaced(samples, tracked, kind)
     local visible = observation.refillIDs[kind]
     local other = observation.refillIDs[kind == "drink" and "food" or "drink"]
     local current = visible and next(visible)
     local previous = next(samples)
-    local continuing
+    local single = previous and current and previous ~= current
+        and not next(samples, previous) and not next(visible, current)
+    if single and tracked.ids[previous] ~= observation.ids[current] then return true end
     -- A single continuously visible spell can change IDs. Never transfer a gain across a gap or removal.
-    if previous and current and previous ~= current and not next(samples, previous) and not next(visible, current)
-        and samples[previous].visible and tracked.ids[previous] and tracked.ids[previous] > 0
-        and tracked.ids[previous] == observation.ids[current] and not observation.ids[previous]
+    if single and samples[previous].visible and tracked.ids[previous] > 0 and not observation.ids[previous]
         and not (observation.removed and observation.removed[previous])
         and not (observation.added and observation.added[current])
         and not (observation.otherBuffs and observation.otherBuffs[previous]) then
@@ -1044,28 +1049,47 @@ local function retainRefillSources(samples, tracked, kind)
         local continuous = not (tracked.pendingUpdates and tracked.pendingUpdates[previous])
         if not timingUncertain(samples[previous].expires, expires, observation.changed and observation.changed[current],
             continuous) then
-            continuing = samples[previous]
-            continuing.expires = expires or continuing.expires
+            samples[current], samples[previous] = samples[previous], nil
+            samples[current].expires = expires or samples[current].expires
+            return false
         end
     end
+    local lost = not previous
     for id, sample in pairs(samples) do
         local original, spell = tracked.ids[id], observation.ids[id]
         local expires = observation.expires and observation.expires[id]
         local changed = observation.changed and observation.changed[id]
         local continuous = sample.visible and visible and visible[id]
             and not (tracked.pendingUpdates and tracked.pendingUpdates[id])
-        if not original or (other and other[id]) or (observation.otherBuffs and observation.otherBuffs[id])
+        if other and other[id] then return true end
+        if not original or (observation.fullUpdate and original == 0)
+            or (observation.otherBuffs and observation.otherBuffs[id])
             or (observation.removed and observation.removed[id])
             or (observation.added and observation.added[id])
             or (observation.complete and not observation.missingIdentity and not (visible and visible[id]))
             or (original > 0 and spell and spell > 0 and spell ~= original)
             or timingUncertain(sample.expires, expires, changed, continuous) then
-            samples[id] = nil
+            samples[id], lost = nil, true
         else
             sample.expires = expires or sample.expires
         end
     end
-    if continuing then samples[previous], samples[current] = nil, continuing end
+    if visible and lost then
+        for id in pairs(visible) do
+            if not samples[id] then return true end
+        end
+    end
+end
+
+local function retainRefills(owner, tracked)
+    if not owner.refill then return end
+    for kind, sample in pairs(owner.refill) do
+        if refillSourceReplaced(sample.auras, tracked, kind) then
+            -- A replacement cannot finish the break with a gain from its former companion.
+            owner.refill = nil
+            return
+        end
+    end
 end
 
 local function refillReading(sample, current, maximum, visible)
@@ -1114,7 +1138,7 @@ local function refillObserved(owner, tracked, readings, visibleIDs, now, event)
                 end
                 local sawSource
                 for id, aura in pairs(sample.auras) do
-                    local visible = ids and ids[id]
+                    local visible = ids and ids[id] and observation.ids[id] == tracked.ids[id]
                     aura.visible = visible
                     local filled, refilled = refillReading(aura, current, maximum, visible)
                     possibleGain = possibleGain or refilled
@@ -1261,9 +1285,7 @@ local function watchFirstRefill(owner, readings, event, now)
         return
     end
     local tracked = owner.refillTracked or { ids = {} }
-    if owner.refill then
-        for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
-    end
+    retainRefills(owner, tracked)
     local _, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA", GetServerTime() - now)
     for id, spell in pairs(observation.ids) do
         if spell == 0 or not (observation.expires and observation.expires[id]) then readable = false end
@@ -1300,9 +1322,7 @@ local function checkEnd(owner, readings, event, now, combat)
     -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
     if combat ~= false then owner.refill, owner.refillUnconfirmed = nil, nil end
     local tracked = delivery.tracked
-    if owner.refill then
-        for kind, sample in pairs(owner.refill) do retainRefillSources(sample.auras, tracked, kind) end
-    end
+    retainRefills(owner, tracked)
     local moved = event == "PLAYER_STARTED_MOVING" and not delivery.waitingFrame and combat == false
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and finishUncertain and not tracked.anonymous and not tracked.pendingUpdates then
@@ -2611,7 +2631,7 @@ local function onEvent(event, unit, detail)
         end
         return
     elseif event == "PLAYER_ENTERING_WORLD" then
-        leaving = nil
+        leaving, rebuildMealIDs = nil, true
         if loading then save() end
     elseif event == "LOADING_SCREEN_DISABLED" then
         loading = nil

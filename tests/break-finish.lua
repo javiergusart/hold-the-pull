@@ -3882,4 +3882,69 @@ test("a recognized meal without an ID clears a combat loss before the next frame
     end
 end)
 
-report("Break finish scenarios", 300 + interruptionCases + resourceCases + firstActionCases)
+test("a replacement in a mixed meal cannot use the other meal's earlier refill", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, event in ipairs({ "full", "world", "overlap", "hidden", "remove and add", "split" }) do
+            for _, id in ipairs({ 81, 83 }) do
+                local w = immediate()
+                local companion = kind == "drink" and w:food(82, 30) or w:drink(82, 30)
+                local refill = kind == "drink" and w.power or w.heal
+                local extra = event == "overlap" and w[kind](w, 84, 30) or nil
+                if event == "hidden" then extra = { name = "Shield", spellId = 17, auraInstanceID = 84 } end
+                w:buffs(w[kind](w, 81, 30), companion, extra)
+                w:nextFrame()
+                if kind == "drink" then w:heal(100) else w:power(100) end
+                expect(w.chat, hold)
+                if event == "hidden" then w.secretIndex = 3 end
+                if event == "split" then
+                    w.auras = { companion }
+                    removed(w, 81)
+                end
+                local meal = w[kind](w, id, 30)
+                w.auras, w.mana, w.health = { meal, companion, extra }, 100, 100
+                if event ~= "split" and event ~= "remove and add" then meal.spellId = meal.spellId + 1 end
+                if event == "world" then w:event("PLAYER_ENTERING_WORLD", false, false)
+                elseif event == "full" or extra then fullUpdate(w)
+                else
+                    w:event("UNIT_AURA", "player", { addedAuras = { meal },
+                        removedAuraInstanceIDs = event ~= "split" and { 81 } or nil })
+                end
+                w:nextFrame()
+                expect(w.chat, hold)
+                refill(w, 70)
+                refill(w, 100)
+                expect(w.chat, hold, done)
+            end
+        end
+    end
+end)
+
+test("a name alone cannot revalidate a refill after a full update or world entry", function()
+    for _, event in ipairs({ "full", "world" }) do
+        for _, kind in ipairs({ "drink", "food" }) do
+            for _, change in ipairs({ "same", "replacement", "unknown at start" }) do
+                local w = immediate()
+                local meal = w[kind](w, 81, 30)
+                local spell = meal.spellId
+                if change == "unknown at start" then meal.spellId = nil end
+                w:buffs(meal)
+                w:nextFrame()
+                meal.spellId, w.mana, w.health = nil, 100, 100
+                if event == "world" then w:event("PLAYER_ENTERING_WORLD", false, false)
+                else fullUpdate(w) end
+                expect(w.chat, hold)
+                meal.spellId = change == "same" and spell or spell + 1
+                fullUpdate(w)
+                if change ~= "same" then
+                    expect(w.chat, hold)
+                    local refill = kind == "drink" and w.power or w.heal
+                    refill(w, 70)
+                    refill(w, 100)
+                end
+                expect(w.chat, hold, done)
+            end
+        end
+    end
+end)
+
+report("Break finish scenarios", 302 + interruptionCases + resourceCases + firstActionCases)

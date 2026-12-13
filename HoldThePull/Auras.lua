@@ -715,8 +715,11 @@ local function readDelta(update, observation, occupiedIDs)
     if type(update) ~= "table" then return end
     local full = update.isFullUpdate
     if isSecret(full) then return end
-    if full == true then return true end
-    if full ~= nil and full ~= false then return end
+    if full == true then
+        observation.fullUpdate = true
+        return true
+    end
+    if not observation.unrestricted or (full ~= nil and full ~= false) then return end
     local added = update.addedAuras
     local readable = not isSecret(added)
     if readable and added then
@@ -797,8 +800,8 @@ local function scanAuras(now, observedDrinkSpells, update, prefix, previousBuffs
     if not ok then seen, unclear, slots = {}, true, nil end
     local foodIDs = seen.food and seen.food.ids
     observation.refillIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
+    local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
     if observation.unrestricted then
-        local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
         if previousBuffs and slots and slots.hidden and observation.reachedEnd and parsed and readable then
             observation.knownHidden = accountForHiddenBuffs(observation, previousBuffs, slots.hidden)
@@ -860,6 +863,25 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
         for spell in pairs(tracked.anonymousSpells) do
             if not spellReadable(spell) then readable = false end
         end
+    end
+    if observation.fullUpdate then
+        -- A hidden spell is a constraint until the next readable scan. Only a fresh match can prove a refill.
+        local current = {}
+        for id, spell in pairs(ids) do
+            local observed = observation.ids[id]
+            local hidden = not complete and not observed and not (observation.otherBuffs and observation.otherBuffs[id])
+            if spell > 0 and (observed == spell or observed == 0 or hidden) then
+                current[id] = spell
+            else
+                if tracked.signalExpires then tracked.signalExpires[id] = nil end
+                if tracked.pendingUpdates then tracked.pendingUpdates[id] = nil end
+                if spell > 0 and not readable then
+                    tracked.anonymousSpells = tracked.anonymousSpells or {}
+                    tracked.anonymousSpells[spell] = true
+                end
+            end
+        end
+        ids, tracked.ids = current, current
     end
     -- Unidentified auras require a scan. Keep the known spells for its secrecy checks.
     local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
