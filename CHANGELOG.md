@@ -39,7 +39,7 @@
 
 ### Fixed
 
-- When you update, chat lines that match an old default switch to the new wording.
+- On your first update from a version before 1.2.1, old **Group Chat Line** and **Done Chat Line** defaults switch to the new wording.
 - Done no longer posts while you're dead or a ghost. After a full refill, it checks that your mana or health is still full before posting.
 
 ## v1.2.0
