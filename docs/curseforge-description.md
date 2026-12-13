@@ -9,7 +9,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
-- **Announce When Interrupted** starts on. If a fight interrupts your break, the addon tries to alert your group when you first move or start casting in combat.
+- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
 
 ## Chat and banners
 

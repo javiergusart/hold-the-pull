@@ -25,7 +25,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
 - **Include Time to Full** starts on. Chat shows an estimate if it fits and your food or drink can get you to full.
 - **Announce When Done** tells your group when you finish a break normally. It starts on.
-- **Announce When Interrupted** starts on. If a fight interrupts your break, the addon tries to alert your group when you first move or start casting in combat.
+- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
 
 ## Chat and banners
 
@@ -69,7 +69,7 @@ When you update, chat lines that match an old default switch to the new wording.
 | Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
 | Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Announcements | **Announce When Done** | On | Announces the normal end of a break. |
-| Announcements | **Announce When Interrupted** | On | Tries to announce an interruption when you move or start casting in combat. |
+| Announcements | **Announce When Interrupted** | On | Tells your group when combat interrupts your break. |
 | Announcements | **Include Time to Full** | On | Adds an estimate to chat when available. |
 | Announcements | **Only Announce Below Mana %** | 60% | Sets the mana threshold for drinks. 0% turns drink alerts off. |
 | Announcements | **Only When Low on a Key Heal** | Off | Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it. |
