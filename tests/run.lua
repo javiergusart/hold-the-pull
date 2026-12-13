@@ -3567,4 +3567,29 @@ test("default alerts send Hold, both banners and the confirmed finish without wa
     end
 end)
 
-report("Settings and messaging scenarios", 258)
+test("party marks use the assigned role of each party token", function()
+    local w = new()
+    local roles = { player = "HEALER", party1 = "TANK", party2 = "NONE", party3 = "TANK", party4 = "HEALER" }
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
+    local markerFor = w.addon.partyMarks.markerFor
+    assert(markerFor("player") == 4 and markerFor("party4") == 4)
+    assert(markerFor("party1") == 6 and markerFor("party3") == 6)
+    assert(markerFor("party2") == nil)
+end)
+
+test("party marks wait until combat ends before touching the compact party frame", function()
+    local w = new({ tankHealerMarks = true })
+    local accessed = false
+    getmetatable(w.api).__index = function(_, key)
+        if key == "CompactPartyFrame" then accessed = true end
+        return _G[key]
+    end
+    setCombat(w, true)
+    w:event("GROUP_ROSTER_UPDATE")
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not accessed)
+    setCombat(w, false)
+    assert(accessed)
+end)
+
+report("Settings and messaging scenarios", 260)
