@@ -29,6 +29,7 @@ local function installWindowAPI(w, version)
     function scripts:SetScript(event, handler) self[event] = handler end
     function scripts:GetScript(event) return self[event] end
     function scripts:HookScript(event, handler)
+        if event == "OnShow" then self.showHooks = (self.showHooks or 0) + 1 end
         local previous = self:GetScript(event)
         self:SetScript(event, function(...)
             if previous then previous(...) end
@@ -164,6 +165,14 @@ local function installWindowAPI(w, version)
             frame.ScrollBar = widget("Slider", nil, frame)
         end
         return frame
+    end
+    local nextFrame = w.nextFrame
+    function w:nextFrame()
+        local start = self.now
+        nextFrame(self)
+        for _, frame in ipairs(windows) do
+            if frame.OnUpdate and frame:IsVisible() then frame:OnUpdate(self.now - start) end
+        end
     end
     function w.closeSpecialWindows()
         local closed
@@ -393,6 +402,62 @@ test("Settings and the game menu dismiss automatic notes even after they count a
             assert(w:visible() == manual)
         end
     end
+end)
+
+for _, name in ipairs({ "SettingsPanel", "GameMenuFrame" }) do
+    test(name .. " first appears over unread automatic notes", function()
+        local w = session({ lastSeenVersion = "1.0.0" }, "1.1.0")
+        w.api[name] = nil
+        w.load()
+        w:login()
+        w:advance(5.5)
+        assert(w:visible())
+        local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
+        w:nextFrame()
+        assert(not w:visible())
+        w:advance(5)
+        assertUnseen(w, "1.1.0", "1.0.0")
+
+        menu:Hide()
+        w:advance(1)
+        assert(w:visible())
+        menu:Show()
+        assert(not w:visible())
+        assert(w.api.SettingsPanel.showHooks == 1 and w.api.GameMenuFrame.showHooks == 1)
+    end)
+
+    test(name .. " becomes available after automatic notes count as read", function()
+        local w = upgrade()
+        w.api[name] = nil
+        w:login()
+        w:advance(10.25)
+        assert(w:visible())
+        assertSeen(w, "1.1.0")
+        local menu = w.api.CreateFrame("Frame", name, w.api.UIParent)
+        menu:Hide()
+        w:nextFrame()
+        assert(w:visible())
+        menu:Show()
+        assert(not w:visible())
+
+        menu:Hide()
+        w:manual()
+        menu:Show()
+        w:nextFrame()
+        assert(w:visible())
+    end)
+end
+
+test("a late menu visible at the read deadline keeps the notes unread", function()
+    local w = upgrade()
+    w.api.SettingsPanel, w.api.GameMenuFrame = nil, nil
+    w:login()
+    w:advance(9.99)
+    assert(w:visible())
+    w.api.CreateFrame("Frame", "GameMenuFrame", w.api.UIParent)
+    w:nextFrame()
+    assert(not w:visible())
+    assertUnseen(w, "1.1.0", "1.0.0")
 end)
 
 test("the title bar Close button acknowledges notes the player chose to dismiss", function()
@@ -1078,4 +1143,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 49 + readingCases)
+report("What's New", 54 + readingCases)

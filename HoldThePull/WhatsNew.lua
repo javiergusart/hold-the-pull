@@ -1,6 +1,7 @@
 local addonName, addon = ...
 local installedVersion, window, openMode, manualRequested
 local inWorld, loading, combat, eligibleAt, readingSince, retryQueued, closedByGame
+local hookedMenus = {}
 local frameName = "HoldThePullWhatsNewFrame"
 local startDelay, readDelay, retryDelay = 5, 5, 1
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
@@ -50,7 +51,31 @@ local function hideAutomatic()
     if openMode == "automatic" then interrupt() end
 end
 
+local function menuVisible(menu)
+    return menu and menu.IsVisible and menu:IsVisible()
+end
+
+local function hookMenu(menu)
+    if not menu or hookedMenus[menu] then return end
+    if menu.HookScript then
+        menu:HookScript("OnShow", hideAutomatic)
+        hookedMenus[menu] = true
+    end
+    if menuVisible(menu) then hideAutomatic() end
+end
+
+local function hookMenus()
+    hookMenu(SettingsPanel)
+    hookMenu(GameMenuFrame)
+    return hookedMenus[SettingsPanel] and hookedMenus[GameMenuFrame]
+end
+
+local function waitForMenus(frame)
+    if openMode ~= "automatic" or hookMenus() then frame:SetScript("OnUpdate", nil) end
+end
+
 local function onHide(frame)
+    frame:SetScript("OnUpdate", nil)
     if not openMode then return end
     openMode, readingSince = nil, nil
     if frame:IsShown() then
@@ -153,8 +178,6 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
-    if SettingsPanel then SettingsPanel:HookScript("OnShow", hideAutomatic) end
-    if GameMenuFrame then GameMenuFrame:HookScript("OnShow", hideAutomatic) end
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -207,6 +230,7 @@ local function open(mode)
     end
     openMode = mode
     window:Show()
+    if mode == "automatic" and not hookMenus() then window:SetScript("OnUpdate", waitForMenus) end
     if window:IsVisible() then manualRequested = nil end
 end
 
@@ -220,13 +244,14 @@ local function update()
 
     local now, delay = GetTime(), retryDelay
     local safeToRead = outsideCombat()
-    local menuVisible = (SettingsPanel and SettingsPanel:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible())
+    local inMenu = menuVisible(SettingsPanel) or menuVisible(GameMenuFrame)
+    if inMenu then hideAutomatic() end
     if not openMode and UIParent:IsVisible() then
         if manualRequested then
             open("manual")
         elseif now < eligibleAt then
             delay = eligibleAt - now
-        elseif safeToRead and not menuVisible and outsideInstance() then
+        elseif safeToRead and not inMenu and outsideInstance() then
             open("automatic")
         end
     end
