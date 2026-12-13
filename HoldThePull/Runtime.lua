@@ -491,7 +491,6 @@ local function scanAuras(now, update, prefix)
         observation.fullUpdate, rebuildMealIDs = true, not observation.unrestricted
         drinkSpellObservations, drinkDeadlines = nil, {}
     end
-    local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     lastOccupiedIDs = occupiedIDs
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
     local owner = state
@@ -592,7 +591,8 @@ local function scanAuras(now, update, prefix)
     end
     if pending and next(pending) == nil then owner.pendingSamples.drink = nil end
     if owner and owner.pendingSamples and not next(owner.pendingSamples) then owner.pendingSamples = nil end
-    return auraGap
+    return (observation.complete or observation.knownHidden) and not observation.missingIdentity
+        and not observation.live and not observation.anonymous
 end
 
 local function visibleAdmission(group, aura, now)
@@ -1379,7 +1379,7 @@ local function checkEnd(owner, readings, event, now, combat)
     local visible = spellsReadable and observation.live
     local allKinds = (observation.drink or not needsResource(tracked, "drink"))
         and (observation.food or not needsResource(tracked, "food"))
-    if owner.phase == "holding" and not owner.signalEnd then
+    if (owner.phase == "holding" and not owner.signalEnd) or (expired and tracked.refillEnd) then
         if (expired and not combat) or ended then
             local natural = expired or (owner.expiry and now >= owner.expiry - expiryTolerance)
             local endedAt = math.min(now, owner.expiry or now)
@@ -1753,7 +1753,7 @@ local function observe(event, setting, update, readings)
     end
     local rearmed
     if state and state.phase == "finished" then
-        if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
+        if state.auraCleared or auraGap
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
         finishDelivery(state, channel, zoneEnabled, now)
         if state.delivery and state.delivery.homeDone then

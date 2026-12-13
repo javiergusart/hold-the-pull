@@ -3947,4 +3947,40 @@ test("a name alone cannot revalidate a refill after a full update or world entry
     end
 end)
 
-report("Break finish scenarios", 302 + interruptionCases + resourceCases + firstActionCases)
+test("a verified hidden Shield allows a new Hold after the refilled Drink disappears", function()
+    for _, verified in ipairs({ true, false }) do
+        local w = immediate()
+        local shield = { spellId = 17, name = "Shield", auraInstanceID = 82 }
+        w:buffs(shield, w:drink(81, 30))
+        w:nextFrame()
+        w:power(100)
+        expect(w.chat, hold, done)
+        w.secretIndex, w.secretInstances[82] = 1, not verified
+        w:buffs(shield)
+        w:buffs(shield, w:food(83, 40))
+        w:advance(1)
+        expect(w.chat, hold, done, verified and hold or nil)
+        w.secretIndex, w.secretInstances[82] = nil, nil
+        fullUpdate(w)
+        expect(w.chat, hold, done, verified and hold or nil)
+        client.assert(not w.secretAuraRead and not w.secretInstanceLookup)
+    end
+end)
+
+test("a queued refill finishes after the listed Drink expires and grace ends", function()
+    for _, unlockedAt in ipairs({ 11, 10.5 }) do
+        local w = immediate()
+        w:buffs(w:drink(81, 10))
+        w:advance(2)
+        w.locked = true
+        w:power(100)
+        w:advance(unlockedAt - w.now)
+        expect(w.chat, hold)
+        unlock(w)
+        w:advance(26 - w.now)
+        expect(w.chat, hold, done)
+        expect(w.chatTimes, 0, 11)
+    end
+end)
+
+report("Break finish scenarios", 304 + interruptionCases + resourceCases + firstActionCases)
