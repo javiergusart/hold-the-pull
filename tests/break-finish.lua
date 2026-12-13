@@ -1885,7 +1885,7 @@ test("a drink that continues after combat finishes normally behind an unreadable
     expect(w.chat, hold, done)
 end)
 
-test("Interrupted waits for dungeon chat to unlock after combat", function()
+test("a blocked Interrupted is never posted when dungeon chat unlocks", function()
     for _, banner in ipairs({ false, true }) do
         local w = party({ chatTime = false, bannerCountdown = false, sendBanner = banner })
         w.api.Enum.AddOnRestrictionType = { Chat = 5 }
@@ -1904,13 +1904,12 @@ test("Interrupted waits for dungeon chat to unlock after combat", function()
         w:advance(32)
         chatChanged(true)
         expect(w.chat, hold)
-        local unlockedAt = w.now
         chatChanged(false)
-        expect(w.chat, hold, "PARTY " .. interrupted)
-        expect(w.chatTimes, 0, unlockedAt)
+        expect(w.chat, hold)
+        expect(w.chatTimes, 0)
         chatChanged(false)
         fullUpdate(w)
-        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.chat, hold)
         if banner then expect(w.markers, start, "PARTY I1:" .. id) else expect(w.markers) end
         client.assert(w.blockedCalls == 0)
     end
@@ -2236,8 +2235,7 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             end
             fullUpdate(w)
             w:advance(3)
-            local delayed = gate == "route" or gate == "zone" or gate:find("lockdown")
-            expect(w.chat, hold, (recoverInCombat or delayed) and "PARTY " .. interrupted or nil)
+            expect(w.chat, hold, recoverInCombat and "PARTY " .. interrupted or nil)
             expect(w.markers, start, "PARTY I1:" .. id)
             client.assert(w.blockedCalls == 0)
         end
@@ -2651,8 +2649,8 @@ local function rejoinPartyA(world, loaded)
 end
 
 for _, chatLocked in ipairs({ false, true }) do
-    local restricted = chatLocked and "chat and the silent clear" or "the silent clear"
-    test("combat break loss with Done off waits through reload for " .. restricted, function()
+    local chat = chatLocked and "blocked" or "sent"
+    test("reload retries only the silent clear after Interrupted chat was " .. chat, function()
         local w = party({ chatTime = false, bannerCountdown = false, ready = false, announceInterrupted = true })
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
@@ -2679,11 +2677,11 @@ for _, chatLocked in ipairs({ false, true }) do
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         reloaded:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1)
         expect(reloaded.markers, "PARTY I1:" .. id)
-        expect(reloaded.chat, chatLocked and "PARTY " .. interrupted or nil)
+        expect(reloaded.chat)
         client.setCombat(reloaded, false)
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(reloaded.markers, "PARTY I1:" .. id)
-        expect(reloaded.chat, chatLocked and "PARTY " .. interrupted or nil)
+        expect(reloaded.chat)
         assert(reloaded.blockedCalls == 0)
     end)
 end
@@ -2932,12 +2930,13 @@ for _, case in ipairs({ "later frame", "Hold frame", "under chat lockdown" }) do
             expect(w.chat, hold)
             w:nextFrame()
         end
-        expect(w.chat, hold, "PARTY " .. interrupted)
-        expect(w.chatTimes, 0, w.now)
+        local message = case ~= "under chat lockdown" and "PARTY " .. interrupted or nil
+        expect(w.chat, hold, message)
+        expect(w.chatTimes, 0, message and w.now)
         client.setCombat(w, false)
         w:advance(3)
         fullUpdate(w)
-        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.chat, hold, message)
         assert(#w.markers == 2 and w.blockedCalls == 0)
     end)
 end
@@ -3335,7 +3334,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         client.setCombat(w, false)
                         fullUpdate(w)
                         w:advance(1)
-                        if chatEnabled then chat[2] = finish end
+                        if chatEnabled and not combatLoss then chat[2] = done end
                         if combatLoss or not chatEnabled then
                             markers[2] = "PARTY " .. (combatLoss and "I1:" or "F1:") .. id
                         end
@@ -3491,11 +3490,11 @@ local function checkFirstCombatAction(first, offset, evidence, gate)
     playerAction(w, "UNIT_SPELLCAST_SENT")
     playerAction(w, "UNIT_SPELLCAST_START")
     playerAction(w, "PLAYER_STARTED_MOVING")
-    expect(w.chat, hold, expired and "PARTY " .. interrupted or nil)
+    expect(w.chat, unpack(chat))
     w:buffs()
     client.setCombat(w, false)
     w:advance(2)
-    expect(w.chat, hold, "PARTY " .. interrupted)
+    expect(w.chat, hold, (sent or not expired) and "PARTY " .. interrupted or nil)
     expect(w.markers, start, "PARTY I1:" .. marker)
     client.assert(w.blockedCalls == 0)
 end

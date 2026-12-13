@@ -241,16 +241,15 @@ local function clearInterrupted(delivery, channel)
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 
-local function done(delivery, channel, recheck)
+local function done(delivery, channel, recheck, interruptChat)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     if delivery.interrupted then
-        if delivery.interruptPending and HoldThePullDB.announceInterrupted and group.textEnabled(channel)
+        if interruptChat and group.textEnabled(channel)
             and C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.SendChatMessage then
             local message = HoldThePullDB.interruptedMessage or strings.enUS.interruptedMessage
             pcall(C_ChatInfo.SendChatMessage, message, channel)
         end
-        delivery.interruptPending = nil
         if delivery.markerRoute or not delivery.marker then return true end
         return clearInterrupted(delivery, channel)
     end

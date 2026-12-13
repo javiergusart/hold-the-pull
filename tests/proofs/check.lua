@@ -951,7 +951,7 @@ prove("C5 Hold packet envelope and countdown", function(check)
         end)
 end)
 
-prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
+prove("C6 Interrupted requires open chat when combat meal loss is confirmed", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
     local throws = {}
@@ -985,7 +985,7 @@ prove("C6 Interrupted waits for combat meal loss and open chat", function(check)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(2)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
-        check(table.concat(w.chat, "|") == expected)
+        check(table.concat(w.chat, "|") == ((chatLocked and not gap) and hold or expected))
         check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
         check(w.blockedCalls == 0)
     end)

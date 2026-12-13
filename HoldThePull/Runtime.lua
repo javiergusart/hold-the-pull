@@ -109,11 +109,11 @@ local function suspendFinish(pending)
     savedHomeFinishes[key] = delivery
 end
 
-local function finishEnabled(delivery)
+local function finishEnabled(delivery, interruptChat)
     if delivery.laterHomes and delivery.laterHomes[""] and not (delivery.markerRoute and delivery.marker) then
         return false
     end
-    if delivery.interrupted then return delivery.marker ~= nil or delivery.interruptPending end
+    if delivery.interrupted then return delivery.marker ~= nil or interruptChat end
     return HoldThePullDB.ready
 end
 
@@ -128,10 +128,10 @@ local function finishChannel(delivery, channel, zoneEnabled)
     return zoneEnabled and channel and channel ~= "LOCAL"
 end
 
-local function finishDelivery(owner, channel, zoneEnabled, now)
+local function finishDelivery(owner, channel, zoneEnabled, now, interruptChat)
     local delivery = owner.delivery
     if not delivery then return end
-    if not finishEnabled(delivery) then
+    if not finishEnabled(delivery, interruptChat) then
         owner.delivery = nil
         return
     end
@@ -154,13 +154,13 @@ local function finishDelivery(owner, channel, zoneEnabled, now)
             end
             if sent or result ~= nil then delivery.marker = nil end
         end
-        if delivery.bannerOnly or delivery.homeDone or (delivery.interrupted and not delivery.interruptPending) then
+        if delivery.bannerOnly or delivery.homeDone or (delivery.interrupted and not interruptChat) then
             if not delivery.marker then owner.delivery = nil end
             return
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
-    local sent, result = comms.done(delivery, channel, recheck)
+    local sent, result = comms.done(delivery, channel, recheck, interruptChat)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
     elseif sent or result ~= nil then
@@ -1255,7 +1255,6 @@ local function checkEnd(owner, readings, event, now, combat)
     local delivery = owner.delivery
     if delivery.interrupted then
         owner.endConfirmed = true
-        if observation.live then delivery.interruptPending = nil end
         return
     end
     -- Start a new refill baseline after combat. A change across the fight proves no meal gain.
@@ -1296,9 +1295,8 @@ local function checkEnd(owner, readings, event, now, combat)
             return
         end
         delivery.interrupted = true
-        delivery.interruptPending = not delivery.bannerOnly and HoldThePullDB.announceInterrupted or nil
         owner.endConfirmed, owner.auraCleared = true, ended
-        return
+        return not delivery.bannerOnly and HoldThePullDB.announceInterrupted
     end
     if combat == nil or (combat and not (owner.doneAt or owner.signalEnd)) then return end
     if owner.signalEnd and observation.live
@@ -1526,12 +1524,13 @@ local function observeDeferred(pending, readings, event, now, combat)
         pending.signalEnd, pending.auraCleared, pending.refill, pending.doneAt = nil, nil, nil, nil
         pending.expiry, pending.sawLiveMeal = nil, nil
     end
-    checkEnd(pending, readings, event, now, combat)
+    local interruptChat = checkEnd(pending, readings, event, now, combat)
     delivery.tracked.breakExpiry = pending.expiry or false
     delivery.signalEnd, delivery.auraCleared = pending.signalEnd, pending.auraCleared
     if previousDeadline ~= pending.doneAt then
         delivery.doneAt, delivery.doneServerAt = pending.doneAt, serverDeadline(pending.doneAt, now)
     end
+    return interruptChat
 end
 
 local function observe(event, setting, update, readings)
@@ -1581,7 +1580,7 @@ local function observe(event, setting, update, readings)
         if retiredDrink then retiredDrink = zone == retiredDrink.zone and retiredDrink or nil end
     end
     local auraGap = scanned and scanAuras(now, update, prefix)
-    local previousHome
+    local previousHome, interruptChat
     if scanned then
         local active = observation.drink or observation.food
         local dead = (currentDelivery or next(suspendedFinishes)) and deadOrGhost()
@@ -1593,12 +1592,12 @@ local function observe(event, setting, update, readings)
                 stale = pending.auraCleared or newIdentity or refreshed
             end
             if not stale and (not dead or delivery.interrupted) and finishEnabled(delivery) then
-                observeDeferred(pending, readings, event, now, combat)
+                local pendingChat = observeDeferred(pending, readings, event, now, combat)
                 local home = pending.delivery.home
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
                     or channels.senderHome(channel) == home)
                     and not (state and state.delivery and state.delivery.holdFrame) then
-                    finishDelivery(pending, channel, zoneEnabled, now)
+                    finishDelivery(pending, channel, zoneEnabled, now, pendingChat)
                 end
             else
                 pending.delivery = nil
@@ -1628,7 +1627,7 @@ local function observe(event, setting, update, readings)
                 end
                 state = nil
             else
-                checkEnd(state, readings, event, now, combat)
+                interruptChat = checkEnd(state, readings, event, now, combat)
             end
         end
     end
@@ -1691,7 +1690,7 @@ local function observe(event, setting, update, readings)
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        finishDelivery(state, channel, zoneEnabled, now)
+        finishDelivery(state, channel, zoneEnabled, now, interruptChat)
         if state.delivery and state.delivery.homeDone then
             suspendFinish({ delivery = state.delivery, zone = state.zone, auraCleared = state.auraCleared })
             state.delivery = nil
@@ -1885,7 +1884,6 @@ save = function(watchWindow)
     local bannerOnly = delivery and delivery.bannerOnly
     local native = delivery and delivery.native
     local interrupted, mealCombat = delivery and delivery.interrupted, delivery and delivery.mealCombat
-    local interruptPending = delivery and delivery.interruptPending
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
     local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
@@ -1915,7 +1913,6 @@ save = function(watchWindow)
         and previous.bannerOnly == bannerOnly
         and previous.native == native and previous.home == home and previous.away == away
         and previous.interrupted == interrupted and previous.mealCombat == mealCombat
-        and previous.interruptPending == interruptPending
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1943,7 +1940,7 @@ save = function(watchWindow)
     if doneAt and not doneServerAt then doneServerAt = serverDeadline(doneAt, GetTime()) end
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, native = native, home = home, away = away,
-        interrupted = interrupted, mealCombat = mealCombat, interruptPending = interruptPending,
+        interrupted = interrupted, mealCombat = mealCombat,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -2308,9 +2305,7 @@ local function restoreDelivery(resume)
         delivery.markerInstance = resume.markerInstance
     end
     delivery.interrupted = savedFlag(resume.interrupted)
-    if delivery.interrupted then
-        delivery.interruptPending = not delivery.bannerOnly and savedFlag(resume.interruptPending)
-    else
+    if not delivery.interrupted then
         local mealCombat = resume.mealCombat
         local savedCombat = not isSecret(mealCombat) and (mealCombat == "visible" or mealCombat == "gap")
         if savedCombat or playerCombat() == true then
