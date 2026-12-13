@@ -102,6 +102,17 @@ local function mockGUIDLookups(w, overrides, auraID)
     return calls
 end
 
+test("Thank Buffers makes no emote attempt without a caster name", function()
+    local w = world()
+    local attempts = recordAttemptTimes(w)
+    added(w, timedBuff(w, nil, 1243, 10), timedBuff(w, nil, 19742, 20))
+    w:advance(6)
+    expect(attempts)
+
+    applyBuff(w, "target", 30)
+    expect(w.emotes, "THANK Lin Vale")
+end)
+
 test("a missing source shares the full-name cooldown with a readable unit", function()
     local w = world()
     local calls = mockGUIDLookups(w)
@@ -1449,4 +1460,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 74)
+report("Thank Buffers security scenarios", 75)
