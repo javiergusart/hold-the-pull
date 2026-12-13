@@ -9,7 +9,7 @@
 ### Improved
 
 - Your break message and banner go out without waiting for a time estimate.
-- Done no longer waits an extra second when your food or drink runs out.
+- Done posts when your food or drink runs out or you stand up. When it runs out, Done no longer waits an extra second.
 
 ### Extras
 
