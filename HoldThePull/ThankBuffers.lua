@@ -130,6 +130,29 @@ local function readableGUID(guid)
     return not isSecret(guid) and type(guid) == "string" and guid ~= ""
 end
 
+local function nameForUnit(unit)
+    local ok, name, retry = pcall(caster, unit)
+    if ok then return name, retry end
+    return nil, true
+end
+
+local function unitForGUID(guid)
+    local function matches(unit)
+        local ok, value = pcall(UnitGUID, unit)
+        return ok and readableGUID(value) and value == guid
+    end
+    if matches("target") then return "target" end
+    if matches("focus") then return "focus" end
+    if matches("mouseover") then return "mouseover" end
+    local raid, count = IsInRaid(), GetNumGroupMembers()
+    if isSecret(raid) or isSecret(count) or type(count) ~= "number" then return end
+    local prefix = raid and "raid" or "party"
+    for i = 1, math.min(count, raid and 40 or 4) do
+        local unit = prefix .. i
+        if matches(unit) then return unit end
+    end
+end
+
 local function casterByGUID(id)
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
     if not ok or not readableGUID(guid) then return nil, true end
@@ -140,6 +163,11 @@ local function casterByGUID(id)
     if not gotPlayer or not readableGUID(playerGUID) then return nil, true end
     if playerGUID == guid then return end
 
+    local unit = unitForGUID(guid)
+    if unit then
+        local name, retry = nameForUnit(unit)
+        if name or not retry then return name end
+    end
     local gotInfo, _, _, _, _, _, raw = pcall(GetPlayerInfoByGUID, guid)
     local name = gotInfo and fullCasterName(raw)
     if name then return name end
@@ -306,9 +334,7 @@ local function casterName(entry)
     local source = readAuraField(entry.aura, "sourceUnit")
     if source == nil then return casterByGUID(entry.id) end
     if type(source) ~= "string" or source == "" then return end
-    local ok, name, retry = pcall(caster, source)
-    if ok then return name, retry end
-    return nil, true
+    return nameForUnit(source)
 end
 
 local function stillActive(entry, now, byID)

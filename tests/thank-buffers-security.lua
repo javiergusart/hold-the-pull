@@ -73,6 +73,7 @@ local function mockGUIDLookups(w, overrides, auraID)
         if override == false then return end
         read = override or read
         return function(...)
+            if name == "UnitGUID" and (...) ~= "player" then return end
             calls[#calls + 1] = name
             return read(...)
         end
@@ -1768,4 +1769,16 @@ test("queued thanks use the current expiration when a cast finishes", function()
     end
 end)
 
-report("Thank Buffers security scenarios", 90)
+test("a matching unit can supply the caster name when GUID name lookups are unavailable", function()
+    for _, unit in ipairs({ "party2", "focus" }) do
+        local w = world()
+        w.group, w.playerUnits[unit] = "PARTY", true
+        w.api.C_UnitAuras.GetAuraCasterGUID = function() return w.api.UnitGUID(unit) end
+        w.api.C_PlayerInfo.GUIDIsPlayer = function() return true end
+        w.api.GetPlayerInfoByGUID, w.api.UnitNameFromGUID = nil, nil
+        added(w, timedBuff(w, nil, 1243, 20))
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+report("Thank Buffers security scenarios", 91)
