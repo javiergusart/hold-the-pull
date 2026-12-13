@@ -84,12 +84,14 @@ test("above and exactly at the mana threshold is quiet", function()
     end
 end)
 
-test("a sampling wake at full mana retires the drink before its first Hold", function()
+test("chat unlocking at full mana retires the drink before its first Hold", function()
     local w = new()
+    w.locked = true
     w:buffs(w:drink(1, 20))
     expectQuiet(w)
 
-    w.mana = 100
+    w.mana, w.locked = 100, false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(2.5)
     expectQuiet(w)
 
@@ -196,8 +198,10 @@ end)
 for _, scan in ipairs({ "with a hidden slot", "in one clear scan", "after a clear gap" }) do
     test("a replacement Drink and Food wait for both refills " .. scan, function()
         local w = new()
+        w.locked = true
         w:buffs(w:drink(81, 30))
         manaAfter(w, 0.5, 100)
+        w.locked = false
         w:advance(3.5)
         w:event("PLAYER_STARTED_MOVING")
         if scan == "after a clear gap" then w:buffs() end
@@ -205,7 +209,8 @@ for _, scan in ipairs({ "with a hidden slot", "in one clear scan", "after a clea
         w.mana, w.health = 25, 55
         if scan == "with a hidden slot" then w.secretIndex = 3 end
         w:buffs(w:drink(82, 30), w:food(83, 30), { spellId = 1243, name = "Stamina" })
-        expect(w.chat)
+        expect(w.chat, partyHold)
+        expect(w.chatTimes, 4.2)
         w:advance(6.7 - w.now)
         expect(w.chat, partyHold)
         healthAfter(w, 7.2 - w.now, 100)
@@ -218,14 +223,16 @@ end
 
 test("movement proves a gap before a distinct readable Drink", function()
     local w = new()
+    w.locked = true
     w:buffs(w:drink(81, 30))
     manaAfter(w, 0.5, 100)
+    w.locked = false
     w:advance(11.5)
     w.auras = {}
     w:event("PLAYER_STARTED_MOVING")
     manaAfter(w, 2, 25)
     w:buffs(w:drink(82, 40))
-    expect(w.chat)
+    expect(w.chat, partyHold)
     w:advance(2.5)
     expect(w.chat, partyHold)
     manaAfter(w, 34 - w.now, 100)
@@ -254,14 +261,17 @@ end)
 test("a retired Drink stays quiet after another Drink and Food leave", function()
     for _, oldSlot in ipairs({ "visible", "hidden" }) do
         local w = new()
+        w.locked = true
         local old = w:drink(81, 30)
         w:buffs(old)
         manaAfter(w, 0.5, 100)
+        w.locked = false
         w.mana, w.health = 25, 55
         local fresh, food = w:drink(82, 30), w:food(83, 30)
         if oldSlot == "hidden" then w.secretIndex = 3 end
         w:buffs(fresh, food, old)
-        w:advance(2.5)
+        expect(w.chat, partyHold)
+        w:nextFrame()
         expect(w.chat, partyHold)
         w:heal(100)
         expect(w.chat, partyHold)
@@ -318,6 +328,7 @@ end)
 for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "disabled", "full" }) do
     test("a watched Drink returns before its first Hold: " .. outcome, function()
         local w = new()
+        w.locked = true
         local watched, other = w:drink(81, 40), w:drink(82, 40)
         w:buffs(watched)
         w:advance(0.2)
@@ -330,6 +341,7 @@ for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "d
         w.secretIndex = nil
         if outcome == "gap" then w:buffs() end
         if outcome == "overlap" then w:buffs(watched, other) end
+        w.locked = false
         w:buffs((outcome == "different" or outcome == "overlap") and other or watched)
         w:advance(5 - w.now)
         if outcome == "same" then
@@ -347,11 +359,13 @@ end
 
 test("a distinct visible Drink above threshold cannot announce for a hidden watched Drink", function()
     local w = new()
+    w.locked = true
     local watched, other = w:drink(81, 40), w:drink(82, 40)
     w:buffs(watched)
     w.secretIndex = 1
     w:event("UNIT_AURA", "player")
     w:power(80)
+    w.locked = false
     w:buffs(watched, other)
     w:advance(5)
     expectQuiet(w)
@@ -753,16 +767,17 @@ test("an empty aura update completes the Hold once and rearms the next break", f
 end)
 
 
-test("observed natural expiry waits one second and early loss finishes immediately", function()
+test("natural expiry and early loss finish immediately, but remaining Food keeps the break open", function()
     local w = immediate()
     w:buffs(w:drink(1, 5))
-    w:advance(5)
+    w:advance(4.99)
+    expect(w.chat, partyHold)
+    w:advance(5 - w.now)
+    expect(w.chat, partyHold, partyDone)
+    expect(w.chatTimes, 0, 5)
     w:buffs()
-    expect(w.chat, partyHold)
     w.serverNow = w.serverNow + 500
-    w:advance(0.9)
-    expect(w.chat, partyHold)
-    w:advance(0.1)
+    w:advance(1)
     expect(w.chat, partyHold, partyDone)
 
     w = immediate({ foods = false })
@@ -773,6 +788,8 @@ test("observed natural expiry waits one second and early loss finishes immediate
     w:advance(1)
     expect(w.chat, partyHold)
     w:buffs()
+    expect(w.chat, partyHold, partyDone)
+    expect(w.chatTimes, 0, 6)
     w:advance(1)
     expect(w.chat, partyHold, partyDone)
 
@@ -781,13 +798,15 @@ test("observed natural expiry waits one second and early loss finishes immediate
     w:advance(2)
     w:buffs()
     expect(w.chat, partyHold, partyDone)
+    expect(w.chatTimes, 0, 2)
 end)
 
-test("reload keeps the original natural expiry deadline and movement can still finish sooner", function()
-    for _, case in ipairs({ "deadline", "world transition", "movement", "already elapsed" }) do
+test("reload delivers a blocked natural finish once as soon as chat is available", function()
+    for _, case in ipairs({ "reload", "world transition", "movement", "already elapsed" }) do
         local w = immediate()
         w.now = 1000
         w:buffs(w:drink(1, w.now + 5))
+        w.locked = true
         w:advance(5)
         w:buffs()
         w:advance(0.25)
@@ -799,17 +818,10 @@ test("reload keeps the original natural expiry deadline and movement can still f
             reloaded.now = case == "world transition" and 50000 or 0
             reloaded.serverNow, reloaded.reloading = reloadServerNow, true
         end)
-        if case ~= "already elapsed" then
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat)
-            if case == "movement" then
-                w:event("PLAYER_STARTED_MOVING")
-            else
-                w:advance(0.25)
-                expect(w.chat)
-                w:advance(0.25)
-            end
-        end
+        expect(w.chat, partyDone)
+        expect(w.chatTimes, w.now)
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if case == "movement" then w:event("PLAYER_STARTED_MOVING") end
         expect(w.chat, partyDone)
         w:advance(1)
         expect(w.chat, partyDone)
@@ -824,13 +836,12 @@ test("an invalid saved natural deadline cannot strand Done", function()
     end
 end)
 
-test("a saved natural deadline exactly one second ahead still defers Done", function()
-    local w = immediate({ resumeBreak = { route = "PARTY", finished = true, doneServerAt = 1001 } },
-        function(reloaded) reloaded.serverNow, reloaded.reloading = 1000, true end)
-    expect(w.chat)
-    w:advance(0.75)
-    expect(w.chat)
-    w:advance(0.25)
+test("a legacy natural deadline one second ahead cannot delay Done on reload", function()
+    local w = immediate({ resumeBreak = { route = "PARTY", finished = true, doneAt = 51, doneServerAt = 1001 } },
+        function(reloaded) reloaded.now, reloaded.serverNow, reloaded.reloading = 50, 1000, true end)
+    expect(w.chat, partyDone)
+    expect(w.chatTimes, 50)
+    w:advance(1)
     expect(w.chat, partyDone)
 end)
 
@@ -2736,11 +2747,13 @@ test("a continuing drink waits for a readable zone after loading or reload", fun
     end
 end)
 
-test("an unreadable zone does not shorten a restored natural Done deadline", function()
+test("a restored natural finish sends Done as soon as the zone becomes readable", function()
     local w, zone = immediate(), secret
     w:buffs(w:drink(1, 5))
+    w.locked = true
     w:advance(5)
     w:buffs()
+    expect(w.chat, partyHold)
     w:advance(0.25)
     local serverNow = w.serverNow
     w = immediate(w.api.HoldThePullDB, function(world)
@@ -2749,12 +2762,10 @@ test("an unreadable zone does not shorten a restored natural Done deadline", fun
     end)
     expect(w.chat)
     zone = "none"
-    w:advance(0.25)
     w:buffs()
-    expect(w.chat)
-    w:advance(0.25)
-    expect(w.chat)
-    w:advance(0.25)
+    expect(w.chat, partyDone)
+    expect(w.chatTimes, 0)
+    w:advance(1)
     expect(w.chat, partyDone)
 end)
 
