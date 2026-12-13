@@ -95,6 +95,7 @@ When you update, chat lines that match an old default switch to the new wording.
 | Access | **Show in Addon Compartment** | On | Adds a shortcut to the numbered button beside the minimap. |
 | Extras | **Tank & Healer Marks** | Off | Out of combat, look in the top right of each raid-style party frame for a glowing blue square on assigned tanks or a green triangle on assigned healers. Click an icon to place that mark. |
 | Extras | **Keep Icons Showing** | Off | The icon disappears after you click it. Turn this on to keep it visible without the glow. The icons light up again when your group or roles change. |
+| Extras | **Show in Raids** | Off | With Tank & Healer Marks on, compact raid frames show blue squares for assigned tanks and green triangles for assigned healers. The icons don't glow, respond to clicks or place marks. |
 | Extras | **Thank Buffers** | Off | Tries to thank players who buff you with `/thank`. |
 | Where It's Active | **Dungeons** | On | Allows Thank Buffers in dungeons. |
 | Where It's Active | **Raids** | On | Allows Thank Buffers in raids. |
@@ -116,6 +117,7 @@ Version 1.2.3 · **New**
 **Extras**
 
 - Turn on Tank & Healer Marks to mark players on raid-style party frames out of combat. Keep Icons Showing leaves the icons visible after you click.
+- Under Tank & Healer Marks, turn on Show in Raids to see role icons on compact raid frames. The icons don't glow, respond to clicks or place marks.
 - Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
 - Thank Buffers starts off for new players. You can now choose where it works. Dungeons, raids and the open world all start checked.
 - Thank Buffers now skips Battle Shout.
