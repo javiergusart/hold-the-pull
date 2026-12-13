@@ -395,10 +395,9 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
         local key = spell .. ":" .. name:lower()
         local previous = known[entry.id]
         if not previous or previous.key ~= key then
-            previous = not added and displaced[key]
-            if previous then
-                displaced[key], known[previous.id] = nil, nil
-            end
+            local copies = not added and displaced[key]
+            previous = copies and table.remove(copies)
+            if previous then known[previous.id] = nil end
         end
         local refreshed = full and previous and (not previous.full or previous.observed < now)
         local buff = previous or { key = key, spell = spell }
@@ -515,7 +514,11 @@ function rescan(info, retrying)
     -- Only an absent ID can have moved. Two copies of one spell can be active together.
     local displaced = {}
     for id, buff in pairs(known) do
-        if not byID[id] then displaced[buff.key] = buff end
+        if not byID[id] then
+            local copies = displaced[buff.key] or {}
+            copies[#copies + 1] = buff
+            displaced[buff.key] = copies
+        end
     end
     local snapshot = full and {} or known
     local waiting, nextDeadline, complete = {}, nil, readable

@@ -1742,6 +1742,30 @@ test("a second active instance of the same buff is distinct from a changed ID", 
     end
 end)
 
+test("two continuous copies from one caster stay silent when both IDs change", function()
+    for _, event in ipairs({ "update", "full", "combat" }) do
+        local w = world()
+        local first = timedBuff(w, "target", 1243, 10)
+        local second = timedBuff(w, "target", 1243, 20)
+        first.duration, first.expirationTime = 600, 600
+        second.duration, second.expirationTime = 600, 600
+        added(w, first, second)
+        expect(w.emotes, "THANK Lin Vale")
+        if event == "combat" then combat(w, true) end
+        w:advance(301)
+        first.auraInstanceID, first.expirationTime = 31, 601
+        second.auraInstanceID, second.expirationTime = 32, 599
+        w.auras = { second, first }
+        if event == "update" then updated(w, 32, 31)
+        elseif event == "full" then w:buffs(second, first)
+        else combat(w, false) end
+        expect(w.emotes, "THANK Lin Vale")
+        w.auras[3] = timedBuff(w, "target", 1243, 33)
+        updated(w, 33)
+        expect(w.emotes, "THANK Lin Vale", "THANK Lin Vale")
+    end
+end)
+
 test("queued thanks use the current expiration when a cast finishes", function()
     for _, event in ipairs({ "update", "full", "cast stop", "changed ID before cast stop" }) do
         for _, extend in ipairs({ false, true }) do
@@ -1809,4 +1833,4 @@ test("a changed ID never borrows an indistinguishable buff's later GUID deadline
     end
 end)
 
-report("Thank Buffers security scenarios", 92)
+report("Thank Buffers security scenarios", 93)
