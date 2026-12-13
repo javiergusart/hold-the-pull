@@ -110,6 +110,7 @@ Version 1.2.3 · **New**
 
 - Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
 - You can now turn Thank Buffers on or off separately for dungeons, raids and the open world.
+- Thank Buffers now skips Battle Shout.
 
 See the [changelog](CHANGELOG.md) for all changes.
 

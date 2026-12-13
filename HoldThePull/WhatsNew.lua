@@ -11,7 +11,8 @@ local changes = {
             .. " This doesn't change what your group sees." },
     { "Extras",
         "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
-        "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world." },
+        "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world.",
+        "Thank Buffers now skips Battle Shout." },
 }
 
 local function rememberVersion()
