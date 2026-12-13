@@ -1799,6 +1799,104 @@ test("two continuous copies from one caster stay silent when both IDs change", f
     end
 end)
 
+test("queued thanks retry a hidden caster GUID within the original five seconds", function()
+    for _, stop in ipairs({ 1, 4.5, 4.75, 4.875, 6 }) do
+        local w = world()
+        local guid = stop > 4 and client.secret or casterGUID
+        mockGUIDLookups(w, { GetAuraCasterGUID = function() return guid end })
+        w.casting = "Heal"
+        local aura = timedBuff(w, nil, 1243, 20)
+        added(w, aura)
+        if stop > 4 then
+            w:advance(3)
+            guid = casterGUID
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        w:advance(stop - w.now)
+        w.casting, guid = nil, client.secret
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(0.25)
+        expect(w.emotes)
+        guid = casterGUID
+        if stop == 4.5 then aura.auraInstanceID = 21 end
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        local expected = stop + 0.25 <= 5 and "THANK Lin Vale" or nil
+        expect(w.emotes, expected)
+        w:advance(2)
+        expect(w.emotes, expected)
+    end
+end)
+
+test("queued thanks skip a hidden caster and preserve spacing on recovery", function()
+    for _, stop in ipairs({ 0, 4.5 }) do
+        local w = world()
+        local times = recordAttemptTimes(w)
+        local guid = casterGUID
+        mockGUIDLookups(w, { GetAuraCasterGUID = function(_, id) if id == 20 then return guid end end })
+        w.casting = "Heal"
+        added(w, timedBuff(w, nil, 1243, 20), timedBuff(w, "focus", 1243, 30))
+        w:advance(stop)
+        w.casting, guid = nil, client.secret
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK Paz Other")
+        w:advance(0.25)
+        guid = casterGUID
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        updated(w, 20)
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+        expect(times, stop, stop + 1)
+    end
+end)
+
+test("queued thanks expire during another cast without blocking a new buff", function()
+    for _, arrival in ipairs({ false, 1, 6 }) do
+        local w = world()
+        local guid = casterGUID
+        mockGUIDLookups(w, { GetAuraCasterGUID = function() return guid end })
+        w.casting = "Heal"
+        applyBuff(w, nil, 20)
+        w.casting, guid = nil, client.secret
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w.casting = "Heal"
+        w:advance(arrival or 6)
+        guid = casterGUID
+        if arrival then added(w, timedBuff(w, nil, 1460, 21)) end
+        w:advance(6)
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, arrival and "THANK Lin Vale" or nil)
+    end
+end)
+
+test("queued thanks recheck the spell and caster when the GUID returns", function()
+    for _, change in ipairs({ "removed", "caster", "spell", "same caster", "long cast" }) do
+        local w = world()
+        local guid = casterGUID
+        mockGUIDLookups(w, {
+            GetAuraCasterGUID = function() return guid end,
+            GUIDIsPlayer = function() return true end,
+            GetPlayerInfoByGUID = function() return playerInfo("Lin Vale") end,
+        })
+        w.casting = "Heal"
+        local aura = timedBuff(w, nil, 1243, 20)
+        added(w, aura)
+        if change == "long cast" then w:advance(10) else guid = client.secret end
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, change == "long cast" and "THANK Lin Vale" or nil)
+        guid = casterGUID
+        if change == "removed" then w.auras = {}
+        elseif change == "caster" then guid = "Player-1-3"
+        elseif change == "spell" then aura.spellId = 1460 end
+        w:advance(0.5)
+        w.auras, aura.spellId, guid = { aura }, 1243, casterGUID
+        w:advance(2)
+        local matches = change == "long cast" or change == "same caster"
+        expect(w.emotes, matches and "THANK Lin Vale" or nil)
+    end
+end)
+
 test("queued thanks use the current expiration when a cast finishes", function()
     for _, event in ipairs({ "update", "full", "cast stop", "changed ID before cast stop" }) do
         for _, extend in ipairs({ false, true }) do
@@ -2244,4 +2342,4 @@ test("a readable caster GUID survives a different token and a gap in scans", fun
     end
 end)
 
-report("Thank Buffers security scenarios", 109)
+report("Thank Buffers security scenarios", 113)
