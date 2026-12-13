@@ -820,30 +820,34 @@ test("natural expiry and early loss finish immediately, but remaining Food keeps
     expect(w.chatTimes, 0, w.now)
 end)
 
-test("reload delivers a blocked natural finish once as soon as chat is available", function()
-    for _, case in ipairs({ "reload", "world transition", "movement", "already elapsed" }) do
-        local w = immediate()
-        w.now = 1000
-        w:buffs(w:drink(1, w.now + 5))
-        w.locked = true
-        w:advance(5)
-        w:buffs()
-        w:advance(0.25)
+test("reload sends an owed natural finish immediately and never repeats a delivered one", function()
+    for _, case in ipairs({ "blocked", "world transition", "expires during reload", "already sent" }) do
+        local w = new()
+        w:buffs(w:drink(1, 5))
+        w.locked = case == "blocked" or case == "world transition"
+        w:advance(case == "expires during reload" and 4.75 or 5.25)
         if case == "world transition" then w:event("PLAYER_LEAVING_WORLD") end
-        expect(w.chat, partyHold)
-
-        local reloadServerNow = w.serverNow + (case == "already elapsed" and 1.25 or 0.25)
-        w = immediate(w.api.HoldThePullDB, function(reloaded)
-            reloaded.now = case == "world transition" and 50000 or 0
-            reloaded.serverNow, reloaded.reloading = reloadServerNow, true
+        if case == "already sent" then
+            expect(w.chat, partyHold, partyDone)
+            expect(w.chatTimes, 0, 5)
+        else
+            expect(w.chat, partyHold)
+        end
+        w:event("PLAYER_LOGOUT")
+        local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
+            world.now = case == "world transition" and 50000 or 5.5
+            world.serverNow, world.reloading = 1000005.5, true
         end)
-        expect(w.chat, partyDone)
-        expect(w.chatTimes, w.now)
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if case == "movement" then w:event("PLAYER_STARTED_MOVING") end
-        expect(w.chat, partyDone)
-        w:advance(1)
-        expect(w.chat, partyDone)
+        if case == "already sent" then
+            expectQuiet(reloaded)
+        else
+            expect(reloaded.chat, partyDone)
+            expect(reloaded.chatTimes, reloaded.now)
+        end
+        reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
+        reloaded:event("PLAYER_STARTED_MOVING")
+        reloaded:advance(1)
+        if case == "already sent" then expectQuiet(reloaded) else expect(reloaded.chat, partyDone) end
     end
 end)
 
@@ -5080,67 +5084,53 @@ end
 
 for _, kind in ipairs({ "drink", "food" }) do
     for gains = 0, 2 do
-        test(("Hold chat deadline for %s with %d resource gains"):format(kind, gains), function()
+        test(("Hold and banners precede %d later resource gains for %s"):format(gains, kind), function()
             local w = new()
             local gain = kind == "drink" and w.power or w.heal
             local startingValue = kind == "drink" and w.mana or w.health
             w:advance(0.375)
             local qualifiedAt = w.now
             w:buffs(w[kind](w, 81, 60))
-            expect(w.chat)
-            if gains > 0 then
-                w:advance(0.25)
-                gain(w, startingValue + 5)
-                expect(w.chat)
+            expect(w.chat, partyHold)
+            expect(w.chatTimes, qualifiedAt)
+            expect(w.warnings, peerHold)
+            local marker = assert(w.markers[1])
+            assert(marker:match("^PARTY D3:%x+:0$"))
+            for i = 1, gains do
+                w:advance(i == 1 and 0.25 or 0.5)
+                gain(w, startingValue + i * 5)
             end
-            local deadline = gains == 2 and 0.75 or 1
-            local expected = partyHold
-            if gains == 2 then
-                w:advance(0.5)
-                gain(w, startingValue + 10)
-                expected = expected .. (kind == "drink" and " (ready in about 7s)" or " (ready in about 1s)")
-            else
-                w:advance(qualifiedAt + 63 / 64 - w.now)
-                expect(w.chat)
-                w:advance(1 / 64)
-            end
-            expect(w.chat, expected)
-            expect(w.chatTimes, qualifiedAt + deadline)
             w:advance(2)
-            expect(w.chat, expected)
-            assert(#w.markers == 1 and w.blockedCalls == 0)
+            expect(w.chat, partyHold)
+            expect(w.chatTimes, qualifiedAt)
+            expect(w.markers, marker)
+            expect(w.warnings, peerHold)
+            assert(w.blockedCalls == 0)
         end)
     end
 end
 
 for _, case in ipairs({
-    { name = "at the deadline", elapsed = 1, gain = true, seconds = 10 },
-    { name = "after the deadline", elapsed = 1.25, gain = true },
-    { name = "missing the deadline", elapsed = 1.25 },
+    { name = "with a gain at the estimate cutoff", elapsed = 1, gain = true, seconds = 10 },
+    { name = "with a gain after the estimate cutoff", elapsed = 1.25, gain = true },
+    { name = "without a second gain", elapsed = 1.25 },
     { name = "with a stale resource reading", elapsed = 1.25, stale = true },
 }) do
-    test("Hold chat with a delayed timer " .. case.name, function()
-        local wake
-        local w = new(nil, function(world)
-            local after = world.api.C_Timer.After
-            world.api.C_Timer.After = function(delay, callback)
-                if delay == 1 and not wake then wake = callback else after(delay, callback) end
-            end
-        end)
-        w.locked = case.stale
+    test("Hold when chat unlocks " .. case.name, function()
+        local w = new()
+        w.locked = true
         w:buffs(w:drink(81, 60))
-        assert(wake)
         w:advance(0.25)
         w:power(30)
         if case.stale then
             w:advance(0.5)
             w:power(35)
-            w.locked, w.mana = false, 37
+            w.mana = 37
         end
         w:advance(case.elapsed - w.now)
         expect(w.chat)
-        if case.gain then w:power(35) end
-        wake()
+        w.locked = false
+        if case.gain then w:power(35) else w:event("ADDON_RESTRICTION_STATE_CHANGED") end
         local expected = case.seconds and partyHold .. " (ready in about 10s)" or partyHold
         expect(w.chat, expected)
         expect(w.chatTimes, case.elapsed)
@@ -5153,27 +5143,30 @@ end
 
 test("Hold chat resumes on the first half-second check after silent zone recovery", function()
     local w = new()
+    w.locked = true
     local food = w:food(21, 35)
     w:buffs(food)
     w:advance(0.125)
     w.zone = secret
+    w.locked = false
     returnFromLoading(w, 0.125, w.mana, food)
     w:advance(65 / 64 - w.now)
     expect(w.chat)
     w.zone = "none"
-    w:advance(95 / 64 - w.now)
+    w:advance(79 / 64 - w.now)
     expect(w.chat)
     w:advance(1 / 64)
     expect(w.chat, partyHold)
-    expect(w.chatTimes, 1.5)
+    expect(w.chatTimes, 1.25)
     w:advance(6)
     expect(w.chat, partyHold)
     assert(#w.markers == 1 and w.blockedCalls == 0)
 end)
 
 for _, transition in ipairs({ "hidden Food", "unknown zone with Food", "unknown zone with Drink" }) do
-    test("Hold keeps its original deadline through " .. transition, function()
+    test("Hold sends on the first readable aura event after " .. transition, function()
         local w = new()
+        w.locked = true
         local kind = transition == "unknown zone with Drink" and "drink" or "food"
         local gain, value = kind == "drink" and w.power or w.heal, kind == "drink" and 25 or 40
         if kind == "food" then w.health = value end
@@ -5181,12 +5174,13 @@ for _, transition in ipairs({ "hidden Food", "unknown zone with Food", "unknown 
         w:advance(0.375)
         if transition == "hidden Food" then w.aurasSecret = true else w.zone = secret end
         w:event("UNIT_AURA", "player")
+        w.locked = false
         w:advance(0.375)
+        expectQuiet(w)
         w.aurasSecret, w.zone = false, "none"
         w:event("UNIT_AURA", "player")
-        w:advance(0.25)
         expect(w.chat, partyHold)
-        expect(w.chatTimes, 1)
+        expect(w.chatTimes, 0.75)
         w:advance(0.375)
         gain(w, value + 5)
         w:advance(0.25)
@@ -5201,6 +5195,7 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
     "new Drink", "new Drink spell", "discontinuous clock" }) do
     test("Hold after a watcher reload with " .. transition, function()
         local w = new()
+        w.locked = true
         local named = transition ~= "same roster"
         if named then w:event("GROUP_JOINED", 1, "original") end
         w:buffs(w:drink(77, 30))
@@ -5212,7 +5207,7 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
         local now = transition == "discontinuous clock" and 0 or 1.25
         local reloaded = new(copySave(w.api.HoldThePullDB), function(world)
             world.now, world.serverNow, world.reloading = now, 1000001.25, true
-            world.locked = locked
+            world.locked = locked or newID or newSpell
             world.auras = { world:drink(newID and 78 or 77, now + 28.75) }
             if newSpell then world.auras[1].spellId = 431 end
         end, function(world, loaded)
@@ -5227,7 +5222,7 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
         reloaded:power(30)
         reloaded:advance(0.25)
         reloaded:power(35)
-        if locked then
+        if reloaded.locked then
             expect(reloaded.chat)
             reloaded.locked = false
             reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
@@ -5257,6 +5252,7 @@ for _, kind in ipairs({ "drink", "food" }) do
         local name = ("Hold sampling for %s after a contrary reading, recovery %s"):format(kind, tostring(recover))
         test(name, function()
             local w = new()
+            w.locked = true
             local gain, field = kind == "drink" and w.power or w.heal, kind == "drink" and "mana" or "health"
             local initial = w[field]
             w:buffs(w[kind](w, 77, 30))
@@ -5272,10 +5268,13 @@ for _, kind in ipairs({ "drink", "food" }) do
                 w:advance(0.0625)
                 gain(w, initial + 13)
                 w:advance(0.25)
+                w.locked = false
                 gain(w, initial + 15)
                 expect(w.chat, partyHold .. (kind == "drink" and " (ready in about 8s)" or " (ready in about 1s)"))
             else
                 w:advance(0.25)
+                w.locked = false
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 expect(w.chat, partyHold)
             end
             expect(w.chatTimes, recover and 0.9375 or 1)
