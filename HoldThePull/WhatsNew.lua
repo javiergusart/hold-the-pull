@@ -7,7 +7,8 @@ local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local changes = {
     { "Extras",
-        "Fixed an issue where Thank Buffers could thank players for buffs you already had at login." },
+        "Fixed an issue where Thank Buffers could thank players for buffs you already had at login.",
+        "You can now turn Thank Buffers on or off separately for dungeons, raids and the open world." },
 }
 
 local function rememberVersion()

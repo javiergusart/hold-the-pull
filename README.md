@@ -58,6 +58,7 @@ When you update, chat lines that match an old default switch to the new wording.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
 - **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips buffs shorter than 30 seconds and waits five minutes before thanking the same player again. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.
+- Under **Thank Buffers**, use **Where It's Active** to choose **Dungeons**, **Raids** and **Open World**. All three start checked. These choices don't affect break alerts.
 
 <details>
 <summary>All settings and their defaults</summary>
@@ -102,6 +103,7 @@ When you update, chat lines that match an old default switch to the new wording.
 Version 1.2.3 · **Extras**
 
 - Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
+- You can now turn Thank Buffers on or off separately for dungeons, raids and the open world.
 
 See the [changelog](CHANGELOG.md) for all changes.
 
