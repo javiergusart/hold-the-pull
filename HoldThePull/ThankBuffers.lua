@@ -305,7 +305,7 @@ end
 
 -- The last readable expiration for each active aura is the pre-combat baseline.
 local known, primed = {}, false
-local retryTimer, retryUntil
+local retryTimer
 local rescan
 
 local function readable(fn, ...)
@@ -321,7 +321,7 @@ local function instanceReadable(id)
     return readableID(id) and readable(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
 end
 
-local function inspect(aura, id, snapshot, now)
+local function inspect(aura, id, snapshot, now, retrying)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -342,7 +342,7 @@ local function inspect(aura, id, snapshot, now)
     local name, unit, retry
     if source == nil and not failed then
         name, unit = casterByGUID(id)
-        retry = not name and (hiddenSource or not retryUntil)
+        retry = not name and (hiddenSource or not retrying)
     elseif failed then
         retry = true
     elseif type(source) == "string" and source ~= "" then
@@ -356,33 +356,24 @@ local function inspect(aura, id, snapshot, now)
     return true
 end
 
-local function retry()
+local function retry(deadline)
     if retryTimer or fighting or addon.access.inCombat() then return end
     local now = GetTime()
-    local first = not retryUntil
-    retryUntil = retryUntil or now + 5
-    if now >= retryUntil then return end
+    local delay = deadline and math.min(0.25, deadline - now) or 0
+    deadline = deadline or now + 5
+    if now >= deadline then return end
     local function check()
         if retryTimer ~= check then return end
         retryTimer = nil
-        if GetTime() <= retryUntil then rescan() end
+        if GetTime() <= deadline then rescan(deadline) end
     end
     retryTimer = check
-    C_Timer.After(first and 0 or math.min(0.25, retryUntil - now), check)
+    C_Timer.After(delay, check)
 end
 
-local function finishScan(complete)
-    if complete then
-        primed, retryTimer, retryUntil = true, nil, nil
-    else
-        retry()
-    end
-    drain()
-end
-
-function rescan()
+function rescan(deadline)
     if not available() then return end
-    if not canRead() then return retry() end
+    if not canRead() then return retry(deadline) end
     local snapshot, complete, now = {}, true, GetTime()
     for index = 1, 255 do
         if not readable(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", index, "HELPFUL") then
@@ -395,16 +386,19 @@ function rescan()
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now) then complete = false end
+                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, deadline) then
+                    complete = false
+                end
             end
         end
     end
     if complete then
-        known = snapshot
+        known, primed, retryTimer = snapshot, true, nil
     else
         for id, expires in pairs(snapshot) do known[id] = expires end
+        retry(deadline)
     end
-    finishScan(complete)
+    drain()
 end
 
 local function onAura(info, inCombat)
@@ -443,7 +437,7 @@ local function onAura(info, inCombat)
 end
 
 local function reset()
-    known, primed, retryTimer, retryUntil = {}, false, nil, nil
+    known, primed, retryTimer = {}, false, nil
     queue, queued, deliveryTimer = {}, {}, nil
 end
 
@@ -464,7 +458,7 @@ local function onEvent(event)
         leaving = false
     end
     if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving then reset() end
-    retryTimer, retryUntil = nil, nil
+    retryTimer = nil
     rescan()
 end
 

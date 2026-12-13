@@ -672,6 +672,19 @@ test("a restricted snapshot recovers only while the post-combat retry is pending
     end
 end)
 
+test("a later restricted buff gets its own retry after the previous one expired", function()
+    local w = world()
+    w.secretInstances[10] = true
+    applyBuff(w, "target", 10)
+    w:advance(6)
+    expect(w.emotes)
+    w.secretInstances[20] = true
+    applyBuff(w, "focus", 20)
+    w.secretInstances[20] = nil
+    w:advance(1)
+    expect(w.emotes, "THANK focus")
+end)
+
 test("regen skips missing instances, unknown sources and sources that resolve to the player", function()
     local w = world()
     combat(w, true)
@@ -1401,4 +1414,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 69)
+report("Thank Buffers security scenarios", 70)
