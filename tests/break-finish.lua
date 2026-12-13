@@ -3708,4 +3708,29 @@ test("real aura slots keep meal checks working without index or instance secrecy
     expect(w.chat, hold, done)
 end)
 
-report("Break finish scenarios", 294 + interruptionCases + resourceCases + firstActionCases)
+test("a queued seated refill survives repeated changes to a visible meal's ID or timer", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, change in ipairs({ "ID", "expiry", "both" }) do
+            local w = immediate()
+            local meal = w[kind](w, 81, 30)
+            w:buffs(meal)
+            w:nextFrame()
+            w.locked = true
+            local refill = kind == "drink" and w.power or w.heal
+            refill(w, 100)
+            for i = 1, 7 do
+                if change ~= "expiry" then meal.auraInstanceID = 81 + i end
+                if change ~= "ID" then meal.expires = 30 + i / 100 end
+                w:advance(0.05)
+                fullUpdate(w)
+            end
+            expect(w.chat, hold)
+            unlock(w)
+            expect(w.chat, hold, done)
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+end)
+
+report("Break finish scenarios", 295 + interruptionCases + resourceCases + firstActionCases)

@@ -1288,6 +1288,10 @@ local function checkEnd(owner, readings, event, now, combat)
     end
     local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and combat == false
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
+    if owner.signalEnd and finishUncertain and not tracked.anonymous and not tracked.pendingUpdates then
+        -- A new gap breaks continuity. Keep the queued finish until its source can be checked again.
+        owner.refill = nil
+    end
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
         tracked.refillEnd = nil
@@ -1370,8 +1374,7 @@ local function checkEnd(owner, readings, event, now, combat)
         end
         owner.signalEnd, owner.doneAt = true, nil
         if confirmedSignal then
-            -- Recheck the same refill if chat unlocks while another slot is still hidden.
-            if not full or clearScan then owner.refill = nil end
+            if not full then owner.refill = nil end
             finishUncertain = nil
         end
     end
