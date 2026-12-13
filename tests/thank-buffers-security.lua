@@ -2060,4 +2060,30 @@ test("a hidden addition has one retry and cannot shorten a different caster's wi
     end
 end)
 
-report("Thank Buffers security scenarios", 102)
+test("a visible Shield cannot take a hidden buff's retry on a full update or world entry", function()
+    for _, event in ipairs({ "full", "world" }) do
+        for _, mode in ipairs({ "hidden", "visible", "eligible Shield", "both visible" }) do
+            for _, delay in ipairs({ 4.75, 5.25 }) do
+                local w = world()
+                local shield = timedBuff(w, "focus", 17, 9)
+                local eligible = mode == "eligible Shield" or mode == "both visible"
+                if not eligible then shield.duration, shield.expirationTime = 15, 15 end
+                local lin = timedBuff(w, "target", 1243, 10)
+                w.auras, w.secretIndex, w.roster.target = { lin }, 1, nil
+                updated(w, 10)
+                w:advance(4.5)
+                w.secretIndex = (mode == "hidden" or mode == "eligible Shield") and 2 or nil
+                rebuild(w, event, shield, lin)
+                w:advance(delay - w.now)
+                w.secretIndex, w.roster.target = nil, { "Lin", "Vale" }
+                updated(w, 10)
+                w:advance(6)
+                local linThanks = delay < 5 and "THANK Lin Vale" or nil
+                if eligible then expect(w.emotes, "THANK Paz Other", linThanks)
+                else expect(w.emotes, linThanks) end
+            end
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 103)

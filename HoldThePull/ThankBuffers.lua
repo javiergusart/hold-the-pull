@@ -470,7 +470,7 @@ local function retryCaster(entry, spell, now)
     end
 end
 
-local function matchRetries(byID, order, now)
+local function matchRetries(byID, order, now, readable)
     if not next(pending) then return end
     local missing = {}
     for id, window in pairs(pending) do
@@ -480,6 +480,9 @@ local function matchRetries(byID, order, now)
     for _, entry in ipairs(order) do
         if not entry.window then
             local key, spell = retryIdentity(entry.aura)
+            -- An unidentified retry belongs to a hidden slot while any slots are unreadable.
+            local candidate = not entry.aura or (readable and key and readAuraField(entry.aura, "isHelpful")
+                and eligibleTiming(entry.aura, spell, now))
             local match, fallback, ambiguous
             for id, window in pairs(missing) do
                 if key and key == window.key then
@@ -492,18 +495,17 @@ local function matchRetries(byID, order, now)
                         if not match or window.deadline < missing[match].deadline then match = id end
                     end
                 elseif (entry.slot == window.slot and not (key and window.key)
-                    and (entry.id or type(id) == "string")) or (key and not window.key and type(id) == "table") then
-                    -- An ID-only update can leave just a deadline once the ID is invalidated.
+                    and (entry.id or type(id) == "string")) or (id == window and not window.key and candidate) then
                     if not fallback or window.deadline < missing[fallback].deadline then fallback = id end
                 end
             end
-            if ambiguous then
-                -- No readable caster distinguishes the copies. Do not extend the earliest deadline.
-                local window = missing[match]
+            local id = match or fallback
+            local window = missing[id]
+            if ambiguous or (window and id == window and not window.key and entry.aura) then
+                -- An ambiguous deadline limits possible matches. Scan order cannot decide which buff owns it.
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
-            elseif match or fallback then
-                local id = match or fallback
-                entry.window, missing[id], pending[id] = missing[id], nil, nil
+            elseif window then
+                entry.window, missing[id], pending[id] = window, nil, nil
             end
         end
     end
@@ -584,7 +586,7 @@ function rescan(info, retrying)
         waitFor(entry.id, slot, window)
     end
 
-    matchRetries(byID, order, now)
+    matchRetries(byID, order, now, readable)
     local hiddenRetries = 0
     if not readable then
         for id, window in pairs(pending) do
