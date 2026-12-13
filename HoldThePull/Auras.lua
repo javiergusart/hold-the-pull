@@ -99,18 +99,21 @@ end
 
 -- An idle player only needs a detailed observation when a meal is possible. Keep the
 -- prefix for that scan so each protected index is read once, even on the first Hold.
+local sparePrefix
 local function mealPrefix()
     if not unrestricted() then return end
-    local prefix
+    local prefix = sparePrefix or {}
+    sparePrefix = nil
     for index = 1, 255 do
         local aura = readSlot(index)
-        if not aura then return end
-        prefix = prefix or {}
+        if not aura then break end
         prefix[index] = aura
         if aura == hiddenSlot then return prefix end
         local spell, name = aura.spellId, aura.name
         if isSecret(spell) or isSecret(name) or mealSpells[spell] or names[name] then return prefix end
     end
+    for index = #prefix, 1, -1 do prefix[index] = nil end
+    sparePrefix = prefix
 end
 
 local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation, prefix)

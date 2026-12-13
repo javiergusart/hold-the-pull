@@ -1536,6 +1536,13 @@ local function observeDeferred(pending, readings, event, now, combat)
 end
 
 local function observe(event, setting, update, readings)
+    local prefix
+    if event == "UNIT_AURA" and not state and not retiredDrink and not next(suspendedFinishes)
+        and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
+        local ok
+        ok, prefix = pcall(auras.mealPrefix)
+        if not ok or not prefix then return end
+    end
     local rosterCheck = rosterEvents[event]
     local idleDrinkUpdate = not state and seen.drink and (gainEvents[event] or resourceEvents[event]) == "drink"
     local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or next(suspendedFinishes)
@@ -1552,13 +1559,6 @@ local function observe(event, setting, update, readings)
     if state and state.phase == "finished" and not state.delivery and not state.rearm
         and not scan and not boundaries[event] then return end
 
-    local prefix
-    if event == "UNIT_AURA" and not state and not retiredDrink and not next(suspendedFinishes)
-        and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
-        local ok
-        ok, prefix = pcall(auras.mealPrefix)
-        if not ok or not prefix then return end
-    end
     local channel = channels.route()
     local rosterChanged
     if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
