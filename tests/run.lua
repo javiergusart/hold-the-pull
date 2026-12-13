@@ -364,6 +364,7 @@ do
     for _, stop in ipairs({ "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
         test("Thank Buffers waits for an idle player and resumes on " .. stop, function()
             local w = thankWorld({ thankBuffers = true })
+            w.api.C_UnitAuras.GetAuraCasterGUID = function() return "Player-1-3" end
             if stop == "UNIT_SPELLCAST_STOP" then w.casting = "Heal" else w.channeling = "Mind Flay" end
             receive(w, timedBuff(w, "target", 1))
             expect(w.emotes)

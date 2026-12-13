@@ -136,10 +136,15 @@ local function nameForUnit(unit)
     return nil, true
 end
 
+local function unitGUID(unit)
+    if type(unit) ~= "string" or unit == "" then return end
+    local ok, guid = pcall(UnitGUID, unit)
+    if ok and readableGUID(guid) then return guid end
+end
+
 local function unitForGUID(guid)
     local function matches(unit)
-        local ok, value = pcall(UnitGUID, unit)
-        return ok and readableGUID(value) and value == guid
+        return unitGUID(unit) == guid
     end
     if matches("target") then return "target" end
     if matches("focus") then return "focus" end
@@ -153,10 +158,21 @@ local function unitForGUID(guid)
     end
 end
 
+local function auraField(aura, field)
+    return aura[field]
+end
+
+local function readAuraField(aura, field)
+    local ok, value = pcall(auraField, aura, field)
+    if not ok or isSecret(value) then return nil, true end
+    return value, false
+end
+
 local function readCasterGUID(entry)
     if entry.guid == nil then
         local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", entry.id)
-        entry.guid = ok and readableGUID(guid) and guid or false
+        entry.unitGUID = unitGUID(readAuraField(entry.aura, "sourceUnit"))
+        entry.guid = ok and readableGUID(guid) and guid or entry.unitGUID or false
     end
     return entry.guid
 end
@@ -266,25 +282,20 @@ local function available()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
 end
 
-local function enqueue(name, spell, now)
+local function casting()
+    return UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil
+end
+
+local function enqueue(name, spell, now, aura)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
         entry = { key = key, name = name, spells = {} }
+        if queue[1] or now < nextAttempt or casting() then entry.guid = readCasterGUID(aura) end
         queue[#queue + 1], queued[key] = entry, entry
     end
     entry.spells[spell] = true
-end
-
-local function auraField(aura, field)
-    return aura[field]
-end
-
-local function readAuraField(aura, field)
-    local ok, value = pcall(auraField, aura, field)
-    if not ok or isSecret(value) then return nil, true end
-    return value, false
 end
 
 local known, primed = {}, false
@@ -367,16 +378,15 @@ local function stillActive(entry, now, byID)
             local name, retry = current.name
             if not name then name, retry = casterName(current) end
             if name and name:lower() == entry.key then return true end
-            local cached = known[id]
-            if retry and cached and cached.key == spell .. ":" .. entry.key
-                and cached.source and cached.source == readAuraField(current.aura, "sourceUnit") then return true end
+            if retry and entry.guid and entry.guid == readCasterGUID(current)
+                and (not current.unitGUID or current.unitGUID == entry.guid) then return true end
         end
     end
 end
 
 local function drain(byID)
     if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
-    if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
+    if casting() then return end
     local now = GetTime()
     while queue[1] do
         if now < nextAttempt then
@@ -408,7 +418,10 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
     local active, full = eligibleTiming(aura, spell, now)
     if not active then return active == false end
     local name, retry = casterName(entry)
-    if retry then return false end
+    if retry then
+        readCasterGUID(entry)
+        return false
+    end
     if name then
         entry.name = name
         local key = spell .. ":" .. name:lower()
@@ -422,9 +435,8 @@ local function inspect(entry, snapshot, displaced, now, eligible, added)
         local refreshed = full and previous and (not previous.full or previous.observed < now)
         local buff = previous or { key = key }
         buff.observed, buff.full = now, full
-        buff.source = readAuraField(aura, "sourceUnit")
         snapshot[entry.id] = buff
-        if eligible and (added or not previous or refreshed) then enqueue(name, spell, now) end
+        if eligible and (added or not previous or refreshed) then enqueue(name, spell, now, entry) end
     end
     return true
 end
@@ -457,15 +469,16 @@ local function retryIdentity(aura)
     return spell .. ":" .. (source or ""), spell, source
 end
 
-local function retryWindow(aura, deadline, added)
+local function retryWindow(aura, deadline, added, guid)
     local key, spell, source = retryIdentity(aura)
-    return { key = key, spell = spell, source = source, deadline = deadline, added = added }
+    return { key = key, spell = spell, source = source, guid = guid or unitGUID(source),
+        deadline = deadline, added = added }
 end
 
 local function retryCaster(entry, spell, now)
     local aura = entry.aura
     if readAuraField(aura, "spellId") == spell and readAuraField(aura, "isHelpful")
-        and eligibleTiming(aura, spell, now) and readAuraField(aura, "sourceUnit") == nil then
+        and eligibleTiming(aura, spell, now) then
         return readCasterGUID(entry)
     end
 end
@@ -483,14 +496,16 @@ local function matchRetries(byID, order, now, readable)
             -- An unidentified retry belongs to a hidden slot while any slots are unreadable.
             local candidate = not entry.aura or (readable and key and readAuraField(entry.aura, "isHelpful")
                 and eligibleTiming(entry.aura, spell, now))
-            local match, fallback, ambiguous
+            local match, fallback, ambiguous, distinct
             for id, window in pairs(missing) do
-                if key and key == window.key then
+                if spell and spell == window.spell then
                     local guid = window.guid and retryCaster(entry, spell, now)
                     if guid and guid == window.guid then
                         match, ambiguous = id, false
                         break
-                    elseif not guid then
+                    elseif guid then
+                        distinct = true
+                    elseif key == window.key then
                         if match then ambiguous = true end
                         if not match or window.deadline < missing[match].deadline then match = id end
                     end
@@ -506,6 +521,8 @@ local function matchRetries(byID, order, now, readable)
                 entry.window = retryWindow(entry.aura, window.deadline, window.added)
             elseif window then
                 entry.window, missing[id], pending[id] = window, nil, nil
+            elseif distinct and scanDeadline then
+                entry.window = retryWindow(entry.aura, now + retrySeconds, nil, entry.guid)
             end
         end
     end
@@ -571,8 +588,9 @@ function rescan(info, retrying)
         local window = not added and entry.window
         if window and window.spell then
             local _, spell, source = retryIdentity(entry.aura)
-            local guid = window.guid and (now <= window.deadline or updated) and retryCaster(entry, window.spell, now)
-            if (spell and spell ~= window.spell) or (source and window.source and source ~= window.source)
+            local guid = window.guid and (entry.guid or now <= window.deadline or updated)
+                and retryCaster(entry, window.spell, now)
+            if (spell and spell ~= window.spell) or (not guid and source and window.source and source ~= window.source)
                 or (guid and guid ~= window.guid) then window = nil end
         end
         if window and now > window.deadline then return waitFor(entry.id, slot, window) end
@@ -581,8 +599,8 @@ function rescan(info, retrying)
         local eligible = (primed or explicit) and now <= deadline
         if inspect(entry, snapshot, displaced, now, eligible, explicit) then return end
         if not slot then return end
-        if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit) end
-        if entry.guid then window.guid = entry.guid end
+        if not window or not window.key then window = retryWindow(entry.aura, deadline, explicit, entry.guid)
+        elseif entry.guid then window.guid = entry.guid end
         waitFor(entry.id, slot, window)
     end
 

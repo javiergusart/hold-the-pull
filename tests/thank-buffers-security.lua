@@ -130,16 +130,18 @@ test("a secret source uses the GUID fallback only after combat", function()
     expect(calls, "GetAuraCasterGUID", "GUIDIsPlayer", "UnitGUID", "GetPlayerInfoByGUID", "UnitNameFromGUID")
 end)
 
-test("readable sources use the caster's full name and skip GUID lookups", function()
+test("readable names skip GUID lookups and missing names only retry identity", function()
     local w = world()
-    local calls = mockGUIDLookups(w)
+    local calls = mockGUIDLookups(w, nil, 21)
     added(w, timedBuff(w, "focus", 1243, 20))
     expect(w.emotes, "THANK Paz Other")
+    expect(calls)
     w.roster.target = nil
     applyBuff(w, "target", 21)
     w:advance(6)
     expect(w.emotes, "THANK Paz Other")
-    expect(calls)
+    assert(#calls > 0)
+    for _, call in ipairs(calls) do assert(call == "GetAuraCasterGUID") end
 end)
 
 test("GUID resolution requires a readable aura ID and an eligible aura", function()
@@ -2086,4 +2088,80 @@ test("a visible Shield cannot take a hidden buff's retry on a full update or wor
     end
 end)
 
-report("Thank Buffers security scenarios", 103)
+local function targetIdentity(w, provider)
+    local original = w.api.UnitGUID
+    w.targetGUID = casterGUID
+    w.api.UnitGUID = function(unit)
+        if unit ~= "target" then return original(unit) end
+        if provider ~= "aura" then return w.targetGUID end
+    end
+    if provider == "aura" then
+        w.api.C_UnitAuras.GetAuraCasterGUID = function() return w.targetGUID end
+    elseif provider == "both" then
+        w.api.C_UnitAuras.GetAuraCasterGUID = function() return casterGUID end
+    end
+end
+
+test("a queued thank needs the same caster when the full name is unavailable", function()
+    for _, provider in ipairs({ "unit", "aura", "both" }) do
+        for _, guid in ipairs({ casterGUID, "Player-1-3", client.secret, false }) do
+            local w = world()
+            targetIdentity(w, provider)
+            w.casting = "Heal"
+            applyBuff(w, "target", 10)
+            expect(w.emotes)
+            w.casting, w.roster.target, w.targetGUID = nil, { "Lin" }, guid or nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            local matches = guid == casterGUID or (provider == "both" and guid ~= "Player-1-3")
+            expect(w.emotes, matches and "THANK Lin Vale" or nil)
+            assert((w.api.HoldThePullDB.thankBufferServerCooldowns ~= nil) == matches)
+        end
+    end
+end)
+
+test("reusing target for another caster gives the new buff its own retry deadline", function()
+    for _, provider in ipairs({ "unit", "aura" }) do
+        for _, event in ipairs({ "world", "full" }) do
+            for _, changed in ipairs({ true, false }) do
+                local w = world()
+                targetIdentity(w, provider)
+                w.roster.target = { "Lin" }
+                applyBuff(w, "target", 10)
+                w:advance(6)
+                if changed then w.targetGUID = "Player-1-3" end
+                rebuild(w, event, timedBuff(w, "target", 1243, 20))
+                w:advance(4.75)
+                w.roster.target = { "Lin", changed and "East" or "Vale" }
+                w:advance(1)
+                expect(w.emotes, changed and "THANK Lin East" or nil)
+            end
+        end
+    end
+end)
+
+test("a readable caster GUID survives a different token and a gap in scans", function()
+    for _, gap in ipairs({ "hidden slot", "missing API" }) do
+        for _, changed in ipairs({ true, false }) do
+            local w = world()
+            targetIdentity(w, "unit")
+            local slots = w.api.C_UnitAuras.GetAuraSlots
+            if gap == "hidden slot" then w.secretIndex = 1 else w.api.C_UnitAuras.GetAuraSlots = nil end
+            applyBuff(w, "target", 10)
+            w:advance(6)
+            w.secretIndex, w.api.C_UnitAuras.GetAuraSlots = nil, slots
+            if changed then w.targetGUID = "Player-1-3" end
+            w.api.UnitGUID = function(unit)
+                if unit == "focus" then return w.targetGUID end
+                if unit == "player" then return playerGUID end
+            end
+            w.roster.focus = { "Lin" }
+            rebuild(w, "full", timedBuff(w, "focus", 1243, 20))
+            w:advance(4.75)
+            w.roster.focus = { "Lin", "East" }
+            w:advance(1)
+            expect(w.emotes, changed and "THANK Lin East" or nil)
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 106)
