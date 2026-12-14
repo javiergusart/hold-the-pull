@@ -1,7 +1,9 @@
 local _, addon = ...
+local L = addon.strings.enUS
 local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local buttons, clicked = {}, {}
+local hidden, hideAll = {}, false
 local watching, raidLayer
 local raidIcons = {}
 
@@ -62,25 +64,55 @@ local function syncRaid()
     if raidLayer:IsShown() then raid:ApplyToFrames("normal", updateRaidIcon) end
 end
 
+local sync
+
+local function hideAllIcons()
+    if addon.access.inCombat() then return end
+    hideAll = true
+    sync()
+end
+
+-- Party slots can change when someone leaves. Keep manual hides with the player.
+local function memberID(unit)
+    local guid = UnitGUID(unit)
+    if not addon.isSecret(guid) then return guid end
+end
+
+local function openMenu(button)
+    local guid = memberID(button:GetAttribute("unit"))
+    MenuUtil.CreateContextMenu(button, function(_, menu)
+        menu:CreateTitle(L.marksHint)
+        if guid then
+            menu:CreateButton(L.hideMark, function()
+                if addon.access.inCombat() then return end
+                hidden[guid] = true
+                sync()
+            end)
+        end
+        menu:CreateButton(L.hideAllMarks, hideAllIcons)
+    end)
+end
+
 local function createButton(member)
     local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
     button:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
     button:SetFrameStrata(member:GetFrameStrata())
     button:SetFrameLevel(member:GetFrameLevel() + 5)
-    button:RegisterForClicks("LeftButtonUp")
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
     button:SetAttribute("action", "set")
 
-    button:SetScript("PostClick", function(self)
+    button:SetScript("PostClick", function(self, mouseButton)
         if addon.access.inCombat() then return end
+        if mouseButton == "RightButton" then return openMenu(self) end
         clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
         if not HoldThePullDB.keepMarkIcons then self:Hide() end
     end)
     return button
 end
 
-local function sync()
+function sync()
     local db = HoldThePullDB
     local enabled = db.enabled and db.tankHealerMarks
     if not enabled and not watching then return end
@@ -93,12 +125,12 @@ local function sync()
         party:HookScript("OnHide", sync)
         hooksecurefunc(party, "RefreshMembers", sync)
     end
-    local active = enabled and party:IsVisible() and IsInGroup() and not IsInRaid()
+    local active = enabled and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
     for _, member in ipairs(party.memberUnitFrames) do
         local button, unit = buttons[member], member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        if marker and (db.keepMarkIcons or clicked[unit] ~= marker) then
+        if marker and not hidden[memberID(unit)] and (db.keepMarkIcons or clicked[unit] ~= marker) then
             if not button then
                 button = createButton(member)
                 buttons[member] = button
@@ -120,4 +152,9 @@ local function update(reset)
     syncRaid()
 end
 
-addon.partyMarks = { update = update, markerFor = markerFor, iconPath = iconPath }
+local function rosterChanged()
+    if not IsInGroup() then hidden, hideAll = {}, false end
+    update(true)
+end
+
+addon.partyMarks = { update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath }

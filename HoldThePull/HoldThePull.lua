@@ -23,9 +23,11 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, ...)
-    if event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ROLES_ASSIGNED" then
+    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
+        addon.partyMarks.rosterChanged()
+    elseif event == "PLAYER_ROLES_ASSIGNED" then
         addon.partyMarks.update(true)
-        if event == "PLAYER_ROLES_ASSIGNED" then return end
+        return
     elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         addon.partyMarks.update()
     end

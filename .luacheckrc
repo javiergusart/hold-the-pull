@@ -74,7 +74,7 @@ files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" 
 files["HoldThePull/PartyMarks.lua"].read_globals = {
     "HoldThePullDB", "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
     "CompactRaidFrameContainer", "CompactRaidGroupTypeEnum.Raid",
-    "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned",
+    "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned", "UnitGUID", "MenuUtil.CreateContextMenu",
 }
 files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
 files["HoldThePull/Settings.lua"].read_globals = {

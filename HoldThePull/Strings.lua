@@ -29,8 +29,7 @@ local enUS = {
     previewTooltip = "Show a sample banner only on your screen. It uses your own banner sound setting.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
-    marksHint = "Icons stay hidden until you leave the group."
-        .. " To bring them back sooner, use /htp marks or Bring Back Hidden Icons in Settings.",
+    marksHint = "Hidden until you leave the group.\nRestore with Bring Back Hidden Icons in Settings.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
