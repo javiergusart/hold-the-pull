@@ -1683,25 +1683,25 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1)
 end)
 
-local affordable, insufficientMana, cooldown = { true, false }, { false, true }, { false, false }
+local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
-local function keyHealWorld(db, known, class)
-    known = known or { [2050] = true }
+local function manaWorld(db, items, class)
+    items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
         local result, checked = affordable
         w.api.UnitClass = function() return class, class:upper() end
-        w.api.IsPlayerSpell = function(id) return known[id] == true end
+        client.setSpellBook(w, items)
         w.api.C_Spell.IsSpellUsable = function(id)
             checked = id
             return unpack(result)
         end
-        function w:checkHeal(state, expectedID)
+        function w:checkSpell(state, expectedID)
             result, checked = state, nil
             self:advance(0.5)
             if self.frame.OnUpdate then self.frame:OnUpdate(0.5) end
             if expectedID then
-                assert(checked == expectedID, ("expected heal %d, got %s"):format(expectedID, tostring(checked)))
+                assert(checked == expectedID, ("expected spell %d, got %s"):format(expectedID, tostring(checked)))
             end
             return checked
         end
@@ -1709,171 +1709,188 @@ local function keyHealWorld(db, known, class)
 end
 
 test("out of mana posts once until a level 1 priest can afford Lesser Heal again", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     local line = "PARTY " .. outOfMana
-    w:checkHeal(affordable)
+    w:checkSpell(affordable)
     expect(w.chat)
-    w:checkHeal(insufficientMana, 2050)
+    w:checkSpell(insufficientMana, 2050)
     expect(w.chat, line)
-    w:checkHeal(insufficientMana)
-    w:checkHeal(cooldown)
-    w:checkHeal(insufficientMana)
+    w:checkSpell(insufficientMana)
+    w:checkSpell(unavailable)
+    w:checkSpell(insufficientMana)
     expect(w.chat, line)
-    w:checkHeal(affordable)
+    w:checkSpell(affordable)
     expect(w.chat, line)
-    w:checkHeal(insufficientMana)
+    w:checkSpell(insufficientMana)
     expect(w.chat, line, line)
 end)
 
-test("out of mana follows the highest learned rank of the selected Heal even with Greater Heal", function()
-    local known = { [2054] = true, [2055] = true }
-    local w = keyHealWorld(nil, known)
-    local line = "PARTY " .. outOfMana
+test("out of mana tracks the mage's Frostbolt choice when a higher rank is learned", function()
+    local w = manaWorld(nil, {
+        { spellID = 116, name = "Frostbolt", cost = 25, lowRank = true },
+        { spellID = 205, name = "Frostbolt", cost = 35 },
+    }, "Mage")
     w:set("announceOutOfMana", true)
-    w:set("heal", 2054)
-    w:checkHeal(affordable, 2055)
-    known[6063] = true
+    assert(w:checkSpell(insufficientMana) == nil)
+    expect(w.chat)
+    local choice = settings.findRow(w.option, "Spell to Watch").choices()[2]
+    assert(choice.id == "Frostbolt" and choice.label == "Frostbolt")
+    w:set("watchedSpell", choice.id)
+    w:checkSpell(affordable, 205)
+    client.setSpellBook(w, {
+        { spellID = 837, name = "Frostbolt", cost = 50 },
+        { spellID = 205, name = "Frostbolt", cost = 35, lowRank = true },
+        { spellID = 116, name = "Frostbolt", cost = 25, lowRank = true },
+    })
     w:event("SPELLS_CHANGED")
-    w:checkHeal(affordable, 6063)
-    w:checkHeal(insufficientMana, 6063)
-    expect(w.chat, line)
-    w:checkHeal(affordable, 6063)
-    known[6064] = true
-    w:event("LEARNED_SPELL_IN_SKILL_LINE", 6064, 2, false)
-    w:checkHeal(affordable, 6064)
-    known[2060] = true
-    w:event("SPELLS_CHANGED")
-    w:checkHeal(insufficientMana, 6064)
-    expect(w.chat, line, line)
-    assert(w.api.HoldThePullDB.heal == 2054)
+    w:checkSpell(insufficientMana, 837)
+    expect(w.chat, "PARTY " .. outOfMana)
+    assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
 end)
 
-test("out of mana checks the highest known rank of a saved heal with the Forever spellbook", function()
+test("out of mana watches the current rank after migrating a saved lower rank", function()
     for _, case in ipairs({
-        { "Priest", 2054, 6063 }, { "Druid", 5185, 9889 },
-        { "Paladin", 635, 1042 }, { "Shaman", 331, 25357 },
+        { "Priest", "Heal", 2054, 6063 }, { "Druid", "Healing Touch", 5185, 9889 },
+        { "Paladin", "Holy Light", 635, 1042 }, { "Shaman", "Healing Wave", 331, 25357 },
     }) do
-        local class, lower, higher = unpack(case)
-        local watched
-        local w = new({ announceOutOfMana = true, heal = lower }, function(world)
-            world.api.UnitClass = function() return class, class:upper() end
-            world.api.IsPlayerSpell = nil
-            world.api.C_SpellBook.IsSpellKnown = function(id) return id == lower or id == higher end
-            world.api.C_Spell.IsSpellUsable = function(id)
-                watched = id
-                return false, true
-            end
-        end)
-        w.frame:OnUpdate(0.5)
-        assert(watched == higher, class)
+        local class, name, lower, higher = unpack(case)
+        local w = manaWorld({ announceOutOfMana = true, heal = lower }, {
+            { spellID = higher, name = name, cost = 100 },
+            { spellID = lower, name = name, cost = 25, lowRank = true },
+        }, class)
+        assert(w.api.HoldThePullDB.watchedSpell == name and w.api.HoldThePullDB.heal == nil, class)
+        w:checkSpell(insufficientMana, higher)
         expect(w.chat, "PARTY " .. outOfMana)
     end
 end)
 
-test("out of mana follows the highest Lesser Heal rank for a manual choice even with Greater Heal", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 }, { [2050] = true, [2053] = true, [10965] = true })
-    w:checkHeal(affordable, 2053)
-    w:checkHeal(insufficientMana, 2053)
+test("out of mana follows only the exact spell name when several heals are known", function()
+    local w = manaWorld({ announceOutOfMana = true }, {
+        { spellID = 2050, name = "Lesser Heal", cost = 30, lowRank = true },
+        { spellID = 2053, name = "Lesser Heal", cost = 75 },
+        { spellID = 6064, name = "Heal", cost = 305 },
+        { spellID = 10965, name = "Greater Heal", cost = 655 },
+    })
+    w:set("watchedSpell", "Lesser Heal")
+    w:checkSpell(affordable, 2053)
+    w:set("watchedSpell", "Heal")
+    w:checkSpell(insufficientMana, 6064)
     expect(w.chat, "PARTY " .. outOfMana)
-    assert(w.api.HoldThePullDB.heal == 2050)
 end)
 
 test("out of mana checks no spell with None Selected before or after choosing Flash Heal", function()
-    local known = { [2060] = true, [2061] = true, [10917] = true }
-    local w = keyHealWorld(nil, known)
+    local items = {
+        { spellID = 2060, name = "Greater Heal", cost = 370 },
+        { spellID = 2061, name = "Flash Heal", cost = 125, lowRank = true },
+        { spellID = 10917, name = "Flash Heal", cost = 380 },
+    }
+    local w = manaWorld(nil, items)
     w:set("announceOutOfMana", true)
-    assert(w.api.HoldThePullDB.heal == 0)
-    assert(w:checkHeal(insufficientMana) == nil)
+    assert(w.api.HoldThePullDB.watchedSpell == "")
+    assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
-    w:set("heal", 2061)
-    w:checkHeal(insufficientMana, 10917)
+    w:set("watchedSpell", "Flash Heal")
+    w:checkSpell(insufficientMana, 10917)
     expect(w.chat, "PARTY " .. outOfMana)
-    w:checkHeal(affordable, 10917)
-    w:set("heal", 0)
-    assert(w:checkHeal(insufficientMana) == nil)
+    w:checkSpell(affordable, 10917)
+    w:set("watchedSpell", "")
+    assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat, "PARTY " .. outOfMana)
-    w = keyHealWorld(client.copySave(w.api.HoldThePullDB), known)
-    assert(w.option.settings.announceOutOfMana:GetValue() and w.option.settings.heal:GetValue() == 0)
-    assert(w:checkHeal(insufficientMana) == nil)
+    w = manaWorld(client.copySave(w.api.HoldThePullDB), items)
+    assert(w.option.settings.announceOutOfMana:GetValue() and w.option.settings.watchedSpell:GetValue() == "")
+    assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
 end)
 
-test("out of mana stays quiet for a cooldown or an unknown heal", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
-    w:checkHeal(affordable, 2050)
-    w:checkHeal(cooldown, 2050)
+test("out of mana stays quiet for a cooldown or a missing spell", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w:checkSpell(affordable, 2050)
+    w:checkSpell(unavailable, 2050)
     expect(w.chat)
-    w = keyHealWorld({ announceOutOfMana = true, heal = 2061 })
-    assert(w:checkHeal(insufficientMana) == nil)
+    client.setSpellBook(w, { { spellID = 139, name = "Renew", cost = 30 } })
+    w:event("SPELLS_CHANGED")
+    assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
 end)
 
-test("out of mana stays quiet on a warrior with a saved priest heal", function()
-    local w = keyHealWorld({ heal = 2050, announceOutOfMana = true }, {}, "Warrior")
-    assert(w.option.settings.announceOutOfMana:GetValue() == false)
-    assert(w.api.HoldThePullDB.announceOutOfMana == true and w.api.HoldThePullDB.heal == 2050)
-    w:checkHeal(affordable)
-    w:checkHeal(insufficientMana)
+test("out of mana stays quiet when a druid's form prevents Healing Touch", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Healing Touch" }, {
+        { spellID = 5185, name = "Healing Touch", cost = 25 },
+    }, "Druid")
+    w:checkSpell(unavailable, 5185)
     expect(w.chat)
+    w:checkSpell(insufficientMana, 5185)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana stays quiet on warriors and rogues without erasing saved choices", function()
+    for _, class in ipairs({ "Warrior", "Rogue" }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = true }, {}, class)
+        assert(w.option.settings.announceOutOfMana:GetValue() == false, class)
+        local db = w.api.HoldThePullDB
+        assert(db.announceOutOfMana == true and db.watchedSpell == "Lesser Heal", class)
+        assert(w:checkSpell(insufficientMana) == nil)
+        expect(w.chat)
+    end
 end)
 
 test("out of mana respects a saved opt-out until the player turns it on", function()
-    local w = keyHealWorld({ heal = 2050, announceOutOfMana = false })
-    w:checkHeal(affordable)
-    w:checkHeal(insufficientMana)
+    local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = false })
+    w:checkSpell(affordable)
+    w:checkSpell(insufficientMana)
     expect(w.chat)
     w:set("announceOutOfMana", true)
-    w:checkHeal(affordable)
-    w:checkHeal(insufficientMana)
+    w:checkSpell(affordable)
+    w:checkSpell(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
 test("out of mana posts once when chat unlocks if the priest still lacks mana", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
-    w:checkHeal(affordable)
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w:checkSpell(affordable)
     w.locked = true
-    w:checkHeal(insufficientMana)
+    w:checkSpell(insufficientMana)
     expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
-    w:checkHeal(insufficientMana)
+    w:checkSpell(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
-    w:checkHeal(insufficientMana)
+    w:checkSpell(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
 test("out of mana stays quiet if the priest recovers before chat unlocks", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
-    w:checkHeal(affordable)
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w:checkSpell(affordable)
     w.locked = true
-    w:checkHeal(insufficientMana)
-    w:checkHeal(affordable)
+    w:checkSpell(insufficientMana)
+    w:checkSpell(affordable)
     w.locked = false
-    w:checkHeal(affordable)
+    w:checkSpell(affordable)
     expect(w.chat)
     assert(w.blockedCalls == 0)
 end)
 
 test("out of mana uses the custom line and each group's chat toggle", function()
     for channel, toggle in pairs({ PARTY = "partyChat", RAID = "raidChat" }) do
-        local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
+        local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
         w.group = channel
         w:set("outOfManaMessage", "Need mana.")
-        w:checkHeal(affordable)
-        w:checkHeal(insufficientMana)
+        w:checkSpell(affordable)
+        w:checkSpell(insufficientMana)
         expect(w.chat, channel .. " Need mana.")
         w:set(toggle, false)
-        w:checkHeal(affordable)
-        w:checkHeal(insufficientMana)
+        w:checkSpell(affordable)
+        w:checkSpell(insufficientMana)
         expect(w.chat, channel .. " Need mana.")
     end
 end)
 
 test("out of mana stays quiet when solo", function()
-    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     w.group = nil
-    w:checkHeal(affordable)
-    w:checkHeal(insufficientMana)
+    w:checkSpell(affordable)
+    w:checkSpell(insufficientMana)
     expect(w.chat)
     assert(w.blockedCalls == 0)
 end)
@@ -3896,4 +3913,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 263)
+report("Settings and messaging scenarios", 264)
