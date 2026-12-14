@@ -19,6 +19,8 @@ local enUS = {
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     noSpell = "None Selected",
+    highestRank = "Highest Rank",
+    spellWithRank = "%s (%s)",
     resetMessage = "Reset",
     resetMessageTooltip = "Outside combat, click Reset to restore this message.",
     longMessageHint = "Only the text below fits in chat. Your full wording stays in Settings.",
@@ -60,7 +62,7 @@ enUS.sections = {
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "Tell your group when you don't have enough mana to cast the spell you watch." },
         { "watchedSpell", "", "Spell to Watch",
-            "Choose a spell that costs mana. The addon watches the highest rank you know." },
+            "Choose a specific rank or use Highest Rank to follow new ranks as you learn them." },
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",

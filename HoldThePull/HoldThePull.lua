@@ -90,6 +90,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
     if event == "SPELLS_CHANGED" then
         addon.spellBook.scan()
         return
+    elseif event == "SPELL_TEXT_UPDATE" then
+        addon.spellBook.textUpdated(arg1)
+        return
     end
     if not startup and runtimeOnlyEvents[event] then
         runtime.onEvent(event, arg1, ...)

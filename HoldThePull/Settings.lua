@@ -111,8 +111,8 @@ end
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
     container:Add("", L.noSpell)
-    for _, name in ipairs(addon.spellBook.names()) do
-        container:Add(name, name)
+    for _, choice in ipairs(addon.spellBook.choices()) do
+        container:Add(choice.key, L.spellWithRank:format(choice.name, choice.rank or L.highestRank))
     end
     return container:GetData()
 end

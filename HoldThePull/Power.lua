@@ -75,6 +75,7 @@ local function login(frame)
     eligible = manaClasses[class]
     if not eligible then return end
     frame:RegisterEvent("SPELLS_CHANGED")
+    frame:RegisterEvent("SPELL_TEXT_UPDATE")
     addon.spellBook.scan()
 end
 

@@ -16,6 +16,11 @@ local function costsMana(id)
     return false
 end
 
+local function rankText(item)
+    local text = item.subName
+    if not isSecret(text) and type(text) == "string" and text ~= "" then return text end
+end
+
 local function readBook(legacyID)
     local book, bank = C_SpellBook, Enum.SpellBookSpellBank.Player
     local found, legacyName, checkedCosts = {}
@@ -27,12 +32,17 @@ local function readBook(legacyID)
                 if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive
                     and addon.isPositiveInteger(item.spellID) and not isSecret(item.name)
                     and type(item.name) == "string" and item.name ~= "" then
-                    -- The old picker could save a rank below the one we watch now.
+                    -- An old Key Heal ID always migrates to the spell's Highest Rank choice.
                     if item.spellID == legacyID then legacyName = item.name end
-                    if not found[item.name] and book.IsSpellBookItemLowRank(slot, bank) == false then
+                    if not found[item.spellID] then
                         checkedCosts = true
                         local ok, mana = pcall(costsMana, item.spellID)
-                        if ok and mana then found[item.name] = item.spellID end
+                        if ok and mana then
+                            found[item.spellID] = {
+                                name = item.name, rank = rankText(item), slot = slot,
+                                highest = book.IsSpellBookItemLowRank(slot, bank) == false,
+                            }
+                        end
                     end
                 end
             end
@@ -63,16 +73,50 @@ local function scan()
     end
 end
 
-local function names()
+local function textUpdated(id)
+    local spell = spells[id]
+    if not spell or spell.rank then return end
+    if addon.access.inCombat() then
+        deferred = true
+        return
+    end
+    local item = C_SpellBook.GetSpellBookItemInfo(spell.slot, Enum.SpellBookSpellBank.Player)
+    if item and item.spellID == id then spell.rank = rankText(item) end
+end
+
+-- The dropdown stores a name for Highest Rank or the exact spell ID as a string.
+local function resolve(choice)
+    local id = tonumber(choice)
+    if id then return spells[id] and id end
+    for spellID, spell in pairs(spells) do
+        if spell.highest and spell.name == choice then return spellID end
+    end
+end
+
+local function choices()
     local result = {}
-    for name in pairs(spells) do result[#result + 1] = name end
-    table.sort(result)
+    for id, spell in pairs(spells) do
+        if spell.highest then
+            result[#result + 1] = { key = spell.name, name = spell.name, order = 0 }
+        end
+        if spell.rank then
+            result[#result + 1] = {
+                key = tostring(id), name = spell.name, rank = spell.rank,
+                order = tonumber(spell.rank:match("%d+")) or math.huge,
+            }
+        end
+    end
+    table.sort(result, function(a, b)
+        if a.name ~= b.name then return a.name < b.name end
+        return a.order < b.order
+    end)
     return result
 end
 
 addon.spellBook = {
     scan = scan,
     afterCombat = function() if deferred then scan() end end,
-    names = names,
-    id = function(name) return spells[name] end,
+    textUpdated = textUpdated,
+    choices = choices,
+    id = resolve,
 }
