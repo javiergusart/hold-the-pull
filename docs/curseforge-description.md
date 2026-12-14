@@ -70,11 +70,13 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## How WoW Forever works for addons
 
-Under **Use In**, choose **Dungeons**, **Raids** and **World** separately for breaks and banners, Out of Mana, and Thank Buffers. Group messages go out only where the game allows chat and you've enabled the channel.
+Each **Use In** list lets you choose **Dungeons**, **Raids** and **World**. Breaks and banners share a list. Out of Mana and Thank Buffers each have their own. Group messages need an enabled channel and open chat.
 
 Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's "Not enough mana" message. It can't calculate a percentage or estimate how long a drink will take.
 
-Combat can hide your food and drink buffs, so Hold the Pull sends Interrupted when a fight starts during an announced break. Interrupted and Out of Mana can both post in the same fight. If a boss blocks chat, the addon skips Interrupted. After the fight, **Any Spell** sends the missed mana alert once. If you chose a spell, you must still lack mana for it.
+Combat can hide your food and drink buffs. If a fight starts during an announced break, Hold the Pull sends Interrupted right away. Out of Mana can also post in that fight.
+
+If a boss blocks chat, Hold the Pull skips Interrupted. After the fight, **Any Spell** sends a missed mana alert once. If you chose a spell, you must still lack mana for it.
 
 Outside combat, **Thank Buffers** can see who gave you a buff and tries to thank that player by name. It checks again after a fight for buffs that are still there. If it can't identify the player, it skips the thank-you.
 
