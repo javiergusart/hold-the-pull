@@ -2879,17 +2879,27 @@ test("a replaced instance group ignores a previous group's finish and replay", f
     expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.", done)
 end)
 
-test("the lead-or-assist setting falls back to ordinary raid chat for members", function()
-    for _, rank in ipairs({ "leader", "assist", "member" }) do
-        local w = new({ raidWarning = true }, function(clientWorld)
-            clientWorld.group, clientWorld[rank] = "RAID", true
+local function expectRaidBanner(w)
+    assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
+end
+
+test("raid warnings replace only the Hold chat line for leaders and assistants", function()
+    for _, case in ipairs({
+        { rank = "leader", warning = true, route = "RAID_WARNING" },
+        { rank = "assist", warning = true, route = "RAID_WARNING" },
+        { rank = "member", warning = true, route = "RAID" },
+        { rank = "leader", warning = false, route = "RAID" },
+    }) do
+        local w = new({ raidWarning = case.warning }, function(clientWorld)
+            clientWorld.group, clientWorld[case.rank] = "RAID", true
         end)
         w:buffs(w:drink())
+        expect(w.chat, case.route .. " " .. hold)
+        expectRaidBanner(w)
         w:nextFrame()
         w:buffs()
-        local route = rank == "member" and "RAID" or "RAID_WARNING"
-        expect(w.chat, route .. " " .. hold, "RAID " .. done)
-        assert(#w.markers == (rank == "member" and 1 or 0))
+        expect(w.chat, case.route .. " " .. hold, "RAID " .. done)
+        expectRaidBanner(w)
     end
 end)
 
@@ -2965,6 +2975,7 @@ for _, identical in ipairs({ false, true }) do
         for id = 1, 3 do
             local drink = w:drink(id, w.now + 30)
             w:buffs(drink)
+            assert(#w.markers == id and w.markers[id]:match("^RAID D3:%x+$"))
             expected[#expected + 1] = nativeHold
             expect(w.chat, unpack(expected))
             w:buffs(drink)
@@ -2979,7 +2990,7 @@ for _, identical in ipairs({ false, true }) do
         end
         w:advance(6)
         expect(w.chat, unpack(expected))
-        expect(w.markers)
+        assert(#w.markers == 3)
         expect(w.sounds)
     end)
 end
@@ -3004,6 +3015,7 @@ test("reload retains a native Done while chat is locked", function()
     end
     local w = new({ raidChat = false, raidWarning = true }, officer)
     w:buffs(w:drink())
+    expectRaidBanner(w)
     w:nextFrame()
     w.locked = true
     w:buffs()
@@ -3051,7 +3063,7 @@ test("upgrading on reload drops legacy warning timestamps and resumes a native D
     w:buffs()
     w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
+    expectRaidBanner(w)
 end)
 
 test("native Done waits for the matching raid and the lead-or-assist setting", function()
@@ -3077,7 +3089,7 @@ test("native Done waits for the matching raid and the lead-or-assist setting", f
     assert(w.blockedCalls == 0)
     w:set("raidWarning", true)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
+    expectRaidBanner(w)
 end)
 
 test("native Done retries after chat unlock", function()
@@ -3095,7 +3107,7 @@ test("native Done retries after chat unlock", function()
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
+    expectRaidBanner(w)
 end)
 
 for _, before in ipairs({ "Hold", "Done" }) do
@@ -3110,7 +3122,7 @@ for _, before in ipairs({ "Hold", "Done" }) do
         w:buffs()
         w:advance(1)
         expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-        expect(w.markers)
+        expectRaidBanner(w)
     end)
 end
 
