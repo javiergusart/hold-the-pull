@@ -35,7 +35,7 @@ test("the README lists the registered controls in order with their displayed def
         else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
-            local group, shown = section
+            local shown
             if row.buttonText then
                 shown = "Button"
             elseif row.kind == "checkbox" then
@@ -45,10 +45,9 @@ test("the README lists the registered controls in order with their displayed def
                     if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
                 end
             else
-                group = row.data.messageKey == "outOfManaMessage" and "Out of Mana" or "Break Announcements"
                 shown = "`" .. default .. "`"
             end
-            expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
+            expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
     local documented, inTable = {}, false
@@ -76,17 +75,17 @@ test("native settings are in their approved sections with their labels and defau
         "Break Announcements",
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        "Use In (Breaks and Banners)",
-        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "World", true },
         { "message", "Break Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
+        "Use In (Breaks and Banners)",
+        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "World", true },
         "Out of Mana",
         { "announceOutOfMana", "Enable", false },
         { "watchedSpell", "Mana Check Spell", "" },
+        { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         "Use In (Out of Mana)",
         { "manaDungeons", "Dungeons", true }, { "manaRaids", "Raids", false }, { "manaOpenWorld", "World", true },
-        { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         "Banners",
         { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
         { "ownBannerSound", "Play Sound for My Banner", true },

@@ -90,18 +90,18 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 | Break Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Break Announcements | **Announce When Done** | On | Announces a normal end to your break. |
 | Break Announcements | **Announce When Interrupted** | On | Announces combat entry during a break if chat is open. |
-| Use In (Breaks and Banners) | **Dungeons** | On | Allows break alerts and banners in dungeons. |
-| Use In (Breaks and Banners) | **Raids** | On | Allows break alerts and banners in raid instances. |
-| Use In (Breaks and Banners) | **World** | On | Allows break alerts and banners outside instances. |
 | Break Announcements | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
 | Break Announcements | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
 | Break Announcements | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
+| Use In (Breaks and Banners) | **Dungeons** | On | Allows break alerts and banners in dungeons. |
+| Use In (Breaks and Banners) | **Raids** | On | Allows break alerts and banners in raid instances. |
+| Use In (Breaks and Banners) | **World** | On | Allows break alerts and banners outside instances. |
 | Out of Mana | **Enable** | Off | Announces a failed cast when you lack mana. |
 | Out of Mana | **Mana Check Spell** | Any Spell | Optionally checks a particular spell and rank too. |
+| Out of Mana | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
 | Use In (Out of Mana) | **Dungeons** | On | Allows mana alerts in dungeons. |
 | Use In (Out of Mana) | **Raids** | Off | Allows mana alerts in raid instances. |
 | Use In (Out of Mana) | **World** | On | Allows mana alerts outside instances. |
-| Out of Mana | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
 | Banners | **Send Banner to Group** | On | Shows your banner to groupmates who use the addon. |
 | Banners | **Show My Own Banner** | On | Shows your own break banner in a regular party when sending banners. |
 | Banners | **Play Sound for My Banner** | On | Plays a sound for your own banner and the preview. |
