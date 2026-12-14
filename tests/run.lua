@@ -2799,7 +2799,7 @@ test("a restricted instance banner finish stays pending after home Done", functi
     end
 end)
 
-test("a blocked interruption posts to home chat once while the instance banner waits to clear", function()
+test("a locked interruption never posts to home chat while the instance banner waits to clear", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 1, "Home")
@@ -2807,19 +2807,19 @@ test("a blocked interruption posts to home chat once while the instance banner w
     w:buffs(w:drink())
     local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+)$"))
     w:nextFrame()
-    setCombat(w, true)
     w.locked = true
+    setCombat(w, true)
     w:buffs()
     expect(w.chat, "PARTY " .. hold)
-    local interrupted = "PARTY Break interrupted, back in the fight."
+    assert(w.blockedCalls == 0)
     w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
-    expect(w.chat, "PARTY " .. hold, interrupted)
+    expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id)
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "PARTY " .. hold, interrupted)
+    expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id, "INSTANCE_CHAT I1:" .. id)
 end)
 
@@ -4001,8 +4001,12 @@ test("default alerts send Hold and both banners immediately and announce the fin
         expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         local at = finish == "expiry" and 5 or 2
         w:advance(at)
-        if finish == "combat" then setCombat(w, true) end
-        if finish ~= "expiry" then w:buffs() end
+        if finish == "combat" then
+            w.aurasSecret = true
+            setCombat(w, true)
+        elseif finish == "early loss" then
+            w:buffs()
+        end
         local message = finish == "combat" and "Break interrupted, back in the fight." or done
         expect(w.chat, "PARTY " .. hold, "PARTY " .. message)
         expect(w.chatSentAt, 0, at)
