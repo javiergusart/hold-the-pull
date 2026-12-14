@@ -74,7 +74,7 @@ local function createButton(member)
     button:RegisterForClicks("LeftButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
-    button:SetAttribute("action", "set-unmarked")
+    button:SetAttribute("action", "set")
 
     local glow = button:CreateTexture(nil, "BACKGROUND")
     glow:SetAtlas("GarrLanding-CircleGlow")
