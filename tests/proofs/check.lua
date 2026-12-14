@@ -4,8 +4,8 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 304, S2 = 5576,
-    P1 = 96, P2 = 492,
+    S1 = 317, S2 = 5576,
+    P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -50,7 +50,7 @@ end
 
 local booleanDefaults = {
     enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
-    needMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
+    announceOutOfMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showOwnBanner = true, showBanners = true, sound = true, dungeons = true, raids = true,
     openWorld = true, tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
@@ -58,8 +58,14 @@ local booleanDefaults = {
 }
 
 prove("S1 saved settings shape and defaults", function(check)
-    local w = client.new()
+    local w = client.new({ needMana = true, heal = "" }, function(world)
+        world.api.C_Spell.GetSpellName = function() return "Flash Heal" end
+        world.api.C_Spell.GetSpellInfo = function(spell)
+            if spell == "Flash Heal" then return { spellID = 2061 } end
+        end
+    end)
     local settings, api = w.addon.settings, w.api
+    check(api.HoldThePullDB.heal == 0, "an empty legacy selection stays empty")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
@@ -67,6 +73,7 @@ prove("S1 saved settings shape and defaults", function(check)
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
         check(db.onlyGrouped == nil)
         check(db.heal == 0 and db.message == client.hold)
+        check(db.outOfManaMessage == "Out of mana, need a drink.")
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
     for key, default in pairs(booleanDefaults) do
@@ -80,9 +87,10 @@ prove("S1 saved settings shape and defaults", function(check)
         end
     end
     for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
-        api.HoldThePullDB = { onlyGrouped = value(input) }
+        api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }
         settings.load()
         check(api.HoldThePullDB.onlyGrouped == nil)
+        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
@@ -94,9 +102,10 @@ prove("S1 saved settings shape and defaults", function(check)
         check(db.minimap.showInCompartment == nil and db.minimap.minimapPos ==
             ((input == -1 or input == 101) and input or nil))
     end
-    api.HoldThePullDB = { heal = 2061 }
+    api.HoldThePullDB = { heal = 2061, outOfManaMessage = "Need mana." }
     settings.load()
     check(api.HoldThePullDB.heal == 2061)
+    check(api.HoldThePullDB.outOfManaMessage == "Need mana.")
 end)
 
 prove("S2 chat normalization and size", function(check)
@@ -147,38 +156,27 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("P1 Key Heal drink eligibility", function(check)
-    local w = client.new()
-    local power, db = w.addon.power, w.api.HoldThePullDB
-    cases({ booleans, { absent, 0, 2061, "Heal", " ", secret }, unreadable },
-        function(needMana, spell, insufficientPower)
-            db.needMana, db.heal = needMana, value(spell)
-            local calls = 0
-            w.api.C_Spell.IsSpellUsable = function()
-                calls = calls + 1
-                return false, value(insufficientPower)
-            end
-            local consult = needMana and (spell == 2061 or spell == "Heal")
-            local expected = not needMana or (consult and insufficientPower == true)
-            check(power.allowsDrink() == expected)
-            check(calls == (consult and 1 or 0))
-        end)
-end)
-
-prove("P2 resource readings are paired and bounded", function(check)
+prove("P2 Drink checks only for a mana pool and Food reads bounded health", function(check)
     local w = client.new()
     local readings = { absent, secret, "10", false, 0 / 0, -math.huge, math.huge, -1, 0, 1, 2 }
-    cases({ { "drink", "food" }, readings, readings }, function(kind, current, maximum)
-        w.mana, w.manaMax, w.health, w.healthMax = value(current), value(maximum), value(current), value(maximum)
-        local actual, cap, noManaPool = w.addon.power.resource(kind)
-        check(noManaPool == (kind == "drink" and maximum == 0 or nil))
+    local readMana = false
+    w.api.UnitPower = function() readMana = true end
+    for _, maximum in ipairs(readings) do
+        w.manaMax = value(maximum)
+        local actual, cap, noManaPool = w.addon.power.resource("drink")
+        check(actual == nil and cap == nil and noManaPool == (maximum == 0 or nil))
+    end
+    cases({ readings, readings }, function(current, maximum)
+        w.health, w.healthMax = value(current), value(maximum)
+        local actual, cap, noManaPool = w.addon.power.resource("food")
+        check(noManaPool == nil)
         if (maximum == 1 or maximum == 2) and (current == 0 or current == 1 or current == maximum) then
             check(actual == current and cap == maximum)
         else
             check(actual == nil and cap == nil)
         end
     end)
-    for kind, fields in pairs({ drink = { "UnitPower", "UnitPowerMax" }, food = { "UnitHealth", "UnitHealthMax" } }) do
+    for kind, fields in pairs({ drink = { "UnitPowerMax" }, food = { "UnitHealth", "UnitHealthMax" } }) do
         for _, field in ipairs(fields) do
             local get = w.api[field]
             for _, unavailable in ipairs({ absent, function() error("unreadable resource") end }) do
@@ -189,6 +187,7 @@ prove("P2 resource readings are paired and bounded", function(check)
             w.api[field] = get
         end
     end
+    check(not readMana, "current mana must never be read")
 end)
 
 prove("E1 nil-safe event dispatch and unit filtering", function(check)
@@ -274,7 +273,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     drink:buffs(drink:drink(1, 20))
     check(#drink.chat == 1 and drink.chat[1] == hold and drink.chatSentAt[1] == 0, "Drink sends Hold on admission")
     drink:nextFrame()
-    drink.mana, drink.auras = drink.manaMax, {}
+    drink.auras = {}
     drink:event("UNIT_POWER_UPDATE", "player", "RAGE")
     check(#drink.chat == 1 and drink.chat[1] == hold, "player RAGE cannot finish Drink")
     drink:event("UNIT_POWER_UPDATE", "player", "MANA")
