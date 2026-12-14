@@ -1459,7 +1459,7 @@ local function showOwnBanner(delivery)
     local db = HoldThePullDB
     if db.sendBanner and db.showOwnBanner and delivery.route == "PARTY" then
         local name = channels.displayName("player") or strings.enUS.fallbackPlayer
-        addon.banner.show(strings.warningMessage(name))
+        addon.banner.show(strings.warningMessage(name), db.ownBannerSound)
     end
 end
 

@@ -26,7 +26,7 @@ local enUS = {
     longMessageHint = "Only the text below fits in chat. Your full wording stays in Settings.",
     preview = "Preview Banner",
     previewButton = "Test",
-    previewTooltip = "Show a break banner on your screen. To hear it, turn on Play Sound With Banner.",
+    previewTooltip = "Show a break banner on your screen. To hear it, turn on Play Sound for My Banner.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
@@ -81,10 +81,12 @@ enUS.sections = {
         { "showOwnBanner", true, "Show My Own Banner",
             "Show your own break banner in a regular party when Send Banner to Group is on."
                 .. " Turn this off to hide the banner and mute its sound for you only." },
+        { "ownBannerSound", true, "Play Sound for My Banner",
+            "Play a sound when you see your own banner or preview it." },
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
-        { "sound", true, "Play Sound With Banner",
-            "Play a sound for each break banner you see, yours or a groupmate's." },
+        { "otherBannerSound", true, "Play Sound for Others' Banners",
+            "Play a sound when you see another player's break banner." },
     },
     { name = "Where It's Active",
         { "dungeons", true, "Dungeons", "Allow group break alerts in dungeons." },

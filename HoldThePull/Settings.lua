@@ -16,6 +16,10 @@ local function load()
     db.chatTime, db.bannerCountdown = nil, nil
     db.manaPercent, db.needMana = nil, nil
     db.fortitude = nil
+    if type(db.sound) == "boolean" then
+        db.ownBannerSound, db.otherBannerSound = db.sound, db.sound
+    end
+    db.sound = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
     end
@@ -156,16 +160,16 @@ local function registerControl(category, layout, key, default, label, tooltip)
 end
 
 local function linkControls(rows)
-    local function link(parent, keys, alternative)
+    local function link(parent, keys, grandparent)
         local setting = registered[parent]
         local function enabled()
-            if not registered.enabled:GetValue() then return false end
-            if alternative and alternative() then return true end
-            return setting:GetValue()
+            return registered.enabled:GetValue() and setting:GetValue()
+                and (not grandparent or registered[grandparent]:GetValue())
         end
         for _, key in ipairs(keys) do
             rows[key]:SetParentInitializer(rows[parent], enabled)
             if parent ~= "enabled" then rows[key]:AddEvaluateStateCVar(registered.enabled:GetVariable()) end
+            if grandparent then rows[key]:AddEvaluateStateCVar(registered[grandparent]:GetVariable()) end
         end
     end
 
@@ -181,11 +185,8 @@ local function linkControls(rows)
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
-    link("showBanners", { "sound" }, function()
-        return registered.sendBanner:GetValue() and registered.showOwnBanner:GetValue()
-    end)
-    rows.sound:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
-    rows.sound:AddEvaluateStateCVar(registered.showOwnBanner:GetVariable())
+    link("showOwnBanner", { "ownBannerSound" }, "sendBanner")
+    link("showBanners", { "otherBannerSound" })
 end
 
 local function register()

@@ -431,7 +431,7 @@ local function showPeerHold(route, sender, id, isBreakID, message)
         if count >= maxRecentPeerHolds then return end
     end
     local previous = holds[route][sender]
-    local shown, banner = addon.banner.show(message, false, true)
+    local shown, banner = addon.banner.show(message, HoldThePullDB.otherBannerSound, true)
     if not shown then
         -- Combat can hide the next break. Its sender's previous Done is already stale.
         if isBreakID and previous then finishPeerHold(route, sender) end
@@ -520,7 +520,7 @@ local function receive(tag, payload, channel, sender)
         entry.showAfterCombat = true
         return
     elseif enabled then
-        addon.banner.show(finishMessage, true)
+        addon.banner.show(finishMessage)
     end
     finishPeerHold(channel, canonical)
 end
@@ -557,7 +557,7 @@ local function refreshRecipients()
                 entry.clearOnly, entry.showAfterCombat = true, nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience)
                 and not addon.access.inCombat() then
-                addon.banner.show(finishMessage, true)
+                addon.banner.show(finishMessage)
                 finishPeerHold(channel, sender)
             end
         end
