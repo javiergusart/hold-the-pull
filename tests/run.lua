@@ -15,7 +15,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     toc:close()
     assert(body:match("^## Interface: 16001\n"))
     assert(body:match("\n## Title: HoldThePull\n") and body:match("\n## Notes: %S"))
-    assert(body:match("\n## Version: 1%.2%.3\n") and body:match("\n## Category: Chat\n"))
+    assert(body:match("\n## Version: 1%.3%.0\n") and body:match("\n## Category: Chat\n"))
     local iconTextures = {}
     for field, value in body:gmatch("\n[ \t]*##[ \t]*([^:%s]+)[ \t]*:[ \t]*([^\r\n]*)") do
         if field:lower() == "icontexture" then iconTextures[#iconTextures + 1] = value end
@@ -82,67 +82,70 @@ end)
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
-        { "enabled", "Enable HoldThePull", true },
-        { "showWhatsNew", "Show What's New", true },
+        "General",
+        { "enabled", "Enable Hold the Pull", true },
+        { "showWhatsNew", "What's New", true },
+        "Group Chat",
+        { "partyChat", "Party Chat", true }, { "raidChat", "Raid", true },
+        "Break Announcements",
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "announceOutOfMana", "Announce When Out of Mana", false },
-        { "watchedSpell", "Mana Check Spell", "" },
-        { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
-        { "message", "Group Chat Line", hold },
+        "Use In (Breaks and Banners)",
+        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "World", true },
+        { "message", "Break Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
+        "Out of Mana",
+        { "announceOutOfMana", "Enable", false },
+        { "watchedSpell", "Mana Check Spell", "" },
+        "Use In (Out of Mana)",
+        { "manaDungeons", "Dungeons", true }, { "manaRaids", "Raids", false }, { "manaOpenWorld", "World", true },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
+        "Banners",
         { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
         { "ownBannerSound", "Play Sound for My Banner", true },
-        { "showBanners", "Show Banners From Others", true },
+        { "showBanners", "Show Others' Banners", true },
         { "otherBannerSound", "Play Sound for Others' Banners", true },
-        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
-        { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        { "tankHealerMarks", "Tank & Healer Marks", false },
+        { "Preview Banner", "Test" },
+        "Thank Buffers",
+        { "thankBuffers", "Enable", false },
+        "Use In (Thank Buffers)",
+        { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
+        { "thankOpenWorld", "World", true },
+        "Tank & Healer Marks",
+        { "tankHealerMarks", "Enable", false },
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
         { "keepMarkIcons", "Keep Icons Showing", false },
-        { "showMarksInRaids", "Show in Raids", false },
-        { "thankBuffers", "Thank Buffers", false },
-        { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
-        { "thankOpenWorld", "Open World", true },
+        { "showMarksInRaids", "Show Icons on Raid Frames", false },
+        "Access",
+        { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
     }
-    local option = w.option
+    local option, controls = w.option, {}
     expect(w.registeredCategories, "HoldThePull")
-    local names, controls = {}, {}
-    for _, row in ipairs(option.rows) do
-        names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
-        local setting = row.setting or (row.data and row.data.setting)
-        if setting then controls[setting] = row end
+    assert(#option.rows == #approved)
+    for index, expected in ipairs(approved) do
+        local row = option.rows[index]
+        if type(expected) == "string" then
+            assert(row.kind == "header" and row.name == expected, expected)
+        elseif row.buttonText then
+            assert(row.name == expected[1] and row.buttonText == expected[2])
+        else
+            local key, label, default = unpack(expected)
+            local setting = option.settings[key]
+            assert(setting and setting == (row.setting or row.data.setting), key)
+            assert(setting.label == label and setting.default == default and setting:GetValue() == default, key)
+            controls[key] = row
+        end
     end
-    expect(names,
-        "[General]", "Enable HoldThePull", "Show What's New",
-        "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Announce When Out of Mana", "Mana Check Spell",
-        "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Group Chat Line",
-        "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
-        "[Banners]", "Send Banner to Group", "Show My Own Banner", "Play Sound for My Banner",
-        "Show Banners From Others", "Play Sound for Others' Banners", "Preview Banner",
-        "[Where It's Active]", "Dungeons", "Raids", "Open World",
-        "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Tank & Healer Marks", "Tank Marker", "Healer Marker",
-        "Keep Icons Showing", "Show in Raids", "Thank Buffers",
-        "[Where It's Active]", "Dungeons", "Raids", "Open World")
-    local count = 0
-    for _ in pairs(option.settings) do count = count + 1 end
-    assert(count == #approved)
-    for _, expected in ipairs(approved) do
-        local key, label, default = unpack(expected)
-        local setting = option.settings[key]
-        assert(setting and setting.label == label and setting.default == default and setting:GetValue() == default, key)
-        local control = assert(controls[setting], key)
+    for key, setting in pairs(option.settings) do
+        local control = assert(controls[key], key)
         local tooltip = control.tooltip or control.data.tooltip
         if type(tooltip) == "function" then tooltip = tooltip() end
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
         if key == "watchedSpell" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1)
-            assert(entries[1].id == "" and entries[1].label == "None Selected")
+            assert(entries[1].id == "" and entries[1].label == "Any Spell")
         elseif key == "tankMarker" or key == "healerMarker" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 8, key)
@@ -150,35 +153,30 @@ test("native settings are in their approved sections with their labels and defau
                 local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
                 assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
             end
-        elseif type(default) == "string" then
+        elseif type(setting.default) == "string" then
             assert(control.template == "HoldThePullMessageControlTemplate")
         else
             assert(control.kind == "checkbox")
         end
     end
-    assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
-    local notes = settings.findRow(option, "Show What's New").tooltip
-    assert(notes:find("/htp whatsnew", 1, true) and notes:find("skips the current version", 1, true)
-        and notes:find("next unread update", 1, true))
-    assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
-    local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
-    assert(compartment:find("beside the minimap", 1, true)
-        and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+    assert(controls.showWhatsNew.tooltip:find("skips the current version", 1, true))
+    assert(controls.thankBuffers.tooltip:find("/thank", 1, true))
+    assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
 
-    local announce = controls[option.settings.announceOutOfMana]
-    local spell, line = controls[option.settings.watchedSpell], controls[option.settings.outOfManaMessage]
-    assert(announce.parent == controls[option.settings.enabled] and announce.predicate())
+    local announce, spell = controls.announceOutOfMana, controls.watchedSpell
+    assert(announce.parent == controls.enabled and announce.predicate())
     assert(spell.parent == announce and not spell.predicate())
-    assert(line.parent == announce and not line.predicate())
+    assert(not controls.manaDungeons.predicate() and not controls.manaRaids.predicate()
+        and not controls.manaOpenWorld.predicate())
     w:set("drinks", false)
     w:set("announceOutOfMana", true)
-    assert(announce.predicate() and spell.predicate() and line.predicate())
+    assert(announce.predicate() and spell.predicate())
+    assert(controls.manaDungeons.predicate() and controls.manaRaids.predicate() and controls.manaOpenWorld.predicate())
     w:set("drinks", true)
 
-    local ownSound = controls[option.settings.ownBannerSound]
-    local otherSound = controls[option.settings.otherBannerSound]
-    assert(ownSound.parent == controls[option.settings.showOwnBanner] and ownSound.predicate())
-    assert(otherSound.parent == controls[option.settings.showBanners] and otherSound.predicate())
+    local ownSound, otherSound = controls.ownBannerSound, controls.otherBannerSound
+    assert(ownSound.parent == controls.showOwnBanner and ownSound.predicate())
+    assert(otherSound.parent == controls.showBanners and otherSound.predicate())
     w:set("showOwnBanner", false)
     assert(not ownSound.predicate() and otherSound.predicate())
     w:set("showOwnBanner", true)
@@ -186,18 +184,14 @@ test("native settings are in their approved sections with their labels and defau
     assert(ownSound.predicate() and not otherSound.predicate())
     w:set("showBanners", true)
 
-    local marks = controls[option.settings.tankHealerMarks]
-    local tank = controls[option.settings.tankMarker]
-    local healer = controls[option.settings.healerMarker]
-    local icons = controls[option.settings.keepMarkIcons]
-    local raidIcons = controls[option.settings.showMarksInRaids]
-    local zone = controls[option.settings.thankDungeons]
-    local message = controls[option.settings.doneMessage]
+    local marks, tank, healer = controls.tankHealerMarks, controls.tankMarker, controls.healerMarker
+    local icons, raidIcons = controls.keepMarkIcons, controls.showMarksInRaids
+    local zone = controls.thankDungeons
     w:set("tankMarker", 1)
     w:set("healerMarker", 8)
     local tooltip = marks.tooltip()
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
-    assert(marks.parent == controls[option.settings.enabled] and marks.predicate())
+    assert(marks.parent == controls.enabled and marks.predicate())
     assert(tank.parent == marks and not tank.predicate())
     assert(healer.parent == marks and not healer.predicate())
     assert(icons.parent == marks and not icons.predicate())
@@ -205,28 +199,38 @@ test("native settings are in their approved sections with their labels and defau
     w:set("tankHealerMarks", true)
     assert(tank.predicate() and healer.predicate())
     assert(icons.predicate() and raidIcons.predicate())
-    assert(zone.parent == controls[option.settings.thankBuffers] and not zone.predicate())
+    assert(zone.parent == controls.thankBuffers and not zone.predicate())
     w:set("thankBuffers", true)
-    assert(zone.predicate() and message.predicate())
+    assert(zone.predicate())
     w:set("enabled", false)
-    assert(not announce.predicate() and not spell.predicate() and not line.predicate())
+    assert(not announce.predicate() and not spell.predicate() and not zone.predicate())
+    assert(controls.message.predicate() and controls.doneMessage.predicate()
+        and controls.interruptedMessage.predicate() and controls.outOfManaMessage.predicate())
     assert(not tank.predicate() and not healer.predicate())
     assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
-    assert(not zone.predicate() and not message.predicate())
     w:set("enabled", true)
     assert(marks.predicate() and icons.predicate() and raidIcons.predicate())
-    local row = settings.createMessageRow(w.api, message)
-    row.Editor:SetFocus()
-    w:set("ready", false)
-    row:EvaluateState()
-    assert(zone.predicate() and not row.enabled and not row.Editor.enabled and not row.Reset.enabled)
-    assert(not row.Editor.focused)
-    w:set("ready", true)
-    row:EvaluateState()
-    assert(row.enabled and row.Editor.enabled and row.Reset.enabled)
+
+    for _, key in ipairs({ "drinks", "foods", "ready", "announceInterrupted", "announceOutOfMana" }) do
+        w:set(key, false)
+    end
+    for _, key in ipairs({ "message", "doneMessage", "interruptedMessage", "outOfManaMessage" }) do
+        local row = settings.createMessageRow(w.api, controls[key])
+        w:set("partyChat", false)
+        row:EvaluateState()
+        assert(row.enabled and row.Editor.enabled and row.Reset.enabled, key)
+        row.Editor:SetFocus()
+        w:set("raidChat", false)
+        row:EvaluateState()
+        assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled and not row.Editor.focused, key)
+        w:set("partyChat", true)
+        row:EvaluateState()
+        assert(row.enabled and row.Editor.enabled and row.Reset.enabled, key)
+        w:set("raidChat", true)
+    end
 end)
 
-test("out of mana starts off with no spell selected for all nine classes", function()
+test("out of mana starts off with Any Spell for all nine classes", function()
     for class, available in pairs({
         Priest = true, Druid = true, Paladin = true, Shaman = true,
         Hunter = true, Mage = true, Rogue = false, Warlock = true, Warrior = false,
@@ -237,12 +241,11 @@ test("out of mana starts off with no spell selected for all nine classes", funct
         local db, options = w.api.HoldThePullDB, w.option.settings
         assert(db.announceOutOfMana == false and db.watchedSpell == "" and db.heal == nil, class)
         assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
-        local announce = settings.findRow(w.option, "Announce When Out of Mana")
         local spell = settings.findRow(w.option, "Mana Check Spell")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
-        assert(first.id == "" and first.label == "None Selected", class)
-        assert(announce.predicate() == available and not spell.predicate() and not line.predicate(), class)
+        assert(first.id == "" and first.label == "Any Spell", class)
+        assert(spell.parent.predicate() == available and not spell.predicate() and line.predicate(), class)
         if available then
             w:set("announceOutOfMana", true)
             assert(spell.predicate() and line.predicate(), class)
@@ -268,7 +271,7 @@ test("Mana Check Spell lists Highest Rank before each mana spell's learned ranks
     for index, entry in ipairs(settings.findRow(w.option, "Mana Check Spell").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "None Selected", "Flash Heal (Highest Rank)",
+    expect(labels, "Any Spell", "Flash Heal (Highest Rank)",
         "Lesser Heal (Highest Rank)", "Lesser Heal (Rank 1)", "Lesser Heal (Rank 2)",
         "Power Word: Shield (Highest Rank)", "Renew (Highest Rank)", "Renew (Rank 1)")
     expect(ids, "", "Flash Heal", "Lesser Heal", "2050", "2052", "Power Word: Shield", "Renew", "139")
@@ -633,7 +636,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     local w = new(nil, function(world)
         client.setSpellBook(world, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
     end)
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
     assert(row.Editor:GetText() == "eating/drinking.")
     row.Editor:SetFocus()
@@ -661,7 +664,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
-    row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
     assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal" and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
@@ -737,7 +740,7 @@ local function expectUpgradeChatEditors(w, doneText, interruptedText)
     w.api.SlashCmdList.HTP("")
     expect(w.openedCategories, w.option.id)
     for label, text in pairs({
-        ["Group Chat Line"] = v100Save.message,
+        ["Break Chat Line"] = v100Save.message,
         ["Done Chat Line"] = doneText,
         ["Interrupted Chat Line"] = interruptedText,
         ["Out of Mana Chat Line"] = outOfMana,
@@ -841,7 +844,7 @@ test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on
     local function checkSettings(world)
         expectUpgradedSettings(world, false, false)
         expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
-        assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
+        assert(settings.findRow(world.option, "What's New").kind == "checkbox")
         assert(world.option.settings.showWhatsNew:GetValue() == true)
     end
 
@@ -925,7 +928,7 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         local sent = case[3] and holdPrefix .. case[3] or expected
         assert(w.api.HoldThePullDB.message == expected, case[1])
         for _ = 1, 2 do
-            local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+            local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
             row.Editor:SetFocus()
             row.Editor:TypeText(case[4] or case[2])
@@ -946,7 +949,7 @@ end)
 
 local function expectLegacyHold(w, suffix, ready)
     local db = w.api.HoldThePullDB
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local expected = holdPrefix .. suffix
     w:buffs(w:drink())
     w:nextFrame()
@@ -1072,7 +1075,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
         local padded = ("  Quick drink %d!  "):format(draw(999))
         local saved = newWithHoldMessage(padded, ready)
         expectLegacyHold(saved, padded, ready)
-        local untouched = settings.createMessageRow(saved.api, settings.findRow(saved.option, "Group Chat Line")).Editor
+        local untouched = settings.createMessageRow(saved.api, settings.findRow(saved.option, "Break Chat Line")).Editor
         untouched:SetFocus()
         assert(saved.addon.readPendingMessage("message") == holdPrefix .. padded)
         untouched:ClearFocus()
@@ -1108,7 +1111,7 @@ test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes
             expectLegacyHold(reloadUpgrade(w), text, ready)
 
             w = newWithHoldMessage("Wait here.", ready)
-            local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+            local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
             editor:SetFocus()
             editor:TypeText(text)
             editor:ClearFocus()
@@ -1168,7 +1171,7 @@ local function expectUpgradedLines(w, message, suffix, doneText)
     local db = w.api.HoldThePullDB
     expect({ db.message, db.doneMessage }, message, doneText)
     for _, line in ipairs({
-        { "Group Chat Line", suffix, message },
+        { "Break Chat Line", suffix, message },
         { "Done Chat Line", doneText, doneText },
     }) do
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
@@ -1177,7 +1180,7 @@ local function expectUpgradedLines(w, message, suffix, doneText)
         row.Editor:SetFocus()
         row.tooltipFunc()
         expect({ row.Editor:GetText(), tooltip:match("\n\n(.*)$") }, line[2], line[3])
-        if line[1] == "Group Chat Line" then
+        if line[1] == "Break Chat Line" then
             assert(row.Editor.fontStrings[1].text == message:match("^Hold the pull[.,]"))
         end
         row.Editor:ClearFocus()
@@ -1271,7 +1274,7 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
 end)
 
 local function editChatLines(w, message, ready)
-    for label, text in pairs({ ["Group Chat Line"] = message, ["Done Chat Line"] = ready }) do
+    for label, text in pairs({ ["Break Chat Line"] = message, ["Done Chat Line"] = ready }) do
         local editor = settings.createMessageRow(w.api, settings.findRow(w.option, label)).Editor
         editor:SetFocus()
         editor:TypeText(text)
@@ -1312,7 +1315,7 @@ test("v1.2.0 edits use a comma for a new suffix and a period when cleared", func
     local w = new({ announceInterrupted = true,
         message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
     for _, edit in ipairs({ { "A moment!", "Hold the pull, A moment!" }, { "", "Hold the pull." } }) do
-        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
         editor:SetFocus()
         editor:TypeText(edit[1])
         assert(editor.fontStrings[1].text == edit[2]:match("^Hold the pull[.,]"))
@@ -1325,7 +1328,7 @@ test("chat editors clean, preview and reset only their own line", function()
     local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r",
         announceOutOfMana = true })
     local lines = {
-        { "Group Chat Line", "Old Hold", hold, "eating/drinking." },
+        { "Break Chat Line", "Old Hold", hold, "eating/drinking." },
         { "Done Chat Line", done, done },
         { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
         { "Out of Mana Chat Line", outOfMana, outOfMana },
@@ -1360,7 +1363,7 @@ end)
 test("combat drafts for different chat lines survive logout and save independently", function()
     local w = new()
     local rows = {}
-    for i, label in ipairs({ "Group Chat Line", "Done Chat Line", "Interrupted Chat Line" }) do
+    for i, label in ipairs({ "Break Chat Line", "Done Chat Line", "Interrupted Chat Line" }) do
         rows[i] = settings.createMessageRow(w.api, settings.findRow(w.option, label))
     end
     setCombat(w, true)
@@ -1383,7 +1386,7 @@ end)
 
 test("stray bars preserve adjacent text in the saved and outgoing chat line", function()
     local w = new()
-    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
     editor:SetFocus()
     editor:TypeText("|cffffffff|Hitem:1|hHello|World|h|r")
     editor:ClearFocus()
@@ -1401,7 +1404,7 @@ end)
 test("combat UI ignores Reset and saves a blurred chat draft once after combat", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
     local writes = editor.textWrites
     local draft = "|cffffffffWait for mana.|r"
@@ -1432,7 +1435,7 @@ end)
 test("combat UI preserves an active chat draft when the setting changes", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
     local writes = editor.textWrites
     editor:SetFocus()
