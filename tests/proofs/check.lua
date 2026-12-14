@@ -8,7 +8,7 @@ local expectedChecks = {
     P1 = 38439, P2 = 492,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
-    A1 = 432, A2 = 290, A3 = 16, A4 = 6,
+    A1 = 433, A2 = 290, A3 = 16, A4 = 6,
     R1 = 292, R2 = 36,
     T1 = 1857,
     U1 = 192, U2 = 80,
@@ -1004,7 +1004,7 @@ prove("A1 aura observation bounds", function(check)
     end)
     masked.auras = { masked:drink(1, 7.25), masked:food(2, 9) }
     local observed, _, drinks = masked.addon.auras.scan(0)
-    check(#drinks == 1 and drinks[1].expires == nil and observed.food.expires == 9)
+    check(#drinks == 1 and drinks[1].expires == nil and observed.food.ids[2] == 9)
     local w = client.new()
     local scan, filter = w.addon.auras.scan, w.addon.auras.filterRetired
     local slots = { "empty", "hidden", "drink", "food", "expired", "occupied", "unreadableDuration" }
@@ -1040,7 +1040,9 @@ prove("A1 aura observation bounds", function(check)
             end
             check(count == seen.drink.size and count == #visible)
         end
-        if seen.food then check(seen.food.expires == nil or seen.food.expires > 0) end
+        if seen.food then
+            for _, expiry in pairs(seen.food.ids) do check(expiry == true or expiry > 0) end
+        end
         for id in pairs(expired) do check(id == 1 or id == 2) end
         for id in pairs(occupied) do check(id == 1 or id == 2) end
     end)

@@ -35,10 +35,8 @@ end
 local function observeAura(seen, kind, id, expires, spell, count)
     local previous = seen[kind]
     if not previous then
-        previous = { expires = expires, ids = {} }
+        previous = { ids = {} }
         seen[kind] = previous
-    elseif not expires or (previous.expires and expires > previous.expires) then
-        previous.expires = expires
     end
     if kind == "drink" and (not id or not previous.ids[id]) then
         previous.size = (previous.size or 0) + count

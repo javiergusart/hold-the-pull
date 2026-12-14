@@ -20,6 +20,7 @@ local function load()
     db.onlyGrouped = nil
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
+    db.chatTime, db.bannerCountdown = nil, nil
     db.fortitude = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
@@ -209,7 +210,7 @@ local function linkControls(rows)
         end
     end
 
-    link("enabled", { "drinks", "foods", "ready", "announceInterrupted", "chatTime",
+    link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
         "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
         "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
     link("drinks", { "manaPercent", "needMana", "heal" })
@@ -218,11 +219,9 @@ local function linkControls(rows)
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
-    link("showBanners", { "bannerCountdown" }, function() return registered.sendBanner:GetValue() end)
     link("showBanners", { "sound" }, function()
         return registered.sendBanner:GetValue() and registered.showOwnBanner:GetValue()
     end)
-    rows.bannerCountdown:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
     rows.sound:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
     rows.sound:AddEvaluateStateCVar(registered.showOwnBanner:GetVariable())
 end

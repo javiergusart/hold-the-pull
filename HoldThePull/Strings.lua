@@ -9,8 +9,6 @@ local enUS = {
     interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
     warning = "Hold the pull, %s is eating/drinking.",
-    timedWarning = "Hold the pull, %s is eating/drinking, ready in about %ds.",
-    timedChatSuffix = " (ready in about %ds)",
     fallbackPlayer = "Player",
     enabled = "New alerts are on.",
     disabled = "New alerts are off.",
@@ -32,8 +30,7 @@ local enUS = {
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
         message = { "Group Chat Line",
-            'Edit the words after the opening or clear them to send "Hold the pull."'
-                .. " Any time estimate still appears." },
+            'Edit the words after the opening or clear them to send "Hold the pull."' },
         doneMessage = { "Done Chat Line",
             "Choose what your group reads when your food or drink runs out or you stand up." },
         interruptedMessage = { "Interrupted Chat Line",
@@ -59,8 +56,6 @@ enUS.sections = {
             "Done posts when your food or drink runs out or you stand up." },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group when combat interrupts your break." },
-        { "chatTime", true, "Include Time to Full",
-            "Add an estimate to your break message if it fits and your current food or drink can get you to full." },
         { "manaPercent", 60, "Only Announce Below Mana %",
             "Announce drinks below this mana level. At 0%, drinks stay quiet."
                 .. " Above 0%, a drink can still be announced if WoW hides your mana." },
@@ -89,8 +84,6 @@ enUS.sections = {
                 .. " Turn this off to hide the banner and mute its sound for you only." },
         { "showBanners", true, "Show Banners From Others",
             "Show banners sent to your regular party, regular raid, or instance group by other Hold the Pull users." },
-        { "bannerCountdown", true, "Banner Countdown",
-            "Show the estimated wait on break banners you send or receive. The number stays the same." },
         { "sound", true, "Play Sound With Banner",
             "Play a sound for each break banner you see, yours or a groupmate's." },
     },
@@ -264,9 +257,8 @@ local function cleanMessage(key, text, source)
     return key == "message" and (savedPrefix or holdPrefix) .. text or text
 end
 
-local function warningMessage(name, seconds)
+local function warningMessage(name)
     name = name:gsub("|", "")
-    if seconds then return enUS.timedWarning:format(name, seconds) end
     return enUS.warning:format(name)
 end
 
@@ -275,14 +267,10 @@ local function visibleChatLine(message)
     return (message:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8))
 end
 
-local function chatHold(seconds)
+local function chatHold()
     local message = HoldThePullDB and HoldThePullDB.message
     if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
-    if #message > chatVisibleBytes then return visibleChatLine(message) end
-    if not seconds or not HoldThePullDB.chatTime then return message end
-    local withTime = message .. enUS.timedChatSuffix:format(seconds)
-    if #withTime > chatVisibleBytes then return message end
-    return withTime
+    return visibleChatLine(message)
 end
 
 local function localMessage(message)

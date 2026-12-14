@@ -138,11 +138,10 @@ local function recordMarker(delivery, route, id, audience, text)
     end
 end
 
-local function hold(channel, chatSeconds, bannerSeconds, markerAttempted)
-    local db = HoldThePullDB
+local function hold(channel, markerAttempted)
     local text, banner = holdOutputs(channel, markerAttempted)
     if not text and not banner then return end
-    local message = strings.chatHold(chatSeconds)
+    local message = strings.chatHold()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text == "RAID_WARNING" then
@@ -156,7 +155,7 @@ local function hold(channel, chatSeconds, bannerSeconds, markerAttempted)
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
         local id = newMarkerID(GetTime(), banner, overlapsDone and "cd" or "dd", audience)
-        local payload = "D3:" .. id .. ":" .. (db.bannerCountdown and bannerSeconds or 0)
+        local payload = "D3:" .. id
         local sent
         sent, result = sendMarker(banner, payload)
         if sent then
@@ -415,11 +414,16 @@ end
 local function receive(tag, payload, channel, sender)
     if isSecret(tag) or tag ~= prefix or isSecret(channel) or not holds[channel] or isSecret(payload)
         or type(payload) ~= "string" or #payload > 40 then return end
-    local version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
+    local version, id = payload:match("^D(3):(%x+)$")
+    if not version then
+        -- Older senders append seconds. Validate the field and discard it.
+        local digits
+        version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
+        if digits and tonumber(digits) > 3600 then return end
+    end
     local kind
     if not version then kind, id = payload:match("^([FCI])1:(%x+)$") end
-    local seconds = tonumber(digits)
-    id = id and #id <= 32 and (not seconds or seconds <= 3600) and id:lower()
+    id = id and #id <= 32 and id:lower()
     local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
@@ -440,12 +444,11 @@ local function receive(tag, payload, channel, sender)
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
-        if version == "2" or seconds == 0 or not HoldThePullDB.bannerCountdown then seconds = nil end
         local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
-        showPeerHold(channel, canonical, id, isBreakID, strings.warningMessage(name, seconds))
+        showPeerHold(channel, canonical, id, isBreakID, strings.warningMessage(name))
         return
     end
 

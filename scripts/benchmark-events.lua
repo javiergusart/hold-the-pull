@@ -120,7 +120,7 @@ bench("aura-full-16", function() return idleAuras(16, false) end)
 bench("aura-delta-16", function() return idleAuras(16, true) end)
 
 bench("aura-biscuit", function()
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local w = client.new({ sendBanner = false })
     local biscuit = {
         { spellId = 26260, name = "Essen", auraInstanceID = 101 },
         { spellId = 26261, name = "Trinken", auraInstanceID = 102 },
