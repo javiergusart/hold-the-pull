@@ -33,6 +33,18 @@ local function clearAurasNextFrame(w)
     w:buffs()
 end
 
+local function requireKeyHeal(w)
+    w.insufficient = true
+    w:set("heal", 2061)
+    w:set("needMana", true)
+end
+
+local function startBeforeKeyHealIsAffordable(w, ...)
+    requireKeyHeal(w)
+    w:buffs(...)
+    w.insufficient = false
+end
+
 test("solo meals stay quiet with default settings or an old Only When Grouped value", function()
     local solo = function(w) w.group = nil end
     for _, db in ipairs({ {}, { onlyGrouped = true }, { onlyGrouped = false } }) do
@@ -51,7 +63,7 @@ test("solo meals stay quiet with default settings or an old Only When Grouped va
     end
 end)
 
-test("a drink below the mana threshold finishes once when mana fills", function()
+test("a drink finishes once when mana fills", function()
     local w = new()
     w:buffs(w:drink())
     expect(w.chat, partyHold)
@@ -69,12 +81,15 @@ test("a drink below the mana threshold finishes once when mana fills", function(
     assert(#w.markers == 1)
 end)
 
-test("above and exactly at the mana threshold is quiet", function()
-    for _, amount in ipairs({ 60, 80 }) do
+test("a drink announces even when mana is nearly full", function()
+    for _, amount in ipairs({ 60, 80, 99 }) do
         local w = new(nil, function(clientWorld) clientWorld.mana = amount end)
         w:buffs(w:drink())
-        w:advance(3)
-        expectQuiet(w)
+        expect(w.chat, partyHold)
+        w:nextFrame()
+        w:power(100)
+        expect(w.chat, partyHold, partyDone)
+        assert(#w.markers == 1)
     end
 end)
 
@@ -335,13 +350,15 @@ for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "d
         local w = new()
         w.locked = true
         local watched, other = w:drink(81, 40), w:drink(82, 40)
+        requireKeyHeal(w)
         w:buffs(watched)
         w:advance(0.2)
         w.secretIndex = 1
         w:event("UNIT_AURA", "player")
+        w.insufficient = false
         manaAfter(w, 0.1, outcome == "full" and 100 or 80)
         if outcome == "movement" then w:event("PLAYER_STARTED_MOVING") end
-        if outcome == "disabled" then w:set("manaPercent", 0) end
+        if outcome == "disabled" then w:set("drinks", false) end
         w:advance(0.1)
         w.secretIndex = nil
         if outcome == "gap" then w:buffs() end
@@ -362,13 +379,15 @@ for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "d
     end)
 end
 
-test("a distinct visible Drink above threshold cannot announce for a hidden watched Drink", function()
+test("a distinct visible Drink cannot announce for a hidden Drink once the Key Heal is affordable", function()
     local w = new()
+    requireKeyHeal(w)
     w.locked = true
     local watched, other = w:drink(81, 40), w:drink(82, 40)
     w:buffs(watched)
     w.secretIndex = 1
     w:event("UNIT_AURA", "player")
+    w.insufficient = false
     w:power(80)
     w.locked = false
     w:buffs(watched, other)
@@ -393,7 +412,7 @@ for _, reload in ipairs({ false, true }) do
             local w = new()
             w.health = 100
             local original, food, other = w:drink(81, 40), w:food(82, 40), w:drink(83, 40)
-            w:buffs(original, food)
+            startBeforeKeyHealIsAffordable(w, original, food)
             expect(w.chat, partyHold)
             assert(#w.markers == 1)
             w:power(80)
@@ -1160,13 +1179,14 @@ end)
 test("an ineligible replacement after conversion defers the owed Done until the buff leaves", function()
     for _, kind in ipairs({ "food", "drink" }) do
         local w = new({ partyChat = false, raidChat = false, foods = false })
+        requireKeyHeal(w)
         w:buffs(w:drink(1))
         local first = w.markers[1]
         w.group = "RAID"
         w:event("GROUP_ROSTER_UPDATE")
         clearAurasNextFrame(w)
         w:advance(4)
-        w.mana = 75
+        w.mana, w.insufficient = 75, false
         w:buffs(w[kind](w, 2))
         expect(w.chat)
         expect(w.markers, first)
@@ -1316,8 +1336,8 @@ for _, mana in ipairs({ 25, 75 }) do
 end
 
 for _, format in ipairs({ "legacy", "current" }) do
-    test(("a %s Food save at a 0%% Drink threshold finishes when health refills"):format(format), function()
-        local db = { manaPercent = 0 }
+    test(("a %s Food save with Drinks disabled finishes when health refills"):format(format), function()
+        local db = { drinks = false }
         if format == "legacy" then
             db.resumeBreak = { route = "PARTY", finished = false, marker = "100092611700000001", holdAt = 1 }
         else
@@ -1512,8 +1532,7 @@ for _, initiallyFull in ipairs({ true, false }) do
 end
 
 test("full-health Food keeps its Hold with Drink disabled or untracked", function()
-    for _, w in ipairs({ reloadWithHiddenDrink({ drinks = false }),
-        reloadWithHiddenDrink({ manaPercent = 0 }), reloadWithHiddenDrink({}, { food = true }) }) do
+    for _, w in ipairs({ reloadWithHiddenDrink({ drinks = false }), reloadWithHiddenDrink({}, { food = true }) }) do
         expect(w.chat)
         w.secretIndex = nil
         clearAurasNextFrame(w)
@@ -1595,7 +1614,7 @@ end)
 test("changing announcement settings while drinking cannot finish an outstanding Hold", function()
     for _, setting in ipairs({
         { "enabled", false }, { "drinks", false }, { "openWorld", false },
-        { "manaPercent", 15 }, { "needMana", true },
+        { "needMana", true },
     }) do
         local w = new()
         w:buffs(w:drink())
@@ -1688,14 +1707,17 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, outcome in ipairs({ "same Drink", "distinct Drink", "full while hidden", "past observed expiry" }) do
         test(route .. " rechecks a restricted Drink after a restricted slot: " .. outcome, function()
             local w = pendingTextOnlyDone(route)
+            requireKeyHeal(w)
             local chat = route == "PARTY" and "partyChat" or "raidChat"
             w.addonRestricted = true
             w:buffs(w:drink(81, w.now + 10))
             w.secretIndex = 1
             w:event("UNIT_AURA", "player")
+            w.insufficient = false
             w:power(80)
             if outcome == "full while hidden" then
                 w:power(100)
+                w.insufficient = true
                 w:power(25)
             elseif outcome == "past observed expiry" then
                 w:advance(11)
@@ -1854,15 +1876,16 @@ for _, boundary in ipairs({ "none", "zone change", "movement" }) do
     end)
 end
 
-test("a watching open-world Drink cannot qualify an 80% dungeon Drink at 0.25s", function()
+test("a watching open-world Drink cannot qualify a dungeon Drink once the Key Heal is affordable", function()
     local w = new()
+    requireKeyHeal(w)
     w.locked = true
     w:buffs(w:drink(1, 30))
     w:advance(0.25)
     w:event("LOADING_SCREEN_ENABLED")
     w:event("PLAYER_LEAVING_WORLD")
     w.zone, w.mana, w.auras = "party", 80, { w:drink(2, 30) }
-    w.locked = false
+    w.locked, w.insufficient = false, false
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:event("LOADING_SCREEN_DISABLED")
     manaAfter(w, 4, 100)
@@ -1871,7 +1894,7 @@ end)
 
 for _, clearScan in ipairs({ false, true }) do
     local condition = clearScan and "after a clear return scan" or "on the first return scan"
-    test("an 80% dungeon Drink stays quiet " .. condition, function()
+    test("an 80% dungeon Drink announces " .. condition, function()
         local w = new()
         w.locked = true
         w:buffs(w:drink(1, 1))
@@ -1886,7 +1909,10 @@ for _, clearScan in ipairs({ false, true }) do
         w:event("LOADING_SCREEN_DISABLED")
         if clearScan then w:buffs(w:drink(2, 34.4)) end
         w:advance(4)
-        expectQuiet(w)
+        expect(w.chat, partyHold)
+        w:power(100)
+        expect(w.chat, partyHold, partyDone)
+        assert(#w.markers == 1)
     end)
 end
 
@@ -1918,10 +1944,11 @@ end
 for _, id in ipairs({ 11, 12 }) do
     test("Drink " .. id .. " returns after a restricted pre-loading index", function()
         local w = new()
+        requireKeyHeal(w)
         w.locked = true
         w:buffs(w:drink(11, 35))
         w:buffs(secret)
-        w.locked = false
+        w.locked, w.insufficient = false, false
         returnFromLoading(w, 1, 80, w:drink(id, 35))
         if id == 11 then
             expect(w.chat, partyHold)
@@ -1941,8 +1968,10 @@ end
 
 test("a visible but unqualified overlapping Drink cannot inherit a loading match", function()
     local w = new()
+    requireKeyHeal(w)
     w.locked = true
     w:buffs(w:drink(11, 35))
+    w.insufficient = false
     w:power(80)
     w:buffs(w:drink(11, 35), w:drink(12, 35))
     w.locked = false
@@ -2048,13 +2077,13 @@ for _, id in ipairs({ 11, 12 }) do
 end
 
 for _, oldExpiry in ipairs({ 1, 35 }) do
-    for _, above in ipairs({ false, true }) do
-        property(("MEAL-LOADING replacement, old expiry %d, high mana %s"):format(oldExpiry, tostring(above)),
+    for _, high in ipairs({ false, true }) do
+        property(("MEAL-LOADING replacement, old expiry %d, high mana %s"):format(oldExpiry, tostring(high)),
             function(draw)
                 local w = new()
                 w.locked = true
                 local id = draw(100000)
-                local mana = above and 60 + draw(25) or 20 + draw(18)
+                local mana = high and 60 + draw(25) or 20 + draw(18)
                 w:buffs(w:drink(id, oldExpiry))
                 manaAfter(w, 0.25, 30)
                 w:advance(0.25)
@@ -2066,10 +2095,8 @@ for _, oldExpiry in ipairs({ 1, 35 }) do
                 w.locked = false
                 w:power(mana + 10)
                 w:advance(2)
-                if above then expectQuiet(w) else
-                    expect(w.chat, partyHold)
-                    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
-                end
+                expect(w.chat, partyHold)
+                assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
             end)
     end
 end
@@ -2077,9 +2104,10 @@ end
 for _, scan in ipairs({
     "same", "overlap", "replacement", "overlap replacement", "hidden same", "hidden overlap", "hidden replacement",
 }) do
-    property("MEAL-LOADING high mana on return with " .. scan, function(draw)
+    property("MEAL-LOADING Key Heal affordable on return with " .. scan, function(draw)
         for _, oldExpiry in ipairs({ 1, 35 }) do
             local w = new()
+            requireKeyHeal(w)
             w.locked = true
             local id = draw(100000)
             local hidden = scan:find("hidden", 1, true)
@@ -2091,7 +2119,7 @@ for _, scan in ipairs({
             local survivor = w:drink(same and (overlap and id + 1 or id) or id + 2, 35)
             local other = overlap and w:drink(id + 3, 40) or nil
             if hidden then w.secretIndex = 1 end
-            w.locked = false
+            w.locked, w.insufficient = false, false
             returnFromLoading(w, hidden and 1.1 or 4, 60 + draw(39), survivor, other)
             if hidden then
                 w:advance(2)
@@ -2116,12 +2144,13 @@ end
 
 for _, locked in ipairs({ false, true }) do
     local when = locked and "before chat unlocks" or "with chat available"
-    test("an unidentified 80% replacement stays quiet " .. when, function()
+    test("an unidentified replacement stays quiet with the Key Heal affordable " .. when, function()
         local w = new()
+        requireKeyHeal(w)
         w.locked = true
         w:buffs(w:drink(1, 1))
         w:advance(0.4)
-        w.locked = locked
+        w.locked, w.insufficient = locked, false
         returnFromLoading(w, 1.1, 80, secret)
         w:advance(0.1)
         expectQuiet(w)
@@ -2136,6 +2165,7 @@ end
 for _, scan in ipairs({ "readable", "hidden Drink", "alternating" }) do
     property("MEAL-LOADING keeps Food eligible through " .. scan .. " slots", function(draw)
         local w = new()
+        requireKeyHeal(w)
         w.locked = true
         local id, gain = draw(100000), 2 + draw(5)
         local food, other = w:food(id + 1, 35), w:drink(id + 2, 35)
@@ -2143,6 +2173,7 @@ for _, scan in ipairs({ "readable", "hidden Drink", "alternating" }) do
         healthAfter(w, 0.125, 82)
         w:advance(0.125)
         if scan == "alternating" then w.secretIndex = 1 end
+        w.insufficient = false
         returnFromLoading(w, 0.5, 80, scan == "hidden Drink" and secret or other, food)
         if scan == "alternating" then
             w.secretIndex = 2
@@ -2203,11 +2234,13 @@ for _, scenario in ipairs({
 }) do
     test("a hidden unannounced Drink observes " .. scenario.name, function()
         local w = new()
+        requireKeyHeal(w)
         w.locked = true
         local food = scenario.food and w:food(21, 35) or nil
         w:buffs(w:drink(11, 1), food)
         w:advance(0.4)
         if scenario.food then w.zone = scenario.zone end
+        w.insufficient = false
         returnFromLoading(w, 1.1, 80, secret, food)
         if scenario.missingZone then w.zone = scenario.zone end
         w:power(scenario.peak)
@@ -2523,10 +2556,10 @@ test("an unresolved Food survives a Drink Hold and reload until health recovers"
     expect(w.markers)
 end)
 
-local function restoreFoodWithDrinkEvidence(ids, manaPercent)
+local function restoreFoodWithDrinkEvidence(ids, drinks)
     local resume = { route = "PARTY", zone = "openWorld", finished = false, kinds = { food = true },
         pendingDrinkIDs = ids }
-    return new({ resumeBreak = resume, manaPercent = manaPercent }, function(world)
+    return new({ resumeBreak = resume, drinks = drinks }, function(world)
         world.reloading, world.health, world.mana = true, 100, 80
         world.auras = { world:drink(11, 35), world:food(21, 35) }
     end)
@@ -2545,8 +2578,8 @@ test("malformed saved Drink identities preserve a Food Hold until the auras end"
     end
 end)
 
-test("a disabled mana threshold cannot end an already announced Food break", function()
-    local w = restoreFoodWithDrinkEvidence({ [11] = true }, 0)
+test("disabling Drinks cannot end an already announced Food break", function()
+    local w = restoreFoodWithDrinkEvidence({ [11] = true }, false)
     expect(w.chat)
     clearAurasNextFrame(w)
     expect(w.chat, partyDone)
@@ -2636,11 +2669,13 @@ end)
 test("either qualified Drink can survive a second loading screen after a partial return", function()
     for _, id in ipairs({ 1, 2, 3 }) do
         local w = new()
+        requireKeyHeal(w)
         w.locked = true
         w:buffs(w:drink(1, 1))
         w:advance(0.4)
         w.secretIndex = 1
         returnFromLoading(w, 1.1, 30, w:drink(1, 35), w:drink(2, 3))
+        w.insufficient = false
         w.secretIndex, w.locked = nil, false
         returnFromLoading(w, 3, 80, w:drink(id, 35))
         w:advance(3)
@@ -3297,7 +3332,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             test(watcher .. " sees " .. intervening .. " on the roster before zone recovery", function()
                 local w = pendingDrink(route, owed)
                 local drink = w:drink(31, 60)
-                w:buffs(drink)
+                startBeforeKeyHealIsAffordable(w, drink)
                 w:power(80)
                 local raid = w.api.IsInRaid
                 w.api.IsInRaid = function() return secret end
@@ -3390,7 +3425,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         test(route .. watcher .. " forgets a Drink cleared before the zone returns", function()
             local w = pendingDrink(route, owed)
             local drink = w:drink(31, 60)
-            w:buffs(drink)
+            startBeforeKeyHealIsAffordable(w, drink)
             w:power(80)
             w.zone = secret
             returnFromLoading(w, 2, 80)
@@ -3405,7 +3440,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             test(route .. watcher .. " learns the route after loading with " .. outcome, function()
                 local w = pendingDrink(route, owed)
                 local expires = w.now + 40
-                w:buffs(w:drink(31, expires))
+                startBeforeKeyHealIsAffordable(w, w:drink(31, expires))
                 w:power(80)
                 local raid = w.api.IsInRaid
                 w.api.IsInRaid = function() return secret end
@@ -3444,7 +3479,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             local w = new({ partyChat = false, raidChat = false }, function(world)
                 world.group, world.locked = route, true
             end)
-            w:buffs(w:drink(11, 3), w:drink(12, 3))
+            startBeforeKeyHealIsAffordable(w, w:drink(11, 3), w:drink(12, 3))
             w:power(80)
             w.secretIndex = 2
             returnFromLoading(w, 1, 80, w:drink(11, 3), w:drink(12, 3))
@@ -3474,7 +3509,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.addonRestricted = true
             local expires = outcome == "expired" and 10 or 60
             if outcome == "never timed" then expires = nil end
-            w:buffs(w:drink(11, expires))
+            startBeforeKeyHealIsAffordable(w, w:drink(11, expires))
             w:power(80)
             w.addonRestricted = nil
             if outcome == "changed zone" then w.zone = "party" end
@@ -3514,7 +3549,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             local w = new({ partyChat = false, raidChat = false }, function(world)
                 world.group, world.locked = route, true
             end)
-            w:buffs(w:drink(11, 30))
+            startBeforeKeyHealIsAffordable(w, w:drink(11, 30))
             w:power(80)
             w.secretIndex = hiddenFirst and 1 or 2
             local drink, other = w:drink(11, 1), { name = "Stamina", spellId = 123 }
@@ -3558,7 +3593,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                     w = new({ partyChat = false, raidChat = false }, function(world) world.group = route end)
                 end
                 w.locked = true
-                w:buffs(w:drink(11, 60))
+                startBeforeKeyHealIsAffordable(w, w:drink(11, 60))
                 manaAfter(w, 0.25, 60)
                 w.secretIndex = 1
                 w:event("UNIT_AURA", "player")
@@ -3654,8 +3689,9 @@ end
 
 for _, scenario in ipairs({
     { name = "occupied Drink ID", route = "PARTY", transition = "scan" },
-    { name = "ID reused at 80%", route = "RAID", transition = "copied reload", mana = 80 },
-    { name = "ID reused at 25%", route = "PARTY", transition = "loading", mana = 25, waits = true },
+    { name = "ID reused with enough mana for the Key Heal", route = "RAID", transition = "copied reload", mana = 80 },
+    { name = "ID reused without enough mana for the Key Heal", route = "PARTY", transition = "loading",
+        mana = 25, insufficient = true, waits = true },
     { name = "different occupied ID", route = "RAID", transition = "scan", otherID = true, waits = true },
     { name = "restricted occupation", route = "PARTY", transition = "copied reload", masked = true, waits = true },
     { name = "surviving Drink", route = "PARTY", transition = "loading", deadline = 48, waits = true },
@@ -3671,7 +3707,7 @@ for _, scenario in ipairs({
         local stamina = { auraInstanceID = scenario.otherID and 85 or 83, name = "Stamina", spellId = 1243 }
         local hidden = second or (scenario.otherID and drink) or { name = "Stamina", spellId = 1243 }
         local occupied = scenario.masked and secret or stamina
-        w:buffs(food, drink, second)
+        startBeforeKeyHealIsAffordable(w, food, drink, second)
         local peer = markerRecipient(route)
         local relayed = relayMarkers(w, peer, w.now, 0)
         expect(peer.warnings, peerHold)
@@ -3698,6 +3734,7 @@ for _, scenario in ipairs({
             w:buffs(food, occupied, second, {})
         elseif scenario.mana then
             w.secretIndex = nil
+            w.insufficient = scenario.insufficient
             w:power(scenario.mana)
             w:buffs(food, drinkOfSpell(w, 83, 430))
         end
@@ -3951,13 +3988,14 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         { name = " resolves the held Drink on copied UI reload: expired" },
         { name = " resolves the held Drink on copied UI reload: absent", absent = true },
         { name = " resolves the held Drink on copied UI reload: separately qualified", overlap = true },
-        { name = " resolves the held Drink on copied UI reload: fresh at 25", lowMana = true },
+        { name = " resolves the held Drink on copied UI reload: fresh with insufficient mana for the Key Heal",
+            fresh = true },
         { name = " resolves the held Drink on copied UI reload: partial reload", hiddenSlot = true },
     }) do
         test(route .. case.name, function()
             local w = markerOnly(route)
             local first, second = w:drink(81, 8), w:drink(82, 48)
-            w:buffs(first, case.overlap and second or nil)
+            startBeforeKeyHealIsAffordable(w, first, case.overlap and second or nil)
             local peer = markerRecipient(route)
             relayMarkers(w, peer, w.now, 0)
             if not case.zoneHidden then expect(peer.warnings, peerHold) end
@@ -3965,7 +4003,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             if not case.zoneHidden then w:power(80) end
             w = new(copySave(w.api.HoldThePullDB), function(world)
                 world.group, world.reloading, world.now, world.serverNow = route, true, 8, 1000008
-                world.mana = case.lowMana and 25 or 80
+                world.mana, world.insufficient = 80, case.fresh
                 world.auras = case.absent and { second } or { first, second }
                 if case.hiddenSlot then world.secretIndex = 2 end
                 if case.zoneHidden then world.zone = secret end
@@ -3975,7 +4013,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             expect(w.markers)
             if not case.zoneHidden then
                 expect(peer.warnings, peerHold)
-                if case.overlap or case.lowMana then assert(w.api.HoldThePullDB.resumeBreak.qualifiedDrinkIDs[82]) end
+                if case.overlap or case.fresh then assert(w.api.HoldThePullDB.resumeBreak.qualifiedDrinkIDs[82]) end
                 w:advance(3)
                 assert(#w.markers == relayed)
             end
@@ -4028,7 +4066,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 local w = blockedDrinkWatcher(route, owed)
                 local first = w:drink(81, scenario.long and 12 or 48)
                 local second = w:drink(82, scenario.long and 48 or 12)
-                w:buffs(first, scenario.qualified and second or nil)
+                startBeforeKeyHealIsAffordable(w, first, scenario.qualified and second or nil)
                 manaAfter(w, 0.125, 60)
                 w:buffs(first, second)
                 w:advance(0.375)
@@ -4076,20 +4114,20 @@ end
 for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, owed in ipairs({ false, true }) do
         local watcher = route .. (owed and " behind an owed Done" or " before the first Hold")
-        for _, outcome in ipairs({ "expired ID at 80", "fresh admission at 25", "other qualified ID" }) do
+        for _, outcome in ipairs({ "expired ID", "fresh admission", "other qualified ID" }) do
             test(watcher .. " observes an expired Drink during a partial scan: " .. outcome, function()
                 local w, chat = blockedDrinkWatcher(route, owed)
                 local drink, other = w:drink(81), w:drink(82, 48)
-                if outcome == "other qualified ID" then w:buffs(drink, other) else w:buffs(drink) end
+                startBeforeKeyHealIsAffordable(w, drink, outcome == "other qualified ID" and other or nil)
                 w:power(80)
                 w:advance(12 - w.now)
                 drink.expires, w.secretIndex = 12, 2
                 w:buffs(drink, outcome == "other qualified ID" and other or { name = "Stamina" })
                 w:advance(13 - w.now)
                 w.secretIndex, w.locked, w.addonRestricted = nil, false, nil
-                if outcome == "fresh admission at 25" then w.mana = 25 end
+                if outcome == "fresh admission" then w.insufficient = true end
                 w:buffs(outcome == "other qualified ID" and other or w:drink(81, 48))
-                checkDrinkDelivery(w, chat, owed, outcome == "other qualified ID" or w.mana == 25)
+                checkDrinkDelivery(w, chat, owed, outcome ~= "expired ID")
             end)
         end
 
@@ -4113,7 +4151,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             test(watcher .. " reveals Drink 81 at " .. time .. " after observing a later Drink", function()
                 local w, chat = blockedDrinkWatcher(route, owed)
                 local drink = w:drink(81, 18)
-                w:buffs(drink)
+                startBeforeKeyHealIsAffordable(w, drink)
                 w:power(80)
                 w:buffs(drink, w:drink(82, 48))
                 w.secretIndex = 1
@@ -4165,7 +4203,7 @@ for _, owed in ipairs({ false, true }) do
     test(watcher .. " discards expired Drink evidence before Food starts its own Hold", function()
         local w = blockedDrinkWatcher("PARTY", owed)
         w.health = 100
-        w:buffs(w:drink(81, 18))
+        startBeforeKeyHealIsAffordable(w, w:drink(81, 18))
         w:power(80)
         w.secretIndex = 1
         w:event("UNIT_AURA", "player")
@@ -4182,6 +4220,7 @@ for _, owed in ipairs({ false, true }) do
         "shorter duration", "longer admitted Drink hidden" }) do
         test(watcher .. " respects each Drink deadline with " .. observation, function()
             local w, chat = blockedDrinkWatcher("PARTY", owed)
+            requireKeyHeal(w)
             local drink = w:drink(81, 18)
             if observation == "no duration" then drink.expires = nil end
             if observation == "longer admitted Drink hidden" then
@@ -4190,6 +4229,7 @@ for _, owed in ipairs({ false, true }) do
             else
                 w:buffs(drink)
             end
+            w.insufficient = false
             w:power(80)
             w:advance(14 - w.now)
             if observation == "refresh before expiry" then drink.expires = 30 end
@@ -4874,8 +4914,9 @@ for _, scenario in ipairs({
     { name = "after expiry", delay = 1 },
     { name = "after expiry with a previously unreadable party route", delay = 1, hiddenRoute = true },
 }) do
-    property("MEAL-SUCCESSOR a successor above the cutoff returns " .. scenario.name, function(draw)
+    property("MEAL-SUCCESSOR a successor returns with the Key Heal affordable " .. scenario.name, function(draw)
         local w = new()
+        requireKeyHeal(w)
         w:buffs(w:drink(1))
         w:advance(0.25)
         w.locked = true
@@ -4889,6 +4930,7 @@ for _, scenario in ipairs({
             w.api.IsInRaid = inRaid
             w:event("UNIT_AURA", "player")
         end
+        w.insufficient = false
         manaAfter(w, 1.25 - w.now, 60)
         local cap = 40 + draw(15)
         w:event("LOADING_SCREEN_ENABLED")
