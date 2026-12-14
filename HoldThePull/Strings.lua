@@ -82,8 +82,8 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "Tell your group when you finish eating or drinking, or start moving." },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Send your Interrupted message once when combat starts during an announced break."
-                .. " If the game blocks chat at that moment, the message is skipped, not sent later." },
+            "Send your interrupted message once if a fight starts during a break you've announced."
+                .. " If the game blocks chat then, skip the message." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
@@ -101,7 +101,7 @@ enUS.sections = {
             'Any Spell alerts on any "Not enough mana" error.'
                 .. " Pick a spell to alert only when you also lack mana for it."
                 .. " Highest Rank follows new ranks as you learn them. Your choice is shared by all your characters."
-                .. " If chat is locked, Any Spell sends your message after the fight."
+                .. " If the game blocks chat during a fight, Any Spell sends your message afterward."
                 .. " For a chosen spell, you must still lack mana for it." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
     },
@@ -139,7 +139,7 @@ enUS.sections = {
     { name = "Tank & Healer Marks", restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Marks", function()
             local db = HoldThePullDB
-            return ("On party frames shown in the raid-frame style, tanks get %s and healers get %s."
+            return ("If you use raid frames for your party, tanks get %s and healers get %s."
                 .. " Left-click an icon to ask the game to mark that player, even in combat."
                 .. " If the game allows it, the new mark replaces a different one."
                 .. " Outside combat, right-click to hide one or all icons until you leave the group.")
