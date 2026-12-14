@@ -1946,6 +1946,28 @@ test("out of mana respects a saved opt-out until the player turns it on", functi
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
+local function setChatRestriction(w, state)
+    w.api.Enum.AddOnRestrictionType = { Chat = 5 }
+    w.api.C_RestrictedActions = {
+        GetAddOnRestrictionState = function(kind)
+            assert(kind == w.api.Enum.AddOnRestrictionType.Chat)
+            return state
+        end,
+    }
+    if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
+end
+
+test("out of mana stays armed while the Chat restriction is active", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setChatRestriction(w, 2)
+    w:checkSpell(insufficientMana)
+    expect(w.chat)
+    setChatRestriction(w, 0)
+    w:checkSpell(insufficientMana)
+    w:checkSpell(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
 test("out of mana posts once when chat unlocks if the priest still lacks mana", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     w:checkSpell(affordable)
@@ -2882,6 +2904,26 @@ end)
 local function expectRaidBanner(w)
     assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
 end
+
+test("the Chat restriction holds both raid outputs until chat opens", function()
+    local w = new({ raidWarning = true }, function(world)
+        world.group, world.leader = "RAID", true
+    end)
+    setChatRestriction(w, 2)
+    w:buffs(w:drink())
+    expect(w.chat)
+    expect(w.markers)
+    setChatRestriction(w, 0)
+    w:nextFrame()
+    expect(w.chat, "RAID_WARNING " .. hold)
+    expectRaidBanner(w)
+    setChatRestriction(w, 2)
+    w:buffs()
+    expect(w.chat, "RAID_WARNING " .. hold)
+    setChatRestriction(w, 0)
+    expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
+    expectRaidBanner(w)
+end)
 
 test("raid warnings replace only the Hold chat line for leaders and assistants", function()
     for _, case in ipairs({
@@ -4026,4 +4068,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 271)
+report("Settings and messaging scenarios", 273)
