@@ -2765,7 +2765,7 @@ test("a restricted instance banner finish stays pending after home Done", functi
     end
 end)
 
-test("a blocked interruption clears its instance banner without posting late home chat", function()
+test("a blocked interruption posts to home chat once while the instance banner waits to clear", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 1, "Home")
@@ -2776,14 +2776,16 @@ test("a blocked interruption clears its instance banner without posting late hom
     setCombat(w, true)
     w.locked = true
     w:buffs()
+    expect(w.chat, "PARTY " .. hold)
+    local interrupted = "PARTY Break interrupted, back in the fight."
     w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
-    expect(w.chat, "PARTY " .. hold)
+    expect(w.chat, "PARTY " .. hold, interrupted)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id)
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "PARTY " .. hold)
+    expect(w.chat, "PARTY " .. hold, interrupted)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id, "INSTANCE_CHAT I1:" .. id)
 end)
 
