@@ -4,6 +4,7 @@ local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 local holdPrefix = "Hold the pull, "
+local outOfMana = "Out of mana, need a drink."
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -31,7 +32,7 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        else
+        elseif label ~= "Announce When Out of Mana" and label ~= "Out of Mana Chat Line" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
             local shown
@@ -49,10 +50,11 @@ test("the README lists the registered controls in order with their displayed def
             expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
-    -- The README retains these three rows until release.
+    -- The README keeps the old rows until release.
     local retired = {
         ["Adds an estimate to chat when available."] = true,
         ["Sets the mana threshold for drinks. 0% turns drink alerts off."] = true,
+        ["Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it."] = true,
         ["Shows the estimated wait on the banner. The number stays the same."] = true,
     }
     local documented, inTable = {}, false
@@ -80,11 +82,12 @@ test("native settings are in their approved sections with their labels and defau
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "needMana", "Only When Low on a Key Heal", false },
+        { "announceOutOfMana", "Announce When Out of Mana", false },
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
+        { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
         { "showBanners", "Show Banners From Others", true },
         { "sound", "Play Sound With Banner", true },
@@ -109,9 +112,9 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Only When Low on a Key Heal", "Key Heal",
+        "Announce When Interrupted", "Announce When Out of Mana", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
-        "Done Chat Line", "Interrupted Chat Line",
+        "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
         "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
@@ -153,12 +156,15 @@ test("native settings are in their approved sections with their labels and defau
     assert(compartment:find("beside the minimap", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
 
-    local needMana, heal = controls[option.settings.needMana], controls[option.settings.heal]
-    assert(needMana.predicate() and heal.predicate())
+    local announce = controls[option.settings.announceOutOfMana]
+    local heal, line = controls[option.settings.heal], controls[option.settings.outOfManaMessage]
+    assert(announce.parent == controls[option.settings.enabled] and announce.predicate())
+    assert(heal.parent == announce and not heal.predicate())
+    assert(line.parent == announce and not line.predicate())
     w:set("drinks", false)
-    assert(not needMana.predicate() and not heal.predicate())
+    w:set("announceOutOfMana", true)
+    assert(announce.predicate() and heal.predicate() and line.predicate())
     w:set("drinks", true)
-    assert(needMana.predicate() and heal.predicate())
 
     local marks = controls[option.settings.tankHealerMarks]
     local tank = controls[option.settings.tankMarker]
@@ -179,6 +185,7 @@ test("native settings are in their approved sections with their labels and defau
     w:set("thankBuffers", true)
     assert(zone.predicate() and message.predicate())
     w:set("enabled", false)
+    assert(not announce.predicate() and not heal.predicate() and not line.predicate())
     assert(not tank.predicate() and not healer.predicate())
     assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
     assert(not zone.predicate() and not message.predicate())
@@ -644,11 +651,12 @@ local v100Save = {
 local function expectUpgradedSettings(w, showMinimap, showCompartment)
     local db, options = w.api.HoldThePullDB, w.option.settings
     for key, value in pairs(v100Save) do
-        if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" then
+        if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" and key ~= "needMana" then
             assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
         end
     end
     assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
+    assert(db.needMana == nil and options.needMana == nil and not options.announceOutOfMana:GetValue())
     for _, row in ipairs(w.option.rows) do
         assert(settings.rowName(row) ~= "Only When Grouped")
     end
@@ -673,6 +681,7 @@ local function expectUpgradeChatEditors(w, doneText, interruptedText)
         ["Group Chat Line"] = v100Save.message,
         ["Done Chat Line"] = doneText,
         ["Interrupted Chat Line"] = interruptedText,
+        ["Out of Mana Chat Line"] = outOfMana,
     }) do
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
         assert(row.Editor:GetText() == text, label)
@@ -682,7 +691,7 @@ end
 local function reloadUpgrade(w)
     w:event("PLAYER_LOGOUT")
     return new(client.copySave(w.api.HoldThePullDB), function(world)
-        world.reloading, world.insufficient = true, true
+        world.reloading = true
     end)
 end
 
@@ -706,9 +715,22 @@ test("upgrading clears the retired Fortitude setting on load and reload", functi
     end
 end)
 
+test("an empty legacy Key Heal stays unselected even when the class heal is available", function()
+    local w = new({ needMana = true, heal = "" }, function(world)
+        world.api.C_Spell.GetSpellName = function(id)
+            if id == 2061 then return "Flash Heal" end
+        end
+        world.api.C_Spell.GetSpellInfo = function(name)
+            if name == "Flash Heal" then return { spellID = 2061 } end
+        end
+    end)
+    assert(w.option.settings.heal:GetValue() == 0)
+    assert(not w.option.settings.announceOutOfMana:GetValue())
+end)
+
 test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
     local w = new(client.copySave(v100Save), function(world)
-        world.group, world.insufficient = nil, true
+        world.group = nil
     end)
     local function checkSettings(world)
         expectUpgradedSettings(world, false, false)
@@ -1178,12 +1200,14 @@ test("v1.2.0 edits use a comma for a new suffix and a period when cleared", func
     end
 end)
 
-test("all three chat editors clean, preview and reset only their own line", function()
-    local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
+test("chat editors clean, preview and reset only their own line", function()
+    local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r",
+        announceOutOfMana = true })
     local lines = {
         { "Group Chat Line", "Old Hold", hold, "eating/drinking." },
         { "Done Chat Line", done, done },
         { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
+        { "Out of Mana Chat Line", outOfMana, outOfMana },
     }
     local rows = {}
     for i, line in ipairs(lines) do
@@ -3644,4 +3668,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 247)
+report("Settings and messaging scenarios", 248)
