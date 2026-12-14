@@ -32,9 +32,7 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        elseif label ~= "Announce When Out of Mana" and label ~= "Mana Check Spell"
-            and label ~= "Out of Mana Chat Line" and label ~= "Play Sound for My Banner"
-            and label ~= "Play Sound for Others' Banners" then
+        else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
             local shown
@@ -52,28 +50,15 @@ test("the README lists the registered controls in order with their displayed def
             expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
-    -- The README keeps the old rows until release.
-    local retired = {
-        ["Adds an estimate to chat when available."] = true,
-        ["Sets the mana threshold for drinks. 0% turns drink alerts off."] = true,
-        ["Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it."] = true,
-        ["The spell to check before announcing a drink."] = true,
-        ["Shows the estimated wait on the banner. The number stays the same."] = true,
-    }
     local documented, inTable = {}, false
     for line in io.lines("README.md") do
         if line:match("^| Section | Option | Default |") then
             inTable = true
-        elseif inTable then
+        elseif inTable and not line:match("^| %-%-%- |") then
             if not line:match("^|") then break end
             local group, label, value = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) |")
-            local description = line:match("| ([^|]+) |$")
-            if retired[description] then
-                retired[description] = nil
-            elseif group and label ~= "Raid Warning When Lead or Assist"
-                and not (group == "Banners" and label == "Play Sound With Banner") then
-                documented[#documented + 1] = group .. " | " .. label .. " | " .. value
-            end
+            assert(group, line)
+            documented[#documented + 1] = group .. " | " .. label .. " | " .. value
         end
     end
     expect(documented, unpack(expected))
