@@ -43,8 +43,13 @@ local function install(env, world)
     end
 
     local function makeInitializer(row)
+        function row:AddModifyPredicate(predicate)
+            local previous = self.predicate
+            self.predicate = function() return (not previous or previous()) and predicate() end
+        end
         function row:SetParentInitializer(parent, predicate)
-            self.parent, self.predicate = assert(parent), predicate
+            self.parent = assert(parent)
+            self:AddModifyPredicate(predicate)
         end
         function row.AddEvaluateStateCVar(_, variable) assert(type(variable) == "string") end
         return row

@@ -164,33 +164,40 @@ local function registerControl(category, layout, key, default, label, tooltip)
 end
 
 local function linkControls(rows)
+    -- Parent links also indent a row. Reserve them for a feature's own options.
+    local function requireAlerts(row, predicate)
+        row:AddModifyPredicate(function()
+            return registered.enabled:GetValue() and (not predicate or predicate())
+        end)
+        row:AddEvaluateStateCVar(registered.enabled:GetVariable())
+    end
     local function link(parent, keys, grandparent)
-        local setting = registered[parent]
         local function enabled()
-            return registered.enabled:GetValue() and setting:GetValue()
-                and (not grandparent or registered[grandparent]:GetValue())
+            return registered[parent]:GetValue() and (not grandparent or registered[grandparent]:GetValue())
         end
         for _, key in ipairs(keys) do
             rows[key]:SetParentInitializer(rows[parent], enabled)
-            if parent ~= "enabled" then rows[key]:AddEvaluateStateCVar(registered.enabled:GetVariable()) end
+            requireAlerts(rows[key])
             if grandparent then rows[key]:AddEvaluateStateCVar(registered[grandparent]:GetVariable()) end
         end
     end
 
-    link("enabled", { "partyChat", "raidChat", "drinks", "foods", "ready", "announceInterrupted",
-        "dungeons", "raids", "openWorld", "sendBanner", "showBanners", "thankBuffers", "tankHealerMarks" })
+    for _, key in ipairs({ "partyChat", "raidChat", "drinks", "foods", "ready", "announceInterrupted",
+        "dungeons", "raids", "openWorld", "sendBanner", "showBanners", "thankBuffers", "tankHealerMarks" }) do
+        requireAlerts(rows[key])
+    end
     local function chatEnabled()
         return registered.partyChat:GetValue() or registered.raidChat:GetValue()
     end
     for key in pairs(strings.messageDefaults) do
-        rows[key]:SetParentInitializer(rows.partyChat, chatEnabled)
+        rows[key]:AddModifyPredicate(chatEnabled)
+        rows[key]:AddEvaluateStateCVar(registered.partyChat:GetVariable())
         rows[key]:AddEvaluateStateCVar(registered.raidChat:GetVariable())
     end
-    rows.announceOutOfMana:SetParentInitializer(rows.enabled, function()
-        return registered.enabled:GetValue() and addon.power.canWatch()
-    end)
+    requireAlerts(rows.announceOutOfMana, addon.power.canWatch)
     link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld" })
-    link("sendBanner", { "showOwnBanner" })
+    requireAlerts(rows.showOwnBanner, function() return registered.sendBanner:GetValue() end)
+    rows.showOwnBanner:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
     link("showOwnBanner", { "ownBannerSound" }, "sendBanner")
     link("showBanners", { "otherBannerSound" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })

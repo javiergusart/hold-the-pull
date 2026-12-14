@@ -149,7 +149,7 @@ test("native settings are in their approved sections with their labels and defau
     assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
 
     local announce, spell = controls.announceOutOfMana, controls.watchedSpell
-    assert(announce.parent == controls.enabled and announce.predicate())
+    assert(not announce.parent and announce.predicate())
     assert(spell.parent == announce and not spell.predicate())
     assert(not controls.manaDungeons.predicate() and not controls.manaRaids.predicate()
         and not controls.manaOpenWorld.predicate())
@@ -176,7 +176,7 @@ test("native settings are in their approved sections with their labels and defau
     w:set("healerMarker", 8)
     local tooltip = marks.tooltip()
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
-    assert(marks.parent == controls.enabled and marks.predicate())
+    assert(not marks.parent and marks.predicate())
     assert(tank.parent == marks and not tank.predicate())
     assert(healer.parent == marks and not healer.predicate())
     assert(icons.parent == marks and not icons.predicate())

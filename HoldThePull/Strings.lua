@@ -35,9 +35,9 @@ local enUS = {
         doneMessage = { "Done Chat Line",
             "Edit the message your group sees when you finish a break." },
         interruptedMessage = { "Interrupted Chat Line",
-            "Edit the message your group sees when combat interrupts a break." },
+            "Edit the message your group sees when combat interrupts your break." },
         outOfManaMessage = { "Out of Mana Chat Line",
-            "If chat is locked during a fight, Any Spell posts this line after combat."
+            "If chat is locked, Any Spell sends your message after the fight."
                 .. " For a chosen spell, you must still lack mana for it." },
     },
 }
@@ -64,7 +64,7 @@ enUS.sections = {
         { "foods", true, "Announce When Eating",
             "Announce a break when you start eating a food the addon recognizes." },
         { "ready", true, "Announce When Done",
-            "Send your Done message when your food or drink runs out or you stand up." },
+            "Send Done when your food or drink ends or you move away." },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Send Interrupted once when combat starts during an announced break."
                 .. " If chat is locked, skip the message entirely." },
