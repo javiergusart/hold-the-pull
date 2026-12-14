@@ -201,8 +201,6 @@ test("native settings are in their approved sections with their labels and defau
     w:set("enabled", false)
     assert(not ownSound.predicate())
     assert(not announce.predicate() and not spell.predicate() and not zone.predicate())
-    assert(controls.message.predicate() and controls.doneMessage.predicate()
-        and controls.interruptedMessage.predicate() and controls.outOfManaMessage.predicate())
     assert(not tank.predicate() and not healer.predicate())
     assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
     w:set("enabled", true)
@@ -213,6 +211,10 @@ test("native settings are in their approved sections with their labels and defau
     end
     for _, key in ipairs({ "message", "doneMessage", "interruptedMessage", "outOfManaMessage" }) do
         local row = settings.createMessageRow(w.api, controls[key])
+        w:set("enabled", false)
+        row:EvaluateState()
+        assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled, key)
+        w:set("enabled", true)
         w:set("partyChat", false)
         row:EvaluateState()
         assert(row.enabled and row.Editor.enabled and row.Reset.enabled, key)

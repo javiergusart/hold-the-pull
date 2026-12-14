@@ -206,6 +206,7 @@ local function linkControls(rows)
         return registered.partyChat:GetValue() or registered.raidChat:GetValue()
     end
     for key in pairs(strings.messageDefaults) do
+        requireAlerts(rows[key])
         rows[key]:AddModifyPredicate(chatEnabled)
         rows[key]:AddEvaluateStateCVar(registered.partyChat:GetVariable())
         rows[key]:AddEvaluateStateCVar(registered.raidChat:GetVariable())
