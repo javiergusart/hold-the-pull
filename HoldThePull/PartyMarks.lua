@@ -86,7 +86,6 @@ local function createButton(member)
         if addon.access.inCombat() then return end
         clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
         glow:Hide()
-        if not HoldThePullDB.keepMarkIcons then self:Hide() end
     end)
     return button
 end
@@ -109,8 +108,7 @@ local function sync()
     for _, member in ipairs(party.memberUnitFrames) do
         local button, unit = buttons[member], member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        local pending = clicked[unit] ~= marker
-        if marker and (db.keepMarkIcons or pending) then
+        if marker then
             if not button then
                 button = createButton(member)
                 buttons[member] = button
@@ -119,7 +117,7 @@ local function sync()
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
             button:SetNormalTexture(iconPath .. marker)
-            button.glow:SetShown(pending)
+            button.glow:SetShown(clicked[unit] ~= marker)
             button:Show()
         elseif button then
             button:Hide()

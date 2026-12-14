@@ -65,7 +65,7 @@ end
 local function changed(key)
     if key == "watchedSpell" then HoldThePullDB.heal = nil end
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
-    if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
+    if markerSettings[key] or key == "showMarksInRaids" then
         addon.partyMarks.update()
         return
     end
@@ -178,7 +178,7 @@ local function linkControls(rows)
         return registered.enabled:GetValue() and addon.power.canWatch()
     end)
     link("announceOutOfMana", { "watchedSpell", "outOfManaMessage" })
-    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
+    link("tankHealerMarks", { "tankMarker", "healerMarker", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
     link("showBanners", { "sound" }, function()
