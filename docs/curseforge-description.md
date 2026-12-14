@@ -92,7 +92,12 @@ Version 1.3.0 · **Breaks and chat**
 **Settings**
 
 - Breaks and banners, mana alerts and Thank Buffers each have their own Use In settings. You can edit all four chat lines.
-- Tank & Healer Marks leaves existing marks alone. The tooltip shows your chosen markers.
+- Tank & Healer Marks starts off. Turn it on to see an icon for every assigned tank and healer on visible raid-style party frames.
+- Left-click to request a mark, even in combat. It replaces a different mark. Outside combat, a left-click hides the icon unless Keep Icons Showing is on.
+- Hold the Pull can't show, hide or move party icons during combat. Role changes show up after the fight.
+- Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts until you leave the group completely, even if someone else leaves or roles change.
+- Type /htp marks to hide or show all party icons. It does nothing in combat and won't run later. You can also restore icons with Bring Back Hidden Icons in Settings.
+- Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid. Clicking a raid icon does nothing.
 - Upgrading from a 0% mana cutoff keeps drink announcements off.
 
 See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
