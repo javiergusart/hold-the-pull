@@ -9,6 +9,7 @@ local enUS = {
     interruptedMessage = "Break interrupted, back in the fight.",
     localPrefix = "[HoldThePull] ",
     warning = "Hold the pull, %s is eating/drinking.",
+    outOfManaMessage = "Out of mana, need a drink.",
     fallbackPlayer = "Player",
     enabled = "New alerts are on.",
     disabled = "New alerts are off.",
@@ -34,6 +35,8 @@ local enUS = {
             "Choose what your group reads when your food or drink runs out or you stand up." },
         interruptedMessage = { "Interrupted Chat Line",
             "Choose what your group reads when a fight interrupts your break." },
+        outOfManaMessage = { "Out of Mana Chat Line",
+            "Choose what your group reads when you're out of mana." },
     },
 }
 
@@ -55,9 +58,9 @@ enUS.sections = {
             "Done posts when your food or drink runs out or you stand up." },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group when combat interrupts your break." },
-        { "needMana", false, "Only When Low on a Key Heal",
-            "Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it." },
-        { "heal", 0, "Key Heal", "Choose the spell to check before announcing a drink." },
+        { "announceOutOfMana", false, "Announce When Out of Mana",
+            "Tell your group when you don't have enough mana to cast your Key Heal." },
+        { "heal", 0, "Key Heal", "Choose the heal to check for this alert." },
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",
@@ -70,6 +73,7 @@ enUS.sections = {
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
+        { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
     },
     { name = "Banners", preview = true,
         { "sendBanner", true, "Send Banner to Group",
@@ -118,7 +122,7 @@ enUS.sections = {
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
 local chatVisibleBytes = 255
 local messageDefaults = { message = enUS.defaultHold, doneMessage = enUS.finishMessage,
-    interruptedMessage = enUS.interruptedMessage }
+    interruptedMessage = enUS.interruptedMessage, outOfManaMessage = enUS.outOfManaMessage }
 
 local function continuation(byte, first, last)
     return byte and byte >= (first or 128) and byte <= (last or 191)

@@ -21,7 +21,7 @@ local function load()
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
     db.chatTime, db.bannerCountdown = nil, nil
-    db.manaPercent = nil
+    db.manaPercent, db.needMana = nil, nil
     db.fortitude = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
@@ -50,7 +50,6 @@ local function load()
 
     if not addon.isPositiveInteger(db.heal) then
         legacyHeal = type(db.heal) == "string" and db.heal:match("^%s*(.-)%s*$") or nil
-        if legacyHeal == "" and not db.needMana then legacyHeal = nil end
         local migrated = resolveLegacyHeal(legacyHeal)
         db.heal = migrated or 0
         if migrated then legacyHeal = nil end
@@ -68,6 +67,11 @@ local function load()
 end
 
 local function changed(key)
+    if key == "enabled" or key == "announceOutOfMana" or key == "heal" then
+        if key == "heal" then legacyHeal = nil end
+        addon.power.updateMonitor()
+        if key ~= "enabled" then return end
+    end
     if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
         addon.partyMarks.update()
         return
@@ -84,7 +88,6 @@ local function changed(key)
         addon.thankBuffers.onEvent("SETTINGS")
         return
     end
-    if key == "heal" then legacyHeal = nil end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
     elseif strings.messageDefaults[key] then
@@ -107,7 +110,6 @@ local function finishMigration()
     local spell = legacyHeal
     legacyHeal = nil
     if HoldThePullDB.heal ~= 0 then return end
-    if spell == "" and HoldThePullDB.needMana then spell = addon.power.defaultHeal() end
     local migrated = resolveLegacyHeal(spell)
     if migrated then set("heal", migrated) end
 end
@@ -202,12 +204,12 @@ local function linkControls(rows)
         end
     end
 
-    link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
+    link("enabled", { "drinks", "foods", "ready", "announceInterrupted", "announceOutOfMana",
         "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
         "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
-    link("drinks", { "needMana", "heal" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
+    link("announceOutOfMana", { "heal", "outOfManaMessage" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
