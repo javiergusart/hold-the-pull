@@ -35,7 +35,7 @@ local function step(s, action)
 end
 
 local function start()
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local w = client.new({ sendBanner = false })
     w:event("GROUP_JOINED", 1, "A")
     w:buffs(w:drink(1))
     w:nextFrame()
@@ -285,7 +285,7 @@ local function deadline(natural, history)
         w:advance(2)
         expected[2], phase = done, "finished"
         matches("expiry timer")
-        assert(w.chatTimes[2] == 2, "B6 Done must arrive at expiry")
+        assert(w.chatSentAt[2] == 2, "B6 Done must arrive at expiry")
     end
     w:buffs()
     matches("loss observed")
@@ -331,13 +331,13 @@ print(("B6: %d timer paths, all depth-3 histories for frame loss and natural exp
 
 -- A Done consumes the open receipt. After ten seconds a replayed Hold can open
 -- it again. Use the sender's actual marker ID and keep both players in home A.
-local sender = client.new({ partyChat = false, bannerCountdown = false, chatTime = false })
+local sender = client.new({ partyChat = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
 sender:nextFrame()
 sender:buffs()
-local packet = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
-local finish = "F1:" .. assert(packet:match("^D3:(%x+):0$"))
+local packet = assert(sender.markers[1]:match("^PARTY (D3:%x+)$"))
+local finish = "F1:" .. assert(packet:match("^D3:(%x+)$"))
 assert(#sender.chat == 0 and #sender.markers == 2 and sender.markers[2] == "PARTY " .. finish)
 
 local function receiver(elapsed, first, second)

@@ -3,7 +3,6 @@ local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 
 local function new(db, configure, startup)
     db = db or {}
-    db.chatTime, db.bannerCountdown = false, false
     if db.sendBanner == nil then db.sendBanner = false end
     return client.new(db, configure, startup)
 end
@@ -52,7 +51,7 @@ local function rearm()
                     w:buffs(w:drink(2))
                     if cleared then
                         check("W02", label .. " fresh Hold after delivered Done",
-                            #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold and w.chatTimes[3] == w.now)
+                            #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold and w.chatSentAt[3] == w.now)
                     else
                         check("W02", label .. " refill closes the break until a readable gap",
                             #w.chat == 2 and w.chat[2] == done)
@@ -96,7 +95,7 @@ local function rearm()
         end
         check("W02", "either admission order", #w.chat == 1 and w.chat[1] == hold)
         w:advance(2)
-        check("W03", "the timer finishes at expiry", #w.chat == 2 and w.chat[2] == done and w.chatTimes[2] == 2)
+        check("W03", "the timer finishes at expiry", #w.chat == 2 and w.chat[2] == done and w.chatSentAt[2] == 2)
         w.mana, w.auras = 100, {}
         if auraFirst then
             w:buffs()
@@ -313,7 +312,7 @@ local function finishAtExpiry()
         w.group = "PARTY"
         w:nextFrame()
         check("W05", order .. " ignores the legacy deadline on recovery",
-            #w.chat == 1 and w.chat[1] == done and w.chatTimes[1] == w.now)
+            #w.chat == 1 and w.chat[1] == done and w.chatSentAt[1] == w.now)
         w:advance(1)
         check("W05", order .. " legacy deadline cannot repeat Done", #w.chat == 1)
         cases = cases + 1
@@ -351,7 +350,7 @@ local function finishAtExpiry()
                 w:advance(0.125)
             end
             check("W05", mode .. " Done at expiry or first return",
-                #w.chat == expected + 1 and w.chat[expected + 1] == done and w.chatTimes[expected + 1] == due)
+                #w.chat == expected + 1 and w.chat[expected + 1] == done and w.chatSentAt[expected + 1] == due)
             w:event("LOADING_SCREEN_DISABLED")
             w:advance(2)
             check("W05", mode .. " repeated wake and return", #w.chat == expected + 1)
@@ -374,7 +373,7 @@ local function raidWarnings()
                 end
                 w:buffs(w:drink(81, 30))
                 check("W06", "one native Hold on the first event",
-                    #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatTimes[1] == w.now)
+                    #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatSentAt[1] == w.now)
                 if reloadAt == "before Done" then w = reload(w) end
                 w:advance(0.125)
                 if external == "before Done" or external == "both" then
@@ -386,7 +385,7 @@ local function raidWarnings()
                 local route = raidChat and "RAID " or "RAID_WARNING "
                 check("W06", "one Done on the selected route",
                     #w.chat == before + 1 and w.chat[before + 1] == route .. client.done)
-                check("W06", "Done on confirmed loss", w.chatTimes[before + 1] == endedAt)
+                check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == endedAt)
                 local expected = #w.chat
                 if reloadAt == "after Done" then w, expected = reload(w), 0 end
                 w:event("GROUP_ROSTER_UPDATE")
@@ -411,7 +410,7 @@ local function markers()
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:buffs(w:drink(1))
             w:nextFrame()
-            local id = attempts[1]:match("^PARTY D3:(%x+):0$")
+            local id = attempts[1]:match("^PARTY D3:(%x+)$")
             check("W07", reject .. " only a throttled Hold retries next frame",
                 id and attempts.times[1] == 0 and #attempts == (rejectedHold and 2 or 1)
                     and (not rejectedHold or (attempts[1] == attempts[2] and attempts.times[2] == w.now)))
@@ -476,47 +475,7 @@ local function banners()
     return cases
 end
 
-local function estimates()
-    local timing, cases = new().addon.timing, 0
-    for _, initial in ipairs({ 0, 25, 60 }) do
-        for _, gain in ipairs({ 5, 10 }) do
-            for _, gap in ipairs({ 0.5, 1, 2 }) do
-                for _, remaining in ipairs({ 0, 0.5, 1, 10, 30 }) do
-                    local now = 1 + gap
-                    local sample = { current = initial, maximum = 100, expires = now + remaining }
-                    timing.observe(sample, 1, initial + gain, 100)
-                    timing.observe(sample, 1.25, initial + gain, 100)
-                    local _, _, waiting = timing.estimate({ drink = sample }, 1.25)
-                    check("W09", "estimate needs two gains", waiting == true)
-                    timing.observe(sample, now, initial + 2 * gain, 100)
-                    local chatSeconds, bannerSeconds = timing.estimate({ drink = sample }, now)
-                    local projected = (100 - initial - 2 * gain) * gap / gain
-                    local rounded = math.floor(projected + 0.5)
-                    local cap = math.min(rounded, math.floor(remaining))
-                    check("W09", "chat estimates only when full is reachable",
-                        chatSeconds == (rounded > 0 and projected <= remaining and rounded or nil))
-                    check("W09", "round and cap the banner countdown", bannerSeconds == (cap > 0 and cap or nil))
-                    timing.observe(sample, now + 0.125, initial, 100)
-                    local afterDrop = timing.estimate({ drink = sample }, now + 0.125)
-                    check("W09", "drop clears the observed rate", afterDrop == nil)
-                    cases = cases + 1
-                end
-            end
-        end
-    end
-
-    local samples = { drink = { current = 25, maximum = 100, expires = 20 } }
-    timing.observe(samples.drink, 0.5, 30, 100)
-    timing.observe(samples.drink, 0.75, 26, 100)
-    timing.observe(samples.drink, 1, 31, 100)
-    local seconds, _, waiting = timing.estimate(samples, 1)
-    check("W09", "first gain after a loss still waits for a second gain", seconds == nil and waiting == true)
-    timing.observe(samples.drink, 2, 36, 100)
-    check("W09", "second gain after a loss gives a fresh estimate", timing.estimate(samples, 2) == 13)
-    return cases + 1
-end
-
-local function sampling()
+local function holdDelivery()
     local cases = 0
     for gains = 0, 2 do
         for _, replaced in ipairs({ false, true }) do
@@ -531,27 +490,20 @@ local function sampling()
                 w.locked = gains > 0
                 w:buffs(w:drink(2, 20))
             end
-            local current = w.mana
-            local expected, banner, seconds = hold, "Hold the pull, Mira is eating/drinking.", 0
             if gains > 0 then
-                w:advance(0.25)
-                w:power(current + 5)
-                if gains == 2 then
-                    w:advance(0.5)
-                    w:power(current + 10)
-                    seconds = math.floor((100 - current - 10) * 0.5 / 5 + 0.5)
-                    expected = hold .. (" (ready in about %ds)"):format(seconds)
-                    banner = ("Hold the pull, Mira is eating/drinking, ready in about %ds."):format(seconds)
+                for gain = 1, gains do
+                    w:advance(gain == 1 and 0.25 or 0.5)
+                    w:power(w.mana + 5)
                 end
                 check("W11", "chat lock blocks all outputs", #w.chat == 0 and #w.markers == 0 and #w.warnings == 0)
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
-            check("W11", "first eligible event sends Hold with only an available estimate",
-                #w.chat == 1 and w.chat[1] == expected and w.chatTimes[1] == w.now)
+            check("W11", "first eligible event sends plain Hold",
+                #w.chat == 1 and w.chat[1] == hold and w.chatSentAt[1] == w.now)
             check("W11", "local banner and group marker agree on that event",
-                #w.warnings == 1 and w.warnings[1] == banner and #w.markers == 1
-                    and w.markers[1]:match("^PARTY D3:%x+:" .. seconds .. "$"))
+                #w.warnings == 1 and w.warnings[1] == "Hold the pull, Mira is eating/drinking."
+                    and #w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
             w:advance(1.125)
             w:power(w.mana + 5)
             check("W11", "a late gain cannot revise Hold", #w.chat == 1 and #w.warnings == 1 and #w.markers == 1)
@@ -573,8 +525,7 @@ local families = {
     { "raid warning", raidWarnings, 24 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
-    { "estimate", estimates, 91 },
-    { "sampling", sampling, 6 },
+    { "Hold delivery", holdDelivery, 6 },
 }
 local traces = {}
 for i, family in ipairs(families) do
@@ -587,7 +538,7 @@ end
 local checks = 0
 local expectedChecks = {
     W01 = 60, W02 = 26, W03 = 74, W04 = 121, W05 = 104, W06 = 96,
-    W07 = 8, W08 = 24, W09 = 362, W10 = 49, W11 = 28,
+    W07 = 8, W08 = 24, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
     local count = checksByRule[id] or 0

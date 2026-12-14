@@ -23,7 +23,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     local chat = math.floor((index - 1) / 2) % 2 == 0
     local long = math.floor((index - 1) / 4) % 2 == 0
     local home = "Party-" .. random(9999)
-    local sender = client.new({ partyChat = chat, raidChat = chat, chatTime = false, bannerCountdown = false },
+    local sender = client.new({ partyChat = chat, raidChat = chat },
         function(w) w.group = route end)
     local peer = client.new(nil, function(w)
         w.group = route
@@ -47,7 +47,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     peer:advance(duration)
     sender:buffs()
     local messages, warning = { banner("Mira") }, banner("Mira")
-    local firstID = check(first:match("^D3:(%x+):0$"))
+    local firstID = check(first:match("^D3:(%x+)$"))
     if chat then
         expect(sender.chat, route .. " " .. client.hold, route .. " " .. client.done)
         expect(sender.markers, route .. " " .. first)
@@ -65,7 +65,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     sender:set(route == "PARTY" and "partyChat" or "raidChat", false)
     sender:buffs(sender:drink(2))
     local second = marker(chat and 2 or 3)
-    local secondID = check(second:match("^D3:(%x+):0$"))
+    local secondID = check(second:match("^D3:(%x+)$"))
     check(secondID ~= firstID)
     receive(second)
     receive(first)
@@ -88,7 +88,7 @@ property("native Hold follows raid rank and opt-in, and Done prefers ordinary ra
     local external = math.floor((index - 1) / 3) % 2 == 0
     local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
     local optedIn = index <= 12
-    local w = client.new({ raidWarning = optedIn, bannerCountdown = false, chatTime = false }, function(world)
+    local w = client.new({ raidWarning = optedIn }, function(world)
         world.group, world[rank] = route, true
     end)
     if external then
@@ -101,7 +101,7 @@ property("native Hold follows raid rank and opt-in, and Done prefers ordinary ra
     local native = route == "RAID" and rank ~= "member" and optedIn
     expect(w.chat, (native and "RAID_WARNING" or route) .. " " .. client.hold, route .. " " .. client.done)
     if native then expect(w.markers)
-    else check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:0$")) end
+    else check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+$")) end
     check(w.blockedCalls == 0)
 end)
 
@@ -113,7 +113,7 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     local senderName, peerName, homeName = "Mira" .. random(999), "Lin" .. random(999), "Nox" .. random(999)
     local instanceID = "Instance-" .. random(9999)
     local function join(name, member)
-        local w = client.new({ partyChat = text, raidChat = text, chatTime = false, bannerCountdown = false },
+        local w = client.new({ partyChat = text, raidChat = text },
             function(world)
                 world.zone, world.group, world.instanceCount = "party", home or "INSTANCE_CHAT", instanceCount
                 world.roster.player = { name }
@@ -147,15 +147,15 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     peer.instanceCount = instanceCount
 
     sender:buffs(sender:drink())
-    local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+:0)$")
-    local id = check(start):match("^D3:(%x+):0$")
+    local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+)$")
+    local id = check(start):match("^D3:(%x+)$")
     local messages, sounds = {}, {}
     if home then
         peer:receive(start, senderName, home)
         peer:receive(start, homeName, "INSTANCE_CHAT")
         expect(peer.warnings)
         if index > 12 then
-            peer:receive("D3:a1:0", homeName, home)
+            peer:receive("D3:a1", homeName, home)
             messages[1], sounds[1] = banner(homeName), 8959
         end
     end
@@ -196,7 +196,7 @@ property("regular party senders can hide their own banner without changing deliv
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
     local w = client.new({ sendBanner = send, showBanners = showOthers, showOwnBanner = showOwn,
-        partyChat = text, raidWarning = true, chatTime = false, bannerCountdown = false }, function(world)
+        partyChat = text, raidWarning = true }, function(world)
         world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
@@ -217,7 +217,7 @@ property("regular party senders can hide their own banner without changing deliv
     localOutput(send and (text or result == 0))
     w:advance(1)
     local shown = send and (text or result ~= 5)
-    local marker = send and check(attempts[1]):match("^PARTY (D3:%x+:0)$")
+    local marker = send and check(attempts[1]):match("^PARTY (D3:%x+)$")
     if send then
         check(marker)
         local start = "PARTY " .. marker
@@ -239,7 +239,7 @@ property("regular party senders can hide their own banner without changing deliv
     else expect(w.chat) end
     if send and result ~= 5 then
         if text then expect(w.markers, "PARTY " .. marker)
-        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+):0$")) end
+        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+)$")) end
     else
         expect(w.markers)
     end
@@ -248,29 +248,27 @@ property("regular party senders can hide their own banner without changing deliv
 end)
 
 local zones = { { "none", "openWorld", "PARTY" }, { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" } }
-property("a8832e6 D2/D3 estimate, recipient settings and per-sender interval", 48, function(random, index)
+property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interval", 48, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
-    local countdown, sound = math.floor((index - 1) / 2) % 2 == 0, math.floor((index - 1) / 4) % 2 == 0
+    local suffix = math.floor((index - 1) / 2) % 2 == 0 and ":0" or ":3600"
+    local sound = math.floor((index - 1) / 4) % 2 == 0
     local zone, toggle, route = unpack(zones[math.floor((index - 1) / 8) % 3 + 1])
     local renderer = index <= 24
-    local w = client.new({ bannerCountdown = countdown, sound = sound }, function(world)
+    local w = client.new({ sound = sound }, function(world)
         world.zone, world.group = zone, route
         if not renderer then world.api.RaidWarningUtil = nil end
     end)
     local messages = renderer and w.warnings or w.printed
     local prefix = renderer and "" or "[HoldThePull] "
     local expected, sounds = {}, {}
-    local function record(name, seconds, audible)
-        local text = banner(name)
-        if seconds then text = text:sub(1, -2) .. ", ready in about " .. seconds .. "s." end
-        expected[#expected + 1] = prefix .. text
+    local function record(name, audible)
+        expected[#expected + 1] = prefix .. banner(name)
         if audible then sounds[#sounds + 1] = 8959 end
     end
     local id = ("ab%x"):format(random(4095))
     for _, name in ipairs({ "Lin", "Paz Other" }) do
-        local eta = random(3600)
-        w:receive(version .. ":" .. id:upper() .. ":" .. eta, name:upper())
-        record(name, countdown and version == "D3" and eta, sound)
+        w:receive(version .. ":" .. id:upper() .. suffix, name:upper())
+        record(name, sound)
         for n = 1, 100 do
             w:receive(("%s:%x:0"):format(n % 2 == 0 and "D3" or "D2", n), name)
         end
@@ -280,7 +278,7 @@ property("a8832e6 D2/D3 estimate, recipient settings and per-sender interval", 4
     expected[#expected + 1] = prefix .. client.done
     w:advance(10)
     w:receive("D2:b2:21", "Lin")
-    record("Lin", false, sound)
+    record("Lin", sound)
     w:advance(10)
     for _, gate in ipairs({ toggle, "showBanners" }) do
         w:set(gate, false)
@@ -291,13 +289,12 @@ property("a8832e6 D2/D3 estimate, recipient settings and per-sender interval", 4
         w:set(gate, true)
     end
     w:set("sound", false)
-    w:set("bannerCountdown", false)
     w:receive("D3:c3:8", "Lin")
-    record("Lin", false, false)
+    record("Lin", false)
     w:advance(10)
     w:set("sound", true)
-    w:receive("D3:d4:8", "Lin")
-    record("Lin", false, true)
+    w:receive("D3:d4", "Lin")
+    record("Lin", true)
     expect(messages, unpack(expected))
     expect(w.sounds, unpack(sounds))
     expect(renderer and w.printed or w.warnings)
@@ -337,7 +334,7 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
 end)
 
 test("Group Chat Line keeps its opening visible while editing, clearing and resetting the suffix", function()
-    local w = client.new({ chatTime = false })
+    local w = client.new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     local editor = row.Editor
     local prefix = check(editor.fontStrings[1], "missing fixed opening")
@@ -417,7 +414,7 @@ end)
 
 local function breakClient(home, homeID, count, name, other, previous)
     local w = client.new(previous and client.copySave(previous.api.HoldThePullDB) or {
-        partyChat = false, raidChat = false, chatTime = false, bannerCountdown = false, showBanners = false,
+        partyChat = false, raidChat = false, showBanners = false,
     }, function(world)
         world.group = home
         world.roster.player, world.roster.party1 = { name }, { other }
@@ -443,8 +440,8 @@ local function enterFinder(w, instanceID)
 end
 
 local function breakPackets(w, channel)
-    local payload = check(w.markers[1]):match("^" .. channel .. " (D3:%x+:0)$")
-    local id = check(payload):match("^D3:(%x+):0$")
+    local payload = check(w.markers[1]):match("^" .. channel .. " (D3:%x+)$")
+    local id = check(payload):match("^D3:(%x+)$")
     return payload, "F1:" .. id
 end
 

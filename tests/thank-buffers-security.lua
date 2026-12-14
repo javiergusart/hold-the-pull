@@ -384,7 +384,7 @@ test("combat leaves the aura and its caster unread until the active buff can be 
 end)
 
 local function expectRejectedPlayerCheck(checkPlayer)
-    local w = world({ thankBuffers = true, chatTime = false, bannerCountdown = false }, function(grouped)
+    local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
     end)
     local unitIsPlayer = w.api.UnitIsPlayer
@@ -475,7 +475,7 @@ test("an unavailable identity check cannot authorize a thank", function()
 end)
 
 test("unavailable caster names skip the thank and still announce the drink", function()
-    local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
+    local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
         grouped.api.UnitName = nil
     end)
