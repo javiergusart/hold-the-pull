@@ -2079,6 +2079,23 @@ test("out of mana waits for combat to end when the Chat restriction lifts during
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
+test("out of mana drops a held alert when the player dies before chat opens", function()
+    for _, revived in ipairs({ false, true }) do
+        local w = manaWorld({ announceOutOfMana = true })
+        setCombat(w, true)
+        w.locked = true
+        w:manaError(affordable)
+        expect(w.chat)
+        w.dead = true
+        w:event("PLAYER_DEAD")
+        if revived then w.dead = false end
+        w.locked = false
+        setCombat(w, false)
+        expect(w.chat)
+        assert(w.blockedCalls == 0)
+    end
+end)
+
 test("out of mana stays quiet after a boss fight if mana recovered", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     setCombat(w, true)
@@ -4273,4 +4290,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 283)
+report("Settings and messaging scenarios", 284)

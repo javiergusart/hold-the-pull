@@ -91,6 +91,7 @@ local function rearmMana()
 end
 
 local function sendMana(combat, pending)
+    if UnitIsDeadOrGhost("player") then return end
     local channel = group.route()
     if not channel or channel == "LOCAL" or not group.textEnabled(channel)
         or not HoldThePullDB[manaZones[group.zone()]] then return end
@@ -688,6 +689,7 @@ end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
     manaPress = manaPress, rearmMana = rearmMana, afterCombat = afterCombat,
+    cancelPendingMana = function() pendingMana = nil end,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

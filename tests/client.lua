@@ -205,6 +205,10 @@ local function client(db, change, startup)
         UnitChannelInfo = function(unit) assert(unit == "player") return w.channeling end,
         UnitIsDead = function(unit) assert(unit == "player") return w.dead == true end,
         UnitIsGhost = function(unit) assert(unit == "player") return w.ghost == true end,
+        UnitIsDeadOrGhost = function(unit)
+            assert(unit == "player")
+            return w.dead == true or w.ghost == true
+        end,
         UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
         UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
         UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
