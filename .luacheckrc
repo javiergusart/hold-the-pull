@@ -44,6 +44,7 @@ files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePu
     "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
+    "C_RestrictedActions.GetAddOnRestrictionState",
     "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendChatMessage",
     "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted", "LE_PARTY_CATEGORY_INSTANCE",
 }

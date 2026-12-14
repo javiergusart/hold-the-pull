@@ -71,9 +71,16 @@ end
 
 local function restrictionAllows(method)
     local check = C_ChatInfo and C_ChatInfo[method]
-    if not check then return true end
-    local ok, restricted = pcall(check)
-    if ok and not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
+    if check then
+        local ok, restricted = pcall(check)
+        if not ok or isSecret(restricted) or restricted ~= false then return false end
+    end
+    local getState = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
+    if not getState then return true end
+    local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
+    if not chat then return false end
+    local ok, state = pcall(getState, chat)
+    return ok and not isSecret(state) and state == 0
 end
 
 local function outOfMana(channel)
@@ -153,7 +160,7 @@ local function hold(channel, markerAttempted)
     local message = strings.chatHold()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
-    if text then C_ChatInfo.SendChatMessage(message, text) end
+    if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
     local delivery = { route = channel, home = home, native = text == "RAID_WARNING" or nil }
     local result
     if banner then
@@ -261,7 +268,7 @@ local function done(delivery, channel, recheck, interruptChat)
     local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
     if target then
         if recheck and not recheck(delivery.tracked) then return false, "stale" end
-        C_ChatInfo.SendChatMessage(doneText(), target)
+        pcall(C_ChatInfo.SendChatMessage, doneText(), target)
         if markerRoute then sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked) end
         return true
     end
