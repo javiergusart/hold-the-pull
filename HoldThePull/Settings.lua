@@ -115,7 +115,7 @@ end
 
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
-    container:Add("", L.noSpell)
+    container:Add("", L.anySpell)
     for _, choice in ipairs(addon.spellBook.choices()) do
         container:Add(choice.key, L.spellWithRank:format(choice.name, choice.rank or L.highestRank))
     end
@@ -177,20 +177,24 @@ local function linkControls(rows)
         end
     end
 
-    link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
-        "partyChat", "raidChat", "message", "sendBanner", "showBanners",
-        "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
-    link("ready", { "doneMessage" })
-    link("announceInterrupted", { "interruptedMessage" })
+    link("enabled", { "partyChat", "raidChat", "drinks", "foods", "ready", "announceInterrupted",
+        "dungeons", "raids", "openWorld", "sendBanner", "showBanners", "thankBuffers", "tankHealerMarks" })
+    local function chatEnabled()
+        return registered.partyChat:GetValue() or registered.raidChat:GetValue()
+    end
+    for key in pairs(strings.messageDefaults) do
+        rows[key]:SetParentInitializer(rows.partyChat, chatEnabled)
+        rows[key]:AddEvaluateStateCVar(registered.raidChat:GetVariable())
+    end
     rows.announceOutOfMana:SetParentInitializer(rows.enabled, function()
         return registered.enabled:GetValue() and addon.power.canWatch()
     end)
-    link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld", "outOfManaMessage" })
-    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
-    link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
+    link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
     link("showOwnBanner", { "ownBannerSound" }, "sendBanner")
     link("showBanners", { "otherBannerSound" })
+    link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
+    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
 end
 
 local function register()
