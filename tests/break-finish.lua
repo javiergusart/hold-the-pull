@@ -3650,40 +3650,112 @@ test("legacy peer Holds show plain text and clear on the matching interruption",
 end)
 
 local outOfMana = "PARTY Out of mana, need a drink."
-local combatEndCases = {
-    { name = "out of mana", spell = { false, true }, chat = { hold, outOfMana } },
-    { name = "already warned", spell = { false, true }, warned = true, chat = { outOfMana, hold } },
-    { name = "affordable", spell = { true, false }, chat = { hold, "PARTY " .. interrupted } },
-    { name = "cooldown", spell = { false, false }, chat = { hold, "PARTY " .. interrupted } },
-}
-for _, case in ipairs(combatEndCases) do
-    test("chat when the drink is gone at combat end, " .. case.name, function()
-        local spell = { true, false }
-        local w = client.new({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, function(world)
-            world.zone = "party"
-            client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
-            world.api.C_Spell.IsSpellUsable = function(id)
-                if id == 2050 then return unpack(spell) end
-            end
-        end)
-        if case.warned then
-            spell = case.spell
-            w.frame:OnUpdate(0.5)
-            expect(w.chat, outOfMana)
-        end
-        w:buffs(w:drink(81, 30))
-        w:nextFrame()
-        client.setCombat(w, true)
-        if case.warned then expect(w.chat, outOfMana, hold) else expect(w.chat, hold) end
 
-        spell = case.spell
+local function watchedBreak()
+    local w = client.new({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, function(world)
+        world.zone, world.mana = "party", client.secret
+        client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+        world.spell = { true, false }
+        world.api.C_Spell.IsSpellUsable = function(id)
+            if id == 2050 then return unpack(world.spell) end
+        end
+    end)
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    client.setCombat(w, true)
+    expect(w.chat, hold)
+    return w
+end
+
+local function manaError(w)
+    w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
+end
+
+test("(e) a trash interruption without a mana shortage posts only Interrupted", function()
+    local w = watchedBreak()
+    w:buffs()
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    client.setCombat(w, false)
+    fullUpdate(w)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+end)
+
+test("(f) a break with Out of Mana already posted clears the banner without Interrupted", function()
+    for _, lossAtExit in ipairs({ false, true }) do
+        local w = watchedBreak()
+        local start = assert(w.markers[1])
+        local id = assert(start:match("^PARTY D3:(%x+)$"))
+        w.spell = { false, true }
+        manaError(w)
+        expect(w.chat, hold, outOfMana)
+        w.spell = { true, false }
+        if lossAtExit then w.auras = {} else w:buffs() end
+        client.setCombat(w, false)
+        fullUpdate(w)
+        expect(w.chat, hold, outOfMana)
+        expect(w.markers, start, "PARTY I1:" .. id)
+    end
+end)
+
+test("Interrupted suppresses a later Out of Mana press in the same fight", function()
+    local w = watchedBreak()
+    w:buffs()
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    w.spell = { false, true }
+    manaError(w)
+    client.setCombat(w, false)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    client.setCombat(w, true)
+    manaError(w)
+    expect(w.chat, hold, "PARTY " .. interrupted, outOfMana)
+end)
+
+for _, case in ipairs({
+    { name = "a shortage without a press", spell = { false, true } },
+    { name = "an affordable watched spell", spell = { true, false }, press = true },
+    { name = "a watched spell on cooldown", spell = { false, false }, press = true },
+}) do
+    test("loss at combat exit posts Interrupted despite " .. case.name, function()
+        local w = watchedBreak()
+        w.spell = case.spell
+        if case.press then manaError(w) else w:power(10) end
+        w:advance(1)
+        expect(w.chat, hold)
         w.auras = {}
         client.setCombat(w, false)
-        expect(w.chat, unpack(case.chat))
+        expect(w.chat, hold, "PARTY " .. interrupted)
         fullUpdate(w)
-        w.frame:OnUpdate(0.5)
-        expect(w.chat, unpack(case.chat))
+        expect(w.chat, hold, "PARTY " .. interrupted)
     end)
 end
 
-report("Break finish scenarios", 289 + interruptionCases + resourceCases + firstActionCases)
+for _, stillShort in ipairs({ true, false }) do
+    local message = stillShort and outOfMana or "PARTY " .. interrupted
+    local result = stillShort and "Out of Mana" or "Interrupted"
+    test("a locked boss interruption and mana press resolve to " .. result, function()
+        for _, pressFirst in ipairs({ true, false }) do
+            local w = watchedBreak()
+            local start = assert(w.markers[1])
+            local id = assert(start:match("^PARTY D3:(%x+)$"))
+            w.locked = true
+            w.spell = { false, true }
+            if pressFirst then manaError(w) end
+            w:buffs()
+            if not pressFirst then manaError(w) end
+            client.setCombat(w, false)
+            expect(w.chat, hold)
+            w:advance(1)
+            if not stillShort then w.spell = { true, false } end
+            unlock(w)
+            expect(w.chat, hold, message)
+            expect(w.chatSentAt, 0, w.now)
+            unlock(w)
+            fullUpdate(w)
+            expect(w.chat, hold, message)
+            expect(w.markers, start, "PARTY I1:" .. id)
+            client.assert(w.blockedCalls == 0)
+        end
+    end)
+end
+
+report("Break finish scenarios", 293 + interruptionCases + resourceCases + firstActionCases)
