@@ -63,8 +63,7 @@ local function apply(w, before, action)
         w:advance(1)
         w:event("UNIT_AURA", "player", { isFullUpdate = true })
     elseif action == "other unit" then
-        -- Isolate this event from the timer that rescans when mana becomes unreadable.
-        if before.gate ~= "mana" then w:advance(1) end
+        w:advance(1)
         w:event("UNIT_AURA", "party1", { isFullUpdate = true })
     elseif action == "leave" then
         w.group = nil

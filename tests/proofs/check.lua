@@ -914,7 +914,7 @@ prove("C6 Interrupted requires open chat when combat meal loss is confirmed", fu
     end)
 end)
 
-prove("C7 queued mixed refills recheck player status and mana at delivery", function(check)
+prove("C7 mixed meals recheck player status and the mana pool at delivery", function(check)
     local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
     local domains = { { "before", "after" }, booleans, { "full", "low", "hidden", "no pool" },
         { "alive", "dead", "ghost" } }
@@ -944,15 +944,16 @@ prove("C7 queued mixed refills recheck player status and mana at delivery", func
         if mana == "no pool" then w.mana, w.manaMax = 0, 0 end
         w.dead, w.ghost, w.locked = status == "dead", status == "ghost", false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        local full = mana == "full" or (mana == "no pool" and removed == "before")
-        if status == "alive" and full then expected[#expected + 1] = done end
-        local lines = table.concat(expected, "|")
-        check(table.concat(w.chat, "|") == lines, trace)
+        -- Reload loses the earlier health gain. With a mana pool, health alone never proves a mixed refill.
+        local refilled = mana == "no pool" and not reload
+        if status == "alive" and refilled then expected[#expected + 1] = done end
+        check(table.concat(w.chat, "|") == table.concat(expected, "|"), trace)
         w.dead, w.ghost, w.manaMax = false, false, 100
         w:power(100)
         w:buffs()
         w:advance(6)
-        check(table.concat(w.chat, "|") == lines and w.blockedCalls == 0, trace)
+        if status == "alive" and not refilled then expected[#expected + 1] = done end
+        check(table.concat(w.chat, "|") == table.concat(expected, "|") and w.blockedCalls == 0, trace)
     end)
 end)
 
@@ -1089,9 +1090,9 @@ prove("A4 exhausted evidence keeps still-possible Drink retirement", function(ch
     local second = { auraInstanceID = 82, spellId = 430, expires = 40 }
     local third = { auraInstanceID = 83, spellId = 432, expires = 40 }
     local w = resumed({ retiredDrinkIDs = ids, retiredDrinkSlots = { spells = spells } }, function(world)
-        world.mana, world.auras = 100, { first, second, third }
+        world.locked, world.auras = true, { first, second, third }
     end)
-    w.mana = 25
+    w.locked = false
     w:buffs(first, third)
     check(#w.chat == 0, "zero compatible assignments")
 end)

@@ -20,10 +20,10 @@ end
 
 local function rearm()
     local cases = 0
-    for _, ending in ipairs({ "early loss", "natural loss", "full mana" }) do
+    for _, ending in ipairs({ "early loss", "natural loss", "power update" }) do
         for _, gap in ipairs({ "visible", "hidden", "absent" }) do
             for _, delay in ipairs({ 0, 0.5, 1, 2 }) do
-                if ending == "full mana" or gap == "visible" then
+                if ending == "power update" or gap == "visible" then
                     local label = table.concat({ ending, gap, delay }, ", ")
                     local w = new()
                     w.auras = { w:drink(1, 2) }
@@ -32,8 +32,9 @@ local function rearm()
                     w:buffs(w:drink(1, 2))
                     check("W01", label .. " first Hold", #w.chat == 1 and w.chat[1] == hold)
                     w:nextFrame()
-                    if ending == "full mana" then
+                    if ending == "power update" then
                         w:power(100)
+                        check("W03", label .. " a power update cannot finish a live drink", #w.chat == 1)
                         w:power(25)
                         if gap == "hidden" then
                             w.secretIndex = 1
@@ -53,8 +54,7 @@ local function rearm()
                         check("W02", label .. " fresh Hold after delivered Done",
                             #w.chat == 3 and w.chat[2] == done and w.chat[3] == hold and w.chatSentAt[3] == w.now)
                     else
-                        check("W02", label .. " refill closes the break until a readable gap",
-                            #w.chat == 2 and w.chat[2] == done)
+                        check("W02", label .. " the break continues until a readable gap", #w.chat == 1)
                     end
                     local expected = #w.chat
                     w:buffs(w:drink(3))
@@ -63,7 +63,7 @@ local function rearm()
                     w:power(100)
                     endBreak(w)
                     w:advance(10)
-                    local finishCount = cleared and expected + 1 or expected
+                    local finishCount = expected + 1
                     check("W03", label .. " terminal Done", #w.chat == finishCount and w.chat[finishCount] == done)
                     cases = cases + 1
                 end
@@ -141,7 +141,7 @@ end
 
 local function deferred()
     local cases = 0
-    for _, reason in ipairs({ "full", "move", "dead", "combat", "early loss" }) do
+    for _, reason in ipairs({ "power update", "move", "dead", "combat", "early loss" }) do
         for _, gate in ipairs({ "lock", "route", "zone", "ready" }) do
             for _, roundTrip in ipairs({ false, true }) do
                 local w = new()
@@ -153,7 +153,7 @@ local function deferred()
                 end
                 close(w)
                 if gate == "ready" then w:set("ready", false) end
-                if reason == "full" then w:power(100) end
+                if reason == "power update" then w:power(100) end
                 if reason == "move" then w:event("PLAYER_STARTED_MOVING") end
                 if reason == "dead" then w:event("PLAYER_DEAD") end
                 if reason == "combat" then
@@ -537,7 +537,7 @@ end
 
 local checks = 0
 local expectedChecks = {
-    W01 = 60, W02 = 26, W03 = 74, W04 = 121, W05 = 104, W06 = 96,
+    W01 = 60, W02 = 26, W03 = 86, W04 = 121, W05 = 104, W06 = 96,
     W07 = 8, W08 = 24, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
