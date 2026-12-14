@@ -102,7 +102,7 @@ end
 
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
-    container:Add(0, L.automaticHeal)
+    container:Add(0, L.noHeal)
     local book = C_SpellBook
     local bank = Enum.SpellBookSpellBank.Player
     local spell = Enum.SpellBookItemType.Spell

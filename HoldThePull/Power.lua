@@ -22,36 +22,22 @@ local function resource(kind)
     if ok then return current, maximum, noManaPool end
 end
 
-local ranks = addon.spellRanks
-local classHeals = {
-    PRIEST = { ranks[2060], ranks[2054], ranks[2050] }, -- Greater Heal, Heal, Lesser Heal
-    DRUID = { ranks[5185] }, -- Healing Touch
-    PALADIN = { ranks[635] }, -- Holy Light
-    SHAMAN = { ranks[331] }, -- Healing Wave
-}
-local defaults, watched, monitor, warned
+local healerClasses = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true }
+local eligible, watched, monitor, warned
 local elapsed = 0
 
 local function canWatch()
-    return defaults ~= nil
-end
-
-local function highestKnown(ids)
-    -- Forever's deprecated IsPlayerSpell wrapper is optional.
-    local knows = IsPlayerSpell or C_SpellBook.IsSpellKnown
-    for _, id in ipairs(ids) do
-        local known = knows(id)
-        if not isSecret(known) and known == true then return id end
-    end
+    return eligible == true
 end
 
 local function resolveHeal()
     local db = HoldThePullDB
-    if not defaults or not db.enabled or not db.announceOutOfMana then return end
-    if db.heal ~= 0 then return highestKnown(ranks[db.heal] or { db.heal }) end
-    for _, ids in ipairs(defaults) do
-        local id = highestKnown(ids)
-        if id then return id end
+    if not eligible or not db.enabled or not db.announceOutOfMana or db.heal == 0 then return end
+    -- Forever's deprecated IsPlayerSpell wrapper is optional.
+    local knows = IsPlayerSpell or C_SpellBook.IsSpellKnown
+    for _, id in ipairs(addon.spellRanks[db.heal] or { db.heal }) do
+        local known = knows(id)
+        if not isSecret(known) and known == true then return id end
     end
 end
 
@@ -89,8 +75,8 @@ end
 local function login(frame)
     local _, class = UnitClass("player")
     if isSecret(class) then return end
-    defaults = classHeals[class]
-    if not defaults then return end
+    eligible = healerClasses[class]
+    if not eligible then return end
     frame:RegisterEvent("SPELLS_CHANGED")
     frame:RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE")
     addon.registerOptionalEvent(frame, "LEARNED_SPELL_IN_TAB")
