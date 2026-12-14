@@ -14,6 +14,7 @@ local function load()
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
     db.chatTime, db.bannerCountdown = nil, nil
+    if db.manaPercent == 0 then db.drinks = false end
     db.manaPercent, db.needMana = nil, nil
     db.fortitude = nil
     if type(db.sound) == "boolean" then
