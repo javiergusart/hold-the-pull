@@ -83,6 +83,7 @@ local function restrictionAllows(method)
     return ok and not isSecret(state) and state == 0
 end
 
+local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
 local manaSent, pendingMana
 
 local function rearmMana()
@@ -92,7 +93,7 @@ end
 local function sendMana(combat, pending)
     local channel = group.route()
     if not channel or channel == "LOCAL" or not group.textEnabled(channel)
-        or not group.zoneEnabled(group.zone()) then return end
+        or not HoldThePullDB[manaZones[group.zone()]] then return end
     local spell = addon.power.shortSpell()
     if not spell then return end
     if pending and (channel ~= pending.channel or channelGroup(channel) ~= pending.audience
