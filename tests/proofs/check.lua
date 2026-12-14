@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 321, S2 = 5576,
+    S1 = 322, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
@@ -118,7 +118,10 @@ prove("S1 saved settings shape and defaults", function(check)
     settings.load()
     db = api.HoldThePullDB
     check(db.watchedSpell == "Renew" and db.heal == nil and db.announceOutOfMana == true,
-        "loading a saved name preserves the opt-in")
+        "loading a saved name preserves Highest Rank and the opt-in")
+    api.HoldThePullDB = { watchedSpell = "2061" }
+    settings.load()
+    check(api.HoldThePullDB.watchedSpell == "2061", "an exact rank keeps its spell ID as a string")
 end)
 
 prove("S2 chat normalization and size", function(check)

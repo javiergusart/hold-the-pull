@@ -44,8 +44,8 @@ local function setSpellBook(world, items)
     function book.GetSpellBookItemInfo(slot, bank)
         assert(bank == api.Enum.SpellBookSpellBank.Player)
         local item = items[slot]
-        return { spellID = item.spellID, name = item.name, isPassive = item.isPassive == true,
-            itemType = item.itemType or api.Enum.SpellBookItemType.Spell }
+        return { spellID = item.spellID, name = item.name, subName = item.subName,
+            isPassive = item.isPassive == true, itemType = item.itemType or api.Enum.SpellBookItemType.Spell }
     end
     function book.IsSpellBookItemLowRank(slot, bank)
         assert(bank == api.Enum.SpellBookSpellBank.Player)
