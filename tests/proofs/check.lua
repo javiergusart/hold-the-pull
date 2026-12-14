@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 317, S2 = 5576,
+    S1 = 318, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
@@ -50,7 +50,7 @@ end
 
 local booleanDefaults = {
     enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
-    announceOutOfMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
+    announceOutOfMana = true, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showOwnBanner = true, showBanners = true, sound = true, dungeons = true, raids = true,
     openWorld = true, tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
@@ -58,14 +58,9 @@ local booleanDefaults = {
 }
 
 prove("S1 saved settings shape and defaults", function(check)
-    local w = client.new({ needMana = true, heal = "" }, function(world)
-        world.api.C_Spell.GetSpellName = function() return "Flash Heal" end
-        world.api.C_Spell.GetSpellInfo = function(spell)
-            if spell == "Flash Heal" then return { spellID = 2061 } end
-        end
-    end)
+    local w = client.new({ needMana = true, heal = "" })
     local settings, api = w.addon.settings, w.api
-    check(api.HoldThePullDB.heal == 0, "an empty legacy selection stays empty")
+    check(api.HoldThePullDB.heal == 0, "an empty legacy selection uses Automatic")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
@@ -90,7 +85,7 @@ prove("S1 saved settings shape and defaults", function(check)
         api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }
         settings.load()
         check(api.HoldThePullDB.onlyGrouped == nil)
-        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
+        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == true)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
@@ -106,6 +101,9 @@ prove("S1 saved settings shape and defaults", function(check)
     settings.load()
     check(api.HoldThePullDB.heal == 2061)
     check(api.HoldThePullDB.outOfManaMessage == "Need mana.")
+    api.HoldThePullDB = { heal = "2061" }
+    settings.load()
+    check(api.HoldThePullDB.heal == 2061, "a numeric string becomes a spell ID")
 end)
 
 prove("S2 chat normalization and size", function(check)

@@ -212,7 +212,7 @@ local function boot(db, reload, locked)
             if spell == "Flash Heal" then return { spellID = 2061 } end
         end
     end)
-    assert(db.heal == 2061 and db.food == nil and db.foodCounts == nil)
+    assert(db.heal == 0 and db.food == nil and db.foodCounts == nil)
     assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
     assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
         and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
