@@ -117,7 +117,8 @@ enUS.sections = {
     { name = "Tank & Healer Marks",
         { "tankHealerMarks", false, "Enable", function()
             local db = HoldThePullDB
-            return ("On raid-style party frames, click %s for tanks or %s for healers. Existing marks stay in place.")
+            return ("On raid-style party frames, left-click %s for tanks or %s for healers."
+                .. " This replaces any existing mark on that player.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
