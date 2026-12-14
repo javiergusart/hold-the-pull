@@ -150,9 +150,7 @@ local function checkRefill(i, draw, localized)
     w:buffs(food, drink)
     expect(w.chat, hold)
     w:nextFrame()
-    if i > 24 then
-        if firstBar == "health" then w:set("foods", false) else w:set("manaPercent", 0) end
-    end
+    if i > 24 then w:set(firstBar == "health" and "foods" or "drinks", false) end
     first(w, 100)
     update(w)
     expect(w.chat, hold)
@@ -227,7 +225,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         w:nextFrame()
         w.locked = true
         w:buffs()
-        w:power(60 + draw(39))
+        w:set("drinks", false)
     end
     w:buffs(w:drink(id + 1, expires))
     w.locked = natural and boundary == "reload"
