@@ -92,15 +92,15 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 | Use In (Breaks and Banners) | **Dungeons** | On | Allows break alerts and banners in dungeons. |
 | Use In (Breaks and Banners) | **Raids** | On | Allows break alerts and banners in raid instances. |
 | Use In (Breaks and Banners) | **World** | On | Allows break alerts and banners outside instances. |
-| Use In (Breaks and Banners) | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
-| Use In (Breaks and Banners) | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
-| Use In (Breaks and Banners) | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
+| Break Announcements | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
+| Break Announcements | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
+| Break Announcements | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
 | Out of Mana | **Enable** | Off | Announces a failed cast when you lack mana. |
 | Out of Mana | **Mana Check Spell** | Any Spell | Optionally checks a particular spell and rank too. |
 | Use In (Out of Mana) | **Dungeons** | On | Allows mana alerts in dungeons. |
 | Use In (Out of Mana) | **Raids** | Off | Allows mana alerts in raid instances. |
 | Use In (Out of Mana) | **World** | On | Allows mana alerts outside instances. |
-| Use In (Out of Mana) | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
+| Out of Mana | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
 | Banners | **Send Banner to Group** | On | Shows your banner to groupmates who use the addon. |
 | Banners | **Show My Own Banner** | On | Shows your own break banner in a regular party when sending banners. |
 | Banners | **Play Sound for My Banner** | On | Plays a sound for your own banner and the preview. |
@@ -111,11 +111,12 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 | Use In (Thank Buffers) | **Dungeons** | On | Allows thanks in dungeons. |
 | Use In (Thank Buffers) | **Raids** | On | Allows thanks in raid instances. |
 | Use In (Thank Buffers) | **World** | On | Allows thanks outside instances. |
-| Tank & Healer Marks | **Enable** | Off | Adds clickable marks to assigned roles on raid-style party frames. |
+| Tank & Healer Marks | **Enable** | Off | Shows a clickable icon for every assigned tank and healer on visible raid-style party frames. |
 | Tank & Healer Marks | **Tank Marker** | Square | Chooses the tank icon. |
 | Tank & Healer Marks | **Healer Marker** | Triangle | Chooses the healer icon. |
-| Tank & Healer Marks | **Keep Icons Showing** | Off | Keeps clicked icons visible without the glow. |
-| Tank & Healer Marks | **Show Icons on Raid Frames** | Off | Shows role icons in raids without placing marks. |
+| Tank & Healer Marks | **Keep Icons Showing** | Off | Keeps party icons visible after you left-click them outside combat. |
+| Tank & Healer Marks | **Show Icons on Raid Frames** | Off | Shows an icon for every assigned tank and healer in a raid. Clicking it does nothing. |
+| Tank & Healer Marks | **Bring Back Hidden Icons** | Button | Restores hidden party icons outside combat. |
 | Access | **Show Minimap Button** | On | Shows the button on the minimap. |
 | Access | **Show in Addon Compartment** | On | Adds a shortcut to the numbered menu beside the minimap. |
 
