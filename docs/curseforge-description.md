@@ -41,6 +41,15 @@ Press Enter to save. Outside combat, **Reset** restores that line's default.
 
 When you update, chat lines that match an old default switch to the new wording.
 
+## Tank & Healer Marks
+
+This option starts off. Turn it on to see an icon for every assigned tank and healer on visible raid-style party frames. Tanks get a square and healers get a triangle. You can change both icons in Settings.
+
+- Left-click an icon to ask the game to mark that player, even during a fight. The new mark replaces a different one. Outside combat, the icon disappears after you click unless **Keep Icons Showing** is on.
+- Outside combat, right-click an icon and choose **Hide this icon** or **Hide all icons**. Icons you hide this way stay hidden until you leave the group completely, even if someone else leaves or changes roles.
+- Type `/htp marks` outside combat to hide or show all party icons. During a fight, the command does nothing and won't run later. To restore hidden icons, click **Bring Back Hidden Icons** in Settings.
+- Turn on **Show Icons on Raid Frames** to see an icon for every assigned tank and healer in a raid. These icons are for display only. Clicking them does nothing.
+
 ## Shortcuts and extras
 
 ![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/2ce0fb49a3d3b9a0de70a68fa0ba5a8c5d597099/docs/images/hold-the-pull-settings.png)
@@ -50,7 +59,6 @@ When you update, chat lines that match an old default switch to the new wording.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
 - **What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
 - **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. **Use In (Thank Buffers)** starts on for dungeons, raids and the world. Thanks stay off in battlegrounds.
-- **Tank & Healer Marks** starts off. Click the assigned tank's square or healer's triangle on raid-style party frames to mark an unmarked player. You can change both icons. **Keep Icons Showing** leaves them available after a click. **Show Icons on Raid Frames** adds display-only icons.
 
 ## Get started
 
@@ -65,6 +73,8 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's “Not enough mana” message. It can't estimate how long a drink will take.
 
 Combat can hide your food and drink buffs, so Interrupted goes out as the fight starts. If a boss blocks chat, the addon skips Interrupted. A mana alert can still go out after combat. With Any Spell it goes out once. With a chosen spell you must still lack mana for it.
+
+Forever lets you click a party icon during combat because the addon sets up the button before the fight. Hold the Pull can't show, hide or move those buttons during combat. If someone changes roles, the icons update after the fight.
 
 ## What's new
 
