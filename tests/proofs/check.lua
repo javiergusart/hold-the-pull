@@ -4,8 +4,8 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1105, S2 = 5576,
-    P1 = 38439, P2 = 492,
+    S1 = 304, S2 = 5576,
+    P1 = 96, P2 = 492,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -66,7 +66,7 @@ prove("S1 saved settings shape and defaults", function(check)
         local db = api.HoldThePullDB
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
         check(db.onlyGrouped == nil)
-        check(db.heal == 0 and db.manaPercent == 60 and db.message == client.hold)
+        check(db.heal == 0 and db.message == client.hold)
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
     for key, default in pairs(booleanDefaults) do
@@ -86,25 +86,17 @@ prove("S1 saved settings shape and defaults", function(check)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
-        api.HoldThePullDB = { manaPercent = value(input), heal = 0 / 0,
+        api.HoldThePullDB = { heal = 0 / 0,
             minimap = { hide = 0, minimapPos = value(input), showInCompartment = false } }
         settings.load()
         local db = api.HoldThePullDB
-        check(db.manaPercent == 60 and db.heal == 0 and db.minimap.hide == false)
+        check(db.heal == 0 and db.minimap.hide == false)
         check(db.minimap.showInCompartment == nil and db.minimap.minimapPos ==
             ((input == -1 or input == 101) and input or nil))
     end
-    for quarter = 0, 400 do
-        local mana = quarter / 4
-        api.HoldThePullDB = { manaPercent = mana, heal = 2061 }
-        settings.load()
-        local db = api.HoldThePullDB
-        check(db.manaPercent >= 0 and db.manaPercent <= 100 and db.manaPercent % 5 == 0
-            and db.manaPercent - mana > -2.5 and db.manaPercent - mana <= 2.5 and db.heal == 2061)
-        local normalized = db.manaPercent
-        settings.load()
-        check(db.manaPercent == normalized)
-    end
+    api.HoldThePullDB = { heal = 2061 }
+    settings.load()
+    check(api.HoldThePullDB.heal == 2061)
 end)
 
 prove("S2 chat normalization and size", function(check)
@@ -155,52 +147,20 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("P1 strict mana threshold and heal gate", function(check)
+prove("P1 Key Heal drink eligibility", function(check)
     local w = client.new()
     local power, db = w.addon.power, w.api.HoldThePullDB
-    for _, maximum in ipairs({ 1, 5, 100, 137 }) do
-        for current = 0, maximum do
-            local admitted = false
-            for limit = 0, 100 do
-                db.manaPercent = limit
-                local expected = current < math.ceil(maximum * limit / 100)
-                local result = power.allowsDrink(current, maximum)
-                check(result == expected and (not admitted or result), "increasing limits")
-                admitted = result
-            end
-        end
-    end
-    for _, maximum in ipairs({ 1e-300, 1e308 }) do
-        db.manaPercent = 50
-        for _, fraction in ipairs({ 0, 0.25, 0.5, 0.75, 1 }) do
-            check(power.allowsDrink(maximum * fraction, maximum) == (fraction < 0.5), "finite ratio")
-        end
-    end
-    db.manaPercent = 30
-    check(power.allowsDrink(2702159776422297, 9007199254740991), "adjacent below-cutoff mana")
-    check(not power.allowsDrink(2702159776422298, 9007199254740991), "adjacent above-cutoff mana")
-    for offset = 0, 64 do
-        local maximum = 2 ^ 53 - offset
-        local hundreds, units = math.floor(maximum / 100), maximum % 100
-        for limit = 1, 100 do
-            db.manaPercent = limit
-            local cutoff = hundreds * limit + math.ceil(units * limit / 100)
-            check(power.allowsDrink(cutoff - 1, maximum), "rounded product just below the cutoff")
-            check(not power.allowsDrink(cutoff, maximum), "first integer at or above the cutoff")
-        end
-    end
-    cases({ { 0, 59, 60, 100, absent }, booleans, { absent, 0, 2061, "Heal", " ", secret }, unreadable },
-        function(current, needMana, spell, result)
-            db.manaPercent, db.needMana, db.heal = 60, needMana, value(spell)
+    cases({ booleans, { absent, 0, 2061, "Heal", " ", secret }, unreadable },
+        function(needMana, spell, insufficientPower)
+            db.needMana, db.heal = needMana, value(spell)
             local calls = 0
             w.api.C_Spell.IsSpellUsable = function()
                 calls = calls + 1
-                return false, value(result)
+                return false, value(insufficientPower)
             end
-            local threshold = current == absent or current < 60
-            local consult = threshold and needMana and (spell == 2061 or spell == "Heal")
-            local expected = threshold and (not needMana or consult and result == true)
-            check(power.allowsDrink(value(current), 100) == expected)
+            local consult = needMana and (spell == 2061 or spell == "Heal")
+            local expected = not needMana or (consult and insufficientPower == true)
+            check(power.allowsDrink() == expected)
             check(calls == (consult and 1 or 0))
         end)
 end)

@@ -213,7 +213,7 @@ local function boot(db, reload, locked)
             if spell == "Flash Heal" then return { spellID = 2061 } end
         end
     end)
-    assert(db.heal == 2061 and db.manaPercent == 60 and db.food == nil and db.foodCounts == nil)
+    assert(db.heal == 2061 and db.food == nil and db.foodCounts == nil)
     assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
     assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
         and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
@@ -225,7 +225,7 @@ local function migration(row, reload, first, second)
     local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
         midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
         midDrinkBannerChannels = { PARTY = mode == "marker" }, partyChat = mode ~= "marker",
-        heal = " Flash Heal ", food = 1, foodCounts = 2, manaPercent = 59,
+        heal = " Flash Heal ", food = 1, foodCounts = 2,
         minimap = { hide = true, minimapPos = 42, showInCompartment = false },
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
     local locked, pending = true, reload and receipt
