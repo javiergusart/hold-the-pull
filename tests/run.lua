@@ -4128,6 +4128,40 @@ test("party marks stay hidden when a member leaves and return after leaving and 
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
+test("party marks toggle with /htp marks and return with Show in Settings", function()
+    local w, icons = markedParty()
+    local slash = w.api.SlashCmdList.HTP
+    slash("marks")
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    slash("marks")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+    icons.party2:Click("RightButton")
+    w.menu["Hide all icons"]()
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    settings.findRow(w.option, "Bring Back Hidden Icons").buttonClick()
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+end)
+
+test("party marks tell players to enable the feature before using /htp marks", function()
+    local w = new()
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, "[HoldThePull] Turn on Tank & Healer Marks in settings first.")
+end)
+
+test("party marks ignore right clicks and /htp marks in combat but apply role changes afterward", function()
+    local w, icons = markedParty()
+    setCombat(w, true)
+    icons.party1:Click("RightButton")
+    assert(not w.menu)
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, "[HoldThePull] Wait until combat ends, then try again.")
+    w.roles.party2 = "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+    setCombat(w, false)
+    assert(icons.player.shown and icons.party1.shown and not icons.party2.shown)
+end)
+
 test("party marks use the assigned role of each party token", function()
     local w = new()
     local roles = { player = "HEALER", party1 = "TANK", party2 = "NONE", party3 = "TANK", party4 = "HEALER" }
@@ -4183,4 +4217,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 280)
+report("Settings and messaging scenarios", 283)
