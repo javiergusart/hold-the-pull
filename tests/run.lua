@@ -1700,11 +1700,12 @@ end)
 
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
-local function manaWorld(db, items, class)
+local function manaWorld(db, items, class, reloading)
     items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
         local result, checked = affordable
+        w.reloading = reloading
         w.api.UnitClass = function() return class, class:upper() end
         client.setSpellBook(w, items)
         w.api.C_Spell.IsSpellUsable = function(id)
@@ -1740,11 +1741,30 @@ test("out of mana posts once until a level 1 priest can afford Lesser Heal again
     expect(w.chat, line, line)
 end)
 
+local frostboltThroughRank2 = {
+    { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25, lowRank = true },
+    { spellID = 205, name = "Frostbolt", subName = "Rank 2", cost = 35 },
+}
+local frostboltThroughRank3 = {
+    { spellID = 837, name = "Frostbolt", subName = "Rank 3", cost = 50 },
+    { spellID = 205, name = "Frostbolt", subName = "Rank 2", cost = 35, lowRank = true },
+    { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25, lowRank = true },
+}
+
+test("out of mana maps old spell names and legacy rank IDs to Highest Rank", function()
+    for _, db in ipairs({ { watchedSpell = "Frostbolt" }, { heal = "Frostbolt" }, { heal = 116 }, { heal = "116" } }) do
+        db.announceOutOfMana = true
+        local w = manaWorld(db, frostboltThroughRank2, "Mage")
+        local highest = settings.findRow(w.option, "Spell to Watch").choices()[2]
+        assert(highest.label == "Frostbolt (Highest Rank)" and highest.id == "Frostbolt")
+        assert(w.option.settings.watchedSpell:GetValue() == highest.id)
+        assert(w.api.HoldThePullDB.watchedSpell == highest.id and w.api.HoldThePullDB.heal == nil)
+        w:checkSpell(affordable, 205)
+    end
+end)
+
 test("out of mana tracks the mage's Frostbolt choice when a higher rank is learned", function()
-    local w = manaWorld(nil, {
-        { spellID = 116, name = "Frostbolt", cost = 25, lowRank = true },
-        { spellID = 205, name = "Frostbolt", cost = 35 },
-    }, "Mage")
+    local w = manaWorld(nil, frostboltThroughRank2, "Mage")
     w:set("announceOutOfMana", true)
     assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
@@ -1752,15 +1772,48 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
     w:set("watchedSpell", choice.id)
     w:checkSpell(affordable, 205)
-    client.setSpellBook(w, {
-        { spellID = 837, name = "Frostbolt", cost = 50 },
-        { spellID = 205, name = "Frostbolt", cost = 35, lowRank = true },
-        { spellID = 116, name = "Frostbolt", cost = 25, lowRank = true },
-    })
+    client.setSpellBook(w, frostboltThroughRank3)
     w:event("SPELLS_CHANGED")
     w:checkSpell(insufficientMana, 837)
     expect(w.chat, "PARTY " .. outOfMana)
     assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
+end)
+
+test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", function()
+    local w = manaWorld({ announceOutOfMana = true }, frostboltThroughRank2, "Mage")
+    local choice = settings.findRow(w.option, "Spell to Watch").choices()[4]
+    assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
+    w:set("watchedSpell", choice.id)
+    assert(w.api.HoldThePullDB.watchedSpell == "205")
+    w:checkSpell(affordable, 205)
+    client.setSpellBook(w, frostboltThroughRank3)
+    w:event("SPELLS_CHANGED")
+    w:checkSpell(affordable, 205)
+    w:event("PLAYER_LOGOUT")
+    w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true)
+    assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullDB.watchedSpell == "205")
+    w:checkSpell(affordable, 205)
+end)
+
+test("out of mana posts once per shortage for Frostbolt Rank 2 even with Rank 3 learned", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, frostboltThroughRank3, "Mage")
+    local line = "PARTY " .. outOfMana
+    w:checkSpell(insufficientMana, 205)
+    expect(w.chat, line)
+    w:checkSpell(insufficientMana, 205)
+    expect(w.chat, line)
+    w:checkSpell(affordable, 205)
+    expect(w.chat, line)
+    w:checkSpell(insufficientMana, 205)
+    expect(w.chat, line, line)
+end)
+
+test("out of mana stays silent when only a lower rank of the selected spell is learned", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, {
+        { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
+    }, "Mage")
+    assert(w:checkSpell(insufficientMana) == nil)
+    expect(w.chat)
 end)
 
 test("out of mana retries empty login costs after two seconds without a spell change", function()
@@ -3961,4 +4014,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 267)
+report("Settings and messaging scenarios", 271)
