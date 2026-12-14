@@ -4111,6 +4111,7 @@ local function markedParty()
             end,
             Show = function(self) self.shown = true end,
             Hide = function(self) self.shown = false end,
+            IsShown = function(self) return self.shown end,
             SetAttribute = function(_, key, value) attributes[key] = value end,
             GetAttribute = function(_, key) return attributes[key] end,
         }
@@ -4163,12 +4164,31 @@ test("party marks toggle with /htp marks and return with Show in Settings", func
     assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
     settings.findRow(w.option, "Bring Back Hidden Icons").buttonClick()
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+    icons.player:Click("LeftButton")
+    for _, icon in ipairs({ icons.party1, icons.party2 }) do
+        icon:Click("RightButton")
+        w.menu["Hide this icon"]()
+    end
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    slash("marks")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
 test("party marks tell players to enable the feature before using /htp marks", function()
     local w = new()
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, "[HoldThePull] Turn on Tank & Healer Marks in settings first.")
+    expect(w.printed, "[HoldThePull] Turn on Hold the Pull and Tank & Healer Marks in Settings first.")
+    local party, icons = markedParty()
+    party:set("enabled", false)
+    party.api.SlashCmdList.HTP("marks")
+    expect(party.printed, "[HoldThePull] Turn on Hold the Pull in Settings first.")
+    party.group = nil
+    party:set("enabled", true)
+    party.api.SlashCmdList.HTP("marks")
+    assert(party.printed[2] == "[HoldThePull] Join a party to show or hide tank and healer icons.")
+    party.group = "PARTY"
+    party:event("GROUP_ROSTER_UPDATE")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
 test("party marks ignore right clicks and /htp marks in combat but apply role changes afterward", function()

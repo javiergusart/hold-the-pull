@@ -165,8 +165,13 @@ end
 
 local function toggle()
     if addon.access.inCombat() then return addon.strings.localMessage(L.marksCombat) end
+    if not HoldThePullDB.enabled then return addon.strings.localMessage(L.addonDisabled) end
     if not HoldThePullDB.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
-    if hideAll then restore() else hideAllIcons() end
+    if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
+    for _, button in pairs(buttons) do
+        if button:IsShown() then return hideAllIcons() end
+    end
+    restore()
 end
 
 addon.partyMarks = {
