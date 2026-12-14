@@ -61,7 +61,7 @@ enUS.sections = {
             "Tell your group when combat interrupts your break." },
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "Tell your group when a cast fails for lack of mana and you can't afford the selected spell." },
-        { "watchedSpell", "", "Spell",
+        { "watchedSpell", "", "Mana Check Spell",
             "Choose a spell and rank for the mana alert." },
     },
     { name = "Chat",
