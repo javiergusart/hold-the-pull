@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 372, S2 = 5576,
+    S1 = 372, S2 = 5576, S3 = 180,
     E1 = 330,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -184,6 +184,32 @@ prove("S2 chat normalization and size", function(check)
         w.api.HoldThePullDB.message = value(input)
         settings.load()
         check(w.api.HoldThePullDB.message == client.hold)
+    end
+end)
+
+prove("S3 upgrades preserve drinking and independent mana locations", function(check)
+    local w = client.new()
+    local choice = { absent, false, true }
+    local function reloadTwice(db, verify)
+        w.api.HoldThePullDB = db
+        for _ = 1, 2 do
+            w.addon.settings.load()
+            verify(w.api.HoldThePullDB)
+        end
+    end
+    cases({ choice, { absent, 0, 75 } }, function(drinks, percent)
+        reloadTwice({ drinks = value(drinks), manaPercent = value(percent) }, function(db)
+            check(db.manaPercent == nil and db.drinks == (drinks ~= false and percent ~= 0), "drink threshold")
+        end)
+    end)
+    local zones = { dungeons = "manaDungeons", openWorld = "manaOpenWorld", raids = "manaRaids" }
+    for zone, key in pairs(zones) do
+        cases({ choice, choice, choice }, function(enabled, shared, saved)
+            local expected = value(saved)
+            if saved == absent then expected = shared ~= false and (zone ~= "raids" or enabled == true) end
+            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared), [key] = value(saved) },
+                function(db) check(db[key] == expected and db[zone] == (shared ~= false), key) end)
+        end)
     end
 end)
 

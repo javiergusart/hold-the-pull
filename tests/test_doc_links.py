@@ -31,7 +31,19 @@ class DocumentationLinks(unittest.TestCase):
         self.assertIn("Hold the pull, eating/drinking.", instructions)
         self.assertIn("Done eating/drinking, ready.", instructions)
         self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertIn("Out of mana, need a drink.", instructions)
         self.assertEqual(instructions, published)
+
+    def test_forever_player_summary_matches_the_store(self):
+        heading = "### What Hold the Pull can and can't do in Forever\n"
+
+        def summary(path):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            return text.split(heading, 1)[1].split("\n##", 1)[0].strip()
+
+        player_text = summary("README.md")
+        self.assertTrue(player_text)
+        self.assertEqual(player_text, summary("docs/curseforge-description.md"))
 
     def test_break_wording(self):
         for path in ("HoldThePull/Strings.lua", "README.md", "docs/curseforge-description.md"):
