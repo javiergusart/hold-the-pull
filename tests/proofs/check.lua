@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 339, S2 = 5576,
+    S1 = 374, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192, C8 = 120,
@@ -53,6 +53,7 @@ local booleanDefaults = {
     announceInterrupted = true, announceOutOfMana = false, partyChat = true, raidChat = true, sendBanner = true,
     showOwnBanner = true, ownBannerSound = true, showBanners = true, otherBannerSound = true,
     dungeons = true, raids = true, openWorld = true,
+    manaDungeons = true, manaRaids = false, manaOpenWorld = true,
     tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
     thankDungeons = true, thankRaids = true, thankOpenWorld = true,
@@ -64,7 +65,7 @@ prove("S1 saved settings shape and defaults", function(check)
     check(not w.option.settings.raidWarning, "the old raid warning switch stays hidden")
     check(w.option.settings.keepMarkIcons:GetValue() == true, "keep the saved mark icon preference")
     check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil,
-        "an empty legacy selection uses None Selected")
+        "an empty legacy selection uses Any Spell")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
@@ -103,6 +104,12 @@ prove("S1 saved settings shape and defaults", function(check)
         check(api.HoldThePullDB.onlyGrouped == nil)
         check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
     end
+    for _, percent in ipairs({ 0, 60 }) do
+        api.HoldThePullDB = { drinks = true, manaPercent = percent }
+        settings.load()
+        local db = api.HoldThePullDB
+        check(db.manaPercent == nil and db.drinks == (percent > 0), "legacy mana threshold " .. percent)
+    end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
         api.HoldThePullDB = { minimap = { hide = 0, minimapPos = value(input), showInCompartment = false } }
@@ -114,7 +121,7 @@ prove("S1 saved settings shape and defaults", function(check)
     end
     api.HoldThePullDB = { heal = 0 }
     settings.load()
-    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil, "no Key Heal selected")
+    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil, "legacy zero selects Any Spell")
     api.HoldThePullDB = { announceOutOfMana = true, heal = 2061, outOfManaMessage = "Need mana." }
     settings.load()
     local db = api.HoldThePullDB
