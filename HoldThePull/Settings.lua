@@ -23,6 +23,9 @@ local function load()
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
     end
+    if db.manaDungeons == nil then db.manaDungeons = db.dungeons end
+    if db.manaOpenWorld == nil then db.manaOpenWorld = db.openWorld end
+    if db.manaRaids == nil and db.announceOutOfMana == true then db.manaRaids = db.raids ~= false end
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
@@ -181,7 +184,7 @@ local function linkControls(rows)
     rows.announceOutOfMana:SetParentInitializer(rows.enabled, function()
         return registered.enabled:GetValue() and addon.power.canWatch()
     end)
-    link("announceOutOfMana", { "watchedSpell", "outOfManaMessage" })
+    link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld", "outOfManaMessage" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
