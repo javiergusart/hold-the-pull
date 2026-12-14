@@ -1064,9 +1064,9 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             end
             local chatSetting = destination == "PARTY" and "partyChat" or "raidChat"
             sender:set(chatSetting, chatEnabled)
+            if chatEnabled then sender.addonRestricted = true end
             client.setCombat(sender, true)
             client.setCombat(peer, true)
-            if chatEnabled then sender.addonRestricted = true end
             sender:buffs()
             sender:event("PLAYER_STARTED_MOVING")
             if chatEnabled then
