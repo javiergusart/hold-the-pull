@@ -756,6 +756,24 @@ test("upgrading clears both retired time settings", function()
     end
 end)
 
+test("v1.2.2 with a zero mana threshold keeps drink announcements off", function()
+    local w = new({ lastSeenVersion = "1.2.2", drinks = true, manaPercent = 0 })
+    assert(w.api.HoldThePullDB.manaPercent == nil and w.option.settings.drinks:GetValue() == false)
+    w:buffs(w:drink())
+    expect(w.chat)
+end)
+
+test("out of mana inherits missing zones and keeps raids off without a previous opt-in", function()
+    for _, enabled in ipairs({ false, true }) do
+        local w = new({ announceOutOfMana = enabled, dungeons = false, raids = true, openWorld = false })
+        local db = w.api.HoldThePullDB
+        assert(db.manaDungeons == false and db.manaRaids == enabled and db.manaOpenWorld == false)
+    end
+    local db = new({ announceOutOfMana = true, dungeons = true, raids = true, openWorld = false,
+        manaDungeons = false, manaRaids = false }).api.HoldThePullDB
+    assert(db.manaDungeons == false and db.manaRaids == false and db.manaOpenWorld == false)
+end)
+
 test("upgrading clears the retired Fortitude setting on load and reload", function()
     for _, fortitude in ipairs({ false, true }) do
         for _, thankBuffers in ipairs({ false, true }) do
@@ -1229,6 +1247,8 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
                 assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
             elseif key == "ownBannerSound" or key == "otherBannerSound" then
                 assert(setting:GetValue() == saved.sound, key)
+            elseif key == "manaDungeons" or key == "manaOpenWorld" then
+                assert(setting:GetValue() == false, key)
             elseif saved[key] == nil then
                 assert(setting:GetValue() == setting.default, key)
             else
@@ -2078,8 +2098,25 @@ test("the retired Key Heal filter no longer blocks drink announcements", functio
     expect(w.chat, "PARTY " .. hold)
 end)
 
-local zoneCases = { { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
-    { "none", "openWorld", "PARTY" } }
+local zoneCases = {
+    { "party", "dungeons", "PARTY", "manaDungeons" },
+    { "raid", "raids", "RAID", "manaRaids" },
+    { "none", "openWorld", "PARTY", "manaOpenWorld" },
+}
+
+test("out of mana uses its own zones independently of break announcements", function()
+    for _, row in ipairs(zoneCases) do
+        local zone, toggle, channel, manaToggle = unpack(row)
+        local w = manaWorld({ announceOutOfMana = true, [toggle] = true, [manaToggle] = false })
+        w.zone, w.group = zone, channel
+        w:manaError(affordable)
+        expect(w.chat)
+        w:set(toggle, false)
+        w:set(manaToggle, true)
+        w:manaError(affordable)
+        expect(w.chat, channel .. " " .. outOfMana)
+    end
+end)
 
 test("the zone toggles control Hold and PvP is always quiet", function()
     for _, row in ipairs(zoneCases) do
@@ -4074,4 +4111,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 275)
+report("Settings and messaging scenarios", 278)
