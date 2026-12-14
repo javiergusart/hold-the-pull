@@ -64,10 +64,7 @@ end
 
 local function changed(key)
     if key == "watchedSpell" then HoldThePullDB.heal = nil end
-    if key == "enabled" or key == "announceOutOfMana" or key == "watchedSpell" then
-        addon.power.updateMonitor()
-        if key ~= "enabled" then return end
-    end
+    if key == "announceOutOfMana" or key == "watchedSpell" then return end
     if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
         addon.partyMarks.update()
         return

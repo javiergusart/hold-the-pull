@@ -59,7 +59,6 @@ local function scan()
     local legacyName, checkedCosts
     spells, legacyName, checkedCosts = readBook(HoldThePullDB.heal)
     if legacyName then addon.settings.set("watchedSpell", legacyName) end
-    addon.power.updateMonitor()
 
     if next(spells) then
         loginRetries = 0

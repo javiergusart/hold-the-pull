@@ -165,6 +165,7 @@ local function client(db, change, startup)
         end,
         LE_PARTY_CATEGORY_HOME = 1,
         LE_PARTY_CATEGORY_INSTANCE = 2,
+        LE_GAME_ERR_OUT_OF_MANA = "OUT_OF_MANA",
         GetNumGroupMembers = function() return 3 end,
         GetHomePartyInfo = function() return w.homeNames end,
         GetNormalizedRealmName = function() return "MoonGuard" end,

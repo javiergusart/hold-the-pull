@@ -37,7 +37,7 @@ files["HoldThePull/SpellBook.lua"].read_globals = {
     "Enum.PowerType.Mana", "Enum.SpellBookSpellBank.Player", "Enum.SpellBookItemType.Spell",
 }
 files["HoldThePull/Power.lua"].read_globals = {
-    "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass", "CreateFrame",
+    "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
     "Enum.PowerType.Mana", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
 }
 files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.lastRaidWarningServerAt",
@@ -62,6 +62,7 @@ files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldT
     "HoldThePullDB.midDrinkBannerChannels",
     "HoldThePullDB.retiredAuraIDs", "HoldThePullDB.exactAuraRetirements" }
 files["HoldThePull/Runtime.lua"].read_globals = {
+    "LE_GAME_ERR_OUT_OF_MANA",
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitAffectingCombat", "UnitIsDead", "UnitIsGhost",
     "C_Timer.After",
 }

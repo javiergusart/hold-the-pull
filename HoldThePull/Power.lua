@@ -25,48 +25,20 @@ end
 local manaClasses = {
     PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
 }
-local eligible, watched, monitor, warned
-local elapsed = 0
+local eligible
 
 local function canWatch()
     return eligible == true
 end
 
-local function resolveSpell()
+local function shortSpell()
     local db = HoldThePullDB
     if not eligible or not db.enabled or not db.announceOutOfMana then return end
-    return addon.spellBook.id(db.watchedSpell)
-end
-
-local function checkMana(channel)
-    if not watched or not channel or channel == "LOCAL" then return end
+    local watched = addon.spellBook.id(db.watchedSpell)
+    if not watched then return end
     local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, watched)
     if not ok or isSecret(usable) or isSecret(insufficient) then return end
-    if usable == true and insufficient == false then
-        warned = false
-    elseif usable == false and insufficient == true then
-        if not warned then warned = addon.comms.outOfMana(channel) end
-        -- A continuing shortage also takes priority after the warning has gone out.
-        return true
-    end
-end
-
-local function onUpdate(_, delta)
-    elapsed = elapsed + delta
-    if elapsed < 0.5 then return end
-    elapsed = 0
-    checkMana(addon.channels.route())
-end
-
-local function updateMonitor()
-    local spell = resolveSpell()
-    if spell == watched then return end
-    watched = spell
-    if watched and not monitor then monitor = CreateFrame("Frame") end
-    if monitor then
-        elapsed = 0
-        monitor:SetScript("OnUpdate", watched and onUpdate or nil)
-    end
+    if usable == false and insufficient == true then return watched end
 end
 
 local function login(frame)
@@ -83,6 +55,5 @@ addon.power = {
     resource = resource,
     login = login,
     canWatch = canWatch,
-    checkMana = checkMana,
-    updateMonitor = updateMonitor,
+    shortSpell = shortSpell,
 }

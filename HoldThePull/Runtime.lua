@@ -150,7 +150,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat, combat
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
-    if interruptChat and combat == false and power.checkMana(channel) then interruptChat = false end
+    if interruptChat and combat == false and power.shortSpell() then interruptChat = false end
     local sent, result = comms.done(delivery, channel, recheck, interruptChat)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
@@ -2197,6 +2197,7 @@ local function restore(reloading)
 end
 
 local runtimeOnlyEvents = {
+    UI_ERROR_MESSAGE = true,
     PLAYER_DEAD = true, PLAYER_STARTED_MOVING = true,
     UNIT_SPELLCAST_SENT = true, UNIT_SPELLCAST_START = true,
     UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true,
@@ -2242,6 +2243,10 @@ local function restoreEntry(entry)
 end
 
 local function onEvent(event, unit, detail)
+    if event == "UI_ERROR_MESSAGE" then
+        if unit == LE_GAME_ERR_OUT_OF_MANA then comms.manaPress(playerCombat()) end
+        return
+    end
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
         if not isSecret(unit) and unit == "player" then thankBuffers.onEvent(event) end
         return
@@ -2282,10 +2287,14 @@ local function onEvent(event, unit, detail)
         loading = nil
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
+        if inCombat then comms.beginFight() end
         if inCombat and (leaving or loading) then
             local delivery = state and state.delivery
             if delivery then delivery.mealCombat = "gap" end
         end
+    end
+    if event == "PLAYER_REGEN_ENABLED" or (event == restriction and playerCombat() == false) then
+        comms.afterCombat()
     end
     refresh(event, event == "UNIT_AURA" and detail)
 end

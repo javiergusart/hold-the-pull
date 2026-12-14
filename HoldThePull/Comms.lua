@@ -83,14 +83,50 @@ local function restrictionAllows(method)
     return ok and not isSecret(state) and state == 0
 end
 
-local function outOfMana(channel)
-    -- Muting a channel skips this shortage. A chat lock leaves the next check armed.
-    if not group.textEnabled(channel) or not group.zoneEnabled(group.zone()) then return true end
-    if not restrictionAllows("InChatMessagingLockdown") then return false end
-    if C_ChatInfo and C_ChatInfo.SendChatMessage then
-        pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.outOfManaMessage, channel)
+local fight = {}
+local lastMana
+
+local function beginFight()
+    fight = {}
+end
+
+local function sendAlert(channel, message)
+    if not group.textEnabled(channel) or not group.zoneEnabled(group.zone()) then return end
+    if not restrictionAllows("InChatMessagingLockdown") then return "locked" end
+    if C_ChatInfo and C_ChatInfo.SendChatMessage and pcall(C_ChatInfo.SendChatMessage, message, channel) then
+        return "sent"
     end
-    return true
+end
+
+local function manaPress(combat)
+    if combat == nil or (combat and (fight.sent or fight.spell)) then return end
+    if not combat and lastMana and GetTime() - lastMana < 30 then return end
+    local channel = group.route()
+    if not channel or channel == "LOCAL" then return end
+    local spell = addon.power.shortSpell()
+    if not spell then return end
+    local result = sendAlert(channel, HoldThePullDB.outOfManaMessage)
+    if result == "sent" then
+        lastMana = GetTime()
+        if combat then fight.sent = true end
+    elseif combat and result == "locked" then
+        fight.channel, fight.audience, fight.spell = channel, channelGroup(channel), spell
+    end
+end
+
+local function afterCombat()
+    local channel = fight.channel
+    if not channel then return end
+    if group.route() == channel and channelGroup(channel) == fight.audience
+        and fight.spell == addon.power.shortSpell() then
+        local result = sendAlert(channel, HoldThePullDB.outOfManaMessage)
+        if result == "locked" then return end
+        if result == "sent" then
+            lastMana = GetTime()
+            fight.sent = true
+        end
+    end
+    fight.channel, fight.spell = nil, nil
 end
 
 local function markerAllowed(channel)
@@ -665,7 +701,8 @@ local function onEvent(event, ...)
     return false
 end
 
-addon.comms = { hold = hold, retryHold = retryHold, done = done, outOfMana = outOfMana,
+addon.comms = { hold = hold, retryHold = retryHold, done = done,
+    manaPress = manaPress, beginFight = beginFight, afterCombat = afterCombat,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }
