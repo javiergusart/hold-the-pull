@@ -2,7 +2,7 @@
 ## Title: HoldThePull
 ## Notes: Tell your group when you stop to eat or drink.
 ## Author: jeglr
-## Version: 1.2.3
+## Version: 1.3.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon
 ## Category: Chat
 ## X-License: All Rights Reserved

@@ -1,6 +1,6 @@
 ![Hold the Pull. Let healers drink. A healer raises a hand to stop the tank while she drinks.](docs/images/hold-the-pull-banner.png)
 
-# Hold the Pull 1.2.3
+# Hold the Pull 1.3.0
 
 Hold the Pull tells your WoW Forever group when you stop to eat or drink and when your break ends. Your group can read the chat alerts without the addon. Players with the addon can also see your banner.
 
@@ -107,23 +107,22 @@ When you update, chat lines that match an old default switch to the new wording.
 
 ## What's new
 
-Version 1.2.3 · **New**
+Version 1.3.0 · **Breaks and chat**
 
-- Under Banners, turn off Show My Own Banner to hide your break banner and mute its sound. This doesn't change what your group sees.
+- If combat starts during an announced break, Interrupted goes out once. If chat is locked, the message is skipped.
+- Raid groups get regular raid chat and optional banners. You can mute your own banner sound separately from other players' banners.
 
-**Improved**
+**Out of Mana**
 
-- Your break message and banner go out without waiting for a time estimate.
-- Done posts when your food or drink runs out or you stand up. When it runs out, Done no longer waits an extra second.
+- Turn on Out of Mana to tell your group when a spell fails for lack of mana. Choose Any Spell or require that you also lack mana for a specific spell and rank.
+- You get one alert until you drink or start a new fight. If chat is locked, the alert waits until combat ends and checks your chosen spell again.
+- Choose where mana alerts run. Dungeons and World start on for new users. Raids start off.
 
-**Extras**
+**Settings**
 
-- Turn on Tank & Healer Marks to mark players on raid-style party frames out of combat. Keep Icons Showing leaves the icons visible after you click.
-- Under Tank & Healer Marks, turn on Show in Raids to see role icons on compact raid frames. The icons don't glow, respond to clicks or place marks.
-- Tank Marker and Healer Marker let you pick any of the eight raid markers, even the same one for both roles. The defaults are Square for tanks and Triangle for healers.
-- Fixed an issue where Thank Buffers could thank players for buffs you already had at login.
-- Thank Buffers starts off for new players. You can now choose where it works. Dungeons, raids and the open world all start checked.
-- Thank Buffers now skips Battle Shout.
+- Breaks and banners, mana alerts and Thank Buffers each have their own Use In settings. You can edit all four chat lines.
+- Tank & Healer Marks leaves existing marks alone. The tooltip shows your chosen markers.
+- Upgrading from a 0% mana cutoff keeps drink announcements off.
 
 See the [changelog](CHANGELOG.md) for all changes.
 
