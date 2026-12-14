@@ -103,9 +103,11 @@ enUS.sections = {
                 .. " Turning this off takes effect after you reload your UI." },
     },
     { name = "Extras",
-        { "tankHealerMarks", false, "Tank & Healer Marks",
-            "With raid-style party frames and assigned roles, click the glowing blue square to mark a tank"
-                .. " or the green triangle to mark a healer. The icon hides after you click it." },
+        { "tankHealerMarks", false, "Tank & Healer Marks", function()
+            local db = HoldThePullDB
+            return ("On raid-style party frames, click %s for tanks or %s for healers. Existing marks stay in place.")
+                :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
+        end },
         { "tankMarker", 6, "Tank Marker", "Choose the marker for tanks. The default is Square." },
         { "healerMarker", 4, "Healer Marker", "Choose the marker for healers. The default is Triangle." },
         { "keepMarkIcons", false, "Keep Icons Showing",
