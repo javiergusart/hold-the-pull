@@ -90,12 +90,12 @@ local function beginFight()
     if not fight.active then fight = { active = true } end
 end
 
-local function sendAlert(channel, mana)
+local function sendMana(channel)
     if not group.textEnabled(channel) or not group.zoneEnabled(group.zone()) then return end
     if not restrictionAllows("InChatMessagingLockdown") then return "locked" end
-    local message = mana and HoldThePullDB.outOfManaMessage or HoldThePullDB.interruptedMessage
+    local message = HoldThePullDB.outOfManaMessage
     if C_ChatInfo and C_ChatInfo.SendChatMessage and pcall(C_ChatInfo.SendChatMessage, message, channel) then
-        if mana then lastMana = GetTime() end
+        lastMana = GetTime()
         return "sent"
     end
 end
@@ -103,17 +103,12 @@ end
 local function fightAlert(channel, spell)
     if fight.sent then return end
     if fight.channel and (fight.channel ~= channel or fight.audience ~= channelGroup(channel)) then return end
-    if fight.channel and not spell then
-        -- A locked mana press and a lost meal share one decision at combat end.
-        fight.interrupted = true
-        return
-    end
-    local result = sendAlert(channel, spell ~= nil)
+    local result = sendMana(channel)
     if result == "sent" then
         fight.sent, fight.channel = true, nil
     elseif result == "locked" then
         fight.channel, fight.audience = channel, channelGroup(channel)
-        if spell then fight.spell = spell else fight.interrupted = true end
+        fight.spell = spell
     end
 end
 
@@ -124,7 +119,7 @@ local function manaPress(combat)
     if not channel or channel == "LOCAL" then return end
     local spell = addon.power.shortSpell()
     if not spell then return end
-    if combat then fightAlert(channel, spell) else sendAlert(channel, true) end
+    if combat then fightAlert(channel, spell) else sendMana(channel) end
 end
 
 local function afterCombat()
@@ -132,9 +127,8 @@ local function afterCombat()
     local channel = fight.channel
     if not channel then return end
     if group.route() == channel and channelGroup(channel) == fight.audience then
-        if fight.spell and fight.spell ~= addon.power.shortSpell() then fight.spell = nil end
-        if fight.spell or (fight.interrupted and HoldThePullDB.announceInterrupted) then
-            local result = sendAlert(channel, fight.spell ~= nil)
+        if fight.spell == addon.power.shortSpell() then
+            local result = sendMana(channel)
             if result == "locked" then return end
             fight.sent = result == "sent"
         end
@@ -294,11 +288,11 @@ end
 
 local function done(delivery, channel, recheck, interruptChat)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if delivery.interrupted and interruptChat and C_ChatInfo and C_ChatInfo.InChatMessagingLockdown then
-        fightAlert(channel)
-    end
     if not restrictionAllows("InChatMessagingLockdown") then return end
     if delivery.interrupted then
+        if interruptChat and group.textEnabled(channel) then
+            pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.interruptedMessage, channel)
+        end
         if delivery.markerRoute or not delivery.marker then return true end
         return clearInterrupted(delivery, channel)
     end
