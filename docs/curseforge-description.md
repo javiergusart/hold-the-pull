@@ -70,11 +70,17 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## How WoW Forever works for addons
 
-Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's “Not enough mana” message. It can't estimate how long a drink will take.
+Under **Use In**, choose **Dungeons**, **Raids** and **World** separately for breaks and banners, Out of Mana, and Thank Buffers. Group messages go out only where the game allows chat and you've enabled the channel.
 
-Combat can hide your food and drink buffs, so Interrupted goes out as the fight starts. If a boss blocks chat, the addon skips Interrupted. A mana alert can still go out after combat. With Any Spell it goes out once. With a chosen spell you must still lack mana for it.
+Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's "Not enough mana" message. It can't calculate a percentage or estimate how long a drink will take.
 
-Forever lets you click a party icon during combat because the addon sets up the button before the fight. Hold the Pull can't show, hide or move those buttons during combat. If someone changes roles, the icons update after the fight.
+Combat can hide your food and drink buffs, so Hold the Pull sends Interrupted when a fight starts during an announced break. Interrupted and Out of Mana can both post in the same fight. If a boss blocks chat, the addon skips Interrupted. After the fight, **Any Spell** sends the missed mana alert once. If you chose a spell, you must still lack mana for it.
+
+Outside combat, **Thank Buffers** can see who gave you a buff and tries to thank that player by name. It checks again after a fight for buffs that are still there. If it can't identify the player, it skips the thank-you.
+
+Anyone in the group can read the chat lines. Banners need Hold the Pull on both sides.
+
+You can left-click a party icon to mark someone during a fight. Hold the Pull sets up those buttons before combat and waits until the fight ends to show, hide or move them. That's when role changes appear. Raid icons are for display only.
 
 ## What's new
 

@@ -124,13 +124,17 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 
 ## How WoW Forever works for addons
 
-Forever can show you a mana bar while keeping the number hidden from addons, even between fights. Hold the Pull can tell when a cast fails for lack of mana. It can't calculate a percentage or tell your group how long a drink will take.
+Under **Use In**, choose **Dungeons**, **Raids** and **World** separately for breaks and banners, Out of Mana, and Thank Buffers. Group messages go out only where the game allows chat and you've enabled the channel.
 
-Combat can hide your food and drink buffs. Hold the Pull remembers that it announced your break and uses the start of combat to send Interrupted. Some dungeon bosses block chat. In that case, Interrupted is skipped and only a mana alert can wait until the fight ends. When chat is open, both messages can go out in the same fight.
+Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's "Not enough mana" message. It can't calculate a percentage or estimate how long a drink will take.
+
+Combat can hide your food and drink buffs, so Hold the Pull sends Interrupted when a fight starts during an announced break. Interrupted and Out of Mana can both post in the same fight. If a boss blocks chat, the addon skips Interrupted. After the fight, **Any Spell** sends the missed mana alert once. If you chose a spell, you must still lack mana for it.
+
+Outside combat, **Thank Buffers** can see who gave you a buff and tries to thank that player by name. It checks again after a fight for buffs that are still there. If it can't identify the player, it skips the thank-you.
 
 Anyone in the group can read the chat lines. Banners need Hold the Pull on both sides.
 
-Forever lets you click a party icon during combat because the addon sets up the button before the fight. Hold the Pull can't show, hide or move those buttons during combat. If someone changes roles, the icons update after the fight.
+You can left-click a party icon to mark someone during a fight. Hold the Pull sets up those buttons before combat and waits until the fight ends to show, hide or move them. That's when role changes appear. Raid icons are for display only.
 
 ### For addon makers
 
