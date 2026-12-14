@@ -3651,4 +3651,41 @@ test("legacy peer Holds show plain text and clear on the matching interruption",
     end
 end)
 
-report("Break finish scenarios", 288 + interruptionCases + resourceCases + firstActionCases)
+local outOfMana = "PARTY Out of mana, need a drink."
+local combatEndCases = {
+    { name = "out of mana", spell = { false, true }, chat = { hold, outOfMana } },
+    { name = "already warned", spell = { false, true }, warned = true, chat = { outOfMana, hold } },
+    { name = "affordable", spell = { true, false }, chat = { hold, "PARTY " .. interrupted } },
+    { name = "cooldown", spell = { false, false }, chat = { hold, "PARTY " .. interrupted } },
+}
+for _, case in ipairs(combatEndCases) do
+    test("chat when the drink is gone at combat end, " .. case.name, function()
+        local spell = { true, false }
+        local w = client.new(nil, function(world)
+            world.zone = "party"
+            world.api.IsPlayerSpell = function(id) return id == 2050 end
+            world.api.C_Spell.IsSpellUsable = function(id)
+                if id == 2050 then return unpack(spell) end
+            end
+        end)
+        if case.warned then
+            spell = case.spell
+            w.frame:OnUpdate(0.5)
+            expect(w.chat, outOfMana)
+        end
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        client.setCombat(w, true)
+        if case.warned then expect(w.chat, outOfMana, hold) else expect(w.chat, hold) end
+
+        spell = case.spell
+        w.auras = {}
+        client.setCombat(w, false)
+        expect(w.chat, unpack(case.chat))
+        fullUpdate(w)
+        w.frame:OnUpdate(0.5)
+        expect(w.chat, unpack(case.chat))
+    end)
+end
+
+report("Break finish scenarios", 292 + interruptionCases + resourceCases + firstActionCases)
