@@ -355,9 +355,9 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
     end
 end)
 
-test("Group Chat Line keeps its opening visible while editing, clearing and resetting the suffix", function()
+test("Break Chat Line keeps its opening visible while editing, clearing and resetting the suffix", function()
     local w = client.new()
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
     local prefix = check(editor.fontStrings[1], "missing fixed opening")
     check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
@@ -384,9 +384,9 @@ test("Group Chat Line keeps its opening visible while editing, clearing and rese
     check(row:GetSetting():GetValue() == client.hold)
 end)
 
-test("reused message rows reserve the measured opening width only for Group Chat Line", function()
+test("reused message rows reserve the measured opening width only for Break Chat Line", function()
     local w = client.new()
-    local group = settings.findRow(w.option, "Group Chat Line")
+    local group = settings.findRow(w.option, "Break Chat Line")
     local row = settings.createMessageRow(w.api, group)
     local editor = row.Editor
     local prefix = check(editor.fontStrings[1])
@@ -408,7 +408,7 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
     local w = client.new({ message = saved })
-    local init = settings.findRow(w.option, "Group Chat Line")
+    local init = settings.findRow(w.option, "Break Chat Line")
     local function preview(row, message)
         local text
         w.api.Settings.InitTooltip = function(_, body) text = body end
