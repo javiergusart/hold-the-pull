@@ -89,7 +89,7 @@ This option starts off. If you use raid frames for your party, turn it on to see
 | Break Announcements | **Announce When Drinking** | On | Announces when you start a drink Hold the Pull recognizes. |
 | Break Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Break Announcements | **Announce When Done** | On | Announces a normal end to your break. |
-| Break Announcements | **Announce When Interrupted** | On | Announces combat entry during a break if chat is open. |
+| Break Announcements | **Announce When Interrupted** | On | Tells your group once when a fight starts during your break, if the game allows chat. |
 | Break Announcements | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
 | Break Announcements | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
 | Break Announcements | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
