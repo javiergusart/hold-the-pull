@@ -84,7 +84,7 @@ test("native settings are in their approved sections with their labels and defau
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "announceOutOfMana", "Announce When Out of Mana", true },
+        { "announceOutOfMana", "Announce When Out of Mana", false },
         { "heal", "Heal to Watch", 0 },
         { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
@@ -137,7 +137,7 @@ test("native settings are in their approved sections with their labels and defau
         if key == "heal" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1)
-            assert(entries[1].id == 0 and entries[1].label == "Automatic")
+            assert(entries[1].id == 0 and entries[1].label == "None Selected")
         elseif key == "tankMarker" or key == "healerMarker" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 8, key)
@@ -163,10 +163,8 @@ test("native settings are in their approved sections with their labels and defau
     local announce = controls[option.settings.announceOutOfMana]
     local heal, line = controls[option.settings.heal], controls[option.settings.outOfManaMessage]
     assert(announce.parent == controls[option.settings.enabled] and announce.predicate())
-    assert(heal.parent == announce and heal.predicate())
-    assert(line.parent == announce and line.predicate())
-    w:set("announceOutOfMana", false)
-    assert(announce.predicate() and not heal.predicate() and not line.predicate())
+    assert(heal.parent == announce and not heal.predicate())
+    assert(line.parent == announce and not line.predicate())
     w:set("drinks", false)
     w:set("announceOutOfMana", true)
     assert(announce.predicate() and heal.predicate() and line.predicate())
@@ -208,15 +206,27 @@ test("native settings are in their approved sections with their labels and defau
     assert(row.enabled and row.Editor.enabled and row.Reset.enabled)
 end)
 
-test("out of mana controls are available to healing classes and greyed out for warriors", function()
-    for _, class in ipairs({ "Priest", "Druid", "Paladin", "Shaman", "Warrior" }) do
+test("out of mana starts off with no heal selected for all nine classes", function()
+    for class, available in pairs({
+        Priest = true, Druid = true, Paladin = true, Shaman = true,
+        Hunter = false, Mage = false, Rogue = false, Warlock = false, Warrior = false,
+    }) do
         local w = new(nil, function(world)
             world.api.UnitClass = function() return class, class:upper() end
         end)
+        local db, options = w.api.HoldThePullDB, w.option.settings
+        assert(db.announceOutOfMana == false and db.heal == 0, class)
+        assert(options.announceOutOfMana:GetValue() == false and options.heal:GetValue() == 0, class)
         local announce = settings.findRow(w.option, "Announce When Out of Mana")
         local heal = settings.findRow(w.option, "Heal to Watch")
-        local available = class ~= "Warrior"
-        assert(announce.predicate() == available and heal.predicate() == available, class)
+        local line = settings.findRow(w.option, "Out of Mana Chat Line")
+        local first = heal.choices()[1]
+        assert(first.id == 0 and first.label == "None Selected", class)
+        assert(announce.predicate() == available and not heal.predicate() and not line.predicate(), class)
+        if available then
+            w:set("announceOutOfMana", true)
+            assert(heal.predicate() and line.predicate(), class)
+        end
     end
 end)
 
@@ -241,7 +251,7 @@ test("Heal to Watch lists sorted spells with readable names and ranks", function
     for index, entry in ipairs(settings.findRow(w.option, "Heal to Watch").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "Automatic", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
+    expect(labels, "None Selected", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
     expect(ids, 0, 2061, 2050, 17, 139)
 end)
 
@@ -621,6 +631,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
 
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
+    w:set("announceOutOfMana", true)
     w:set("heal", 2061)
     w:set("drinks", false)
     w:event("PLAYER_LOGOUT")
@@ -673,7 +684,7 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
         end
     end
     assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
-    assert(db.needMana == nil and options.needMana == nil and options.announceOutOfMana:GetValue())
+    assert(db.needMana == nil and options.needMana == nil and options.announceOutOfMana:GetValue() == false)
     for _, row in ipairs(w.option.rows) do
         assert(settings.rowName(row) ~= "Only When Grouped")
     end
@@ -732,7 +743,7 @@ test("upgrading clears the retired Fortitude setting on load and reload", functi
     end
 end)
 
-test("empty and name-only legacy heals become Automatic without spell name lookups", function()
+test("empty and name-only legacy heals become None Selected without spell name lookups", function()
     for _, heal in ipairs({ "", "Flash Heal" }) do
         local lookedUp = false
         local w = new({ needMana = true, heal = heal }, function(world)
@@ -740,19 +751,20 @@ test("empty and name-only legacy heals become Automatic without spell name looku
             world.api.C_Spell.GetSpellInfo = function() lookedUp = true end
         end)
         assert(not lookedUp and w.api.HoldThePullDB.heal == 0)
-        assert(w.option.settings.announceOutOfMana:GetValue() == true)
+        assert(w.option.settings.announceOutOfMana:GetValue() == false)
         assert(reloadUpgrade(w).option.settings.heal:GetValue() == 0)
     end
 end)
 
-test("out of mana defaults on after upgrade and preserves off with a saved heal", function()
-    local w = new({ lastSeenVersion = "1.2.2", heal = 2050 })
-    assert(w.api.HoldThePullDB.announceOutOfMana == true)
-    w:set("announceOutOfMana", false)
-    local options = reloadUpgrade(w).option.settings
-    assert(options.announceOutOfMana:GetValue() == false and options.heal:GetValue() == 2050)
-    w = new({ lastSeenVersion = "1.2.2", announceOutOfMana = false, heal = 2050 })
-    assert(w.option.settings.announceOutOfMana:GetValue() == false and w.option.settings.heal:GetValue() == 2050)
+test("out of mana defaults off on upgrade and preserves either saved preference and heal", function()
+    local db = new({ lastSeenVersion = "1.2.2", heal = 2050 }).api.HoldThePullDB
+    assert(db.announceOutOfMana == false and db.heal == 2050)
+    for _, enabled in ipairs({ false, true }) do
+        local w = new({ lastSeenVersion = "1.2.2", announceOutOfMana = enabled, heal = 2054 })
+        assert(w.api.HoldThePullDB.announceOutOfMana == enabled and w.api.HoldThePullDB.heal == 2054)
+        local options = reloadUpgrade(w).option.settings
+        assert(options.announceOutOfMana:GetValue() == enabled and options.heal:GetValue() == 2054)
+    end
 end)
 
 test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
@@ -1518,6 +1530,7 @@ test("selected heal, minimap position and shortcut visibility persist after relo
     end
 
     local w = start()
+    w:set("announceOutOfMana", true)
     local choice = settings.findRow(w.option, "Heal to Watch").choices()[2]
     w:set("heal", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
@@ -1685,12 +1698,13 @@ local function keyHealWorld(db, known, class)
             if expectedID then
                 assert(checked == expectedID, ("expected heal %d, got %s"):format(expectedID, tostring(checked)))
             end
+            return checked
         end
     end)
 end
 
 test("out of mana posts once until a level 1 priest can afford Lesser Heal again", function()
-    local w = keyHealWorld()
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
     local line = "PARTY " .. outOfMana
     w:checkHeal(affordable)
     expect(w.chat)
@@ -1706,33 +1720,37 @@ test("out of mana posts once until a level 1 priest can afford Lesser Heal again
     expect(w.chat, line, line)
 end)
 
-test("out of mana automatically follows the highest known Greater Heal as the priest learns ranks", function()
-    local known = { [2050] = true, [2053] = true }
+test("out of mana follows the highest learned rank of the selected Heal even with Greater Heal", function()
+    local known = { [2054] = true, [2055] = true }
     local w = keyHealWorld(nil, known)
     local line = "PARTY " .. outOfMana
-    w:checkHeal(affordable, 2053)
-    known[10965] = true
+    w:set("announceOutOfMana", true)
+    w:set("heal", 2054)
+    w:checkHeal(affordable, 2055)
+    known[6063] = true
     w:event("SPELLS_CHANGED")
-    w:checkHeal(affordable, 10965)
-    w:checkHeal(insufficientMana, 10965)
+    w:checkHeal(affordable, 6063)
+    w:checkHeal(insufficientMana, 6063)
     expect(w.chat, line)
-    w:checkHeal(affordable, 10965)
-    known[25314] = true
-    w:event("LEARNED_SPELL_IN_SKILL_LINE", 25314, 2, false)
-    w:checkHeal(affordable, 25314)
-    w:checkHeal(insufficientMana, 25314)
+    w:checkHeal(affordable, 6063)
+    known[6064] = true
+    w:event("LEARNED_SPELL_IN_SKILL_LINE", 6064, 2, false)
+    w:checkHeal(affordable, 6064)
+    known[2060] = true
+    w:event("SPELLS_CHANGED")
+    w:checkHeal(insufficientMana, 6064)
     expect(w.chat, line, line)
-    assert(w.api.HoldThePullDB.heal == 0)
+    assert(w.api.HoldThePullDB.heal == 2054)
 end)
 
-test("out of mana uses each class's highest learned heal with the Forever spellbook", function()
+test("out of mana checks the highest known rank of a saved heal with the Forever spellbook", function()
     for _, case in ipairs({
-        { "Priest", 2053, 6063 }, { "Druid", 5185, 9889 },
+        { "Priest", 2054, 6063 }, { "Druid", 5185, 9889 },
         { "Paladin", 635, 1042 }, { "Shaman", 331, 25357 },
     }) do
         local class, lower, higher = unpack(case)
         local watched
-        local w = new(nil, function(world)
+        local w = new({ announceOutOfMana = true, heal = lower }, function(world)
             world.api.UnitClass = function() return class, class:upper() end
             world.api.IsPlayerSpell = nil
             world.api.C_SpellBook.IsSpellKnown = function(id) return id == lower or id == higher end
@@ -1748,36 +1766,47 @@ test("out of mana uses each class's highest learned heal with the Forever spellb
 end)
 
 test("out of mana follows the highest Lesser Heal rank for a manual choice even with Greater Heal", function()
-    local w = keyHealWorld({ heal = 2050 }, { [2050] = true, [2053] = true, [10965] = true })
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 }, { [2050] = true, [2053] = true, [10965] = true })
     w:checkHeal(affordable, 2053)
     w:checkHeal(insufficientMana, 2053)
     expect(w.chat, "PARTY " .. outOfMana)
     assert(w.api.HoldThePullDB.heal == 2050)
 end)
 
-test("out of mana follows a manual Flash Heal choice and can return to Automatic", function()
-    local w = keyHealWorld(nil, { [2060] = true, [2061] = true, [10917] = true })
-    w:checkHeal(affordable, 2060)
+test("out of mana checks no spell with None Selected before or after choosing Flash Heal", function()
+    local known = { [2060] = true, [2061] = true, [10917] = true }
+    local w = keyHealWorld(nil, known)
+    w:set("announceOutOfMana", true)
+    assert(w.api.HoldThePullDB.heal == 0)
+    assert(w:checkHeal(insufficientMana) == nil)
+    expect(w.chat)
     w:set("heal", 2061)
     w:checkHeal(insufficientMana, 10917)
-    w:set("heal", 0)
-    w:checkHeal(affordable, 2060)
     expect(w.chat, "PARTY " .. outOfMana)
+    w:checkHeal(affordable, 10917)
+    w:set("heal", 0)
+    assert(w:checkHeal(insufficientMana) == nil)
+    expect(w.chat, "PARTY " .. outOfMana)
+    w = keyHealWorld(client.copySave(w.api.HoldThePullDB), known)
+    assert(w.option.settings.announceOutOfMana:GetValue() and w.option.settings.heal:GetValue() == 0)
+    assert(w:checkHeal(insufficientMana) == nil)
+    expect(w.chat)
 end)
 
 test("out of mana stays quiet for a cooldown or an unknown heal", function()
-    local w = keyHealWorld()
-    w:checkHeal(affordable)
-    w:checkHeal(cooldown)
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
+    w:checkHeal(affordable, 2050)
+    w:checkHeal(cooldown, 2050)
     expect(w.chat)
-    w = keyHealWorld({ heal = 2061 })
-    w:checkHeal(affordable)
-    w:checkHeal(insufficientMana)
+    w = keyHealWorld({ announceOutOfMana = true, heal = 2061 })
+    assert(w:checkHeal(insufficientMana) == nil)
     expect(w.chat)
 end)
 
 test("out of mana stays quiet on a warrior with a saved priest heal", function()
     local w = keyHealWorld({ heal = 2050, announceOutOfMana = true }, {}, "Warrior")
+    assert(w.option.settings.announceOutOfMana:GetValue() == false)
+    assert(w.api.HoldThePullDB.announceOutOfMana == true and w.api.HoldThePullDB.heal == 2050)
     w:checkHeal(affordable)
     w:checkHeal(insufficientMana)
     expect(w.chat)
@@ -1795,7 +1824,7 @@ test("out of mana respects a saved opt-out until the player turns it on", functi
 end)
 
 test("out of mana posts once when chat unlocks if the priest still lacks mana", function()
-    local w = keyHealWorld()
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
     w:checkHeal(affordable)
     w.locked = true
     w:checkHeal(insufficientMana)
@@ -1809,7 +1838,7 @@ test("out of mana posts once when chat unlocks if the priest still lacks mana", 
 end)
 
 test("out of mana stays quiet if the priest recovers before chat unlocks", function()
-    local w = keyHealWorld()
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
     w:checkHeal(affordable)
     w.locked = true
     w:checkHeal(insufficientMana)
@@ -1822,7 +1851,7 @@ end)
 
 test("out of mana uses the custom line and each group's chat toggle", function()
     for channel, toggle in pairs({ PARTY = "partyChat", RAID = "raidChat" }) do
-        local w = keyHealWorld()
+        local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
         w.group = channel
         w:set("outOfManaMessage", "Need mana.")
         w:checkHeal(affordable)
@@ -1836,7 +1865,7 @@ test("out of mana uses the custom line and each group's chat toggle", function()
 end)
 
 test("out of mana stays quiet when solo", function()
-    local w = keyHealWorld()
+    local w = keyHealWorld({ announceOutOfMana = true, heal = 2050 })
     w.group = nil
     w:checkHeal(affordable)
     w:checkHeal(insufficientMana)
