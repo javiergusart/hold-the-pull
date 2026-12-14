@@ -230,13 +230,13 @@ test("out of mana starts off with no spell selected for all nine classes", funct
     end
 end)
 
-test("Spell to Watch lists each learned active mana spell once by its exact name", function()
+test("Spell to Watch lists Highest Rank before each mana spell's learned ranks in ascending order", function()
     local w = new(nil, function(world)
         local future = world.api.Enum.SpellBookItemType.FutureSpell
         client.setSpellBook(world, {
-            { spellID = 139, name = "Renew", cost = 30 },
-            { spellID = 2052, name = "Lesser Heal", cost = 45 },
-            { spellID = 2050, name = "Lesser Heal", cost = 30, lowRank = true },
+            { spellID = 139, name = "Renew", subName = "Rank 1", cost = 30 },
+            { spellID = 2052, name = "Lesser Heal", subName = "Rank 2", cost = 45 },
+            { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30, lowRank = true },
             { spellID = 17, name = "Power Word: Shield", cost = 45 },
             { spellID = 2061, name = "Flash Heal", cost = 125 },
             { spellID = 2060, name = "Greater Heal", cost = 370, itemType = future },
@@ -248,8 +248,23 @@ test("Spell to Watch lists each learned active mana spell once by its exact name
     for index, entry in ipairs(settings.findRow(w.option, "Spell to Watch").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "None Selected", "Flash Heal", "Lesser Heal", "Power Word: Shield", "Renew")
-    expect(ids, "", "Flash Heal", "Lesser Heal", "Power Word: Shield", "Renew")
+    expect(labels, "None Selected", "Flash Heal (Highest Rank)",
+        "Lesser Heal (Highest Rank)", "Lesser Heal (Rank 1)", "Lesser Heal (Rank 2)",
+        "Power Word: Shield (Highest Rank)", "Renew (Highest Rank)", "Renew (Rank 1)")
+    expect(ids, "", "Flash Heal", "Lesser Heal", "2050", "2052", "Power Word: Shield", "Renew", "139")
+end)
+
+test("Spell to Watch adds an exact rank when the spell text arrives", function()
+    local w = new(nil, function(world)
+        client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 } })
+    end)
+    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    local entries = choices()
+    assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
+    client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30 } })
+    w:event("SPELL_TEXT_UPDATE")
+    entries = choices()
+    assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
 
 test("Spell to Watch excludes spells that cost only another resource", function()
@@ -1734,7 +1749,7 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
     local choice = settings.findRow(w.option, "Spell to Watch").choices()[2]
-    assert(choice.id == "Frostbolt" and choice.label == "Frostbolt")
+    assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
     w:set("watchedSpell", choice.id)
     w:checkSpell(affordable, 205)
     client.setSpellBook(w, {
@@ -3946,4 +3961,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 266)
+report("Settings and messaging scenarios", 267)
