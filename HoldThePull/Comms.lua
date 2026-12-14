@@ -83,57 +83,38 @@ local function restrictionAllows(method)
     return ok and not isSecret(state) and state == 0
 end
 
-local fight = {}
-local lastMana
+local manaSent, pendingMana
 
-local function beginFight()
-    if not fight.active then fight = { active = true } end
+local function rearmMana()
+    manaSent, pendingMana = nil, nil
 end
 
-local function sendMana(channel)
-    if not group.textEnabled(channel) or not group.zoneEnabled(group.zone()) then return end
-    if not restrictionAllows("InChatMessagingLockdown") then return "locked" end
-    local message = HoldThePullDB.outOfManaMessage
-    if C_ChatInfo and C_ChatInfo.SendChatMessage and pcall(C_ChatInfo.SendChatMessage, message, channel) then
-        lastMana = GetTime()
-        return "sent"
+local function sendMana(combat, pending)
+    local channel = group.route()
+    if not channel or channel == "LOCAL" or not group.textEnabled(channel)
+        or not group.zoneEnabled(group.zone()) then return end
+    local spell = addon.power.shortSpell()
+    if not spell then return end
+    if pending and (channel ~= pending.channel or channelGroup(channel) ~= pending.audience
+        or spell ~= pending.spell) then return end
+    if not restrictionAllows("InChatMessagingLockdown") then
+        if combat or pending then
+            pendingMana = pending or { channel = channel, audience = channelGroup(channel), spell = spell }
+        end
+        return
     end
-end
-
-local function fightAlert(channel, spell)
-    if fight.sent then return end
-    if fight.channel and (fight.channel ~= channel or fight.audience ~= channelGroup(channel)) then return end
-    local result = sendMana(channel)
-    if result == "sent" then
-        fight.sent, fight.channel = true, nil
-    elseif result == "locked" then
-        fight.channel, fight.audience = channel, channelGroup(channel)
-        fight.spell = spell
-    end
+    manaSent = pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.outOfManaMessage, channel)
 end
 
 local function manaPress(combat)
-    if combat == nil or (combat and (fight.sent or fight.spell)) then return end
-    if not combat and lastMana and GetTime() - lastMana < 30 then return end
-    local channel = group.route()
-    if not channel or channel == "LOCAL" then return end
-    local spell = addon.power.shortSpell()
-    if not spell then return end
-    if combat then fightAlert(channel, spell) else sendMana(channel) end
+    if not manaSent and not pendingMana then sendMana(combat) end
 end
 
 local function afterCombat()
-    fight.active = nil
-    local channel = fight.channel
-    if not channel then return end
-    if group.route() == channel and channelGroup(channel) == fight.audience then
-        if fight.spell == addon.power.shortSpell() then
-            local result = sendMana(channel)
-            if result == "locked" then return end
-            fight.sent = result == "sent"
-        end
-    end
-    fight.channel = nil
+    if not pendingMana then return end
+    local pending = pendingMana
+    pendingMana = nil
+    sendMana(false, pending)
 end
 
 local function markerAllowed(channel)
@@ -675,9 +656,9 @@ local function onEvent(event, ...)
         return true
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         local category, id = ...
-        if event == "GROUP_LEFT" and fight.channel and not isSecret(category)
-            and (fight.channel == "INSTANCE_CHAT") == (category == LE_PARTY_CATEGORY_INSTANCE) then
-            fight.channel = nil
+        if event == "GROUP_LEFT" and pendingMana and not isSecret(category)
+            and (pendingMana.channel == "INSTANCE_CHAT") == (category == LE_PARTY_CATEGORY_INSTANCE) then
+            pendingMana = nil
         end
         if not isSecret(category) and category == LE_PARTY_CATEGORY_INSTANCE then
             observeInstance(event, id, group.instanceMembership())
@@ -704,7 +685,7 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
-    manaPress = manaPress, beginFight = beginFight, afterCombat = afterCombat,
+    manaPress = manaPress, rearmMana = rearmMana, afterCombat = afterCombat,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

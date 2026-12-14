@@ -465,9 +465,11 @@ local function removeQualifiedDrink(owner, pending, id, spell, occupied)
 end
 
 local function scanAuras(now, update, prefix)
+    local wasDrinking = observation and observation.refillIDs.drink
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
         auras.scan(now, drinkSpellObservations, update, prefix)
+    if observation.refillIDs.drink and not wasDrinking then comms.rearmMana() end
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
     local owner = state
@@ -2220,9 +2222,7 @@ end
 local function onEvent(event, unit, detail)
     if event == "UI_ERROR_MESSAGE" then
         if unit == LE_GAME_ERR_OUT_OF_MANA then
-            local combat = playerCombat()
-            if combat then comms.beginFight() end
-            comms.manaPress(combat)
+            comms.manaPress(playerCombat())
         end
         return
     end
@@ -2261,7 +2261,7 @@ local function onEvent(event, unit, detail)
         loading = nil
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
-        if inCombat then comms.beginFight() end
+        if inCombat then comms.rearmMana() end
     end
     if event == "PLAYER_REGEN_ENABLED" or (event == restriction and playerCombat() == false) then
         comms.afterCombat()
