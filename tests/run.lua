@@ -33,7 +33,8 @@ test("the README lists the registered controls in order with their displayed def
         if row.kind == "header" then
             section = label
         elseif label ~= "Announce When Out of Mana" and label ~= "Mana Check Spell"
-            and label ~= "Out of Mana Chat Line" then
+            and label ~= "Out of Mana Chat Line" and label ~= "Play Sound for My Banner"
+            and label ~= "Play Sound for Others' Banners" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
             local shown
@@ -69,7 +70,8 @@ test("the README lists the registered controls in order with their displayed def
             local description = line:match("| ([^|]+) |$")
             if retired[description] then
                 retired[description] = nil
-            elseif group and label ~= "Raid Warning When Lead or Assist" then
+            elseif group and label ~= "Raid Warning When Lead or Assist"
+                and not (group == "Banners" and label == "Play Sound With Banner") then
                 documented[#documented + 1] = group .. " | " .. label .. " | " .. value
             end
         end
@@ -92,8 +94,9 @@ test("native settings are in their approved sections with their labels and defau
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
+        { "ownBannerSound", "Play Sound for My Banner", true },
         { "showBanners", "Show Banners From Others", true },
-        { "sound", "Play Sound With Banner", true },
+        { "otherBannerSound", "Play Sound for Others' Banners", true },
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
         { "tankHealerMarks", "Tank & Healer Marks", false },
@@ -118,8 +121,9 @@ test("native settings are in their approved sections with their labels and defau
         "Announce When Interrupted", "Announce When Out of Mana", "Mana Check Spell",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
-        "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
-        "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
+        "[Banners]", "Send Banner to Group", "Show My Own Banner", "Play Sound for My Banner",
+        "Show Banners From Others", "Play Sound for Others' Banners", "Preview Banner",
+        "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
         "[Extras]", "Tank & Healer Marks", "Tank Marker", "Healer Marker",
         "Keep Icons Showing", "Show in Raids", "Thank Buffers",
@@ -169,6 +173,17 @@ test("native settings are in their approved sections with their labels and defau
     w:set("announceOutOfMana", true)
     assert(announce.predicate() and spell.predicate() and line.predicate())
     w:set("drinks", true)
+
+    local ownSound = controls[option.settings.ownBannerSound]
+    local otherSound = controls[option.settings.otherBannerSound]
+    assert(ownSound.parent == controls[option.settings.showOwnBanner] and ownSound.predicate())
+    assert(otherSound.parent == controls[option.settings.showBanners] and otherSound.predicate())
+    w:set("showOwnBanner", false)
+    assert(not ownSound.predicate() and otherSound.predicate())
+    w:set("showOwnBanner", true)
+    w:set("showBanners", false)
+    assert(ownSound.predicate() and not otherSound.predicate())
+    w:set("showBanners", true)
 
     local marks = controls[option.settings.tankHealerMarks]
     local tank = controls[option.settings.tankMarker]
@@ -687,6 +702,9 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
             assert(db.heal == value and options.watchedSpell:GetValue() == "")
         elseif key == "raidWarning" then
             assert(options.raidWarning == nil)
+        elseif key == "sound" then
+            assert(db.sound == nil and options.ownBannerSound:GetValue() == value
+                and options.otherBannerSound:GetValue() == value)
         elseif key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" and key ~= "needMana" then
             assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
         end
@@ -1180,7 +1198,18 @@ test("Show My Own Banner starts on after a v1.2.2 upgrade and remembers off afte
     w:set("showOwnBanner", false)
     local options = reloadUpgrade(w).option.settings
     assert(options.showOwnBanner:GetValue() == false)
-    assert(options.sendBanner:GetValue() and not options.showBanners:GetValue() and not options.sound:GetValue())
+    assert(options.sendBanner:GetValue() and not options.showBanners:GetValue())
+    assert(not options.ownBannerSound:GetValue() and not options.otherBannerSound:GetValue())
+end)
+
+test("a saved mute applies to both banner sounds once", function()
+    local w = new({ sound = false })
+    local db = w.api.HoldThePullDB
+    assert(db.sound == nil and db.ownBannerSound == false and db.otherBannerSound == false)
+    w:set("ownBannerSound", true)
+    w = reloadUpgrade(w)
+    assert(w.api.HoldThePullDB.sound == nil)
+    assert(w.option.settings.ownBannerSound:GetValue() and not w.option.settings.otherBannerSound:GetValue())
 end)
 
 test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", function()
@@ -1198,6 +1227,8 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
         for key, setting in pairs(w.option.settings) do
             if key == "minimap" then
                 assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
+            elseif key == "ownBannerSound" or key == "otherBannerSound" then
+                assert(setting:GetValue() == saved.sound, key)
             elseif saved[key] == nil then
                 assert(setting:GetValue() == setting.default, key)
             else
@@ -1395,10 +1426,10 @@ test("combat UI preserves an active chat draft when the setting changes", functi
 end)
 
 for _, sound in ipairs({ false, true }) do
-    test("a8832e6 local previews follow raid-warning color and sound=" .. tostring(sound), function()
+    test("local previews follow raid-warning color and ownBannerSound=" .. tostring(sound), function()
         local random = generator()
         local r, g, b = random(255) / 255, random(255) / 255, random(255) / 255
-        local w = new({ sound = sound, openWorld = false, showOwnBanner = false }, function(world)
+        local w = new({ ownBannerSound = sound, openWorld = false, showOwnBanner = false }, function(world)
             world.group = nil
             world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
             world.api.RaidWarningUtil.AddMessage = function(message, color)
@@ -3145,7 +3176,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
         test(origin .. scenario, function()
             local sender = new({ partyChat = false, raidChat = false },
                 function(w) w.group = origin end)
-            local peer = new({ sound = true }, function(w)
+            local peer = new({ otherBannerSound = true }, function(w)
                 w.group = origin
                 w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
                 w.roster.raid1, w.roster.raid2 = { "Lin" }, { "Mira" }
@@ -4009,4 +4040,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 271)
+report("Settings and messaging scenarios", 272)
