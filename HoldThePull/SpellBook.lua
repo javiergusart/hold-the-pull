@@ -1,6 +1,7 @@
 local _, addon = ...
 local isSecret = addon.isSecret
 local spells = {}
+local watchedName, watchedID, sortedChoices
 local deferred, retryPending
 local loginRetries = 3
 
@@ -58,6 +59,7 @@ local function scan()
 
     local legacyName, checkedCosts
     spells, legacyName, checkedCosts = readBook(HoldThePullDB.heal)
+    watchedName, watchedID, sortedChoices = nil, nil, nil
     if legacyName then addon.settings.set("watchedSpell", legacyName) end
 
     if next(spells) then
@@ -80,19 +82,27 @@ local function textUpdated(id)
         return
     end
     local item = C_SpellBook.GetSpellBookItemInfo(spell.slot, Enum.SpellBookSpellBank.Player)
-    if item and item.spellID == id then spell.rank = rankText(item) end
+    if item and item.spellID == id then
+        spell.rank = rankText(item)
+        if spell.rank then sortedChoices = nil end
+    end
 end
 
 -- The dropdown stores a name for Highest Rank or the exact spell ID as a string.
 local function resolve(choice)
     local id = tonumber(choice)
     if id then return spells[id] and id end
+    if watchedID and choice == watchedName then return watchedID end
     for spellID, spell in pairs(spells) do
-        if spell.highest and spell.name == choice then return spellID end
+        if spell.highest and spell.name == choice then
+            watchedName, watchedID = choice, spellID
+            return spellID
+        end
     end
 end
 
 local function choices()
+    if sortedChoices then return sortedChoices end
     local result = {}
     for id, spell in pairs(spells) do
         if spell.highest then
@@ -109,6 +119,7 @@ local function choices()
         if a.name ~= b.name then return a.name < b.name end
         return a.order < b.order
     end)
+    sortedChoices = result
     return result
 end
 
