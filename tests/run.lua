@@ -1638,20 +1638,103 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1)
 end)
 
-test("a picked heal uses only insufficientPower and an empty selection stays quiet", function()
-    local w = new({ needMana = true })
-    w.insufficient = true
-    w:buffs(w:drink())
+local affordable, insufficientMana, cooldown = { true, false }, { false, true }, { false, false }
+
+local function keyHealWorld(db)
+    return new(db or { announceOutOfMana = true, heal = 2050 }, function(w)
+        local result = affordable
+        w.api.C_SpellBook.IsSpellKnown = function(id) return id == 2050 end
+        w.api.C_Spell.IsSpellUsable = function(id)
+            if id == 2050 then return unpack(result) end
+        end
+        function w:checkHeal(state)
+            result = state
+            self:advance(0.5)
+            self.frame:OnUpdate(0.5)
+        end
+    end)
+end
+
+test("out of mana posts once until the Key Heal is affordable again", function()
+    local w = keyHealWorld()
+    local line = "PARTY " .. outOfMana
+    w:checkHeal(affordable)
     expect(w.chat)
-    w:set("heal", 2061)
-    w.api.C_Spell.IsSpellUsable = function(id)
-        assert(id == 2061)
-        return false, w.insufficient
+    w:checkHeal(insufficientMana)
+    expect(w.chat, line)
+    w:checkHeal(insufficientMana)
+    w:checkHeal(cooldown)
+    w:checkHeal(insufficientMana)
+    expect(w.chat, line)
+    w:checkHeal(affordable)
+    expect(w.chat, line)
+    w:checkHeal(insufficientMana)
+    expect(w.chat, line, line)
+end)
+
+test("out of mana stays quiet for a cooldown or an unknown Key Heal", function()
+    local w = keyHealWorld()
+    w:checkHeal(affordable)
+    w:checkHeal(cooldown)
+    expect(w.chat)
+    w.api.C_SpellBook.IsSpellKnown = function() return false end
+    w:checkHeal(insufficientMana)
+    expect(w.chat)
+end)
+
+test("out of mana stays off by default with a picked Key Heal", function()
+    local w = keyHealWorld({ heal = 2050 })
+    if w.frame.OnUpdate then
+        w:checkHeal(affordable)
+        w:checkHeal(insufficientMana)
     end
-    w.insufficient = false
-    w:buffs(w:drink())
     expect(w.chat)
-    w.insufficient = true
+    w:set("announceOutOfMana", true)
+    w:checkHeal(affordable)
+    w:checkHeal(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana skips locked chat without posting later", function()
+    local w = keyHealWorld()
+    w:checkHeal(affordable)
+    w.locked = true
+    w:checkHeal(insufficientMana)
+    assert(w.blockedCalls == 0)
+    w.locked = false
+    w:checkHeal(insufficientMana)
+    expect(w.chat)
+    w:checkHeal(affordable)
+    w:checkHeal(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana uses the custom line and each group's chat toggle", function()
+    for channel, toggle in pairs({ PARTY = "partyChat", RAID = "raidChat" }) do
+        local w = keyHealWorld()
+        w.group = channel
+        w:set("outOfManaMessage", "Need mana.")
+        w:checkHeal(affordable)
+        w:checkHeal(insufficientMana)
+        expect(w.chat, channel .. " Need mana.")
+        w:set(toggle, false)
+        w:checkHeal(affordable)
+        w:checkHeal(insufficientMana)
+        expect(w.chat, channel .. " Need mana.")
+    end
+end)
+
+test("out of mana stays quiet when solo", function()
+    local w = keyHealWorld()
+    w.group = nil
+    w:checkHeal(affordable)
+    w:checkHeal(insufficientMana)
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
+end)
+
+test("the retired Key Heal filter no longer blocks drink announcements", function()
+    local w = new({ needMana = true, heal = 2061, announceOutOfMana = true })
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. hold)
 end)
@@ -3668,4 +3751,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 248)
+report("Settings and messaging scenarios", 254)
