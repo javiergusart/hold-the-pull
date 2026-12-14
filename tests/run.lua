@@ -35,7 +35,7 @@ test("the README lists the registered controls in order with their displayed def
         else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
-            local shown
+            local group, shown = section
             if row.buttonText then
                 shown = "Button"
             elseif row.kind == "checkbox" then
@@ -45,9 +45,10 @@ test("the README lists the registered controls in order with their displayed def
                     if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
                 end
             else
+                group = row.data.messageKey == "outOfManaMessage" and "Out of Mana" or "Break Announcements"
                 shown = "`" .. default .. "`"
             end
-            expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
+            expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
     local documented, inTable = {}, false
@@ -102,6 +103,7 @@ test("native settings are in their approved sections with their labels and defau
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
         { "keepMarkIcons", "Keep Icons Showing", false },
         { "showMarksInRaids", "Show Icons on Raid Frames", false },
+        { "Bring Back Hidden Icons", "Show" },
         "Access",
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
     }
@@ -171,6 +173,7 @@ test("native settings are in their approved sections with their labels and defau
 
     local marks, tank, healer = controls.tankHealerMarks, controls.tankMarker, controls.healerMarker
     local icons, raidIcons = controls.keepMarkIcons, controls.showMarksInRaids
+    local restore = settings.findRow(option, "Bring Back Hidden Icons")
     local zone = controls.thankDungeons
     w:set("tankMarker", 1)
     w:set("healerMarker", 8)
@@ -181,9 +184,10 @@ test("native settings are in their approved sections with their labels and defau
     assert(healer.parent == marks and not healer.predicate())
     assert(icons.parent == marks and not icons.predicate())
     assert(raidIcons.parent == marks and not raidIcons.predicate())
+    assert(restore.parent == marks and not restore.predicate())
     w:set("tankHealerMarks", true)
     assert(tank.predicate() and healer.predicate())
-    assert(icons.predicate() and raidIcons.predicate())
+    assert(icons.predicate() and raidIcons.predicate() and restore.predicate())
     assert(zone.parent == controls.thankBuffers and not zone.predicate())
     w:set("thankBuffers", true)
     assert(zone.predicate())
@@ -1511,6 +1515,7 @@ test("local slash commands, minimap button, and one compartment entry", function
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
             .. "\n- /htp toggle turns new alerts on or off."
             .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
+            .. "\n- /htp marks hides or shows all party mark icons."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] New alerts are on.")

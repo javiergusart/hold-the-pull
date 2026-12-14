@@ -116,7 +116,7 @@ local function install(env, world)
         end,
     }
     env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
-        return { name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip }
+        return makeInitializer({ name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip })
     end
     env.CreateSettingsListSectionHeaderInitializer = function(name)
         return { kind = "header", name = name }
