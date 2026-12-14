@@ -124,7 +124,8 @@ enUS.sections = {
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Keep Icons Showing",
-            "Keep party icons visible after you click them. The glow stops until the group or roles change." },
+            "Turn this on to keep the icon visible after a left-click outside combat."
+                .. " In combat, a left-click only marks the player." },
         { "showMarksInRaids", false, "Show Icons on Raid Frames",
             "Show tank and healer icons on raid frames. You can't click these icons to mark players." },
     },
