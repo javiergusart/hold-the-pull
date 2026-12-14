@@ -85,35 +85,44 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## What's new
 
-Version 1.3.0 · **Breaks and chat**
+Version 1.3.0 · **New**
 
-- If combat starts during an announced break, Interrupted goes out once. If chat is locked, the message is skipped.
-- Chat messages and banners no longer show a countdown.
+- Enable Out of Mana Alerts to tell your group when a spell fails for lack of mana.
+- Any Spell listens for the game's 'Not enough mana' message. Pick a spell and rank to warn only when you also lack mana for that spell.
+- Your spell choice is shared by all your characters. If a character hasn't learned it, mana alerts stay quiet until you pick another spell.
+- Mana alerts start on in Dungeons and World and off in Raids once you enable them on a new installation.
+- Show My Own Banner lets you hide your own banner in a party while still sending it to the group.
+- You can mute your banner and other players' banners separately.
+
+**Improved**
+
+- Your group gets one mana alert until you drink or start a new fight.
+- If the game blocks chat during a fight, the mana alert waits until the fight ends. If you picked a spell, you must still lack mana for it.
+- Your raid gets regular raid chat and banners instead of raid warnings.
+- Break messages and banners no longer show a countdown.
 - Drink announcements no longer depend on your mana percentage or a Key Heal.
-- If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking announcements stay off after the update.
-- Raid groups now use regular raid chat instead of raid warnings, and banners work there just like in a party.
-- You can mute your own banner sound separately from other players' banners. The preview follows Play Sound for My Banner even when Show My Own Banner is off.
+- Settings are grouped by feature, with plain explanations for each option.
+- You can edit all four messages whenever Party Chat or Raid Chat is on.
+- The README and CurseForge page explain what Hold the Pull can do in WoW Forever.
 
-**Out of Mana**
+**Fixed**
 
-- Turn on Enable Out of Mana Alerts to tell your group when a spell fails for lack of mana. Choose Any Spell or require that you also lack mana for a specific spell and rank.
-- Your spell choice is shared by all your characters. If this character hasn't learned it, mana alerts stay quiet until you pick another spell.
-- You get one alert until you drink or start a new fight. If chat is locked, the alert waits until combat ends and checks your chosen spell again.
-- Choose where mana alerts run. Dungeons and World start on for new users. Raids start off.
+- If a fight starts during an announced break, your interrupted message posts once. If the game blocks chat, the addon skips that message.
+- Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.
+- The preview follows Play Sound for My Banner even when Show My Own Banner is off.
 
-**Settings**
+**Extras**
 
-- Settings are now grouped by feature, with plain explanations for each option.
-- Breaks and banners, mana alerts and Thank Buffers each have their own Use In settings.
-- You can edit all four chat lines whenever Party Chat or Raid Chat is on.
-- Thank Buffers now skips Battle Shout.
-- Tank & Healer Marks starts off. Turn it on to see an icon for every assigned tank and healer on visible party frames shown in the raid-frame style.
-- Left-click to request a mark, even in combat. If allowed, it replaces a different mark. Outside combat, a left-click hides the icon unless Keep Icons Showing is on.
-- Hold the Pull waits until combat ends to show, hide or update party icons after role or group changes.
-- Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts until you leave the group completely, even if someone else leaves or roles change.
-- Type /htp marks to hide all party icons, or to bring them back if none are showing. In combat, you'll see a reminder to try again after the fight. Bring Back Hidden Icons in Settings also restores them.
+- Thank Buffers now has its own Dungeons, Raids and World settings.
+- Thank Buffers skips Battle Shout.
+- Tank & Healer Marks starts off. If you use raid frames for your party, turn it on to see an icon beside each assigned tank and healer.
+- Left-click a party icon to mark that player, even in combat. If the game allows it, the new mark replaces any previous one.
+- Outside combat, the icon hides after a left-click unless Keep Icons Showing is on.
+- Outside combat, right-click to hide one icon or all of them until you leave the group.
+- Type /htp marks outside combat to hide all party icons or bring them back. Bring Back Hidden Icons in Settings also restores them.
+- Party icons update after the fight if roles or group members change during combat.
 - Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid. Clicking a raid icon does nothing.
-- The README and CurseForge page have a new guide to what Hold the Pull can do in WoW Forever.
+- Right-click the minimap button or the addon compartment entry to turn alerts, banners, thanks and marks on or off.
 
 See the [changelog](https://github.com/javiergusart/hold-the-pull/blob/main/CHANGELOG.md) for all changes.
 
