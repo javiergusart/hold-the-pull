@@ -32,7 +32,7 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        elseif label ~= "Announce When Out of Mana" and label ~= "Spell"
+        elseif label ~= "Announce When Out of Mana" and label ~= "Mana Check Spell"
             and label ~= "Out of Mana Chat Line" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
@@ -85,7 +85,7 @@ test("native settings are in their approved sections with their labels and defau
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
         { "announceOutOfMana", "Announce When Out of Mana", false },
-        { "watchedSpell", "Spell", "" },
+        { "watchedSpell", "Mana Check Spell", "" },
         { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
@@ -114,7 +114,7 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Announce When Out of Mana", "Spell",
+        "Announce When Interrupted", "Announce When Out of Mana", "Mana Check Spell",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
@@ -215,7 +215,7 @@ test("out of mana starts off with no spell selected for all nine classes", funct
         assert(db.announceOutOfMana == false and db.watchedSpell == "" and db.heal == nil, class)
         assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
         local announce = settings.findRow(w.option, "Announce When Out of Mana")
-        local spell = settings.findRow(w.option, "Spell")
+        local spell = settings.findRow(w.option, "Mana Check Spell")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
         assert(first.id == "" and first.label == "None Selected", class)
@@ -227,7 +227,7 @@ test("out of mana starts off with no spell selected for all nine classes", funct
     end
 end)
 
-test("Spell lists Highest Rank before each mana spell's learned ranks in ascending order", function()
+test("Mana Check Spell lists Highest Rank before each mana spell's learned ranks in ascending order", function()
     local w = new(nil, function(world)
         local future = world.api.Enum.SpellBookItemType.FutureSpell
         client.setSpellBook(world, {
@@ -242,7 +242,7 @@ test("Spell lists Highest Rank before each mana spell's learned ranks in ascendi
         })
     end)
     local labels, ids = {}, {}
-    for index, entry in ipairs(settings.findRow(w.option, "Spell").choices()) do
+    for index, entry in ipairs(settings.findRow(w.option, "Mana Check Spell").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
     expect(labels, "None Selected", "Flash Heal (Highest Rank)",
@@ -251,11 +251,11 @@ test("Spell lists Highest Rank before each mana spell's learned ranks in ascendi
     expect(ids, "", "Flash Heal", "Lesser Heal", "2050", "2052", "Power Word: Shield", "Renew", "139")
 end)
 
-test("Spell adds an exact rank when the spell text arrives", function()
+test("Mana Check Spell adds an exact rank when the spell text arrives", function()
     local w = new(nil, function(world)
         client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 } })
     end)
-    local choices = settings.findRow(w.option, "Spell").choices
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
     local entries = choices()
     assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30 } })
@@ -264,7 +264,7 @@ test("Spell adds an exact rank when the spell text arrives", function()
     assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
 
-test("Spell excludes spells that cost only another resource", function()
+test("Mana Check Spell excludes spells that cost only another resource", function()
     local w = new(nil, function(world)
         world.api.UnitClass = function() return "Druid", "DRUID" end
         client.setSpellBook(world, {
@@ -272,7 +272,7 @@ test("Spell excludes spells that cost only another resource", function()
             { spellID = 5185, name = "Healing Touch", cost = 25 },
         })
     end)
-    local entries = settings.findRow(w.option, "Spell").choices()
+    local entries = settings.findRow(w.option, "Mana Check Spell").choices()
     assert(#entries == 2 and entries[1].id == "" and entries[2].id == "Healing Touch")
 end)
 
@@ -1550,7 +1550,7 @@ test("selected spell, minimap position and shortcut visibility persist after rel
 
     local w = start()
     w:set("announceOutOfMana", true)
-    local choice = settings.findRow(w.option, "Spell").choices()[2]
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
     w:set("watchedSpell", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     icon:GetScript("OnDragStart")(icon)
@@ -1772,7 +1772,7 @@ test("out of mana maps old spell names and legacy rank IDs to Highest Rank", fun
     for _, db in ipairs({ { watchedSpell = "Frostbolt" }, { heal = "Frostbolt" }, { heal = 116 }, { heal = "116" } }) do
         db.announceOutOfMana = true
         local w = manaWorld(db, frostboltThroughRank2, "Mage")
-        local highest = settings.findRow(w.option, "Spell").choices()[2]
+        local highest = settings.findRow(w.option, "Mana Check Spell").choices()[2]
         assert(highest.label == "Frostbolt (Highest Rank)" and highest.id == "Frostbolt")
         assert(w.option.settings.watchedSpell:GetValue() == highest.id)
         assert(w.api.HoldThePullDB.watchedSpell == highest.id and w.api.HoldThePullDB.heal == nil)
@@ -1785,7 +1785,7 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     w:set("announceOutOfMana", true)
     assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
-    local choice = settings.findRow(w.option, "Spell").choices()[2]
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
     assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
     w:set("watchedSpell", choice.id)
     w:manaError(affordable, 205)
@@ -1798,7 +1798,7 @@ end)
 
 test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", function()
     local w = manaWorld({ announceOutOfMana = true }, frostboltThroughRank2, "Mage")
-    local choice = settings.findRow(w.option, "Spell").choices()[4]
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[4]
     assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
     w:set("watchedSpell", choice.id)
     assert(w.api.HoldThePullDB.watchedSpell == "205")
@@ -1839,7 +1839,7 @@ test("out of mana retries empty login costs after two seconds without a spell ch
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, {
         { spellID = 2050, name = "Lesser Heal" },
     })
-    local choices = settings.findRow(w.option, "Spell").choices
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
     assert(#choices() == 1)
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
     w:advance(1.5)
@@ -1853,7 +1853,7 @@ end)
 
 test("out of mana defers a spellbook change until combat ends", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Renew" })
-    local choices = settings.findRow(w.option, "Spell").choices
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
     setCombat(w, true)
     client.setSpellBook(w, {
         { spellID = 2050, name = "Lesser Heal", cost = 30 },
