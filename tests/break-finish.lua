@@ -3661,9 +3661,9 @@ local combatEndCases = {
 for _, case in ipairs(combatEndCases) do
     test("chat when the drink is gone at combat end, " .. case.name, function()
         local spell = { true, false }
-        local w = client.new({ announceOutOfMana = true, heal = 2050 }, function(world)
+        local w = client.new({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, function(world)
             world.zone = "party"
-            world.api.IsPlayerSpell = function(id) return id == 2050 end
+            client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
             world.api.C_Spell.IsSpellUsable = function(id)
                 if id == 2050 then return unpack(spell) end
             end
