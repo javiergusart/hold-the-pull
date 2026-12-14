@@ -1,7 +1,7 @@
 local client = dofile("tests/client.lua")
 local generate = dofile("tests/generator.lua")
 local test, report = client.suite(arg and arg[1])
-local expect, check, secret = client.expect, client.assert, client.secret
+local expect, secret = client.expect, client.secret
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 local seed = os.getenv("HTP_TEST_SEED") or 1729
 local nextSeed = generate(seed)
@@ -15,10 +15,6 @@ local function property(id, count, run)
     end
 end
 
-local function immediate(configure)
-    return client.new({ chatTime = false, bannerCountdown = false }, configure)
-end
-
 local function update(w)
     w:event("UNIT_AURA", "player", { isFullUpdate = true })
 end
@@ -27,10 +23,10 @@ local function move(w)
     w:event("PLAYER_STARTED_MOVING")
 end
 
-local function recordSends(w, method, times)
-    local send = w.api.C_ChatInfo[method]
-    w.api.C_ChatInfo[method] = function(...)
-        times[#times + 1] = w.serverNow
+local function recordChat(w, chatSentAt)
+    local send = w.api.C_ChatInfo.SendChatMessage
+    w.api.C_ChatInfo.SendChatMessage = function(...)
+        chatSentAt[#chatSentAt + 1] = w.serverNow
         return send(...)
     end
 end
@@ -74,7 +70,7 @@ for _, kind in ipairs({ "food", "drink" }) do
     local ids = spells[kind]
     for _, biscuit in ipairs(biscuits) do ids[#ids + 1] = biscuit[kind].spellId end
     property("MEAL-ID " .. kind, #ids + #biscuits + 1, function(i, draw)
-        local w = immediate()
+        local w = client.new()
         local aura = w[kind](w, draw(100000), 15 + draw(60))
         local biscuit = biscuits[i - #ids]
         if biscuit then
@@ -109,7 +105,7 @@ for _, kind in ipairs({ "food", "drink" }) do
 end
 
 test("MEAL-NAME unrelated auras stay quiet with localized meal names", function()
-    local w = immediate()
+    local w = client.new()
     for i, name in ipairs({ "Essen", "Nahrungsmittel", "Trinken" }) do
         w:buffs({ spellId = 2000000 + i, name = name, auraInstanceID = i, expires = 30 })
         expect(w.chat)
@@ -119,7 +115,7 @@ end)
 
 for _, first in ipairs({ "food", "drink" }) do
     test("a biscuit still announces when " .. first .. " alerts are off and other buffs drop", function()
-        local w = immediate()
+        local w = client.new()
         w:set(first .. "s", false)
         w:buffs({ spellId = 1243, name = "Fortitude", auraInstanceID = 1 },
             { spellId = 17, name = "Shield", auraInstanceID = 2 })
@@ -136,7 +132,7 @@ for _, first in ipairs({ "food", "drink" }) do
 end
 
 local function checkRefill(i, draw, localized)
-    local w = immediate()
+    local w = client.new()
     local id, expires = draw(100000), 10 + draw(60)
     local food, drink = w:food(id, expires), w:drink(id + 1, expires)
     local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
@@ -180,7 +176,7 @@ end)
 property("MEAL-REFILL English Enriched Manna Biscuit", 48, checkRefill)
 
 property("MEAL-FRAME", 48, function(i, draw)
-    local w = immediate()
+    local w = client.new()
     local drink = w:drink(draw(100000), 20 + draw(50))
     local signal = ({ "secret", "move", "temporary refill", "full", "loss" })[(i - 1) % 5 + 1]
     if signal == "secret" then w.mana = secret end
@@ -208,131 +204,6 @@ property("MEAL-FRAME", 48, function(i, draw)
     expect(w.chat, hold, done)
 end)
 
-property("MEAL-ETA", 96, function(i, draw)
-    local food, lateRoute = i % 2 == 0, math.floor((i - 1) / 2) % 2 == 1
-    local sampled = math.floor((i - 1) / 4) % 2 == 0
-    local lateGain = not sampled and math.floor((i - 1) / 8) % 3 == 0
-    local chatETA, bannerETA = i % 3 ~= 1, i % 3 ~= 2
-    local w = client.new({ chatTime = chatETA, bannerCountdown = bannerETA })
-    local chatTimes, markerTimes = {}, {}
-    recordSends(w, "SendChatMessage", chatTimes)
-    recordSends(w, "SendAddonMessage", markerTimes)
-    local readRaid = w.api.IsInRaid
-    if lateRoute then w.api.IsInRaid = function() return secret end end
-    local id, start = draw(100000), 5 + draw(25)
-    w.health, w.mana = start, start
-    local firstGain, gain, interval = 1 + draw(8), 2 + draw(8), draw(5) / 8
-    local cap = i % 4 == 0 and 2 + draw(12) / 8 or 6 + draw(50)
-    local openAt = lateRoute and 3 + draw(12) / 8 or 0
-    local meal = food and w:food(id, openAt + cap) or w:drink(id, openAt + cap)
-    local refill = food and w.heal or w.power
-    w.locked = sampled or lateGain
-    w:buffs(meal)
-    if lateRoute then
-        w:advance(openAt)
-        expect(w.chat)
-        expect(w.markers)
-        expect(w.warnings)
-        w.api.IsInRaid = readRaid
-        if i % 3 == 0 then update(w) else w:event("UNIT_AURA", "player") end
-    end
-    local postAt = w.serverNow
-    if not w.locked then
-        expect(w.chat, hold)
-        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-        expect(markerTimes, postAt)
-    end
-    local expiresAt = w.serverNow + (meal.expires - w.now)
-    w:advance(0.125)
-    if not food then w:power(start + 1, "UNIT_MAXPOWER") end
-    w:advance(0.125)
-    local firstAt = w.serverNow
-    refill(w, start + firstGain, "UNIT_POWER_FREQUENT")
-    w:advance(interval / 2)
-    refill(w, start + firstGain)
-    w:event("UNIT_POWER_UPDATE", "party1", "MANA")
-    w:event("UNIT_POWER_FREQUENT", "player", "ENERGY")
-    local current = start + firstGain + gain
-    local chatSeconds, bannerSeconds = 0, 0
-    if lateGain then w:advance(postAt + 1 + 1 / 64 - w.serverNow) else w:advance(interval / 2) end
-    refill(w, current)
-    if w.locked then
-        expect(w.chat)
-        expect(w.markers)
-        expect(w.warnings)
-        postAt = w.serverNow
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    end
-    if sampled then
-        local projected = (100 - current) * (postAt - firstAt) / gain
-        local remaining = expiresAt - postAt
-        local rounded = math.floor(projected + 0.5)
-        chatSeconds = projected <= remaining and rounded or 0
-        bannerSeconds = math.min(rounded, math.floor(remaining))
-    end
-    local text = chatETA and chatSeconds > 0 and (" (ready in about %ds)"):format(chatSeconds) or ""
-    expect(w.chat, hold .. text)
-    local marker = assert(w.markers[1]:match("^PARTY D3:(%x+):%d+$"))
-    expect(w.markers, ("PARTY D3:%s:%d"):format(marker, bannerETA and bannerSeconds or 0))
-    expect(chatTimes, postAt)
-    expect(markerTimes, postAt)
-    local about = bannerETA and bannerSeconds > 0 and (", ready in about %ds"):format(bannerSeconds) or ""
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking" .. about .. ".")
-    check(w.blockedCalls == 0)
-end)
-
-local etaRoutes = { "PARTY", "RAID", "INSTANCE_CHAT", "RAID_WARNING" }
-local expiryOffsets = { -1 / 16, 0, 1 / 16 }
-
-property("MEAL-ETA-EXPIRY", #etaRoutes * #expiryOffsets * 2, function(i, draw)
-    local route = etaRoutes[math.floor((i - 1) / (2 * #expiryOffsets)) + 1]
-    local offset = expiryOffsets[math.floor((i - 1) / 2) % #expiryOffsets + 1]
-    local kind = i % 2 == 0 and "food" or "drink"
-    local native = route == "RAID_WARNING"
-    local w = client.new({ raidWarning = native, manaPercent = 100 }, function(world)
-        world.group = native and "RAID" or route
-        world.zone = route == "INSTANCE_CHAT" and "party" or "none"
-        world.leader = native
-    end)
-    local seconds = 2 + draw(5)
-    local projected = seconds + 1 / 8
-    local current = 100 - 8 * projected
-    local sampleAt = 0.75
-    local field, refill = "mana", w.power
-    if kind == "food" then field, refill = "health", w.heal end
-    w[field] = current - 8
-    w.locked = true
-    w:buffs(w[kind](w, draw(100000), sampleAt + projected + offset))
-    w:advance(0.25)
-    refill(w, current - 4)
-    w:advance(0.5)
-    refill(w, current)
-    expect(w.chat)
-    expect(w.markers)
-    expect(w.warnings)
-    expect(w.sounds)
-
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    local suffix = (" (ready in about %ds)"):format(seconds)
-    expect(w.chat, route .. " " .. client.hold .. (offset >= 0 and suffix or ""))
-    expect(w.chatTimes, sampleAt)
-    if native then
-        expect(w.markers)
-    else
-        check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:" .. seconds .. "$"))
-    end
-    if route == "PARTY" then
-        expect(w.warnings, ("Hold the pull, Mira is eating/drinking, ready in about %ds."):format(seconds))
-        expect(w.sounds, 8959)
-    else
-        expect(w.warnings)
-        expect(w.sounds)
-    end
-    check(w.blockedCalls == 0)
-end)
-
 property("MEAL-EXPIRY", 96, function(i, draw)
     local deferred = i % 2 == 0
     local boundary = ({ "combat", "settings", "raid", "reload" })[math.floor((i - 1) / 2) % 4 + 1]
@@ -341,9 +212,9 @@ property("MEAL-EXPIRY", 96, function(i, draw)
     local expires = 5 + draw(20) / 4
     local lossLag = math.floor((i - 1) / 16) * 3 * frame
     local convertOnReload = i % 3 ~= 0
-    local chatTimes = {}
-    local w = immediate(function(world)
-        recordSends(world, "SendChatMessage", chatTimes)
+    local chatSentAt = {}
+    local w = client.new(nil, function(world)
+        recordChat(world, chatSentAt)
         if convertOnReload then
             world.api.GetServerTime = function() return math.floor(world.serverNow + 0.5) end
         end
@@ -366,7 +237,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         local lossAt = w.serverNow
         w:buffs()
         expect(w.chat, hold, done)
-        expect(chatTimes, holdAt, lossAt)
+        expect(chatSentAt, holdAt, lossAt)
         update(w)
         w:advance(2)
         expect(w.chat, hold, done)
@@ -379,7 +250,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         expect(w.chat, hold)
     else
         expect(w.chat, hold, done)
-        expect(chatTimes, holdAt, expiry)
+        expect(chatSentAt, holdAt, expiry)
     end
     w:advance(lossLag)
     if boundary == "settings" then w:set("sound", false) else w:buffs() end
@@ -412,7 +283,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         record.doneAt, record.doneServerAt = expires + 1, expiry + 1
         record.mealEnded = nil
         w = client.new(db, function(fresh)
-            recordSends(fresh, "SendChatMessage", chatTimes)
+            recordChat(fresh, chatSentAt)
             fresh.reloading, fresh.group, fresh.serverNow = true, channel, w.serverNow
             if convertOnReload then
                 fresh.now = w.now
@@ -421,7 +292,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         end)
         w:event("GROUP_JOINED", 1, "original")
         expect(w.chat, channel .. " " .. client.done)
-        expect(chatTimes, holdAt, w.serverNow)
+        expect(chatSentAt, holdAt, w.serverNow)
     end
     local prior = boundary == "reload" and { channel .. " " .. client.done } or { hold, done }
     update(w)
@@ -435,7 +306,7 @@ property("MEAL-COMPANION", 64, function(i, draw)
     local kind = ({ "food", "drink", "unknown", "shield" })[(i - 1) % 4 + 1]
     local reload = math.floor((i - 1) / 4) % 2 == 1
     local removeOriginal = math.floor((i - 1) / 8) % 2 == 1
-    local w = immediate()
+    local w = client.new()
     local id, finish = draw(100000), 10 + draw(60)
     local original = w:drink(id, finish)
     local added = { spellId = 1000000 + draw(500), auraInstanceID = id + 1, expires = finish + 1 }
@@ -474,7 +345,7 @@ property("MEAL-COMPANION", 64, function(i, draw)
 end)
 
 property("MEAL-REMOVAL", 96, function(i, draw)
-    local w = immediate()
+    local w = client.new()
     local id = draw(100000)
     local shield = { spellId = 17, name = "Shield", auraInstanceID = id + 8 }
     local count = (i - 1) % 3 + 1
@@ -514,7 +385,7 @@ end)
 
 property("MEAL-INSTANCE", 32, function(i, draw)
     local home = i % 2 == 0 and "RAID" or "PARTY"
-    local w = immediate(function(world) world.group, world.zone = "INSTANCE_CHAT", "party" end)
+    local w = client.new(nil, function(world) world.group, world.zone = "INSTANCE_CHAT", "party" end)
     local history = {}
     local original = "Instance-" .. draw(100000)
     local function arrive(category, group, id)
@@ -565,4 +436,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 604)
+report("Meal properties", 484)
