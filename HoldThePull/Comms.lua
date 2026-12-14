@@ -77,10 +77,13 @@ local function restrictionAllows(method)
 end
 
 local function outOfMana(channel)
-    if group.textEnabled(channel) and group.zoneEnabled(group.zone())
-        and C_ChatInfo and C_ChatInfo.SendChatMessage and restrictionAllows("InChatMessagingLockdown") then
+    -- Muting a channel skips this shortage. A chat lock leaves the next check armed.
+    if not group.textEnabled(channel) or not group.zoneEnabled(group.zone()) then return true end
+    if not restrictionAllows("InChatMessagingLockdown") then return false end
+    if C_ChatInfo and C_ChatInfo.SendChatMessage then
         pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.outOfManaMessage, channel)
     end
+    return true
 end
 
 local function markerAllowed(channel)

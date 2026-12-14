@@ -55,21 +55,24 @@ local function resolveHeal()
     end
 end
 
-local function onUpdate(_, delta)
-    elapsed = elapsed + delta
-    if elapsed < 0.5 then return end
-    elapsed = 0
-    local channel = addon.channels.route()
-    if not channel or channel == "LOCAL" then return end
+local function checkMana(channel)
+    if not watched or not channel or channel == "LOCAL" then return end
     local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, watched)
     if not ok or isSecret(usable) or isSecret(insufficient) then return end
     if usable == true and insufficient == false then
         warned = false
-    elseif usable == false and insufficient == true and not warned then
-        -- A blocked send still consumes this warning. Never replay it when chat opens.
-        warned = true
-        addon.comms.outOfMana(channel)
+    elseif usable == false and insufficient == true then
+        if not warned then warned = addon.comms.outOfMana(channel) end
+        -- A continuing shortage also takes priority after the warning has gone out.
+        return true
     end
+end
+
+local function onUpdate(_, delta)
+    elapsed = elapsed + delta
+    if elapsed < 0.5 then return end
+    elapsed = 0
+    checkMana(addon.channels.route())
 end
 
 local function updateMonitor()
@@ -98,5 +101,6 @@ addon.power = {
     resource = resource,
     login = login,
     canWatch = canWatch,
+    checkMana = checkMana,
     updateMonitor = updateMonitor,
 }

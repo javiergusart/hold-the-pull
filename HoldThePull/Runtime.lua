@@ -122,7 +122,7 @@ local function finishChannel(delivery, channel, zoneEnabled)
     return zoneEnabled and channel and channel ~= "LOCAL"
 end
 
-local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
+local function finishDelivery(owner, channel, zoneEnabled, interruptChat, combat)
     local delivery = owner.delivery
     if not delivery then return end
     if not finishEnabled(delivery, interruptChat) then
@@ -150,6 +150,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
+    if interruptChat and combat == false and power.checkMana(channel) then interruptChat = false end
     local sent, result = comms.done(delivery, channel, recheck, interruptChat)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
@@ -1306,7 +1307,7 @@ local function observe(event, update, readings)
                 if pending.endConfirmed and (pending.delivery.markerRoute or not home
                     or channels.senderHome(channel) == home)
                     and not (state and state.delivery and state.delivery.holdFrame) then
-                    finishDelivery(pending, channel, zoneEnabled, pendingChat)
+                    finishDelivery(pending, channel, zoneEnabled, pendingChat, combat)
                 end
             else
                 pending.delivery = nil
@@ -1399,7 +1400,7 @@ local function observe(event, update, readings)
     if state and state.phase == "finished" then
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
             or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
-        finishDelivery(state, channel, zoneEnabled, interruptChat)
+        finishDelivery(state, channel, zoneEnabled, interruptChat, combat)
         if state.delivery and state.delivery.homeDone then
             suspendFinish({ delivery = state.delivery, zone = state.zone, auraCleared = state.auraCleared })
             state.delivery = nil
