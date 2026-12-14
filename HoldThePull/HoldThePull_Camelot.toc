@@ -19,6 +19,7 @@ Strings.lua
 Channels.lua
 Banner.lua
 Auras.lua
+SpellRanks.lua
 Power.lua
 Comms.lua
 ThankBuffers.lua
