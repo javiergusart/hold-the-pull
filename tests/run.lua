@@ -32,7 +32,7 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        elseif label ~= "Announce When Out of Mana" and label ~= "Heal to Watch"
+        elseif label ~= "Announce When Out of Mana" and label ~= "Spell to Watch"
             and label ~= "Out of Mana Chat Line" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
@@ -85,7 +85,7 @@ test("native settings are in their approved sections with their labels and defau
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
         { "announceOutOfMana", "Announce When Out of Mana", false },
-        { "heal", "Heal to Watch", 0 },
+        { "watchedSpell", "Spell to Watch", "" },
         { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
@@ -115,7 +115,7 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Announce When Out of Mana", "Heal to Watch",
+        "Announce When Interrupted", "Announce When Out of Mana", "Spell to Watch",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
@@ -134,10 +134,10 @@ test("native settings are in their approved sections with their labels and defau
         local control = assert(controls[setting], key)
         local tooltip = control.tooltip or control.data.tooltip
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
-        if key == "heal" then
+        if key == "watchedSpell" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1)
-            assert(entries[1].id == 0 and entries[1].label == "None Selected")
+            assert(entries[1].id == "" and entries[1].label == "None Selected")
         elseif key == "tankMarker" or key == "healerMarker" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 8, key)
@@ -161,13 +161,13 @@ test("native settings are in their approved sections with their labels and defau
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
 
     local announce = controls[option.settings.announceOutOfMana]
-    local heal, line = controls[option.settings.heal], controls[option.settings.outOfManaMessage]
+    local spell, line = controls[option.settings.watchedSpell], controls[option.settings.outOfManaMessage]
     assert(announce.parent == controls[option.settings.enabled] and announce.predicate())
-    assert(heal.parent == announce and not heal.predicate())
+    assert(spell.parent == announce and not spell.predicate())
     assert(line.parent == announce and not line.predicate())
     w:set("drinks", false)
     w:set("announceOutOfMana", true)
-    assert(announce.predicate() and heal.predicate() and line.predicate())
+    assert(announce.predicate() and spell.predicate() and line.predicate())
     w:set("drinks", true)
 
     local marks = controls[option.settings.tankHealerMarks]
@@ -189,7 +189,7 @@ test("native settings are in their approved sections with their labels and defau
     w:set("thankBuffers", true)
     assert(zone.predicate() and message.predicate())
     w:set("enabled", false)
-    assert(not announce.predicate() and not heal.predicate() and not line.predicate())
+    assert(not announce.predicate() and not spell.predicate() and not line.predicate())
     assert(not tank.predicate() and not healer.predicate())
     assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
     assert(not zone.predicate() and not message.predicate())
@@ -206,75 +206,62 @@ test("native settings are in their approved sections with their labels and defau
     assert(row.enabled and row.Editor.enabled and row.Reset.enabled)
 end)
 
-test("out of mana starts off with no heal selected for all nine classes", function()
+test("out of mana starts off with no spell selected for all nine classes", function()
     for class, available in pairs({
         Priest = true, Druid = true, Paladin = true, Shaman = true,
-        Hunter = false, Mage = false, Rogue = false, Warlock = false, Warrior = false,
+        Hunter = true, Mage = true, Rogue = false, Warlock = true, Warrior = false,
     }) do
         local w = new(nil, function(world)
             world.api.UnitClass = function() return class, class:upper() end
         end)
         local db, options = w.api.HoldThePullDB, w.option.settings
-        assert(db.announceOutOfMana == false and db.heal == 0, class)
-        assert(options.announceOutOfMana:GetValue() == false and options.heal:GetValue() == 0, class)
+        assert(db.announceOutOfMana == false and db.watchedSpell == "" and db.heal == nil, class)
+        assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
         local announce = settings.findRow(w.option, "Announce When Out of Mana")
-        local heal = settings.findRow(w.option, "Heal to Watch")
+        local spell = settings.findRow(w.option, "Spell to Watch")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
-        local first = heal.choices()[1]
-        assert(first.id == 0 and first.label == "None Selected", class)
-        assert(announce.predicate() == available and not heal.predicate() and not line.predicate(), class)
+        local first = spell.choices()[1]
+        assert(first.id == "" and first.label == "None Selected", class)
+        assert(announce.predicate() == available and not spell.predicate() and not line.predicate(), class)
         if available then
             w:set("announceOutOfMana", true)
-            assert(heal.predicate() and line.predicate(), class)
+            assert(spell.predicate() and line.predicate(), class)
         end
     end
 end)
 
-test("Heal to Watch lists sorted spells with readable names and ranks", function()
+test("Spell to Watch lists each learned active mana spell once by its exact name", function()
     local w = new(nil, function(world)
-        local spell = world.api.Enum.SpellBookItemType.Spell
-        local items = {
-            { itemType = spell, spellID = 2061, name = "Flash Heal" },
-            { itemType = spell, spellID = 139, name = "Renew", subName = "" },
-            { itemType = spell, spellID = 2050, name = "Lesser Heal", subName = "Rank 1" },
-            { itemType = spell, spellID = 17, name = "Power Word: Shield", subName = 12 },
-            { itemType = spell, spellID = 2054, subName = "Rank 1" },
-            { itemType = spell, spellID = 2060, name = 123, subName = "Rank 1" },
-        }
-        world.api.C_SpellBook = {
-            GetNumSpellBookSkillLines = function() return 1 end,
-            GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #items } end,
-            GetSpellBookItemInfo = function(slot) return items[slot] end,
-        }
+        local future = world.api.Enum.SpellBookItemType.FutureSpell
+        client.setSpellBook(world, {
+            { spellID = 139, name = "Renew", cost = 30 },
+            { spellID = 2052, name = "Lesser Heal", cost = 45 },
+            { spellID = 2050, name = "Lesser Heal", cost = 30, lowRank = true },
+            { spellID = 17, name = "Power Word: Shield", cost = 45 },
+            { spellID = 2061, name = "Flash Heal", cost = 125 },
+            { spellID = 2060, name = "Greater Heal", cost = 370, itemType = future },
+            { spellID = 5019, name = "Shoot", cost = 0 },
+            { spellID = 668, name = "Language Common", isPassive = true },
+        })
     end)
     local labels, ids = {}, {}
-    for index, entry in ipairs(settings.findRow(w.option, "Heal to Watch").choices()) do
+    for index, entry in ipairs(settings.findRow(w.option, "Spell to Watch").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "None Selected", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
-    expect(ids, 0, 2061, 2050, 17, 139)
+    expect(labels, "None Selected", "Flash Heal", "Lesser Heal", "Power Word: Shield", "Renew")
+    expect(ids, "", "Flash Heal", "Lesser Heal", "Power Word: Shield", "Renew")
 end)
 
-test("Heal to Watch accepts readable spells after nil counts, lines and slots", function()
-    local w = new()
-    local choices = settings.findRow(w.option, "Heal to Watch").choices
-    local book = w.api.C_SpellBook
-    local lineCount
-    book.GetNumSpellBookSkillLines = function() return lineCount end
-    book.GetSpellBookSkillLineInfo = function(index)
-        if index == 2 then return { itemIndexOffset = 0 } end
-        if index == 3 then return { numSpellBookItems = 1 } end
-        if index == 4 then return { itemIndexOffset = 1, numSpellBookItems = 2 } end
-    end
-    book.GetSpellBookItemInfo = function(slot, bank)
-        assert(bank == 0)
-        if slot == 3 then return { itemType = 1, spellID = 139, name = "Renew" } end
-    end
-    local entries = choices()
-    assert(#entries == 1 and entries[1].id == 0)
-    lineCount = 4
-    entries = choices()
-    assert(#entries == 2 and entries[1].id == 0 and entries[2].id == 139 and entries[2].label == "Renew")
+test("Spell to Watch excludes spells that cost only another resource", function()
+    local w = new(nil, function(world)
+        world.api.UnitClass = function() return "Druid", "DRUID" end
+        client.setSpellBook(world, {
+            { spellID = 1082, name = "Claw", cost = 45, powerType = 3 },
+            { spellID = 5185, name = "Healing Touch", cost = 25 },
+        })
+    end)
+    local entries = settings.findRow(w.option, "Spell to Watch").choices()
+    assert(#entries == 2 and entries[1].id == "" and entries[2].id == "Healing Touch")
 end)
 
 local function thankWorld(db, change)
@@ -608,7 +595,9 @@ do
 end
 
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
-    local w = new()
+    local w = new(nil, function(world)
+        client.setSpellBook(world, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
+    end)
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
     assert(row.Editor:GetText() == "eating/drinking.")
@@ -632,20 +621,20 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
     w:set("announceOutOfMana", true)
-    w:set("heal", 2061)
+    w:set("watchedSpell", "Flash Heal")
     w:set("drinks", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
     row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
-    assert(w.option.settings.heal:GetValue() == 2061 and not w.option.settings.drinks:GetValue())
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal" and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == "eating/drinking.")
-    w.option.settings.heal:SetValueToDefault()
+    w.option.settings.watchedSpell:SetValueToDefault()
     w.option.settings.drinks:SetValueToDefault()
-    assert(w.option.settings.heal:GetValue() == 0)
+    assert(w.option.settings.watchedSpell:GetValue() == "")
     assert(w.option.settings.drinks:GetValue())
 end)
 
@@ -679,7 +668,9 @@ local v100Save = {
 local function expectUpgradedSettings(w, showMinimap, showCompartment)
     local db, options = w.api.HoldThePullDB, w.option.settings
     for key, value in pairs(v100Save) do
-        if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" and key ~= "needMana" then
+        if key == "heal" then
+            assert(db.heal == value and options.watchedSpell:GetValue() == "")
+        elseif key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" and key ~= "needMana" then
             assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
         end
     end
@@ -743,27 +734,45 @@ test("upgrading clears the retired Fortitude setting on load and reload", functi
     end
 end)
 
-test("empty and name-only legacy heals become None Selected without spell name lookups", function()
-    for _, heal in ipairs({ "", "Flash Heal" }) do
-        local lookedUp = false
-        local w = new({ needMana = true, heal = heal }, function(world)
-            world.api.C_Spell.GetSpellName = function() lookedUp = true end
-            world.api.C_Spell.GetSpellInfo = function() lookedUp = true end
-        end)
-        assert(not lookedUp and w.api.HoldThePullDB.heal == 0)
+test("out of mana trims legacy spell names and keeps an empty selection on reload", function()
+    for heal, expected in pairs({ [""] = "", ["  Flash Heal  "] = "Flash Heal" }) do
+        local w = new({ needMana = true, heal = heal })
+        assert(w.api.HoldThePullDB.heal == nil and w.api.HoldThePullDB.watchedSpell == expected)
         assert(w.option.settings.announceOutOfMana:GetValue() == false)
-        assert(reloadUpgrade(w).option.settings.heal:GetValue() == 0)
+        assert(reloadUpgrade(w).option.settings.watchedSpell:GetValue() == expected)
     end
 end)
 
-test("out of mana defaults off on upgrade and preserves either saved preference and heal", function()
-    local db = new({ lastSeenVersion = "1.2.2", heal = 2050 }).api.HoldThePullDB
-    assert(db.announceOutOfMana == false and db.heal == 2050)
+test("out of mana keeps a legacy spell ID until its lower rank appears in the book", function()
+    for _, heal in ipairs({ 2050, "2050" }) do
+        local w = new({ lastSeenVersion = "1.2.2", heal = heal }, function(world)
+            client.setSpellBook(world, { { spellID = 139, name = "Renew", cost = 30 } })
+        end)
+        assert(w.api.HoldThePullDB.announceOutOfMana == false)
+        assert(tonumber(w.api.HoldThePullDB.heal) == 2050 and w.option.settings.watchedSpell:GetValue() == "")
+        w = reloadUpgrade(w)
+        local db = w.api.HoldThePullDB
+        assert(tonumber(db.heal) == 2050 and db.watchedSpell == "")
+        client.setSpellBook(w, {
+            { spellID = 2050, name = "Lesser Heal", cost = 30, lowRank = true },
+            { spellID = 2052, name = "Lesser Heal", cost = 45 },
+        })
+        w:event("SPELLS_CHANGED")
+        assert(db.heal == nil and db.watchedSpell == "Lesser Heal")
+        assert(w.option.settings.watchedSpell:GetValue() == "Lesser Heal")
+        assert(reloadUpgrade(w).option.settings.watchedSpell:GetValue() == "Lesser Heal")
+    end
+end)
+
+test("out of mana preserves either saved preference when upgrading a known spell", function()
     for _, enabled in ipairs({ false, true }) do
-        local w = new({ lastSeenVersion = "1.2.2", announceOutOfMana = enabled, heal = 2054 })
-        assert(w.api.HoldThePullDB.announceOutOfMana == enabled and w.api.HoldThePullDB.heal == 2054)
+        local w = new({ lastSeenVersion = "1.2.2", announceOutOfMana = enabled, heal = 2054 }, function(world)
+            client.setSpellBook(world, { { spellID = 2054, name = "Heal", cost = 155 } })
+        end)
+        local db = w.api.HoldThePullDB
+        assert(db.announceOutOfMana == enabled and db.watchedSpell == "Heal" and db.heal == nil)
         local options = reloadUpgrade(w).option.settings
-        assert(options.announceOutOfMana:GetValue() == enabled and options.heal:GetValue() == 2054)
+        assert(options.announceOutOfMana:GetValue() == enabled and options.watchedSpell:GetValue() == "Heal")
     end
 end)
 
@@ -1517,22 +1526,18 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
 end)
 
-test("selected heal, minimap position and shortcut visibility persist after reload and logout", function()
+test("selected spell, minimap position and shortcut visibility persist after reload and logout", function()
     local function start(db, reloading)
         return new(db, function(w)
             w.reloading = reloading
-            local book = w.api.C_SpellBook
-            local spell = w.api.Enum.SpellBookItemType.Spell
-            book.GetNumSpellBookSkillLines = function() return 1 end
-            book.GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 1 } end
-            book.GetSpellBookItemInfo = function() return { itemType = spell, spellID = 2061, name = "Flash Heal" } end
+            client.setSpellBook(w, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
         end)
     end
 
     local w = start()
     w:set("announceOutOfMana", true)
-    local choice = settings.findRow(w.option, "Heal to Watch").choices()[2]
-    w:set("heal", choice.id)
+    local choice = settings.findRow(w.option, "Spell to Watch").choices()[2]
+    w:set("watchedSpell", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     icon:GetScript("OnDragStart")(icon)
     icon:GetScript("OnUpdate")(icon)
@@ -1542,7 +1547,7 @@ test("selected heal, minimap position and shortcut visibility persist after relo
 
     w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    assert(w.option.settings.heal:GetValue() == 2061)
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
     assert(not icon:IsShown() and #w.api.AddonCompartmentFrame.registeredAddons == 1)
 
@@ -1552,7 +1557,7 @@ test("selected heal, minimap position and shortcut visibility persist after relo
 
     w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    assert(w.option.settings.heal:GetValue() == 2061)
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
     local compartment = w.api.AddonCompartmentFrame
     assert(icon:IsShown() and not compartment:IsShown() and #compartment.registeredAddons == 0)
@@ -3891,4 +3896,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 262)
+report("Settings and messaging scenarios", 263)
