@@ -150,7 +150,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat, combat
         end
     end
     if not finishChannel(delivery, channel, zoneEnabled) then return end
-    if interruptChat and combat == false and power.shortSpell() then interruptChat = false end
+    if interruptChat and combat then comms.beginFight() end
     local sent, result = comms.done(delivery, channel, recheck, interruptChat)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
@@ -2244,7 +2244,11 @@ end
 
 local function onEvent(event, unit, detail)
     if event == "UI_ERROR_MESSAGE" then
-        if unit == LE_GAME_ERR_OUT_OF_MANA then comms.manaPress(playerCombat()) end
+        if unit == LE_GAME_ERR_OUT_OF_MANA then
+            local combat = playerCombat()
+            if combat then comms.beginFight() end
+            comms.manaPress(combat)
+        end
         return
     end
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
