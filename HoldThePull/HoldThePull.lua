@@ -39,6 +39,7 @@ local function dispatch(event, arg1, ...)
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()
+        addon.spellBook.afterCombat()
         addon.applyPendingMessage()
         addon.minimap.afterCombat()
         addon.access.afterCombat()
@@ -86,8 +87,8 @@ frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
-    if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" then
-        addon.power.updateMonitor()
+    if event == "SPELLS_CHANGED" then
+        addon.spellBook.scan()
         return
     end
     if not startup and runtimeOnlyEvents[event] then

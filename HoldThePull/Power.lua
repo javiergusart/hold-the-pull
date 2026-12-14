@@ -22,7 +22,9 @@ local function resource(kind)
     if ok then return current, maximum, noManaPool end
 end
 
-local healerClasses = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true }
+local manaClasses = {
+    PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
+}
 local eligible, watched, monitor, warned
 local elapsed = 0
 
@@ -30,15 +32,10 @@ local function canWatch()
     return eligible == true
 end
 
-local function resolveHeal()
+local function resolveSpell()
     local db = HoldThePullDB
-    if not eligible or not db.enabled or not db.announceOutOfMana or db.heal == 0 then return end
-    -- Forever's deprecated IsPlayerSpell wrapper is optional.
-    local knows = IsPlayerSpell or C_SpellBook.IsSpellKnown
-    for _, id in ipairs(addon.spellRanks[db.heal] or { db.heal }) do
-        local known = knows(id)
-        if not isSecret(known) and known == true then return id end
-    end
+    if not eligible or not db.enabled or not db.announceOutOfMana then return end
+    return addon.spellBook.id(db.watchedSpell)
 end
 
 local function checkMana(channel)
@@ -62,7 +59,7 @@ local function onUpdate(_, delta)
 end
 
 local function updateMonitor()
-    local spell = resolveHeal()
+    local spell = resolveSpell()
     if spell == watched then return end
     watched = spell
     if watched and not monitor then monitor = CreateFrame("Frame") end
@@ -75,12 +72,10 @@ end
 local function login(frame)
     local _, class = UnitClass("player")
     if isSecret(class) then return end
-    eligible = healerClasses[class]
+    eligible = manaClasses[class]
     if not eligible then return end
     frame:RegisterEvent("SPELLS_CHANGED")
-    frame:RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE")
-    addon.registerOptionalEvent(frame, "LEARNED_SPELL_IN_TAB")
-    updateMonitor()
+    addon.spellBook.scan()
 end
 
 addon.power = {

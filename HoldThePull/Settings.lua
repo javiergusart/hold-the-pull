@@ -1,6 +1,6 @@
 local _, addon = ...
 local strings, access = addon.strings, addon.access
-local L, isSecret = strings.enUS, addon.isSecret
+local L = strings.enUS
 
 local registered = {}
 local markerSettings = { tankMarker = true, healerMarker = true }
@@ -41,8 +41,15 @@ local function load()
         db[key] = strings.cleanMessage(key, db[key], messageSource)
     end
 
-    local heal = type(db.heal) == "string" and tonumber(db.heal) or db.heal
-    db.heal = addon.isPositiveInteger(heal) and heal or 0
+    local legacy = db.heal
+    if type(legacy) == "string" then
+        legacy = tonumber(legacy) or legacy:match("^%s*(.-)%s*$")
+    end
+    if type(db.watchedSpell) ~= "string" then
+        db.watchedSpell = type(legacy) == "string" and legacy or ""
+    end
+    -- Keep an old ID until the corresponding spell appears in the player's book.
+    db.heal = db.watchedSpell == "" and addon.isPositiveInteger(legacy) and legacy or nil
 
     if type(db.minimap) ~= "table" then db.minimap = {} end
     local minimap = db.minimap
@@ -56,7 +63,8 @@ local function load()
 end
 
 local function changed(key)
-    if key == "enabled" or key == "announceOutOfMana" or key == "heal" then
+    if key == "watchedSpell" then HoldThePullDB.heal = nil end
+    if key == "enabled" or key == "announceOutOfMana" or key == "watchedSpell" then
         addon.power.updateMonitor()
         if key ~= "enabled" then return end
     end
@@ -102,35 +110,10 @@ end
 
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
-    container:Add(0, L.noHeal)
-    local book = C_SpellBook
-    local bank = Enum.SpellBookSpellBank.Player
-    local spell = Enum.SpellBookItemType.Spell
-    local choices, added = {}, {}
-    for index = 1, book.GetNumSpellBookSkillLines() or 0 do
-        local line = book.GetSpellBookSkillLineInfo(index)
-        if line and not line.shouldHide and type(line.itemIndexOffset) == "number"
-            and type(line.numSpellBookItems) == "number" then
-            for slot = line.itemIndexOffset + 1, line.itemIndexOffset + line.numSpellBookItems do
-                local item = book.GetSpellBookItemInfo(slot, bank)
-                if item and item.itemType == spell and not item.isPassive and not item.isOffSpec
-                    and addon.isPositiveInteger(item.spellID) and not added[item.spellID] and not isSecret(item.name)
-                    and type(item.name) == "string" and item.name ~= "" then
-                    local name = item.name
-                    if not isSecret(item.subName) and type(item.subName) == "string" and item.subName ~= "" then
-                        name = L.rankedSpell:format(name, item.subName)
-                    end
-                    added[item.spellID] = true
-                    choices[#choices + 1] = { id = item.spellID, name = name }
-                end
-            end
-        end
+    container:Add("", L.noSpell)
+    for _, name in ipairs(addon.spellBook.names()) do
+        container:Add(name, name)
     end
-    table.sort(choices, function(a, b)
-        if a.name == b.name then return a.id < b.id end
-        return a.name < b.name
-    end)
-    for _, choice in ipairs(choices) do container:Add(choice.id, choice.name) end
     return container:GetData()
 end
 
@@ -160,7 +143,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
     end
     setting:SetValueChangedCallback(function() changed(key) end)
 
-    if key == "heal" then
+    if key == "watchedSpell" then
         return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
     elseif markerSettings[key] then
         return Settings.CreateDropdown(category, setting, markerChoices, tooltip), setting
@@ -197,7 +180,7 @@ local function linkControls(rows)
     rows.announceOutOfMana:SetParentInitializer(rows.enabled, function()
         return registered.enabled:GetValue() and addon.power.canWatch()
     end)
-    link("announceOutOfMana", { "heal", "outOfManaMessage" })
+    link("announceOutOfMana", { "watchedSpell", "outOfManaMessage" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("sendBanner", { "showOwnBanner" })
