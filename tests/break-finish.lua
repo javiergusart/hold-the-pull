@@ -2238,7 +2238,8 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             end
             fullUpdate(w)
             w:advance(3)
-            local posted = recoverInCombat or gate == "lockdown"
+            local posted = recoverInCombat or gate == "lockdown" or gate == "secret lockdown"
+                or gate == "throwing lockdown"
             expect(w.chat, hold, posted and "PARTY " .. interrupted or nil)
             expect(w.markers, start, "PARTY I1:" .. id)
             client.assert(w.blockedCalls == 0)
