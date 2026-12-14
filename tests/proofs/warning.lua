@@ -360,12 +360,12 @@ local function finishAtExpiry()
     return cases
 end
 
-local function raidWarnings()
+local function raidWarnings(sendBanner)
     local cases = 0
     for _, external in ipairs({ "neither", "before Hold", "before Done", "both" }) do
         for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
             for _, raidChat in ipairs({ false, true }) do
-                local w = new({ raidWarning = true, raidChat = raidChat }, function(world)
+                local w = new({ raidWarning = true, raidChat = raidChat, sendBanner = sendBanner }, function(world)
                     world.group, world.leader = "RAID", true
                 end)
                 if external == "before Hold" or external == "both" then
@@ -374,6 +374,8 @@ local function raidWarnings()
                 w:buffs(w:drink(81, 30))
                 check("W06", "one native Hold on the first event",
                     #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatSentAt[1] == w.now)
+                check("W06", "only Send Banner adds a raid D3 to Hold",
+                    #w.markers == (sendBanner and 1 or 0) and (not sendBanner or w.markers[1]:match("^RAID D3:%x+$")))
                 if reloadAt == "before Done" then w = reload(w) end
                 w:advance(0.125)
                 if external == "before Done" or external == "both" then
@@ -386,12 +388,15 @@ local function raidWarnings()
                 check("W06", "one Done on the selected route",
                     #w.chat == before + 1 and w.chat[before + 1] == route .. client.done)
                 check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == endedAt)
+                local markers = sendBanner and before or 0
+                check("W06", "chat Done sends no extra packet", #w.markers == markers)
                 local expected = #w.chat
-                if reloadAt == "after Done" then w, expected = reload(w), 0 end
+                if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
                 w:event("GROUP_ROSTER_UPDATE")
                 w:buffs()
                 w:advance(10)
-                check("W06", "no repeated finish after events, timers or reload", #w.chat == expected)
+                check("W06", "no repeated finish after events, timers or reload",
+                    #w.chat == expected and #w.markers == markers)
                 cases = cases + 1
             end
         end
@@ -522,7 +527,7 @@ local families = {
     { "deferred", deferred, 40 },
     { "home", homes, 13 },
     { "expiry", finishAtExpiry, 26 },
-    { "raid warning", raidWarnings, 24 },
+    { "raid warning", function() return raidWarnings(false) + raidWarnings(true) end, 48 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
     { "Hold delivery", holdDelivery, 6 },
@@ -537,7 +542,7 @@ end
 
 local checks = 0
 local expectedChecks = {
-    W01 = 60, W02 = 26, W03 = 86, W04 = 121, W05 = 104, W06 = 96,
+    W01 = 60, W02 = 26, W03 = 86, W04 = 121, W05 = 104, W06 = 288,
     W07 = 8, W08 = 24, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do

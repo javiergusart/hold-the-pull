@@ -1127,13 +1127,14 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
                 expected = finished and native == absent and marker == absent
             elseif route ~= "unknown" and native ~= "true" then
                 if native == true then
-                    expected = route == "RAID" and marker == absent
+                    expected = route == "RAID" and (marker == absent or marker == "ab")
                 else
                     expected = marker == absent or (marker == "ab" and (route == "PARTY" or route == "RAID"))
                 end
             end
         end
         check((db.resumeBreak ~= nil) == expected
+            and (not db.resumeBreak or db.resumeBreak.marker == value(marker))
             and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
     for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do

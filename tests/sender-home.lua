@@ -212,15 +212,12 @@ return function(test, property, client, immediate, namedHome)
                 local native, text = mode == "native", mode == "ordinary"
                 db.raidWarning, w.leader = native, native
                 afterSolo(w, channel, client.secret)
-                local idB
-                if native then
-                    expect(b.chat, "RAID_WARNING " .. client.hold)
-                else
-                    idB = assert(w.markers[2]:match(" D3:(%x+)$"))
-                    assert(#idB < 32 and #idA == 32)
-                    expect(b.warnings, banner)
-                    expect(b.sounds, 8959)
-                end
+                local holdB = assert(w.markers[2], "B missed its Hold banner")
+                local idB = assert(holdB:match("^" .. channel .. " D3:(%x+)$"))
+                assert(#idB < 32 and #idA == 32)
+                if native then expect(b.chat, "RAID_WARNING " .. client.hold) end
+                expect(b.warnings, banner)
+                expect(b.sounds, 8959)
                 w:advance(0.625)
                 if mode == "marker" or text or native or mode == "copied save" then
                     w:event("GROUP_FORMED", 1, "B")
@@ -256,19 +253,16 @@ return function(test, property, client, immediate, namedHome)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
-                if native then
-                    expect(b.chat, "RAID_WARNING " .. client.hold, "RAID_WARNING " .. done)
-                    expect(b.warnings)
-                    expect(b.sounds)
-                elseif text then
-                    expect(b.chat, channel .. " " .. done)
+                if native or text then
+                    if native then expect(b.chat, "RAID_WARNING " .. client.hold, "RAID_WARNING " .. done)
+                    else expect(b.chat, channel .. " " .. done) end
+                    expect(b.finishes)
                     expect(b.warnings, banner)
-                    expect(b.sounds, 8959)
                 else
                     assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
                     expect(b.warnings, banner, done)
-                    expect(b.sounds, 8959)
                 end
+                expect(b.sounds, 8959)
                 local markerCount, lineCount = #w.markers, #w.chat
                 w:advance(20)
                 assert(#w.markers == markerCount and #w.chat == lineCount)

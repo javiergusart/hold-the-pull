@@ -100,8 +100,7 @@ property("native Hold follows raid rank and opt-in, and Done prefers ordinary ra
     w:buffs()
     local native = route == "RAID" and rank ~= "member" and optedIn
     expect(w.chat, (native and "RAID_WARNING" or route) .. " " .. client.hold, route .. " " .. client.done)
-    if native then expect(w.markers)
-    else check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+$")) end
+    check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+$"))
     check(w.blockedCalls == 0)
 end)
 
