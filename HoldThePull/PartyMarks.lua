@@ -15,13 +15,9 @@ local function markerFor(unit, raid)
     return key and HoldThePullDB[key]
 end
 
-local function sizeMarker(member, icon, glow)
+local function sizeMarker(member, icon)
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     icon:SetSize(size, size)
-    if glow then
-        local diameter = size * 1.6
-        glow:SetSize(diameter, diameter)
-    end
 end
 
 local function updateRaidIcon(member)
@@ -76,16 +72,9 @@ local function createButton(member)
     button:SetAttribute("type1", "raidtarget")
     button:SetAttribute("action", "set")
 
-    local glow = button:CreateTexture(nil, "BACKGROUND")
-    glow:SetAtlas("GarrLanding-CircleGlow")
-    glow:SetBlendMode("ADD")
-    glow:SetAlpha(0.35)
-    glow:SetPoint("CENTER")
-    button.glow = glow
     button:SetScript("PostClick", function(self)
         if addon.access.inCombat() then return end
         clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
-        glow:Hide()
         if not HoldThePullDB.keepMarkIcons then self:Hide() end
     end)
     return button
@@ -109,17 +98,15 @@ local function sync()
     for _, member in ipairs(party.memberUnitFrames) do
         local button, unit = buttons[member], member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        local pending = clicked[unit] ~= marker
-        if marker and (db.keepMarkIcons or pending) then
+        if marker and (db.keepMarkIcons or clicked[unit] ~= marker) then
             if not button then
                 button = createButton(member)
                 buttons[member] = button
             end
-            sizeMarker(member, button, button.glow)
+            sizeMarker(member, button)
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
             button:SetNormalTexture(iconPath .. marker)
-            button.glow:SetShown(pending)
             button:Show()
         elseif button then
             button:Hide()
