@@ -124,19 +124,17 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 
 ## How WoW Forever works for addons
 
-Each **Use In** list lets you choose **Dungeons**, **Raids** and **World**. Breaks and banners share a list. Out of Mana and Thank Buffers each have their own. Group messages need an enabled channel and open chat.
+### What Hold the Pull can and can't do in Forever
 
-Forever hides your current mana from addons, even between fights. Hold the Pull uses the game's "Not enough mana" message. It can't calculate a percentage or estimate how long a drink will take.
-
-Combat can hide your food and drink buffs. If a fight starts during an announced break, Hold the Pull sends Interrupted right away. Out of Mana can also post in that fight.
-
-If a boss blocks chat, Hold the Pull skips Interrupted. After the fight, **Any Spell** sends a missed mana alert once. If you chose a spell, you must still lack mana for it.
-
-Outside combat, **Thank Buffers** can see who gave you a buff and tries to thank that player by name. It checks again after a fight for buffs that are still there. If it can't identify the player, it skips the thank-you.
-
-Anyone in the group can read the chat lines. Banners need Hold the Pull on both sides.
-
-You can left-click a party icon to mark someone during a fight. Hold the Pull sets up those buttons before combat and waits until the fight ends to show, hide or move them. That's when role changes appear. Raid icons are for display only.
+- **Dungeons, raids and the world.** The game identifies your location. Breaks and banners share **Use In** settings. Mana alerts and thanks each have their own. All stay off in battlegrounds.
+- **Food and drink.** The addon can see your buffs between fights. Combat can hide them, so a missing buff doesn't prove your break ended.
+- **Combat.** The game reports when a fight starts. During an announced break, the addon sends Interrupted once if chat is open. Out of Mana can also post.
+- **Dungeon bosses.** Party chat worked against ordinary enemies but locked on seven tested bosses. When chat locks, the addon skips Interrupted and delays the mana alert.
+- **Mana.** The game reports "Not enough mana" but always hides your current mana. The addon can't warn at a percentage or predict when you'll be full.
+- **After combat.** When chat reopens, **Any Spell** sends a missed mana alert once. For a chosen spell, the game must still report too little mana.
+- **Group chat.** Group members can read chat without the addon, but the addon can't confirm delivery or predict chat locks in raids or the world. Banners need Hold the Pull on both sides.
+- **Marks.** The addon sees assigned roles but can't read existing marks. You can left-click a party icon mid-fight. The addon waits until combat ends to show, hide or move icons. Raid icons are for display only.
+- **Thank Buffers** can identify the caster outside combat, even when you're solo. Combat hides the caster. Afterward it checks remaining buffs and skips anyone it can't identify.
 
 ### For addon makers
 
