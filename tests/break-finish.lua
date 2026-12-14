@@ -2542,7 +2542,7 @@ for _, delivery in ipairs(combatRoutes) do
     local bannerRoute = delivery.banner or route
     for _, action in ipairs(combatActions) do
         test(("COMBAT-ROUTE %s on %s with %s banners and group chat %s")
-            :format(action[1], holdRoute, native and "native" or bannerRoute, tostring(text)), function()
+            :format(action[1], holdRoute, bannerRoute, tostring(text)), function()
             local w = client.new({ raidWarning = native, partyChat = text, raidChat = text }, function(world)
                 world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
                 if delivery.banner then
@@ -2557,11 +2557,8 @@ for _, delivery in ipairs(combatRoutes) do
             w:buffs(w:drink(81, 30))
             local chat = (text or native) and { holdRoute .. " " .. client.hold } or {}
             local chatSentAt = (text or native) and { 0 } or {}
-            local markers, markerID = {}, nil
-            if not native then
-                markers[1] = assert(w.markers[1])
-                markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+)$"))
-            end
+            local markers = { assert(w.markers[1]) }
+            local markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+)$"))
             w:nextFrame()
             client.setCombat(w, true)
             w:advance(0.25)
@@ -2574,7 +2571,7 @@ for _, delivery in ipairs(combatRoutes) do
             w:advance(0.125)
             w:buffs()
             if text then chat[2], chatSentAt[2] = route .. " " .. interrupted, w.now end
-            if markerID then markers[2] = bannerRoute .. " I1:" .. markerID end
+            markers[2] = bannerRoute .. " I1:" .. markerID
             expect(w.chat, unpack(chat))
             expect(w.chatSentAt, unpack(chatSentAt))
             expect(w.markers, unpack(markers))
@@ -2952,6 +2949,8 @@ test("native-only Done arrives on early loss or natural expiry", function()
         local endedAt = natural and expires or 0.25
         w:advance(endedAt - 1 / 64)
         expect(w.chat, nativeHold)
+        local start = assert(w.markers[1])
+        assert(start:match("^RAID D3:%x+$"))
         w:advance(1 / 64)
         if not natural then w:buffs() end
         expect(w.chat, nativeHold, nativeDone)
@@ -2959,7 +2958,7 @@ test("native-only Done arrives on early loss or natural expiry", function()
         w:buffs()
         w:advance(6)
         expect(w.chat, nativeHold, nativeDone)
-        expect(w.markers)
+        expect(w.markers, start)
         assert(w.blockedCalls == 0)
     end
 end)

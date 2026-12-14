@@ -728,7 +728,7 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
         { finished = true, route = "PARTY", native = "true" },
         { finished = true, route = "PARTY", native = secret },
         { finished = true, route = "PARTY", native = true },
-        { finished = true, route = "RAID", native = true, marker = "abcd" },
+        { finished = true, route = "RAID", native = true, marker = "bad marker" },
         { finished = true, route = "INSTANCE_CHAT", marker = "abcd" },
         { finished = true, route = "LOCAL", marker = "abcd" },
     }) do
@@ -1549,17 +1549,21 @@ for _, change in ipairs({ "raid warning setting", "sender's raid role" }) do
         end)
         w:buffs(w:drink(1))
         expect(w.chat, "RAID_WARNING " .. hold)
+        local first = assert(w.markers[1])
+        local firstId = assert(first:match("^RAID D3:(%x+)$"))
         w:advance(4)
         if change == "raid warning setting" then w:set("raidWarning", false) else w.leader = false end
         w:event("PLAYER_STARTED_MOVING")
         w:buffs()
         w:advance(4)
+        expect(w.markers, first)
         w:buffs(w:drink(2))
-        local marker = assert(w.markers[1], "missing successor after native warning became unavailable")
+        local marker = assert(w.markers[2], "missing successor after native warning became unavailable")
         local id = assert(marker:match("^RAID D3:(%x+)$"))
+        assert(id ~= firstId)
         clearAurasNextFrame(w)
         w:advance(6)
-        expect(w.markers, marker, "RAID F1:" .. id)
+        expect(w.markers, first, marker, "RAID F1:" .. id)
         expect(w.chat, "RAID_WARNING " .. hold)
     end)
 end
@@ -4372,7 +4376,11 @@ for _, case in ipairs({
         w:buffs()
         w:advance(3)
         expect(w.chat, first, group .. " " .. done)
-        expect(w.markers)
+        if settings.raidWarning then
+            assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
+        else
+            expect(w.markers)
+        end
         assert(w.blockedCalls == 0)
     end)
 end
@@ -4472,7 +4480,7 @@ test("promotion allows a native Hold when chat unlocks", function()
     w:buffs()
     w:advance(1)
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
+    assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
 end)
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
@@ -4925,7 +4933,7 @@ test("opting into raid warnings during lockdown sends a native Hold when chat un
     w:buffs()
     expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
     expect(w.chatSentAt, 0.5, 1)
-    expect(w.markers)
+    assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
 end)
 
 report("Drink and food scenarios", 604)
