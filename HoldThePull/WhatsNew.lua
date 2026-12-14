@@ -28,8 +28,8 @@ local changes = {
             .. " the fight.",
         "Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts"
             .. " until you leave the group completely, even if someone else leaves or roles change.",
-        "Type /htp marks to hide or show all party icons. It does nothing in combat and won't run"
-            .. " later. You can also restore icons with Bring Back Hidden Icons in Settings.",
+        "Type /htp marks to hide or show all party icons. In combat, you'll see a reminder to try"
+            .. " again after the fight. Bring Back Hidden Icons in Settings also restores them.",
         "Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid."
             .. " Clicking a raid icon does nothing.",
         "Upgrading from a 0% mana cutoff keeps drink announcements off." },

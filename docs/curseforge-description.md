@@ -47,7 +47,7 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 
 - Left-click an icon to ask the game to mark that player, even during a fight. The new mark replaces a different one. Outside combat, the icon disappears after you click unless **Keep Icons Showing** is on.
 - Outside combat, right-click an icon and choose **Hide this icon** or **Hide all icons**. Icons you hide this way stay hidden until you leave the group completely, even if someone else leaves or changes roles.
-- Type `/htp marks` outside combat to hide or show all party icons. During a fight, the command does nothing and won't run later. To restore hidden icons, click **Bring Back Hidden Icons** in Settings.
+- Type `/htp marks` to hide all party icons. Type it again to show them. In combat, you'll see a reminder to try again after the fight. You can also click **Bring Back Hidden Icons** in Settings outside combat.
 - Turn on **Show Icons on Raid Frames** to see an icon for every assigned tank and healer in a raid. These icons are for display only. Clicking them does nothing.
 
 ## Shortcuts and extras
@@ -96,7 +96,7 @@ Version 1.3.0 · **Breaks and chat**
 - Left-click to request a mark, even in combat. It replaces a different mark. Outside combat, a left-click hides the icon unless Keep Icons Showing is on.
 - Hold the Pull can't show, hide or move party icons during combat. Role changes show up after the fight.
 - Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts until you leave the group completely, even if someone else leaves or roles change.
-- Type /htp marks to hide or show all party icons. It does nothing in combat and won't run later. You can also restore icons with Bring Back Hidden Icons in Settings.
+- Type /htp marks to hide or show all party icons. In combat, you'll see a reminder to try again after the fight. Bring Back Hidden Icons in Settings also restores them.
 - Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid. Clicking a raid icon does nothing.
 - Upgrading from a 0% mana cutoff keeps drink announcements off.
 
