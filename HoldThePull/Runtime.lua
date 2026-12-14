@@ -1585,7 +1585,6 @@ save = function(watchWindow)
     local marker = delivery and delivery.marker
     if (markerRoute or route) == "INSTANCE_CHAT" and not (markerInstance or markerRoster) then marker = nil end
     local bannerOnly = delivery and delivery.bannerOnly
-    local native = delivery and delivery.native
     local interrupted, mealCombat = delivery and delivery.interrupted, delivery and delivery.mealCombat
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
@@ -1614,7 +1613,7 @@ save = function(watchWindow)
         and previous.markerRoute == markerRoute and previous.markerInstance == markerInstance
         and previous.markerRoster == markerRoster
         and previous.bannerOnly == bannerOnly
-        and previous.native == native and previous.home == home and previous.away == away
+        and previous.home == home and previous.away == away
         and previous.interrupted == interrupted and previous.mealCombat == mealCombat
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
@@ -1640,7 +1639,7 @@ save = function(watchWindow)
     end
 
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
-        markerRoster = markerRoster, bannerOnly = bannerOnly, native = native, home = home, away = away,
+        markerRoster = markerRoster, bannerOnly = bannerOnly, home = home, away = away,
         interrupted = interrupted, mealCombat = mealCombat,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -1688,15 +1687,12 @@ local function importBreak(db)
     local text = phase ~= "observing" and hasSavedRoute(db.midDrinkChannels, route)
     local markerOnly = marker and not isSecret(old.markerOnly) and marker == old.markerOnly
     if text or markerOnly then
-        local native = text and route == "RAID" and not isSecret(db.midDrinkWarning) and db.midDrinkWarning == "native"
-        return { route = route, marker = marker, native = native, finished = phase == "route-changed" }
+        return { route = route, marker = marker, finished = phase == "route-changed" }
     end
 end
 
-local function validDelivery(route, marker, native, markerInstance, markerRoster)
-    if isSecret(route) or isSecret(marker) or isSecret(native) or not routes[route]
-        or not (native == nil or type(native) == "boolean") then return end
-    if native and route ~= "RAID" then return end
+local function validDelivery(route, marker, markerInstance, markerRoster)
+    if isSecret(route) or isSecret(marker) or not routes[route] then return end
     return marker == nil or (comms.validId(marker) and
         (route ~= "INSTANCE_CHAT" or channels.validHomeID(markerInstance) or comms.validId(markerRoster)))
 end
@@ -1707,20 +1703,20 @@ local function loadResume(db)
     if resume == nil then return importBreak(db) end
     if type(resume) ~= "table" then return end
 
-    local finished, route, marker, native = resume.finished, resume.route, resume.marker, resume.native
+    local finished, route, marker = resume.finished, resume.route, resume.marker
     if isSecret(finished) or type(finished) ~= "boolean"
-        or isSecret(route) or isSecret(marker) or isSecret(native) then return end
+        or isSecret(route) or isSecret(marker) then return end
     if route == nil then
-        if finished and marker == nil and native == nil then return resume end
+        if finished and marker == nil then return resume end
         return
     end
-    if route == "LOCAL" and marker == nil and not native then
+    if route == "LOCAL" and marker == nil then
         -- Drop the solo delivery while keeping independent deferred group finishes and aura retirement.
-        resume.route, resume.native, resume.signalEnd = nil, nil, nil
+        resume.route, resume.signalEnd = nil, nil
         resume.finished, resume.rearm = true, "clear"
         return resume
     end
-    if validDelivery(route, marker, native, resume.markerInstance, resume.markerRoster) then return resume end
+    if validDelivery(route, marker, resume.markerInstance, resume.markerRoster) then return resume end
 end
 
 local function initialize()
@@ -1994,7 +1990,7 @@ end
 local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
-    local delivery = { route = route, marker = resume.marker, native = resume.native, tracked = tracked }
+    local delivery = { route = route, marker = resume.marker, tracked = tracked }
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
@@ -2083,8 +2079,7 @@ local function restore(reloading)
             if remaining == 0 then break end
             remaining = remaining - 1
             if not isSecret(record) and type(record) == "table"
-                and validDelivery(record.route, record.marker, record.native,
-                    record.markerInstance, record.markerRoster) then
+                and validDelivery(record.route, record.marker, record.markerInstance, record.markerRoster) then
                 local zone = not isSecret(record.zone) and zones[record.zone] and record.zone or nil
                 local pending, expiry = restoreDelivery(record)
                 pending.mealEnded = savedFlag(record.mealEnded) or savedFlag(record.auraCleared)
@@ -2105,16 +2100,15 @@ local function restore(reloading)
             local unnamed = not isSecret(home) and home == ""
             if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
                 and not isSecret(finishRecord) and type(finishRecord) == "table" then
-                local homeRoute, marker, native = finishRecord.route, finishRecord.marker, finishRecord.native
+                local homeRoute, marker = finishRecord.route, finishRecord.marker
                 local laterHomes = finishRecord.laterHomes
                 local rememberedHomes = not isSecret(laterHomes) and type(laterHomes) == "table"
-                if (not unnamed or rememberedHomes) and validDelivery(homeRoute, marker, native)
+                if (not unnamed or rememberedHomes) and validDelivery(homeRoute, marker)
                     and (homeRoute == "PARTY" or homeRoute == "RAID") then
                     local zone = finishRecord.zone
                     if isSecret(zone) or not zones[zone] then zone = nil end
                     local tracked, homeExpiry = restoreTracked(finishRecord)
-                    local pending = { route = homeRoute, marker = marker, native = native, away = true,
-                        tracked = tracked }
+                    local pending = { route = homeRoute, marker = marker, away = true, tracked = tracked }
                     if unnamed then
                         channels.restoreUnidentifiedDelivery(pending, nil, laterHomes)
                     else

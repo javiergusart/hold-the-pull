@@ -320,12 +320,6 @@ local function textEnabled(channel)
     return HoldThePullDB[chatSettings[channel]]
 end
 
-local function raidOfficer()
-    local leader = UnitIsGroupLeader and UnitIsGroupLeader("player", _G.LE_PARTY_CATEGORY_HOME)
-    return readableBoolean(leader) == true
-        or readableBoolean(UnitIsGroupAssistant and UnitIsGroupAssistant("player")) == true
-end
-
 local space, hyphen = string.byte(" "), string.byte("-")
 local function validName(name)
     if isSecret(name) or type(name) ~= "string" or name == "" or #name > 128 or name:find("%c") then return end
@@ -493,7 +487,7 @@ addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, banner
     restoreInstanceDelivery = restoreInstanceDelivery,
     senderInstance = function() return senderInstanceID end,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
-    raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
+    homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
     rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
     admitDelivery = admitDelivery,

@@ -157,12 +157,8 @@ local function sendMarker(channel, payload, recheck, tracked)
     return result == Enum.SendAddonMessageResult.Success, result
 end
 
-local function warningAllowed(channel)
-    return channel == "RAID" and HoldThePullDB.raidWarning and group.raidOfficer()
-end
-
 local function holdOutputs(channel, markerAttempted)
-    local text = warningAllowed(channel) and "RAID_WARNING" or (group.textEnabled(channel) and channel)
+    local text = group.textEnabled(channel) and channel
     local banner = HoldThePullDB.sendBanner and not markerAttempted and group.bannerRoute()
     if banner and not markerAllowed(banner) then banner = nil end
     return text, banner
@@ -210,7 +206,7 @@ local function hold(channel, markerAttempted)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
-    local delivery = { route = channel, home = home, native = text == "RAID_WARNING" or nil }
+    local delivery = { route = channel, home = home }
     local result
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
@@ -306,16 +302,13 @@ local function done(delivery, channel, recheck, interruptChat)
         if delivery.markerRoute or not delivery.marker then return true end
         return clearInterrupted(delivery, channel)
     end
-    local target = group.textEnabled(channel) and channel
-        or (delivery.route == channel and delivery.native and warningAllowed(channel) and "RAID_WARNING")
-    -- A paired banner must not consume a pending native Done while officer status is unavailable.
-    if delivery.native and not target then return end
+    local text = group.textEnabled(channel)
     local marker = delivery.marker
-    local needsMarker = not target or (target == channel and marker and holdHasFinishText(marker))
+    local needsMarker = not text or (marker and holdHasFinishText(marker))
     local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
-    if target then
+    if text then
         if recheck and not recheck(delivery.tracked) then return false, "stale" end
-        pcall(C_ChatInfo.SendChatMessage, doneText(), target)
+        pcall(C_ChatInfo.SendChatMessage, doneText(), channel)
         if markerRoute then sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked) end
         return true
     end

@@ -21,7 +21,7 @@ files["HoldThePull/Channels.lua"].read_globals = {
     "UnitGUID", "C_PartyInfo.IsGUIDInGroup",
     "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
     "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
-    "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
+    "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
     "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
