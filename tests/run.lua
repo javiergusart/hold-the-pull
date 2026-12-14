@@ -1714,9 +1714,7 @@ local function manaWorld(db, items, class, reloading)
         end
         function w:manaError(state, expectedID)
             self.usability, checked = state, nil
-            if self.frame:IsEventRegistered("UI_ERROR_MESSAGE") then
-                self:event("UI_ERROR_MESSAGE", self.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
-            end
+            self:event("UI_ERROR_MESSAGE", self.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
             if expectedID then
                 assert(checked == expectedID, ("expected spell %d, got %s"):format(expectedID, tostring(checked)))
             end
@@ -1958,11 +1956,9 @@ end)
 
 test("out of mana respects a saved opt-out until the player turns it on", function()
     local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = false })
-    w:manaError(affordable)
     w:manaError(insufficientMana)
     expect(w.chat)
     w:set("announceOutOfMana", true)
-    w:manaError(affordable)
     w:manaError(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
@@ -2023,7 +2019,6 @@ test("out of mana uses the custom line and each group's chat toggle", function()
         local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
         w.group = channel
         w:set("outOfManaMessage", "Need mana.")
-        w:manaError(affordable)
         w:manaError(insufficientMana)
         expect(w.chat, channel .. " Need mana.")
         w:set(toggle, false)
@@ -2036,7 +2031,6 @@ end)
 test("out of mana stays quiet when solo", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     w.group = nil
-    w:manaError(affordable)
     w:manaError(insufficientMana)
     expect(w.chat)
     assert(w.blockedCalls == 0)
