@@ -206,26 +206,38 @@ test("native settings are in their approved sections with their labels and defau
     w:set("enabled", true)
     assert(marks.predicate() and icons.predicate() and raidIcons.predicate())
 
+    local combinations = { { true, true }, { false, true }, { false, false }, { true, false } }
+    for _, pair in ipairs(combinations) do
+        w:set("showOwnBanner", pair[1])
+        w:set("sendBanner", pair[2])
+        assert(ownSound.predicate(), "the preview has its own sound control")
+        w:set("enabled", false)
+        assert(not ownSound.predicate())
+        w:set("enabled", true)
+        w:set("sendBanner", true)
+    end
+
     for _, key in ipairs({ "drinks", "foods", "ready", "announceInterrupted", "announceOutOfMana" }) do
         w:set(key, false)
     end
     for _, key in ipairs({ "message", "doneMessage", "interruptedMessage", "outOfManaMessage" }) do
         local row = settings.createMessageRow(w.api, controls[key])
-        w:set("enabled", false)
-        row:EvaluateState()
-        assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled, key)
-        w:set("enabled", true)
-        w:set("partyChat", false)
-        row:EvaluateState()
-        assert(row.enabled and row.Editor.enabled and row.Reset.enabled, key)
-        row.Editor:SetFocus()
-        w:set("raidChat", false)
-        row:EvaluateState()
-        assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled and not row.Editor.focused, key)
-        w:set("partyChat", true)
-        row:EvaluateState()
-        assert(row.enabled and row.Editor.enabled and row.Reset.enabled, key)
-        w:set("raidChat", true)
+        for _, channels in ipairs(combinations) do
+            local party, raid = unpack(channels)
+            w:set("partyChat", party)
+            w:set("raidChat", raid)
+            row:EvaluateState()
+            local editable = party or raid
+            assert(row.enabled == editable and row.Editor.enabled == editable and row.Reset.enabled == editable, key)
+            if editable then row.Editor:SetFocus() else assert(not row.Editor.focused, key) end
+            w:set("enabled", false)
+            row:EvaluateState()
+            assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled, key)
+            assert(not row.Editor.focused, key)
+            w:set("enabled", true)
+            row:EvaluateState()
+            if editable then row.Editor:SetFocus() end
+        end
     end
 end)
 
