@@ -204,22 +204,23 @@ return function(test, property, client, immediate, namedHome)
         end
         local transports = { "marker", "ordinary", "copied save", "copied before name", "first named leave",
             "A join before first B leave", "solo before first B leave" }
-        if channel == "RAID" then transports[#transports + 1] = "native" end
+        if channel == "RAID" then transports[#transports + 1] = "raid chat disabled before Done" end
         for _, mode in ipairs(transports) do
             property("MEAL-HOME " .. channel .. " returns each blocked finish with " .. mode, function(draw)
                 local w, a, b, idA, reload = visit(channel, draw)
                 local db = w.api.HoldThePullDB
-                local native, text = mode == "native", mode == "ordinary"
-                db.raidWarning, w.leader = native, native
+                local text = mode == "ordinary"
+                local raidHold = mode == "raid chat disabled before Done"
+                if raidHold then db.raidChat, w.leader = true, true end
                 afterSolo(w, channel, client.secret)
                 local holdB = assert(w.markers[2], "B missed its Hold banner")
                 local idB = assert(holdB:match("^" .. channel .. " D3:(%x+)$"))
                 assert(#idB < 32 and #idA == 32)
-                if native then expect(b.chat, "RAID_WARNING " .. client.hold) end
+                if raidHold then expect(b.chat, "RAID " .. client.hold) end
                 expect(b.warnings, banner)
                 expect(b.sounds, 8959)
                 w:advance(0.625)
-                if mode == "marker" or text or native or mode == "copied save" then
+                if mode == "marker" or text or raidHold or mode == "copied save" then
                     w:event("GROUP_FORMED", 1, "B")
                 end
                 w:advance(0.625)
@@ -253,12 +254,13 @@ return function(test, property, client, immediate, namedHome)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
-                if native or text then
-                    if native then expect(b.chat, "RAID_WARNING " .. client.hold, "RAID_WARNING " .. done)
-                    else expect(b.chat, channel .. " " .. done) end
+                if text then
+                    expect(b.chat, channel .. " " .. done)
                     expect(b.finishes)
                     expect(b.warnings, banner)
                 else
+                    if raidHold then expect(b.chat, "RAID " .. client.hold)
+                    else expect(b.chat) end
                     assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
                     expect(b.warnings, banner, done)
                 end

@@ -83,24 +83,26 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     expect(peer.sounds, 8959, 8959)
 end)
 
-property("native Hold follows raid rank and opt-in, and Done prefers ordinary raid chat", 24, function(random, index)
+property("rank leaves chat and banner settings unchanged in parties and raids", 24, function(random, index)
     local rank = ({ "leader", "assist", "member" })[(index - 1) % 3 + 1]
-    local external = math.floor((index - 1) / 3) % 2 == 0
+    local send = math.floor((index - 1) / 3) % 2 == 0
     local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
-    local optedIn = index <= 12
-    local w = client.new({ raidWarning = optedIn }, function(world)
+    local text = index <= 12
+    local w = client.new({ partyChat = text, raidChat = text, sendBanner = send }, function(world)
         world.group, world[rank] = route, true
     end)
-    if external then
-        w:raidWarning("Pulling.")
-        w:advance((random(32) - 1) / 8)
-    end
-    w:buffs(w:drink())
+    w:buffs(w:drink(random(100000)))
     w:nextFrame()
     w:buffs()
-    local native = route == "RAID" and rank ~= "member" and optedIn
-    expect(w.chat, (native and "RAID_WARNING" or route) .. " " .. client.hold, route .. " " .. client.done)
-    check(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+$"))
+    if text then expect(w.chat, route .. " " .. client.hold, route .. " " .. client.done)
+    else expect(w.chat) end
+    if send then
+        local id = check(w.markers[1]:match("^" .. route .. " D3:(%x+)$"))
+        if text then expect(w.markers, route .. " D3:" .. id)
+        else expect(w.markers, route .. " D3:" .. id, route .. " F1:" .. id) end
+    else
+        expect(w.markers)
+    end
     check(w.blockedCalls == 0)
 end)
 
@@ -195,7 +197,7 @@ property("regular party senders can hide their own banner without changing deliv
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
     local w = client.new({ sendBanner = send, showBanners = showOthers, showOwnBanner = showOwn,
-        partyChat = text, raidWarning = true }, function(world)
+        partyChat = text }, function(world)
         world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
