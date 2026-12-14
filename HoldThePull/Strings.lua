@@ -35,7 +35,8 @@ local enUS = {
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Icons",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Show all hidden party icons outside combat.",
+    restoreMarksTooltip = "Outside combat, click Show to restore hidden party icons."
+        .. " Use /htp marks to hide or show them all.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
@@ -127,16 +128,17 @@ enUS.sections = {
         { "tankHealerMarks", false, "Enable", function()
             local db = HoldThePullDB
             return ("On raid-style party frames, left-click %s for tanks or %s for healers."
-                .. " This replaces any existing mark on that player.")
+                .. " This replaces any existing mark, even in combat."
+                .. " Outside combat, right-click to hide one or all icons until you leave the group.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Keep Icons Showing",
-            "Turn this on to keep the icon visible after a left-click outside combat."
+            "When off, a left-click outside combat marks the player and hides the icon."
                 .. " In combat, a left-click only marks the player." },
         { "showMarksInRaids", false, "Show Icons on Raid Frames",
-            "Show tank and healer icons on raid frames. You can't click these icons to mark players." },
+            "Tank and healer icons on raid frames are pictures only. Clicking them does nothing." },
     },
     { name = "Access",
         { "minimap", true, "Show Minimap Button",
