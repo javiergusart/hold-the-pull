@@ -937,7 +937,7 @@ end)
 
 for _, event in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
     test(event .. " leaves the group's active drink announcement alone", function()
-        local w = upgrade({ chatTime = false, bannerCountdown = false })
+        local w = upgrade()
         w.zone = "party"
         w:login()
         w:buffs(w:drink(81, 30))
