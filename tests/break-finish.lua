@@ -3228,4 +3228,38 @@ for _, stillShort in ipairs({ true, false }) do
     end
 end
 
-report("Break finish scenarios", 254 + interruptionCases + resourceCases)
+test("Any Spell sends a locked mana warning once when chat opens after combat", function()
+    local w = party({ announceOutOfMana = true, watchedSpell = "" })
+    w.mana, w.locked = client.secret, true
+    client.setCombat(w, true)
+    manaError(w)
+    client.setCombat(w, false)
+    expect(w.chat)
+    unlock(w)
+    expect(w.chat, outOfMana)
+    fullUpdate(w)
+    expect(w.chat, outOfMana)
+    client.assert(w.blockedCalls == 0)
+end)
+
+test("Any Spell rearms on a drink or a new fight, never on elapsed time", function()
+    local w = party({ announceOutOfMana = true, watchedSpell = "" })
+    w.mana = client.secret
+    manaError(w)
+    expect(w.chat, outOfMana)
+    w:advance(31)
+    manaError(w)
+    expect(w.chat, outOfMana)
+
+    w:buffs(w:drink(81, w.now + 30))
+    w:advance(2)
+    w:buffs()
+    manaError(w)
+    expect(w.chat, outOfMana, hold, done, outOfMana)
+    client.setCombat(w, true)
+    manaError(w)
+    manaError(w)
+    expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
+end)
+
+report("Break finish scenarios", 256 + interruptionCases + resourceCases)
