@@ -16,7 +16,7 @@ local routes = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local zones = { openWorld = true, dungeons = true, raids = true }
 local gainEvents = { UNIT_POWER_UPDATE = "drink", UNIT_POWER_FREQUENT = "drink", UNIT_HEALTH = "food" }
 local resourceEvents = { UNIT_MAXPOWER = "drink", UNIT_MAXHEALTH = "food" }
-local drinkSettings = { manaPercent = true, needMana = true, heal = true }
+local drinkSettings = { needMana = true, heal = true }
 local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
 local thankBufferEvents = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, [restriction] = true,
     LOADING_SCREEN_ENABLED = true, LOADING_SCREEN_DISABLED = true, PLAYER_LEAVING_WORLD = true,
@@ -586,9 +586,9 @@ local function visibleAdmission(group, aura, now)
     end
 end
 
-local function qualifiesDrink(breakState, aura, current, maximum, setting, now)
-    local admit = (aura or drinkSettings[setting]) and power.allowsDrink(current, maximum)
-    if not HoldThePullDB.drinks or HoldThePullDB.manaPercent == 0 or (drinkSettings[setting] and not admit) then
+local function qualifiesDrink(breakState, aura, setting, now)
+    local admit = (aura or drinkSettings[setting]) and power.allowsDrink()
+    if not HoldThePullDB.drinks or (drinkSettings[setting] and not admit) then
         breakState.qualifiedDrink, breakState.entryDrink, breakState.admittedGroup = nil, nil, nil
         return false
     end
@@ -855,12 +855,8 @@ local function recovery(breakState, now, setting, readings)
         local obscured = kind == "drink" and (ambiguousRetirement or (unclear and breakState.qualifiedDrink))
         local eligible = true
         if kind == "drink" then
-            local current, maximum
-            if aura or obscured or drinkSettings[setting] then
-                current, maximum = resource(readings, kind)
-            end
-            eligible = qualifiesDrink(breakState, aura, current, maximum, setting, now)
-            if breakState.phase == "watching" and breakState.qualifiedDrink and current and current == maximum then
+            eligible = qualifiesDrink(breakState, aura, setting, now)
+            if breakState.phase == "watching" and breakState.qualifiedDrink and resourceFull(readings, kind) then
                 retireWatchedDrink(breakState, breakState.zone)
                 eligible = false
                 if aura then scanAuras(now) end
@@ -922,7 +918,7 @@ local function matchesWatcherMeal(window, meals)
 end
 
 local function resourceEnabled(kind)
-    return HoldThePullDB[kind .. "s"] and (kind ~= "drink" or HoldThePullDB.manaPercent > 0)
+    return HoldThePullDB[kind .. "s"]
 end
 
 local refillRequirements = { food = "needsHealth", drink = "needsMana" }
@@ -1322,7 +1318,7 @@ local function queueSamples(owner, kind, ids, histories)
     pending[kind] = candidates
 end
 
-local function resumeSamples(owner, now, setting, confirmedZone, readings)
+local function resumeSamples(owner, now, setting, confirmedZone)
     local db = HoldThePullDB
     local pendingUntil
     -- Keep the sample history across incomplete scans and additional loading screens.
@@ -1341,8 +1337,7 @@ local function resumeSamples(owner, now, setting, confirmedZone, readings)
         owner.holdUntil = nil
     end
     for kind, candidates in pairs(owner.pendingSamples) do
-        local enabled = db[kind .. "s"] and (kind == "food" or (db.manaPercent > 0
-            and (not drinkSettings[setting] or power.allowsDrink(resource(readings, kind)))))
+        local enabled = db[kind .. "s"] and (kind == "food" or not drinkSettings[setting] or power.allowsDrink())
         if enabled then
             for id, sample in pairs(candidates) do
                 local continues = continuesAfterLoading(id, sample, seen[kind])
@@ -1393,7 +1388,7 @@ end
 
 local function resumeWatcher(owner, now, setting, confirmedZone, readings)
     owner.pendingSamples = owner.pendingSamples or {}
-    local pendingUntil = resumeSamples(owner, now, setting, confirmedZone, readings)
+    local pendingUntil = resumeSamples(owner, now, setting, confirmedZone)
     local watchedDrink = owner.samples.drink or (owner.pendingSamples and owner.pendingSamples.drink)
     if (watchedDrink or owner.qualifiedDrink) and resourceFull(readings, "drink") then
         retireWatchedDrink(owner, owner.zone)
@@ -1610,7 +1605,7 @@ local function observe(event, setting, update, readings)
         state.predecessor = suspendedFinishes[key] ~= nil
     end
     if state.phase == "holding" and state.pendingSamples then
-        resumeSamples(state, now, setting, true, readings)
+        resumeSamples(state, now, setting, true)
     end
     recovery(state, now, setting, readings)
     state.resumeKinds = nil

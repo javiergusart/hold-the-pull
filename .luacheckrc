@@ -73,7 +73,6 @@ files["HoldThePull/PartyMarks.lua"].read_globals = {
 files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
 files["HoldThePull/Settings.lua"].read_globals = {
     "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
-    "MinimalSliderWithSteppersMixin",
     "C_Spell.GetSpellInfo", "C_SpellBook", "Enum.SpellBookSpellBank", "Enum.SpellBookItemType",
 }
 files["HoldThePull/SettingsMessage.lua"].globals = { "HoldThePullMessageControlMixin" }

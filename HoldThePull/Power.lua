@@ -35,30 +35,7 @@ local function resource(kind)
     if ok then return current, maximum, noManaPool end
 end
 
-local function productRemainder(value, factor, rounded)
-    local fraction, exponent = math.frexp(value)
-    local high = math.ldexp(math.floor(fraction * 2 ^ 26), exponent - 26)
-    -- Each half multiplies exactly by the small integer factor.
-    return (high * factor - rounded) + (value - high) * factor
-end
-
-local function allowsDrink(current, maximum)
-    local limit = HoldThePullDB.manaPercent
-    if isSecret(limit) or type(limit) ~= "number" or not (limit >= 0 and limit <= 100) then limit = 60 end
-    if limit == 0 then return false end
-    if current then
-        local mana, cutoff = current * 100, maximum * limit
-        if mana == math.huge and cutoff == math.huge then
-            -- Scale by a power of two to keep both products finite.
-            current, maximum = current / 128, maximum / 128
-            mana, cutoff = current * 100, maximum * limit
-        end
-        local reached = mana >= cutoff
-        if mana == cutoff and limit % 1 == 0 then
-            reached = productRemainder(current, 100, mana) >= productRemainder(maximum, limit, cutoff)
-        end
-        if reached then return false end
-    end
+local function allowsDrink()
     if not HoldThePullDB.needMana then return true end
 
     local spell = HoldThePullDB.heal

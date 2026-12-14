@@ -21,6 +21,7 @@ local function load()
     db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
     db.food, db.foodCounts = nil, nil
     db.chatTime, db.bannerCountdown = nil, nil
+    db.manaPercent = nil
     db.fortitude = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
@@ -46,9 +47,6 @@ local function load()
     for key in pairs(strings.messageDefaults) do
         db[key] = strings.cleanMessage(key, db[key], messageSource)
     end
-    local mana = db.manaPercent
-    if type(mana) ~= "number" or mana ~= mana or mana < 0 or mana > 100 then mana = 60 end
-    db.manaPercent = math.floor(mana / 5 + 0.5) * 5
 
     if not addon.isPositiveInteger(db.heal) then
         legacyHeal = type(db.heal) == "string" and db.heal:match("^%s*(.-)%s*$") or nil
@@ -175,13 +173,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
     end
     setting:SetValueChangedCallback(function() changed(key) end)
 
-    if key == "manaPercent" then
-        local slider = Settings.CreateSliderOptions(0, 100, 5)
-        slider:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
-            return L.manaPercent:format(value)
-        end)
-        return Settings.CreateSlider(category, setting, slider, tooltip), setting
-    elseif key == "heal" then
+    if key == "heal" then
         return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
     elseif markerSettings[key] then
         return Settings.CreateDropdown(category, setting, markerChoices, tooltip), setting
@@ -213,7 +205,7 @@ local function linkControls(rows)
     link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
         "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
         "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
-    link("drinks", { "manaPercent", "needMana", "heal" })
+    link("drinks", { "needMana", "heal" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
