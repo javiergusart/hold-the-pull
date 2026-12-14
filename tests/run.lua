@@ -69,9 +69,9 @@ test("native settings are in their approved sections with their labels and defau
     local approved = {
         "General",
         { "enabled", "Enable Hold the Pull", true },
-        { "showWhatsNew", "What's New", true },
+        { "showWhatsNew", "Show What's New", true },
         "Group Chat",
-        { "partyChat", "Party Chat", true }, { "raidChat", "Raid", true },
+        { "partyChat", "Party Chat", true }, { "raidChat", "Raid Chat", true },
         "Break Announcements",
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
@@ -81,7 +81,7 @@ test("native settings are in their approved sections with their labels and defau
         "Use In (Breaks and Banners)",
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "World", true },
         "Out of Mana",
-        { "announceOutOfMana", "Enable", false },
+        { "announceOutOfMana", "Enable Out of Mana Alerts", false },
         { "watchedSpell", "Mana Check Spell", "" },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         "Use In (Out of Mana)",
@@ -93,12 +93,12 @@ test("native settings are in their approved sections with their labels and defau
         { "otherBannerSound", "Play Sound for Others' Banners", true },
         { "Preview Banner", "Test" },
         "Thank Buffers",
-        { "thankBuffers", "Enable", false },
+        { "thankBuffers", "Enable Thank Buffers", false },
         "Use In (Thank Buffers)",
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
         { "thankOpenWorld", "World", true },
         "Tank & Healer Marks",
-        { "tankHealerMarks", "Enable", false },
+        { "tankHealerMarks", "Enable Tank & Healer Marks", false },
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
         { "keepMarkIcons", "Keep Icons Showing", false },
         { "showMarksInRaids", "Show Icons on Raid Frames", false },
@@ -145,8 +145,8 @@ test("native settings are in their approved sections with their labels and defau
             assert(control.kind == "checkbox")
         end
     end
-    assert(controls.showWhatsNew.tooltip:find("skips the current version", 1, true))
-    assert(controls.thankBuffers.tooltip:find("/thank", 1, true))
+    assert(controls.showWhatsNew.tooltip:find("skips the current update", 1, true))
+    assert(controls.thankBuffers.tooltip:find("thank players", 1, true))
     assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
 
     local announce, spell = controls.announceOutOfMana, controls.watchedSpell
@@ -841,7 +841,7 @@ test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on
     local function checkSettings(world)
         expectUpgradedSettings(world, false, false)
         expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
-        assert(settings.findRow(world.option, "What's New").kind == "checkbox")
+        assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
         assert(world.option.settings.showWhatsNew:GetValue() == true)
     end
 
@@ -1521,14 +1521,14 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     assert(w.option.settings.enabled:GetValue() == true)
-    expect(w.printed, "[HoldThePull] New alerts are off.",
+    expect(w.printed, "[HoldThePull] Hold the Pull is off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
-            .. "\n- /htp toggle turns new alerts on or off."
+            .. "\n- /htp toggle turns alerts, banners, thanks and marks on or off."
             .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-            .. "\n- /htp marks hides or shows all party mark icons."
+            .. "\n- /htp marks hides or brings back all party mark icons, outside combat."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
-        "[HoldThePull] New alerts are on.")
+        "[HoldThePull] Hold the Pull is on.")
 end)
 
 test("compartment registration and the minimap button are independent of native visibility", function()
@@ -1590,7 +1590,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
 
     click(icon, "RightButton")
     assert(w.option.settings.enabled:GetValue() == true)
@@ -1666,7 +1666,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
 
     setCombat(w, true)
     setCombat(w, false)
@@ -1675,7 +1675,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
     expect(w.chat)
     expect(w.markers)
 end)
