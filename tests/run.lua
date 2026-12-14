@@ -137,6 +137,7 @@ test("native settings are in their approved sections with their labels and defau
         assert(setting and setting.label == label and setting.default == default and setting:GetValue() == default, key)
         local control = assert(controls[setting], key)
         local tooltip = control.tooltip or control.data.tooltip
+        if type(tooltip) == "function" then tooltip = tooltip() end
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
         if key == "watchedSpell" then
             local entries = control.choices()
@@ -192,6 +193,10 @@ test("native settings are in their approved sections with their labels and defau
     local raidIcons = controls[option.settings.showMarksInRaids]
     local zone = controls[option.settings.thankDungeons]
     local message = controls[option.settings.doneMessage]
+    w:set("tankMarker", 1)
+    w:set("healerMarker", 8)
+    local tooltip = marks.tooltip()
+    assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
     assert(marks.parent == controls[option.settings.enabled] and marks.predicate())
     assert(tank.parent == marks and not tank.predicate())
     assert(healer.parent == marks and not healer.predicate())
@@ -4056,6 +4061,34 @@ test("default alerts send Hold and both banners immediately and announce the fin
     end
 end)
 
+test("party marks ask the secure button to mark only an unmarked unit", function()
+    local w = new()
+    local function noop() end
+    local function visible() return true end
+    local member = { unit = "party1", IsVisible = visible, GetFrameStrata = function() return "MEDIUM" end,
+        GetFrameLevel = function() return 1 end }
+    w.api.CompactPartyFrame = { memberUnitFrames = { member }, HookScript = noop, IsVisible = visible }
+    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
+    w.api.hooksecurefunc = noop
+    w.api.UnitGroupRolesAssigned = function() return "TANK" end
+    local attributes = {}
+    w.api.CreateFrame = function(kind, _, _, template)
+        assert(kind == "Button" and template == "SecureActionButtonTemplate")
+        return {
+            SetPoint = noop, SetFrameStrata = noop, SetFrameLevel = noop, RegisterForClicks = noop,
+            SetScript = noop, SetSize = noop, SetNormalTexture = noop, Show = noop,
+            SetAttribute = function(_, key, value) attributes[key] = value end,
+            CreateTexture = function()
+                return { SetAtlas = noop, SetBlendMode = noop, SetAlpha = noop,
+                    SetPoint = noop, SetSize = noop, SetShown = noop }
+            end,
+        }
+    end
+    w:set("tankHealerMarks", true)
+    assert(attributes.type1 == "raidtarget" and attributes.action == "set-unmarked")
+    assert(attributes.unit == "party1" and attributes.marker == 6)
+end)
+
 test("party marks use the assigned role of each party token", function()
     local w = new()
     local roles = { player = "HEALER", party1 = "TANK", party2 = "NONE", party3 = "TANK", party4 = "HEALER" }
@@ -4111,4 +4144,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 278)
+report("Settings and messaging scenarios", 279)
