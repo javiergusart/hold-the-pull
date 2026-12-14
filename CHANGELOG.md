@@ -8,6 +8,7 @@
 
 ### Improved
 
+- Your break message and banner go out without waiting for a time estimate.
 - Done posts when your food or drink runs out or you stand up. When it runs out, Done no longer waits an extra second.
 
 ### Extras
@@ -46,7 +47,7 @@
 - Group Chat Line now defaults to "Hold the pull, eating/drinking."
 - Clear the words after the opening to send "Hold the pull."
 - Done Chat Line now defaults to "Done eating/drinking, ready."
-- Break banners now start with "Hold the pull," followed by your name and "is eating/drinking."
+- Break banners now start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
 - The AddOns list, minimap and addon compartment have a new blue flask icon.
 
 ### Fixed
@@ -74,6 +75,7 @@
 - If a fight starts during a break you've announced, your group can see your Interrupted Chat Line the first time you move or start casting during that fight. Food and drink spells don't count. If your break ends without either action, the message stays quiet.
 - If WoW blocks your Interrupted Chat Line, your group won't see it after the fight.
 - With Send Banner to Group on, you see your own banner when you announce a break in a regular party.
+- If your food or drink would wear off too soon to fill your health or mana, Include Time to Full leaves the estimate out of your break message.
 
 ### Extras
 
@@ -87,7 +89,7 @@
 
 - Added a separate chat message for breaks that end in combat. Players could edit both the normal and interrupted messages.
 - Added What's New and improved how the addon follows breaks through combat, group changes and UI reloads.
-- Improved banner delivery, minimap shortcuts and Thank Buffers. Added the Fortitude icon that was later removed in 1.2.0.
+- Improved banner delivery, estimates, minimap shortcuts and Thank Buffers. Added the Fortitude icon that was later removed in 1.2.0.
 
 [Full 1.1.0 release notes](https://github.com/javiergusart/hold-the-pull/blob/v1.1.0/CHANGELOG.md#v110)
 
@@ -95,7 +97,7 @@
 
 First public release for WoW Forever.
 
-- Announced food and drink breaks in group chat, with optional raid warnings, banners and a message when the break ended.
+- Announced food and drink breaks in group chat, with optional raid warnings, banners, time estimates and a message when the break ended.
 - Added mana and zone settings, minimap and addon compartment shortcuts, and the optional Thank Buffers emote.
 
 [Full 1.0.0 release notes](https://github.com/javiergusart/hold-the-pull/blob/v1.0.0/CHANGELOG.md)

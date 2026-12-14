@@ -7,6 +7,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on.
 - Drink alerts default to below 60% mana. They can still appear if WoW hides your mana. Set **Only Announce Below Mana %** to 0% to disable them.
 - **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
+- **Include Time to Full** starts on. Chat shows an estimate only if it's ready when the message goes out, it fits and your food or drink can get you to full.
 - **Announce When Done** starts on. Done posts when your food or drink runs out or you stand up.
 - **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
 
@@ -18,14 +19,14 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 - **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break.
 - **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
 - **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
-- Break banners start with "Hold the pull," followed by your name and "is eating/drinking."
-- **Play Sound With Banner** starts on. It plays a sound for new break banners.
+- Break banners start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
+- **Banner Countdown** shows the estimated wait when available. The number stays the same. **Play Sound With Banner** plays a sound for new break banners. Both start on.
 - Click **Test** next to **Preview Banner** to see your banner.
 - **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
 
 ## Make the chat lines yours
 
-- **Group Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.`
+- **Group Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.` Any time estimate still appears.
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
 - **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
 
@@ -60,6 +61,7 @@ Version 1.2.3 · **New**
 
 **Improved**
 
+- Your break message and banner go out without waiting for a time estimate.
 - Done posts when your food or drink runs out or you stand up. When it runs out, Done no longer waits an extra second.
 
 **Extras**
