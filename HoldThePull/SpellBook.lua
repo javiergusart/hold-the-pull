@@ -18,7 +18,7 @@ end
 
 local function readBook(legacyID)
     local book, bank = C_SpellBook, Enum.SpellBookSpellBank.Player
-    local found, legacyName = {}
+    local found, legacyName, checkedCosts = {}
     for index = 1, book.GetNumSpellBookSkillLines() or 0 do
         local line = book.GetSpellBookSkillLineInfo(index)
         if line and type(line.itemIndexOffset) == "number" and type(line.numSpellBookItems) == "number" then
@@ -30,6 +30,7 @@ local function readBook(legacyID)
                     -- The old picker could save a rank below the one we watch now.
                     if item.spellID == legacyID then legacyName = item.name end
                     if not found[item.name] and book.IsSpellBookItemLowRank(slot, bank) == false then
+                        checkedCosts = true
                         local ok, mana = pcall(costsMana, item.spellID)
                         if ok and mana then found[item.name] = item.spellID end
                     end
@@ -37,7 +38,7 @@ local function readBook(legacyID)
             end
         end
     end
-    return found, legacyName
+    return found, legacyName, checkedCosts
 end
 
 local function scan()
@@ -45,14 +46,14 @@ local function scan()
     deferred = addon.access.inCombat()
     if deferred then return end
 
-    local legacyName
-    spells, legacyName = readBook(HoldThePullDB.heal)
+    local legacyName, checkedCosts
+    spells, legacyName, checkedCosts = readBook(HoldThePullDB.heal)
     if legacyName then addon.settings.set("watchedSpell", legacyName) end
     addon.power.updateMonitor()
 
     if next(spells) then
         loginRetries = 0
-    elseif loginRetries > 0 and not retryPending then
+    elseif checkedCosts and loginRetries > 0 and not retryPending then
         loginRetries = loginRetries - 1
         retryPending = true
         C_Timer.After(2, function()
