@@ -1748,6 +1748,39 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
 end)
 
+test("out of mana retries empty login costs after two seconds without a spell change", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, {
+        { spellID = 2050, name = "Lesser Heal" },
+    })
+    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    assert(#choices() == 1)
+    client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+    w:advance(1.5)
+    assert(#choices() == 1)
+    expect(w.chat)
+    w:advance(0.5)
+    assert(choices()[2].id == "Lesser Heal")
+    w:checkSpell(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana defers a spellbook change until combat ends", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Renew" })
+    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    setCombat(w, true)
+    client.setSpellBook(w, {
+        { spellID = 2050, name = "Lesser Heal", cost = 30 },
+        { spellID = 139, name = "Renew", cost = 30 },
+    })
+    w:event("SPELLS_CHANGED")
+    assert(#choices() == 2)
+    expect(w.chat)
+    setCombat(w, false)
+    assert(choices()[3].id == "Renew")
+    w:checkSpell(insufficientMana, 139)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
 test("out of mana watches the current rank after migrating a saved lower rank", function()
     for _, case in ipairs({
         { "Priest", "Heal", 2054, 6063 }, { "Druid", "Healing Touch", 5185, 9889 },
@@ -3913,4 +3946,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 264)
+report("Settings and messaging scenarios", 266)
