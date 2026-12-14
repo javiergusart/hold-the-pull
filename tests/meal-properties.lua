@@ -94,11 +94,12 @@ for _, kind in ipairs({ "food", "drink" }) do
         target(w, 60 + draw(39))
         expect(w.chat, hold)
         target(w, 100)
-        expect(w.chat, hold, done)
+        if kind == "food" then expect(w.chat, hold, done) else expect(w.chat, hold) end
         target(w, draw(50))
         update(w)
         w:advance(3)
         target(w, 100)
+        if kind == "drink" then expect(w.chat, hold) end
         w:buffs()
         expect(w.chat, hold, done)
     end)
@@ -144,7 +145,6 @@ local function checkRefill(i, draw, localized)
     local initial = { draw(45), 100, secret }
     w[firstBar] = initial[math.floor((i - 1) / 2) % 3 + 1]
     w[lastBar] = math.floor((i - 1) / 6) % 2 == 1 and secret or draw(45)
-    local observedGain = type(w[firstBar]) == "number" and w[firstBar] < 100 or w[lastBar] ~= secret
     if i % 4 == 0 then w:buffs(food) end
     if i % 4 == 1 then w:buffs(drink) end
     w:buffs(food, drink)
@@ -155,14 +155,8 @@ local function checkRefill(i, draw, localized)
     update(w)
     expect(w.chat, hold)
     last(w, 100)
-    if not observedGain then
-        expect(w.chat, hold)
-        last(w, draw(99))
-        expect(w.chat, hold)
-        last(w, 100)
-    end
-    expect(w.chat, hold, done)
     update(w)
+    expect(w.chat, hold)
     w:buffs()
     expect(w.chat, hold, done)
 end
@@ -175,22 +169,23 @@ property("MEAL-REFILL English Enriched Manna Biscuit", 48, checkRefill)
 
 property("MEAL-FRAME", 48, function(i, draw)
     local w = client.new()
-    local drink = w:drink(draw(100000), 20 + draw(50))
-    local signal = ({ "secret", "move", "temporary refill", "full", "loss" })[(i - 1) % 5 + 1]
+    local signal = ({ "secret", "move", "temporary refill", "full", "loss", "full mana" })[(i - 1) % 6 + 1]
+    local meal = (signal == "temporary refill" or signal == "full") and w.food or w.drink
     if signal == "secret" then w.mana = secret end
-    w:buffs(drink)
+    w:buffs(meal(w, draw(100000), 20 + draw(50)))
     if signal == "secret" or signal == "move" then move(w)
     elseif signal == "loss" then w:buffs()
-    else w:power(100) end
+    elseif signal == "full mana" then w:power(100)
+    else w:heal(100) end
     expect(w.chat, hold)
-    if signal == "temporary refill" then w:power(draw(55)) end
+    if signal == "temporary refill" then w:heal(draw(55)) end
     w:nextFrame()
     local finished = signal == "full" or signal == "loss"
     if finished then expect(w.chat, hold, done) end
     update(w)
     if not finished then
         expect(w.chat, hold)
-        if signal == "temporary refill" then w:power(100) else move(w) end
+        if signal == "temporary refill" then w:heal(100) else move(w) end
     end
     expect(w.chat, hold, done)
     for _ = 1, draw(6) do
@@ -313,7 +308,8 @@ property("MEAL-COMPANION", 64, function(i, draw)
     w:buffs(original)
     w:advance(draw(12) / 8)
     w.locked = true
-    if i % 32 < 16 then move(w) else w:power(100) end
+    local moved = i % 32 < 16
+    if moved then move(w) else w:power(100) end
     expect(w.chat, hold)
     if reload then
         w:event("PLAYER_LOGOUT")
@@ -336,7 +332,7 @@ property("MEAL-COMPANION", 64, function(i, draw)
     w.secretIndex = nil
     if kind == "unknown" then added.name = "Drink" end
     update(w)
-    if kind == "shield" then expect(w.chat, done) else expect(w.chat) end
+    if kind == "shield" and (moved or removeOriginal) then expect(w.chat, done) else expect(w.chat) end
     w:buffs()
     update(w)
     expect(w.chat, done)
