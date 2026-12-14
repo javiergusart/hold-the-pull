@@ -170,7 +170,7 @@ local function linkControls(rows)
     end
 
     link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
-        "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
+        "partyChat", "raidChat", "message", "sendBanner", "showBanners",
         "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })

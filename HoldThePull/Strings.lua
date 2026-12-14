@@ -69,9 +69,6 @@ enUS.sections = {
             "Send break messages to your regular party. If your only group is an instance party, use instance chat." },
         { "raidChat", true, "Raid Chat in Raids",
             "Send break messages to your regular raid. If your only group is an instance raid, use instance chat." },
-        { "raidWarning", false, "Raid Warning When Lead or Assist",
-            "When you lead or assist a regular raid, announce the start of your break with a raid warning"
-                .. " instead of raid chat and a banner." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
