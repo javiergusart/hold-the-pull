@@ -3733,30 +3733,37 @@ end
 for _, stillShort in ipairs({ true, false }) do
     local message = stillShort and outOfMana or "PARTY " .. interrupted
     local result = stillShort and "Out of Mana" or "Interrupted"
-    test("a locked boss interruption and mana press resolve to " .. result, function()
-        for _, pressFirst in ipairs({ true, false }) do
-            local w = watchedBreak()
-            local start = assert(w.markers[1])
-            local id = assert(start:match("^PARTY D3:(%x+)$"))
-            w.locked = true
-            w.spell = { false, true }
-            if pressFirst then manaError(w) end
-            w:buffs()
-            if not pressFirst then manaError(w) end
-            client.setCombat(w, false)
-            expect(w.chat, hold)
-            w:advance(1)
-            if not stillShort then w.spell = { true, false } end
-            unlock(w)
-            expect(w.chat, hold, message)
-            expect(w.chatSentAt, 0, w.now)
-            unlock(w)
-            fullUpdate(w)
-            expect(w.chat, hold, message)
-            expect(w.markers, start, "PARTY I1:" .. id)
-            client.assert(w.blockedCalls == 0)
-        end
-    end)
+    for _, timing in ipairs({ "at combat exit", "after combat" }) do
+        test("a locked boss interruption and mana press resolve to " .. result .. " " .. timing, function()
+            for _, pressFirst in ipairs({ true, false }) do
+                local w = watchedBreak()
+                local start = assert(w.markers[1])
+                local id = assert(start:match("^PARTY D3:(%x+)$"))
+                w.locked = true
+                w.spell = { false, true }
+                if pressFirst then manaError(w) end
+                w:buffs()
+                if not pressFirst then manaError(w) end
+                if timing == "after combat" then client.setCombat(w, false) end
+                expect(w.chat, hold)
+                w:advance(1)
+                if not stillShort then w.spell = { true, false } end
+                if timing == "after combat" then
+                    unlock(w)
+                else
+                    w.locked = false
+                    client.setCombat(w, false)
+                end
+                expect(w.chat, hold, message)
+                expect(w.chatSentAt, 0, w.now)
+                unlock(w)
+                fullUpdate(w)
+                expect(w.chat, hold, message)
+                expect(w.markers, start, "PARTY I1:" .. id)
+                client.assert(w.blockedCalls == 0)
+            end
+        end)
+    end
 end
 
-report("Break finish scenarios", 293 + interruptionCases + resourceCases + firstActionCases)
+report("Break finish scenarios", 295 + interruptionCases + resourceCases + firstActionCases)
