@@ -32,7 +32,7 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        elseif label ~= "Announce When Out of Mana" and label ~= "Spell to Watch"
+        elseif label ~= "Announce When Out of Mana" and label ~= "Spell"
             and label ~= "Out of Mana Chat Line" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
@@ -69,7 +69,7 @@ test("the README lists the registered controls in order with their displayed def
             local description = line:match("| ([^|]+) |$")
             if retired[description] then
                 retired[description] = nil
-            elseif group then
+            elseif group and label ~= "Raid Warning When Lead or Assist" and label ~= "Keep Icons Showing" then
                 documented[#documented + 1] = group .. " | " .. label .. " | " .. value
             end
         end
@@ -85,9 +85,9 @@ test("native settings are in their approved sections with their labels and defau
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
         { "announceOutOfMana", "Announce When Out of Mana", false },
-        { "watchedSpell", "Spell to Watch", "" },
+        { "watchedSpell", "Spell", "" },
         { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
-        { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
+        { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
@@ -98,7 +98,6 @@ test("native settings are in their approved sections with their labels and defau
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
         { "tankHealerMarks", "Tank & Healer Marks", false },
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
-        { "keepMarkIcons", "Keep Icons Showing", false },
         { "showMarksInRaids", "Show in Raids", false },
         { "thankBuffers", "Thank Buffers", false },
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
@@ -115,14 +114,14 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Announce When Out of Mana", "Spell to Watch",
-        "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
+        "Announce When Interrupted", "Announce When Out of Mana", "Spell",
+        "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
         "Play Sound With Banner", "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
         "[Access]", "Show Minimap Button", "Show in Addon Compartment",
         "[Extras]", "Tank & Healer Marks", "Tank Marker", "Healer Marker",
-        "Keep Icons Showing", "Show in Raids", "Thank Buffers",
+        "Show in Raids", "Thank Buffers",
         "[Where It's Active]", "Dungeons", "Raids", "Open World")
     local count = 0
     for _ in pairs(option.settings) do count = count + 1 end
@@ -173,28 +172,26 @@ test("native settings are in their approved sections with their labels and defau
     local marks = controls[option.settings.tankHealerMarks]
     local tank = controls[option.settings.tankMarker]
     local healer = controls[option.settings.healerMarker]
-    local icons = controls[option.settings.keepMarkIcons]
     local raidIcons = controls[option.settings.showMarksInRaids]
     local zone = controls[option.settings.thankDungeons]
     local message = controls[option.settings.doneMessage]
     assert(marks.parent == controls[option.settings.enabled] and marks.predicate())
     assert(tank.parent == marks and not tank.predicate())
     assert(healer.parent == marks and not healer.predicate())
-    assert(icons.parent == marks and not icons.predicate())
     assert(raidIcons.parent == marks and not raidIcons.predicate())
     w:set("tankHealerMarks", true)
     assert(tank.predicate() and healer.predicate())
-    assert(icons.predicate() and raidIcons.predicate())
+    assert(raidIcons.predicate())
     assert(zone.parent == controls[option.settings.thankBuffers] and not zone.predicate())
     w:set("thankBuffers", true)
     assert(zone.predicate() and message.predicate())
     w:set("enabled", false)
     assert(not announce.predicate() and not spell.predicate() and not line.predicate())
     assert(not tank.predicate() and not healer.predicate())
-    assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
+    assert(not marks.predicate() and not raidIcons.predicate())
     assert(not zone.predicate() and not message.predicate())
     w:set("enabled", true)
-    assert(marks.predicate() and icons.predicate() and raidIcons.predicate())
+    assert(marks.predicate() and raidIcons.predicate())
     local row = settings.createMessageRow(w.api, message)
     row.Editor:SetFocus()
     w:set("ready", false)
@@ -218,7 +215,7 @@ test("out of mana starts off with no spell selected for all nine classes", funct
         assert(db.announceOutOfMana == false and db.watchedSpell == "" and db.heal == nil, class)
         assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
         local announce = settings.findRow(w.option, "Announce When Out of Mana")
-        local spell = settings.findRow(w.option, "Spell to Watch")
+        local spell = settings.findRow(w.option, "Spell")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
         assert(first.id == "" and first.label == "None Selected", class)
@@ -230,7 +227,7 @@ test("out of mana starts off with no spell selected for all nine classes", funct
     end
 end)
 
-test("Spell to Watch lists Highest Rank before each mana spell's learned ranks in ascending order", function()
+test("Spell lists Highest Rank before each mana spell's learned ranks in ascending order", function()
     local w = new(nil, function(world)
         local future = world.api.Enum.SpellBookItemType.FutureSpell
         client.setSpellBook(world, {
@@ -245,7 +242,7 @@ test("Spell to Watch lists Highest Rank before each mana spell's learned ranks i
         })
     end)
     local labels, ids = {}, {}
-    for index, entry in ipairs(settings.findRow(w.option, "Spell to Watch").choices()) do
+    for index, entry in ipairs(settings.findRow(w.option, "Spell").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
     expect(labels, "None Selected", "Flash Heal (Highest Rank)",
@@ -254,11 +251,11 @@ test("Spell to Watch lists Highest Rank before each mana spell's learned ranks i
     expect(ids, "", "Flash Heal", "Lesser Heal", "2050", "2052", "Power Word: Shield", "Renew", "139")
 end)
 
-test("Spell to Watch adds an exact rank when the spell text arrives", function()
+test("Spell adds an exact rank when the spell text arrives", function()
     local w = new(nil, function(world)
         client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 } })
     end)
-    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    local choices = settings.findRow(w.option, "Spell").choices
     local entries = choices()
     assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30 } })
@@ -267,7 +264,7 @@ test("Spell to Watch adds an exact rank when the spell text arrives", function()
     assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
 
-test("Spell to Watch excludes spells that cost only another resource", function()
+test("Spell excludes spells that cost only another resource", function()
     local w = new(nil, function(world)
         world.api.UnitClass = function() return "Druid", "DRUID" end
         client.setSpellBook(world, {
@@ -275,7 +272,7 @@ test("Spell to Watch excludes spells that cost only another resource", function(
             { spellID = 5185, name = "Healing Touch", cost = 25 },
         })
     end)
-    local entries = settings.findRow(w.option, "Spell to Watch").choices()
+    local entries = settings.findRow(w.option, "Spell").choices()
     assert(#entries == 2 and entries[1].id == "" and entries[2].id == "Healing Touch")
 end)
 
@@ -685,6 +682,8 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
     for key, value in pairs(v100Save) do
         if key == "heal" then
             assert(db.heal == value and options.watchedSpell:GetValue() == "")
+        elseif key == "raidWarning" then
+            assert(options.raidWarning == nil)
         elseif key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" and key ~= "needMana" then
             assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
         end
@@ -1551,7 +1550,7 @@ test("selected spell, minimap position and shortcut visibility persist after rel
 
     local w = start()
     w:set("announceOutOfMana", true)
-    local choice = settings.findRow(w.option, "Spell to Watch").choices()[2]
+    local choice = settings.findRow(w.option, "Spell").choices()[2]
     w:set("watchedSpell", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     icon:GetScript("OnDragStart")(icon)
@@ -1755,7 +1754,7 @@ test("out of mana maps old spell names and legacy rank IDs to Highest Rank", fun
     for _, db in ipairs({ { watchedSpell = "Frostbolt" }, { heal = "Frostbolt" }, { heal = 116 }, { heal = "116" } }) do
         db.announceOutOfMana = true
         local w = manaWorld(db, frostboltThroughRank2, "Mage")
-        local highest = settings.findRow(w.option, "Spell to Watch").choices()[2]
+        local highest = settings.findRow(w.option, "Spell").choices()[2]
         assert(highest.label == "Frostbolt (Highest Rank)" and highest.id == "Frostbolt")
         assert(w.option.settings.watchedSpell:GetValue() == highest.id)
         assert(w.api.HoldThePullDB.watchedSpell == highest.id and w.api.HoldThePullDB.heal == nil)
@@ -1768,7 +1767,7 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     w:set("announceOutOfMana", true)
     assert(w:checkSpell(insufficientMana) == nil)
     expect(w.chat)
-    local choice = settings.findRow(w.option, "Spell to Watch").choices()[2]
+    local choice = settings.findRow(w.option, "Spell").choices()[2]
     assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
     w:set("watchedSpell", choice.id)
     w:checkSpell(affordable, 205)
@@ -1781,7 +1780,7 @@ end)
 
 test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", function()
     local w = manaWorld({ announceOutOfMana = true }, frostboltThroughRank2, "Mage")
-    local choice = settings.findRow(w.option, "Spell to Watch").choices()[4]
+    local choice = settings.findRow(w.option, "Spell").choices()[4]
     assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
     w:set("watchedSpell", choice.id)
     assert(w.api.HoldThePullDB.watchedSpell == "205")
@@ -1820,7 +1819,7 @@ test("out of mana retries empty login costs after two seconds without a spell ch
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, {
         { spellID = 2050, name = "Lesser Heal" },
     })
-    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    local choices = settings.findRow(w.option, "Spell").choices
     assert(#choices() == 1)
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
     w:advance(1.5)
@@ -1834,7 +1833,7 @@ end)
 
 test("out of mana defers a spellbook change until combat ends", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Renew" })
-    local choices = settings.findRow(w.option, "Spell to Watch").choices
+    local choices = settings.findRow(w.option, "Spell").choices
     setCombat(w, true)
     client.setSpellBook(w, {
         { spellID = 2050, name = "Lesser Heal", cost = 30 },
