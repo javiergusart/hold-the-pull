@@ -38,7 +38,6 @@ files["HoldThePull/SpellBook.lua"].read_globals = {
 }
 files["HoldThePull/Power.lua"].read_globals = {
     "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
-    "Enum.PowerType.Mana", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
 }
 files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.lastRaidWarningServerAt",
     "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }

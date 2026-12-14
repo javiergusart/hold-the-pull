@@ -62,7 +62,7 @@ end
 
 local function client(db, change, startup)
     local w = {
-        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
+        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = secret, healthMax = 100,
         chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
@@ -96,10 +96,6 @@ local function client(db, change, startup)
     function w:power(mana, event)
         self.mana = mana
         self:event(event or "UNIT_POWER_UPDATE", "player", "MANA")
-    end
-    function w:heal(health)
-        self.health = health
-        self:event("UNIT_HEALTH", "player")
     end
     function w:advance(seconds)
         local untilTime = self.now + seconds

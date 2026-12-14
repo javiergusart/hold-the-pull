@@ -87,19 +87,20 @@ for _, kind in ipairs({ "food", "drink" }) do
         w:set(kind .. "s", true)
         w:buffs(aura)
         expect(w.chat, hold)
-        local target, other = w.heal, w.power
-        if kind == "drink" then target, other = other, target end
         w:nextFrame()
-        other(w, 100)
-        target(w, 60 + draw(39))
-        expect(w.chat, hold)
-        target(w, 100)
-        if kind == "food" then expect(w.chat, hold, done) else expect(w.chat, hold) end
-        target(w, draw(50))
+        if kind == "drink" then
+            w:power(60 + draw(39))
+            expect(w.chat, hold)
+            w:power(100)
+            expect(w.chat, hold)
+            w:power(draw(50))
+        else
+            w:power(100)
+        end
         update(w)
         w:advance(3)
-        target(w, 100)
-        if kind == "drink" then expect(w.chat, hold) end
+        if kind == "drink" then w:power(100) end
+        expect(w.chat, hold)
         w:buffs()
         expect(w.chat, hold, done)
     end)
@@ -132,60 +133,49 @@ for _, first in ipairs({ "food", "drink" }) do
     end)
 end
 
-local function checkRefill(i, draw, localized)
+local function checkBiscuit(i, draw, localized)
     local w = client.new()
     local id, expires = draw(100000), 10 + draw(60)
     local food, drink = w:food(id, expires), w:drink(id + 1, expires)
     local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
     food.spellId, drink.spellId = biscuit.food.spellId, biscuit.drink.spellId
     if localized then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
-    local first, last = w.heal, w.power
-    local firstBar, lastBar = "health", "mana"
-    if i % 2 == 0 then first, last, firstBar, lastBar = last, first, lastBar, firstBar end
-    local initial = { draw(45), 100, secret }
-    w[firstBar] = initial[math.floor((i - 1) / 2) % 3 + 1]
-    w[lastBar] = math.floor((i - 1) / 6) % 2 == 1 and secret or draw(45)
+    w.health = secret
+    w.mana = ({ draw(45), 100, secret })[math.floor((i - 1) / 4) % 3 + 1]
     if i % 4 == 0 then w:buffs(food) end
     if i % 4 == 1 then w:buffs(drink) end
     w:buffs(food, drink)
     expect(w.chat, hold)
     w:nextFrame()
-    if i > 24 then w:set(firstBar == "health" and "foods" or "drinks", false) end
-    first(w, 100)
-    update(w)
-    expect(w.chat, hold)
-    last(w, 100)
+    if i > 24 then w:set(i % 2 == 1 and "foods" or "drinks", false) end
+    w:power(100)
     update(w)
     expect(w.chat, hold)
     w:buffs()
     expect(w.chat, hold, done)
 end
 
-property("MEAL-REFILL", 48, function(i, draw)
-    checkRefill(i, draw, true)
+property("MEAL-BISCUIT", 48, function(i, draw)
+    checkBiscuit(i, draw, true)
 end)
 
-property("MEAL-REFILL English Enriched Manna Biscuit", 48, checkRefill)
+property("MEAL-BISCUIT English Enriched Manna Biscuit", 48, checkBiscuit)
 
-property("MEAL-FRAME", 48, function(i, draw)
+property("MEAL-FRAME", 32, function(i, draw)
     local w = client.new()
-    local signal = ({ "secret", "move", "temporary refill", "full", "loss", "full mana" })[(i - 1) % 6 + 1]
-    local meal = (signal == "temporary refill" or signal == "full") and w.food or w.drink
+    local signal = ({ "secret", "move", "loss", "full mana" })[(i - 1) % 4 + 1]
     if signal == "secret" then w.mana = secret end
-    w:buffs(meal(w, draw(100000), 20 + draw(50)))
+    w:buffs(w:drink(draw(100000), 20 + draw(50)))
     if signal == "secret" or signal == "move" then move(w)
     elseif signal == "loss" then w:buffs()
-    elseif signal == "full mana" then w:power(100)
-    else w:heal(100) end
+    else w:power(100) end
     expect(w.chat, hold)
-    if signal == "temporary refill" then w:heal(draw(55)) end
     w:nextFrame()
-    local finished = signal == "full" or signal == "loss"
-    if finished then expect(w.chat, hold, done) end
+    if signal == "loss" then expect(w.chat, hold, done) end
     update(w)
-    if not finished then
+    if signal ~= "loss" then
         expect(w.chat, hold)
-        if signal == "temporary refill" then w:heal(100) else move(w) end
+        move(w)
     end
     expect(w.chat, hold, done)
     for _ = 1, draw(6) do
@@ -430,4 +420,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 484)
+report("Meal properties", 468)

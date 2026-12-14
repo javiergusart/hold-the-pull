@@ -77,7 +77,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Food and drink.** The addon can see your buffs between fights. Combat can hide them, so a missing buff doesn't prove your break ended.
 - **Combat.** The game reports when a fight starts. During an announced break, the addon sends Interrupted once if chat is open. Out of Mana can also post.
 - **Dungeon bosses.** Party chat worked against ordinary enemies but locked on seven tested bosses. When chat locks, the addon skips Interrupted and delays the mana alert.
-- **Mana.** The game reports "Not enough mana". Forever hides your current mana and health from Hold the Pull, so this version doesn't announce a mana percentage or estimate how long your drink will take.
+- **Mana.** The game reports the "Not enough mana" error. Forever hides your current mana from Hold the Pull, so this version doesn't announce a mana percentage or estimate how long your drink will take. Health is hidden too, so filling either bar can't trigger Done.
 - **After combat.** When chat reopens, **Any Spell** sends a missed mana alert once. For a chosen spell, the game must still report too little mana.
 - **Group chat.** Group members can read chat without the addon, but the addon can't confirm delivery or predict chat locks in raids or the world. Banners need Hold the Pull on both sides.
 - **Marks.** The addon sees assigned roles but can't read existing marks. You can left-click a party icon mid-fight. The addon waits until combat ends to show, hide or move icons. Raid icons are for display only.

@@ -116,8 +116,7 @@ local function rearm()
             if auraFirst then w:event("UNIT_AURA", "player") end
             w:power(100)
             if not auraFirst then w:event("UNIT_AURA", "player") end
-            check("W03", "Food still needs health", #w.chat == 1 and w.chat[1] == hold)
-            w:heal(100)
+            check("W03", "a power update cannot finish live Food", #w.chat == 1 and w.chat[1] == hold)
             endBreak(w)
             check("W03", "Food removal finished in either order", #w.chat == 2 and w.chat[2] == done)
             cases = cases + 1

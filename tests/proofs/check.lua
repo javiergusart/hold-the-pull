@@ -5,9 +5,8 @@ local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 372, S2 = 5576,
-    P2 = 260,
-    E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 192, C8 = 180,
+    E1 = 330,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
     R1 = 76, R2 = 36,
     T1 = 1857,
@@ -188,40 +187,6 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("P2 Drink checks only for a mana pool and Food reads bounded health", function(check)
-    local w = client.new()
-    local readings = { absent, secret, "10", false, 0 / 0, -math.huge, math.huge, -1, 0, 1, 2 }
-    local readMana = false
-    w.api.UnitPower = function() readMana = true end
-    for _, maximum in ipairs(readings) do
-        w.manaMax = value(maximum)
-        local actual, cap, noManaPool = w.addon.power.resource("drink")
-        check(actual == nil and cap == nil and noManaPool == (maximum == 0 or nil))
-    end
-    cases({ readings, readings }, function(current, maximum)
-        w.health, w.healthMax = value(current), value(maximum)
-        local actual, cap, noManaPool = w.addon.power.resource("food")
-        check(noManaPool == nil)
-        if (maximum == 1 or maximum == 2) and (current == 0 or current == 1 or current == maximum) then
-            check(actual == current and cap == maximum)
-        else
-            check(actual == nil and cap == nil)
-        end
-    end)
-    for kind, fields in pairs({ drink = { "UnitPowerMax" }, food = { "UnitHealth", "UnitHealthMax" } }) do
-        for _, field in ipairs(fields) do
-            local get = w.api[field]
-            for _, unavailable in ipairs({ absent, function() error("unreadable resource") end }) do
-                w.api[field] = value(unavailable)
-                local actual, cap, noManaPool = w.addon.power.resource(kind)
-                check(actual == nil and cap == nil and noManaPool == nil, field)
-            end
-            w.api[field] = get
-        end
-    end
-    check(not readMana, "current mana must never be read")
-end)
-
 prove("E1 nil-safe event dispatch and unit filtering", function(check)
     local orders = { "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }
     cases({ orders, { "W", "R", "neither" }, booleans, booleans }, function(order, stale, named, finished)
@@ -269,8 +234,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         w:buffs()
         check(#w.chat == 1 and w.chat[1] == "PARTY " .. client.done, "recovery without a roster callback")
     end
-    local unitEvents = { "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_HEALTH",
-        "UNIT_MAXHEALTH", "UNIT_AURA" }
+    local unitEvents = { "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_AURA" }
     local others = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "GROUP_ROSTER_UPDATE", "GROUP_JOINED",
         "GROUP_FORMED", "GROUP_LEFT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
         "PLAYER_STARTED_MOVING", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "CHAT_MSG_ADDON",
@@ -295,11 +259,11 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     food:buffs(food:food(2, 20))
     check(#food.chat == 1 and food.chat[1] == hold and food.chatSentAt[1] == 0, "Food sends Hold on admission")
     food:nextFrame()
-    food.health, food.auras = food.healthMax, {}
-    food:event("UNIT_HEALTH", "party1")
-    check(#food.chat == 1 and food.chat[1] == hold, "party1 health cannot finish Food")
-    food:event("UNIT_HEALTH", "player")
-    check(#food.chat == 2 and food.chat[1] == hold and food.chat[2] == done, "player health rechecks for Food")
+    food.auras = {}
+    food:event("UNIT_AURA", "party1")
+    check(#food.chat == 1 and food.chat[1] == hold, "party1 aura updates cannot finish Food")
+    food:event("UNIT_AURA", "player")
+    check(#food.chat == 2 and food.chat[1] == hold and food.chat[2] == done, "player aura loss finishes Food")
 
     local drink = client.new()
     drink:buffs(drink:drink(1, 20))
@@ -934,45 +898,35 @@ prove("C6 combat ends the break immediately and never retries Interrupted chat",
     end)
 end)
 
-prove("C7 mixed meals recheck player status and the mana pool at delivery", function(check)
+prove("C7 mixed meals recheck player status when chat unlocks", function(check)
     local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
-    local domains = { { "before", "after" }, booleans, { "full", "low", "hidden", "no pool" },
-        { "alive", "dead", "ghost" } }
-    cases(domains, function(removed, reload, mana, status)
-        local trace = table.concat({ removed, reload and "reload" or "live", mana, status }, " / ")
+    cases({ booleans, { "alive", "dead", "ghost" } }, function(reload, status)
+        local trace = table.concat({ reload and "reload" or "live", status }, " / ")
         local w = client.new()
         local food = w:food(82, 30)
         w:buffs(w:drink(81, 30), food)
         w:nextFrame()
         w.locked = true
         w:power(100)
-        if removed == "before" then w:buffs(food) end
-        w:heal(100)
-        if removed == "after" then w:buffs(food) end
+        w:buffs(food)
         check(#w.chat == 1 and w.chat[1] == hold, trace)
         if reload then
             w:event("PLAYER_LOGOUT")
             w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                 world.reloading, world.locked, world.now, world.serverNow = true, true, w.now, w.serverNow
-                world.auras, world.mana, world.health = { food }, 100, 100
+                world.auras, world.mana = { food }, 100
             end)
         end
         local expected = reload and {} or { hold }
         check(#w.chat == #expected and w.blockedCalls == 0, trace)
-        if mana == "low" then w.mana = 99 end
-        if mana == "hidden" then w.mana = secret end
-        if mana == "no pool" then w.mana, w.manaMax = 0, 0 end
         w.dead, w.ghost, w.locked = status == "dead", status == "ghost", false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        -- Reload loses the earlier health gain. With a mana pool, health alone never proves a mixed refill.
-        local refilled = mana == "no pool" and not reload
-        if status == "alive" and refilled then expected[#expected + 1] = done end
         check(table.concat(w.chat, "|") == table.concat(expected, "|"), trace)
-        w.dead, w.ghost, w.manaMax = false, false, 100
+        w.dead, w.ghost = false, false
         w:power(100)
         w:buffs()
         w:advance(6)
-        if status == "alive" and not refilled then expected[#expected + 1] = done end
+        if status == "alive" then expected[#expected + 1] = done end
         check(table.concat(w.chat, "|") == table.concat(expected, "|") and w.blockedCalls == 0, trace)
     end)
 end)

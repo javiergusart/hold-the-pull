@@ -2339,13 +2339,12 @@ local function instanceBreak(phase, groupID)
 end
 
 for _, phase in ipairs({ "active", "pending" }) do
-    for _, roster in ipairs({ "solo", "home", "home after unnamed Hold", "home on health update" }) do
+    for _, roster in ipairs({ "solo", "home", "home after unnamed Hold" }) do
         test(("instance party %s roster before named departure with %s Done"):format(roster, phase), function()
             local w = instanceBreak(phase, roster ~= "home after unnamed Hold" and "A")
             local first = "INSTANCE_CHAT " .. hold
             w.group = roster ~= "solo" and "PARTY" or nil
-            if roster == "home on health update" then w:event("UNIT_HEALTH", "player")
-            else w:event("GROUP_ROSTER_UPDATE") end
+            w:event("GROUP_ROSTER_UPDATE")
             w:buffs()
             instanceParty(w)
             w.locked = false
@@ -4271,4 +4270,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 285)
+report("Settings and messaging scenarios", 283)

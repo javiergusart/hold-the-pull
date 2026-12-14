@@ -124,9 +124,9 @@ local function markerAllowed(channel)
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
 
-local function sendMarker(channel, payload, recheck, tracked)
+local function sendMarker(channel, payload, recheck)
     if isSecret(payload) or not markerAllowed(channel) then return end
-    if recheck and not recheck(tracked) then return false, "stale" end
+    if recheck and not recheck() then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
     -- For a Hold, Success lets the addon pair the marker with Done.
@@ -252,7 +252,7 @@ local function finishSeparateBanner(delivery, recheck)
     local route = pairedMarkerRoute(delivery)
     if route then
         local payload = (delivery.interrupted and "I1:" or "F1:") .. delivery.marker
-        return sendMarker(route, payload, recheck, delivery.tracked)
+        return sendMarker(route, payload, recheck)
     end
     if route == false then return false, false end
 end
@@ -284,12 +284,12 @@ local function done(delivery, channel, recheck, interruptChat)
     local needsMarker = not text or (marker and holdHasFinishText(marker))
     local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
     if text then
-        if recheck and not recheck(delivery.tracked) then return false, "stale" end
+        if recheck and not recheck() then return false, "stale" end
         pcall(C_ChatInfo.SendChatMessage, doneText(), channel)
-        if markerRoute then sendMarker(markerRoute, "C1:" .. marker, recheck, delivery.tracked) end
+        if markerRoute then sendMarker(markerRoute, "C1:" .. marker, recheck) end
         return true
     end
-    if markerRoute then return sendMarker(markerRoute, "F1:" .. marker, recheck, delivery.tracked) end
+    if markerRoute then return sendMarker(markerRoute, "F1:" .. marker, recheck) end
     if delivery.route == "INSTANCE_CHAT" and markerRoute == false then return false, false end
 end
 

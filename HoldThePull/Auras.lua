@@ -752,7 +752,7 @@ local function scanAuras(now, observedDrinkSpells, update, prefix)
         replacedIDs, observation, prefix)
     if not ok then seen, unclear, slots = {}, true, nil end
     local foodIDs = seen.food and seen.food.ids
-    observation.refillIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
+    observation.mealIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable

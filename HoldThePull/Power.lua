@@ -1,27 +1,6 @@
 local _, addon = ...
 local isSecret = addon.isSecret
 
-local function readResource(kind)
-    if kind == "drink" then
-        local mana = Enum and Enum.PowerType and Enum.PowerType.Mana
-        if mana == nil or not UnitPowerMax then return end
-        local maximum = UnitPowerMax("player", mana)
-        if not isSecret(maximum) and maximum == 0 then return nil, nil, true end
-        return
-    end
-    if not UnitHealth or not UnitHealthMax then return end
-    local current, maximum = UnitHealth("player", false), UnitHealthMax("player")
-    if not isSecret(current) and type(current) == "number" and not isSecret(maximum) and type(maximum) == "number"
-        and current >= 0 and maximum > 0 and current <= maximum and maximum < math.huge then
-        return current, maximum
-    end
-end
-
-local function resource(kind)
-    local ok, current, maximum, noManaPool = pcall(readResource, kind)
-    if ok then return current, maximum, noManaPool end
-end
-
 local manaClasses = {
     PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
 }
@@ -54,7 +33,6 @@ local function login(frame)
 end
 
 addon.power = {
-    resource = resource,
     login = login,
     canWatch = canWatch,
     shortSpell = shortSpell,
