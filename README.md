@@ -20,31 +20,38 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 ## Break alerts
 
-- **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on.
-- Drink alerts default to below 60% mana. They can still appear if WoW hides your mana. Set **Only Announce Below Mana %** to 0% to disable them.
-- **Only When Low on a Key Heal** starts off. Choose a **Key Heal** first. Turn this on to announce drinks only when you lack the mana or other resource to cast it.
-- **Include Time to Full** starts on. Chat shows an estimate only if it's ready when the message goes out, it fits and your food or drink can get you to full.
-- **Announce When Done** starts on. Done posts when your food or drink runs out or you stand up.
-- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break.
+- **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on. If you set the old mana cutoff to 0%, drinking stays off after the update.
+- **Announce When Done** starts on. It tells your group when your food or drink runs out or you move away.
+- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break. The message goes out once as you enter combat. If chat is locked, the addon skips it.
+- **Use In (Breaks and Banners)** controls break messages and the banners you send and receive. **Dungeons**, **Raids** and **World** start on. Break alerts stay quiet when you're solo or in a battleground.
+
+## Out of Mana
+
+Turn on **Enable** under **Out of Mana** to tell your group when a spell fails for lack of mana. This optional alert works on mana-using classes, independently of break announcements.
+
+- **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
+- Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
+- Once the alert goes out, it stays quiet until you drink or start a new fight. If combat blocks chat, **Any Spell** sends once after the fight. For a chosen spell, you must still lack mana for it.
+- **Use In (Out of Mana)** starts with **Dungeons** and **World** on and **Raids** off. On upgrade, existing mana alerts keep your previous locations.
 
 ## Chat and banners
 
 ![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](docs/images/hold-the-pull-chat.png)
 
-- **Party Chat Line** and **Raid Chat in Raids** start on. Alerts use your regular group chat, or instance chat if you have no regular group.
-- **Raid Warning When Lead or Assist** starts off. When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break.
-- **Send Banner to Group** and **Show Banners From Others** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
+- **Party Chat** and **Raid** control all four chat lines. Both start on. Messages go to your regular group, or to instance chat if that's your only group.
+- **Send Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
 - **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
-- Break banners start with "Hold the pull," followed by your name, "is eating/drinking" and any time estimate.
-- **Banner Countdown** shows the estimated wait when available. The number stays the same. **Play Sound With Banner** plays a sound for new break banners. Both start on.
+- **Play Sound for My Banner** and **Play Sound for Others' Banners** let you mute either sound separately. Both start on and inherit your old sound choice on upgrade.
 - Click **Test** next to **Preview Banner** to see your banner.
-- **Where It's Active** lets you pick **Open World**, **Dungeons** and **Raids**. All three start on. Break alerts stay quiet when you're solo or in a battleground.
 
 ## Make the chat lines yours
 
-- **Group Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.` Any time estimate still appears.
+You can edit all four lines whenever at least one group chat channel is on.
+
+- **Break Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.`
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
 - **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
+- **Out of Mana Chat Line** defaults to `Out of mana, need a drink.`
 
 Press Enter to save. Outside combat, **Reset** restores that line's default.
 
@@ -55,55 +62,80 @@ When you update, chat lines that match an old default switch to the new wording.
 ![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner.
-- **Enable HoldThePull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
+- **Enable Hold the Pull** starts on. `/htp toggle` turns new alerts on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle new alerts. Reload your UI after hiding the compartment shortcut.
-- **Show What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
-- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips buffs shorter than 30 seconds and waits five minutes before thanking the same player again. It doesn't send thanks in battlegrounds. It skips buffs like those from nearby auras, totems and battle standards.
-- Under **Thank Buffers**, use **Where It's Active** to choose **Dungeons**, **Raids** and **Open World**. All three start checked. These choices don't affect break alerts.
+- **What's New** starts on. After an update, the notes appear outside combat and instances. Read them any time with `/htp whatsnew`.
+- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. **Use In (Thank Buffers)** starts on for dungeons, raids and the world. Thanks stay off in battlegrounds.
+- **Tank & Healer Marks** starts off. Click the assigned tank's square or healer's triangle on raid-style party frames to mark an unmarked player. You can change both icons. **Keep Icons Showing** leaves them available after a click. **Show Icons on Raid Frames** adds display-only icons.
 
 <details>
 <summary>All settings and their defaults</summary>
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| General | **Enable HoldThePull** | On | Turns new alerts, incoming banners and extras on or off. |
-| General | **Show What's New** | On | Shows what changed after an update. |
-| Announcements | **Announce When Drinking** | On | Announces drinks that meet your mana settings. |
-| Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
-| Announcements | **Announce When Done** | On | Done posts when your food or drink runs out or you stand up. |
-| Announcements | **Announce When Interrupted** | On | Tells your group when combat interrupts your break. |
-| Announcements | **Include Time to Full** | On | Adds an estimate to chat when available. |
-| Announcements | **Only Announce Below Mana %** | 60% | Sets the mana threshold for drinks. 0% turns drink alerts off. |
-| Announcements | **Only When Low on a Key Heal** | Off | Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it. |
-| Announcements | **Key Heal** | None Selected | The spell to check before announcing a drink. |
-| Chat | **Party Chat Line** | On | Sends your break message to party chat. |
-| Chat | **Raid Chat in Raids** | On | Sends your break message to raid chat. |
-| Chat | **Raid Warning When Lead or Assist** | Off | When you lead or assist a regular raid, a raid warning replaces both raid chat and the banner at the start of your break. |
-| Chat | **Group Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
-| Chat | **Done Chat Line** | `Done eating/drinking, ready.` | The message your group sees when your food or drink runs out or you stand up. |
-| Chat | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when a fight interrupts your break. |
+| General | **Enable Hold the Pull** | On | Turns new alerts, incoming banners, thanks and marks on or off. |
+| General | **What's New** | On | Shows what changed after an update. |
+| Group Chat | **Party Chat** | On | Sends all enabled chat lines to your party. |
+| Group Chat | **Raid** | On | Sends all enabled chat lines to your raid. |
+| Break Announcements | **Announce When Drinking** | On | Announces drinks that restore mana. |
+| Break Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
+| Break Announcements | **Announce When Done** | On | Announces a normal end to your break. |
+| Break Announcements | **Announce When Interrupted** | On | Announces combat entry during a break if chat is open. |
+| Use In (Breaks and Banners) | **Dungeons** | On | Allows break alerts and banners in dungeons. |
+| Use In (Breaks and Banners) | **Raids** | On | Allows break alerts and banners in raid instances. |
+| Use In (Breaks and Banners) | **World** | On | Allows break alerts and banners outside instances. |
+| Use In (Breaks and Banners) | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
+| Use In (Breaks and Banners) | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
+| Use In (Breaks and Banners) | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
+| Out of Mana | **Enable** | Off | Announces a failed cast when you lack mana. |
+| Out of Mana | **Mana Check Spell** | Any Spell | Optionally checks a particular spell and rank too. |
+| Use In (Out of Mana) | **Dungeons** | On | Allows mana alerts in dungeons. |
+| Use In (Out of Mana) | **Raids** | Off | Allows mana alerts in raid instances. |
+| Use In (Out of Mana) | **World** | On | Allows mana alerts outside instances. |
+| Use In (Out of Mana) | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
 | Banners | **Send Banner to Group** | On | Shows your banner to groupmates who use the addon. |
-| Banners | **Show My Own Banner** | On | Shows your own break banner in a regular party when **Send Banner to Group** is on. |
-| Banners | **Show Banners From Others** | On | Shows banners from groupmates. |
-| Banners | **Banner Countdown** | On | Shows the estimated wait on the banner. The number stays the same. |
-| Banners | **Play Sound With Banner** | On | Plays a sound when a new break banner appears. |
+| Banners | **Show My Own Banner** | On | Shows your own break banner in a regular party when sending banners. |
+| Banners | **Play Sound for My Banner** | On | Plays a sound for your own banner and the preview. |
+| Banners | **Show Others' Banners** | On | Shows banners from groupmates. |
+| Banners | **Play Sound for Others' Banners** | On | Plays a sound for incoming break banners. |
 | Banners | **Preview Banner** | Button | Shows the banner on your screen. |
-| Where It's Active | **Dungeons** | On | Alerts in dungeons. |
-| Where It's Active | **Raids** | On | Alerts in raids. |
-| Where It's Active | **Open World** | On | Alerts outside instances. |
+| Thank Buffers | **Enable** | Off | Tries to thank players who buff you with `/thank`. |
+| Use In (Thank Buffers) | **Dungeons** | On | Allows thanks in dungeons. |
+| Use In (Thank Buffers) | **Raids** | On | Allows thanks in raid instances. |
+| Use In (Thank Buffers) | **World** | On | Allows thanks outside instances. |
+| Tank & Healer Marks | **Enable** | Off | Adds clickable marks to assigned roles on raid-style party frames. |
+| Tank & Healer Marks | **Tank Marker** | Square | Chooses the tank icon. |
+| Tank & Healer Marks | **Healer Marker** | Triangle | Chooses the healer icon. |
+| Tank & Healer Marks | **Keep Icons Showing** | Off | Keeps clicked icons visible without the glow. |
+| Tank & Healer Marks | **Show Icons on Raid Frames** | Off | Shows role icons in raids without placing marks. |
 | Access | **Show Minimap Button** | On | Shows the button on the minimap. |
-| Access | **Show in Addon Compartment** | On | Adds a shortcut to the numbered button beside the minimap. |
-| Extras | **Tank & Healer Marks** | Off | Out of combat, look in the top right of each raid-style party frame for a glowing blue square on assigned tanks or a green triangle on assigned healers. Click an icon to place that mark. |
-| Extras | **Tank Marker** | Square | Choose the icon for tanks. Click it in a party to place that mark. With Show in Raids on, you see the same icon in raids but can't click it. |
-| Extras | **Healer Marker** | Triangle | Choose the icon for healers. Click it in a party to place that mark. With Show in Raids on, you see the same icon in raids but can't click it. |
-| Extras | **Keep Icons Showing** | Off | The icon disappears after you click it. Turn this on to keep it visible without the glow. The icons light up again when your group or roles change. |
-| Extras | **Show in Raids** | Off | With Tank & Healer Marks on, compact raid frames show blue squares for assigned tanks and green triangles for assigned healers. The icons don't glow, respond to clicks or place marks. |
-| Extras | **Thank Buffers** | Off | Tries to thank players who buff you with `/thank`. |
-| Where It's Active | **Dungeons** | On | Allows Thank Buffers in dungeons. |
-| Where It's Active | **Raids** | On | Allows Thank Buffers in raids. |
-| Where It's Active | **Open World** | On | Allows Thank Buffers outside instances. |
+| Access | **Show in Addon Compartment** | On | Adds a shortcut to the numbered menu beside the minimap. |
 
 </details>
+
+## How WoW Forever works for addons
+
+Forever can show you a mana bar while keeping the number hidden from addons, even between fights. Hold the Pull can tell when a cast fails for lack of mana. It can't calculate a percentage or tell your group how long a drink will take.
+
+Combat can hide your food and drink buffs. Hold the Pull remembers that it announced your break and uses the start of combat to send Interrupted. Some dungeon bosses block chat. In that case, Interrupted is skipped and only a mana alert can wait until the fight ends. When chat is open, both messages can go out in the same fight.
+
+Anyone in the group can read the chat lines. Banners need Hold the Pull on both sides.
+
+### For addon makers
+
+**CONFIRMED in WoW Forever**
+
+- **Combat and buffs.** [Combat entry and exit](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitDocumentation.lua#L3885-L3895) fire as `PLAYER_REGEN_DISABLED` and `PLAYER_REGEN_ENABLED`. [UNIT_AURA](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitAuraDocumentation.lua#L645-L655) can still fire with hidden data. [Some spells have exceptions](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/SecretPredicatesDocumentation.lua#L80-L88). Missing buff data alone cannot prove a meal ended.
+- **Mana and health.** The player’s [maximum mana](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/SecretPredicatesDocumentation.lua#L145-L148) is readable. [Current mana](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitDocumentation.lua#L2732-L2735) is secret [even outside combat](https://github.com/KesaObscura/FullManaForever/blob/5aa52f36fe727c17b2dd770f85442a5470d3da1f/Core.lua#L2251-L2256). [Current health](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitDocumentation.lua#L1526-L1541) also has secret returns. Addons cannot compare these values or do arithmetic with them.
+- **Mana errors.** [UI_ERROR_MESSAGE](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/SystemDocumentation.lua#L226-L236) gives the error type and text. Compare the type to [LE_GAME_ERR_OUT_OF_MANA](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_UIErrorsFrame/Mainline/UIErrorsFrame.lua#L52-L60). Any Spell stops there. For a chosen rank, Hold the Pull also requires [C_Spell.IsSpellUsable(spellID)](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/SpellDocumentation.lua#L980-L995) to return `false, true`. The error itself doesn't identify the attempted spell.
+- **Chat.** [Full Mana Forever’s field notes](https://github.com/KesaObscura/FullManaForever/blob/5aa52f36fe727c17b2dd770f85442a5470d3da1f/CURSEFORGE.md#L119-L123) report open chat on ordinary enemies and locked chat on seven dungeon bosses. Check [InChatMessagingLockdown](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua#L293-L300) and require the [Chat restriction](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/RestrictedActionsConstantsDocumentation.lua#L13-L31) to be inactive. [SendChatMessage](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua#L564-L577) gives no delivery receipt. [SendAddonMessage](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatInfoDocumentation.lua#L516-L532) returns a [result code](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/ChatConstantsDocumentation.lua#L147-L166) for the send.
+- **Marks and thanks.** Forever's [secure raidtarget action](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_FrameXML/SecureTemplates.lua#L582-L603) checks for an existing mark with `set-unmarked`. The addon never reads the [hidden marker index](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/RaidMarkersDocumentation.lua#L55-L69). Thank Buffers needs a readable player name and can try the [buff caster ID](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/UnitAuraDocumentation.lua#L171-L187) when the source is missing.
+
+**UNCONFIRMED in WoW Forever**
+
+- Which meal buffs stay visible in each fight, and which failed casts report a mana error while seated or in another form? Compare buff visibility and error events on a live client.
+- Which raid and outdoor fights lock chat, and who can mark in each group? Check on two clients with different group roles. Automatic raid warning delivery also remains unverified. Hold the Pull uses regular group chat.
+- Does a thank-you reach the intended player when the caster is out of sight? Compare the emote on both players' screens.
 
 ## What's new
 
