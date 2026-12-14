@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 312, S2 = 5576,
     P2 = 260,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192, C8 = 120,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
     R1 = 76, R2 = 36,
     T1 = 1857,
@@ -891,7 +891,7 @@ prove("C5 current and legacy Hold packets show the same plain banner", function(
         end)
 end)
 
-prove("C6 Interrupted requires open chat when combat meal loss is confirmed", function(check)
+prove("C6 Interrupted posts once even when chat is locked at combat meal loss", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
     local throws = {}
@@ -925,7 +925,7 @@ prove("C6 Interrupted requires open chat when combat meal loss is confirmed", fu
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(2)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+)$")
-        check(table.concat(w.chat, "|") == ((chatLocked and not gap) and hold or expected))
+        check(table.concat(w.chat, "|") == expected)
         check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
         check(w.blockedCalls == 0)
     end)
@@ -971,6 +971,50 @@ prove("C7 mixed meals recheck player status and the mana pool at delivery", func
         w:advance(6)
         if status == "alive" and not refilled then expected[#expected + 1] = done end
         check(table.concat(w.chat, "|") == table.concat(expected, "|") and w.blockedCalls == 0, trace)
+    end)
+end)
+
+prove("C8 locked combat alerts resolve once for the original group", function(check)
+    local domains = { { "PARTY", "RAID" }, booleans, booleans, { "no press", "still short", "recovered" } }
+    cases(domains, function(route, banner, changedGroup, mana)
+        local trace = table.concat({ route, banner and "banner" or "chat only",
+            changedGroup and "new group" or "same group", mana }, " / ")
+        local w = client.new({ announceOutOfMana = true, watchedSpell = "Lesser Heal", sendBanner = banner },
+            function(world)
+                world.group = route
+                client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+                world.api.C_Spell.IsSpellUsable = function() return not world.insufficient, world.insufficient end
+            end)
+        w:event("GROUP_JOINED", 1, "A")
+        w.insufficient = true
+        w:buffs(w:drink(81, 30))
+        w:advance(0.5)
+        if w.frame.OnUpdate then w.frame:OnUpdate(0.5) end
+        local hold = route .. " " .. client.hold
+        check(table.concat(w.chat, "|") == hold, trace)
+        w.locked = true
+        client.setCombat(w, true)
+        w:buffs()
+        if mana ~= "no press" then w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Out of mana") end
+        w.insufficient = mana ~= "recovered"
+        client.setCombat(w, false)
+        check(table.concat(w.chat, "|") == hold, trace)
+        if changedGroup then
+            w.group = nil
+            w:event("GROUP_LEFT", 1, "A")
+            w.group = route
+            w:event("GROUP_JOINED", 1, "B")
+        end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        local line = mana == "still short" and "Out of mana, need a drink." or "Break interrupted, back in the fight."
+        local expected = changedGroup and hold or hold .. "|" .. route .. " " .. line
+        check(table.concat(w.chat, "|") == expected, trace)
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:power(100)
+        w:advance(2)
+        check(table.concat(w.chat, "|") == expected, trace)
+        check(w.blockedCalls == 0, trace)
     end)
 end)
 
