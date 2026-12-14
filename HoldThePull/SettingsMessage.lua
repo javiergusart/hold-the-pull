@@ -36,9 +36,43 @@ local function layoutEditor(editor, message)
     editor:SetTextInsets(prefix:GetStringWidth() + 4, 0, 0, 0)
 end
 
-HoldThePullMessageControlMixin = CreateFromMixins(SettingsControlMixin)
+local messageControl = CreateFromMixins(SettingsControlMixin)
 
-function HoldThePullMessageControlMixin:Init(initializer)
+local function createEditor(row)
+    Mixin(row, messageControl)
+    row:OnLoad()
+
+    local reset = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+    row.Reset = reset
+    reset:SetSize(65, 22)
+    reset:SetPoint("RIGHT", -6, 0)
+    Mixin(reset, DefaultTooltipMixin)
+    reset:OnLoad()
+    reset:SetScript("OnClick", function() row:ResetMessage() end)
+
+    local editor = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+    row.Editor = editor
+    editor:SetAutoFocus(false)
+    editor:SetHeight(22)
+    editor:SetPoint("LEFT", row, "CENTER", -74, 0)
+    editor:SetPoint("RIGHT", reset, "LEFT", -6, 0)
+    editor:SetScript("OnEditFocusGained", function() row:OnEditorFocus() end)
+    editor:SetScript("OnEditFocusLost", function() row:OnEditorBlur() end)
+    editor:HookScript("OnTextChanged", function(_, userInput) row:OnEditorTextChanged(userInput) end)
+    editor:SetScript("OnEnterPressed", function() editor:ClearFocus() end)
+end
+
+function addon.messageInitializer(data)
+    local initializer = Settings.CreateSettingInitializer("SettingsListElementTemplate", data)
+    function initializer.GetExtent() return 26 end
+    function initializer:InitFrame(row)
+        if not row.Editor then createEditor(row) end
+        row:Init(self)
+    end
+    return initializer
+end
+
+function messageControl:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
     local key = self.data.messageKey
     self.Editor:SetMaxBytes(strings.chatVisibleBytes)
@@ -57,7 +91,7 @@ function HoldThePullMessageControlMixin:Init(initializer)
     self:EvaluateState()
 end
 
-function HoldThePullMessageControlMixin:EvaluateState()
+function messageControl:EvaluateState()
     SettingsControlMixin.EvaluateState(self)
     local enabled = self:IsEnabled()
     if not enabled then self.Editor:ClearFocus() end
@@ -66,7 +100,7 @@ function HoldThePullMessageControlMixin:EvaluateState()
     self:DisplayEnabled(enabled)
 end
 
-function HoldThePullMessageControlMixin:SetValue(value)
+function messageControl:SetValue(value)
     local groupLine = self.data.messageKey == "message"
     layoutEditor(self.Editor, groupLine and value)
     if inCombat() then
@@ -78,11 +112,11 @@ function HoldThePullMessageControlMixin:SetValue(value)
     end
 end
 
-function HoldThePullMessageControlMixin:OnEditorFocus()
+function messageControl:OnEditorFocus()
     if self.data then activeEditor = self end
 end
 
-function HoldThePullMessageControlMixin:OnEditorTextChanged(userInput)
+function messageControl:OnEditorTextChanged(userInput)
     if not userInput or activeEditor ~= self then return end
     local key = self.data.messageKey
     if not staleEditorText[self] then pendingDrafts[key] = nil end
@@ -91,7 +125,7 @@ function HoldThePullMessageControlMixin:OnEditorTextChanged(userInput)
     end
 end
 
-function HoldThePullMessageControlMixin:OnEditorBlur()
+function messageControl:OnEditorBlur()
     if activeEditor ~= self then return end
     activeEditor = nil
     local text = readEditorDraft(self)
@@ -108,13 +142,13 @@ function HoldThePullMessageControlMixin:OnEditorBlur()
     end
 end
 
-function HoldThePullMessageControlMixin:ResetMessage()
+function messageControl:ResetMessage()
     if inCombat() then return end
     self.Editor:ClearFocus()
     self:GetSetting():SetValueToDefault()
 end
 
-function HoldThePullMessageControlMixin:Release()
+function messageControl:Release()
     self.Editor:ClearFocus()
     staleEditorText[self] = nil
     SettingsControlMixin.Release(self)

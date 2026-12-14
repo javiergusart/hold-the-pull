@@ -7,17 +7,8 @@ local function readEntries()
         local path = line:match("^%s*([^#%s][^%s]+)%s*$")
         if path then
             path = path:gsub("\\", "/")
-            if path:match("%.lua$") then
-                local chunk = assert(loadfile("HoldThePull/" .. path))
-                result[#result + 1] = { chunk = chunk, library = path:match("^Libs/") }
-            else
-                assert(path == "SettingsMessage.xml", "unexpected TOC entry " .. path)
-                local xml = assert(io.open("HoldThePull/" .. path))
-                local source = xml:read("*a")
-                xml:close()
-                assert(source:find('mixin="HoldThePullMessageControlMixin"', 1, true))
-                result[#result + 1] = { template = source:gsub("<!%-%-.-%-%->", "") }
-            end
+            local chunk = assert(loadfile("HoldThePull/" .. path))
+            result[#result + 1] = { chunk = chunk, library = path:match("^Libs/") }
         end
     end
     return result
@@ -41,14 +32,9 @@ return function(env)
     local createMinimapFrame = installMinimapAPI(env)
     if not entries then entries = readEntries() end
     for _, entry in ipairs(entries) do
-        if entry.chunk then
-            env.CreateFrame = entry.library and createMinimapFrame or createAddonFrame
-            setfenv(entry.chunk, env)("HoldThePull", addon)
-            setfenv(entry.chunk, _G)
-        else
-            assert(env.HoldThePullMessageControlMixin)
-            env.HoldThePullMessageControlTemplate = entry.template
-        end
+        env.CreateFrame = entry.library and createMinimapFrame or createAddonFrame
+        setfenv(entry.chunk, env)("HoldThePull", addon)
+        setfenv(entry.chunk, _G)
     end
     return addon, assert(onLoaded)
 end

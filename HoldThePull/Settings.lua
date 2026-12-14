@@ -155,7 +155,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
-        local initializer = Settings.CreateSettingInitializer("HoldThePullMessageControlTemplate", data)
+        local initializer = addon.messageInitializer(data)
         initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
         return initializer, setting

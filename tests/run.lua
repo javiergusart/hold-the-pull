@@ -139,7 +139,7 @@ test("native settings are in their approved sections with their labels and defau
                 assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
             end
         elseif type(setting.default) == "string" then
-            assert(control.template == "HoldThePullMessageControlTemplate")
+            assert(control.template == "SettingsListElementTemplate")
         else
             assert(control.kind == "checkbox")
         end

@@ -80,5 +80,6 @@ files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
 files["HoldThePull/Settings.lua"].read_globals = {
     "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
 }
-files["HoldThePull/SettingsMessage.lua"].globals = { "HoldThePullMessageControlMixin" }
-files["HoldThePull/SettingsMessage.lua"].read_globals = { "CreateFromMixins", "SettingsControlMixin", "Settings" }
+files["HoldThePull/SettingsMessage.lua"].read_globals = {
+    "CreateFromMixins", "Mixin", "CreateFrame", "DefaultTooltipMixin", "SettingsControlMixin", "Settings",
+}

@@ -28,7 +28,6 @@ Access.lua
 PartyMarks.lua
 Minimap.lua
 SettingsMessage.lua
-SettingsMessage.xml
 Settings.lua
 WhatsNew.lua
 HoldThePull.lua

@@ -8,6 +8,7 @@ local function install(env, world)
     for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
     env.SettingsControlMixin = {
+        OnLoad = function() end,
         Init = function(self, initializer)
             self.data = initializer.data
             self.IsEnabled = initializer.predicate
@@ -128,28 +129,15 @@ local function findRow(option, name)
     error("missing Settings row " .. name)
 end
 
-local function widgetHandler(env, template, tag, key)
-    local element = "<" .. tag .. '%f[%s][^>]-%sparentKey%s*=%s*"' .. key .. '"[^>]*>(.-)</' .. tag .. ">"
-    local widget = assert(env[template]:match(element), "missing " .. key)
-    local scripts = assert(widget:match("<Scripts>(.-)</Scripts>"), "missing scripts for " .. key)
-    return function(event)
-        local name = key .. "." .. event
-        local body = assert(scripts:match("<" .. event .. "%f[%s>][^>]*>(.-)</" .. event .. ">"), name)
-        return setfenv(assert(loadstring("local self, userInput = ...\n" .. body, name)), env)
-    end
-end
-
 local function createMessageRow(env, initializer)
-    assert(initializer.template == "HoldThePullMessageControlTemplate")
-    local row = env.CreateFromMixins(env.HoldThePullMessageControlMixin)
-    local function getParent() return row end
-    local editorHandler = widgetHandler(env, initializer.template, "EditBox", "Editor")
-    row.Editor = {
-        GetParent = getParent,
+    assert(initializer.template == "SettingsListElementTemplate" and initializer:GetExtent() > 0)
+    local row = {}
+    local function noop() end
+    local function setScript(self, name, handler) self[name] = handler end
+    local editor = {
         SetEnabled = setEnabled,
-        OnEditFocusGained = editorHandler("OnEditFocusGained"),
-        OnEditFocusLost = editorHandler("OnEditFocusLost"),
-        OnTextChanged = editorHandler("OnTextChanged"),
+        SetPoint = noop, SetHeight = noop, SetAutoFocus = noop,
+        SetScript = setScript, HookScript = setScript,
         fontStrings = {},
         glyphWidth = 6,
         CreateFontString = function(editor, _, layer, font)
@@ -187,15 +175,22 @@ local function createMessageRow(env, initializer)
             self:OnEditFocusGained()
         end,
     }
-    local resetHandler = widgetHandler(env, initializer.template, "Button", "Reset")
-    row.Reset = {
-        GetParent = getParent,
-        SetEnabled = setEnabled,
-        Click = resetHandler("OnClick"),
+    local reset = {
+        SetEnabled = setEnabled, SetPoint = noop, SetSize = noop, SetScript = setScript,
         SetText = function(self, text) self.text = text end,
-        SetTooltipFunc = function() end,
+        Click = function(self) self:OnClick() end,
     }
-    row:Init(initializer)
+    env.Mixin = function(target, mixin)
+        for key, value in pairs(mixin) do target[key] = value end
+    end
+    env.DefaultTooltipMixin = { OnLoad = noop, SetTooltipFunc = noop }
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, _, parent)
+        assert(parent == row)
+        return kind == "EditBox" and editor or reset
+    end
+    initializer:InitFrame(row)
+    env.CreateFrame = create
     return row
 end
 
