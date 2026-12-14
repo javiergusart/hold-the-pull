@@ -32,7 +32,8 @@ test("the README lists the registered controls in order with their displayed def
         local label = settings.rowName(row)
         if row.kind == "header" then
             section = label
-        elseif label ~= "Announce When Out of Mana" and label ~= "Out of Mana Chat Line" then
+        elseif label ~= "Announce When Out of Mana" and label ~= "Heal to Watch"
+            and label ~= "Out of Mana Chat Line" then
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
             local shown
@@ -55,6 +56,7 @@ test("the README lists the registered controls in order with their displayed def
         ["Adds an estimate to chat when available."] = true,
         ["Sets the mana threshold for drinks. 0% turns drink alerts off."] = true,
         ["Choose a Key Heal first. Announce drinks only when you lack the mana or other resource to cast it."] = true,
+        ["The spell to check before announcing a drink."] = true,
         ["Shows the estimated wait on the banner. The number stays the same."] = true,
     }
     local documented, inTable = {}, false
@@ -82,8 +84,9 @@ test("native settings are in their approved sections with their labels and defau
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "announceOutOfMana", "Announce When Out of Mana", false },
-        { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
+        { "announceOutOfMana", "Announce When Out of Mana", true },
+        { "heal", "Heal to Watch", 0 },
+        { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
@@ -112,7 +115,7 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Announce When Out of Mana", "Key Heal",
+        "Announce When Interrupted", "Announce When Out of Mana", "Heal to Watch",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
@@ -133,7 +136,8 @@ test("native settings are in their approved sections with their labels and defau
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
         if key == "heal" then
             local entries = control.choices()
-            assert(control.kind == "dropdown" and #entries == 1 and entries[1].label == "None Selected")
+            assert(control.kind == "dropdown" and #entries == 1)
+            assert(entries[1].id == 0 and entries[1].label == "Automatic")
         elseif key == "tankMarker" or key == "healerMarker" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 8, key)
@@ -159,8 +163,10 @@ test("native settings are in their approved sections with their labels and defau
     local announce = controls[option.settings.announceOutOfMana]
     local heal, line = controls[option.settings.heal], controls[option.settings.outOfManaMessage]
     assert(announce.parent == controls[option.settings.enabled] and announce.predicate())
-    assert(heal.parent == announce and not heal.predicate())
-    assert(line.parent == announce and not line.predicate())
+    assert(heal.parent == announce and heal.predicate())
+    assert(line.parent == announce and line.predicate())
+    w:set("announceOutOfMana", false)
+    assert(announce.predicate() and not heal.predicate() and not line.predicate())
     w:set("drinks", false)
     w:set("announceOutOfMana", true)
     assert(announce.predicate() and heal.predicate() and line.predicate())
@@ -202,7 +208,19 @@ test("native settings are in their approved sections with their labels and defau
     assert(row.enabled and row.Editor.enabled and row.Reset.enabled)
 end)
 
-test("Key Heal lists sorted spells with readable names and ranks", function()
+test("out of mana controls are available to healing classes and greyed out for warriors", function()
+    for _, class in ipairs({ "Priest", "Druid", "Paladin", "Shaman", "Warrior" }) do
+        local w = new(nil, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+        end)
+        local announce = settings.findRow(w.option, "Announce When Out of Mana")
+        local heal = settings.findRow(w.option, "Heal to Watch")
+        local available = class ~= "Warrior"
+        assert(announce.predicate() == available and heal.predicate() == available, class)
+    end
+end)
+
+test("Heal to Watch lists sorted spells with readable names and ranks", function()
     local w = new(nil, function(world)
         local spell = world.api.Enum.SpellBookItemType.Spell
         local items = {
@@ -220,17 +238,16 @@ test("Key Heal lists sorted spells with readable names and ranks", function()
         }
     end)
     local labels, ids = {}, {}
-    for index, entry in ipairs(settings.findRow(w.option, "Key Heal").choices()) do
+    for index, entry in ipairs(settings.findRow(w.option, "Heal to Watch").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "None Selected", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
+    expect(labels, "Automatic", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
     expect(ids, 0, 2061, 2050, 17, 139)
 end)
 
-
-test("Key Heal accepts readable spells after nil counts, lines and slots", function()
+test("Heal to Watch accepts readable spells after nil counts, lines and slots", function()
     local w = new()
-    local choices = settings.findRow(w.option, "Key Heal").choices
+    local choices = settings.findRow(w.option, "Heal to Watch").choices
     local book = w.api.C_SpellBook
     local lineCount
     book.GetNumSpellBookSkillLines = function() return lineCount end
@@ -656,7 +673,7 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
         end
     end
     assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
-    assert(db.needMana == nil and options.needMana == nil and not options.announceOutOfMana:GetValue())
+    assert(db.needMana == nil and options.needMana == nil and options.announceOutOfMana:GetValue())
     for _, row in ipairs(w.option.rows) do
         assert(settings.rowName(row) ~= "Only When Grouped")
     end
@@ -715,17 +732,27 @@ test("upgrading clears the retired Fortitude setting on load and reload", functi
     end
 end)
 
-test("an empty legacy Key Heal stays unselected even when the class heal is available", function()
-    local w = new({ needMana = true, heal = "" }, function(world)
-        world.api.C_Spell.GetSpellName = function(id)
-            if id == 2061 then return "Flash Heal" end
-        end
-        world.api.C_Spell.GetSpellInfo = function(name)
-            if name == "Flash Heal" then return { spellID = 2061 } end
-        end
-    end)
-    assert(w.option.settings.heal:GetValue() == 0)
-    assert(not w.option.settings.announceOutOfMana:GetValue())
+test("empty and name-only legacy heals become Automatic without spell name lookups", function()
+    for _, heal in ipairs({ "", "Flash Heal" }) do
+        local lookedUp = false
+        local w = new({ needMana = true, heal = heal }, function(world)
+            world.api.C_Spell.GetSpellName = function() lookedUp = true end
+            world.api.C_Spell.GetSpellInfo = function() lookedUp = true end
+        end)
+        assert(not lookedUp and w.api.HoldThePullDB.heal == 0)
+        assert(w.option.settings.announceOutOfMana:GetValue() == true)
+        assert(reloadUpgrade(w).option.settings.heal:GetValue() == 0)
+    end
+end)
+
+test("out of mana defaults on after upgrade and preserves off with a saved heal", function()
+    local w = new({ lastSeenVersion = "1.2.2", heal = 2050 })
+    assert(w.api.HoldThePullDB.announceOutOfMana == true)
+    w:set("announceOutOfMana", false)
+    local options = reloadUpgrade(w).option.settings
+    assert(options.announceOutOfMana:GetValue() == false and options.heal:GetValue() == 2050)
+    w = new({ lastSeenVersion = "1.2.2", announceOutOfMana = false, heal = 2050 })
+    assert(w.option.settings.announceOutOfMana:GetValue() == false and w.option.settings.heal:GetValue() == 2050)
 end)
 
 test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
@@ -1478,7 +1505,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
 end)
 
-test("selected Key Heal, minimap position and shortcut visibility persist after reload and logout", function()
+test("selected heal, minimap position and shortcut visibility persist after reload and logout", function()
     local function start(db, reloading)
         return new(db, function(w)
             w.reloading = reloading
@@ -1491,7 +1518,7 @@ test("selected Key Heal, minimap position and shortcut visibility persist after 
     end
 
     local w = start()
-    local choice = settings.findRow(w.option, "Key Heal").choices()[2]
+    local choice = settings.findRow(w.option, "Heal to Watch").choices()[2]
     w:set("heal", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     icon:GetScript("OnDragStart")(icon)
@@ -3751,4 +3778,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 254)
+report("Settings and messaging scenarios", 256)
