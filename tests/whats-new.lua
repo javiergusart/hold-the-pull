@@ -258,8 +258,8 @@ test("a missing save records the installed version without opening a window", fu
 end)
 
 test("a 1.0.0 save without version fields sees the upgrade and keeps its settings", function()
-    local w = upgrade({ enabled = true, manaPercent = 45, minimap = { hide = true } })
-    assert(w.db.manaPercent == 45 and w.db.minimap.hide)
+    local w = upgrade({ enabled = true, heal = 2061, minimap = { hide = true } })
+    assert(w.db.heal == 2061 and w.db.minimap.hide)
     assertUnseen(w, "1.1.0", nil)
     assert(w.api.SlashCmdList.HTP)
     w:login()
@@ -958,10 +958,10 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
         { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
         { width = -400, height = -50, x = 0, y = 0 } }) do
-        local w = upgrade({ lastSeenVersion = "1.0.0", manaPercent = 45, whatsNewWindow = geometry })
+        local w = upgrade({ lastSeenVersion = "1.0.0", heal = 2061, whatsNewWindow = geometry })
         w:login()
         w:manual()
-        assert(w:visible() and w.db.manaPercent == 45)
+        assert(w:visible() and w.db.heal == 2061)
         assertOnScreen(w)
     end
 end)

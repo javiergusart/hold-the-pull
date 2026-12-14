@@ -39,8 +39,6 @@ test("the README lists the registered controls in order with their displayed def
                 shown = "Button"
             elseif row.kind == "checkbox" then
                 shown = default and "On" or "Off"
-            elseif row.kind == "slider" then
-                shown = row.choices.Right(default)
             elseif row.kind == "dropdown" then
                 for _, choice in ipairs(row.choices()) do
                     if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
@@ -51,6 +49,12 @@ test("the README lists the registered controls in order with their displayed def
             expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
+    -- The README retains these three rows until release.
+    local retired = {
+        ["Adds an estimate to chat when available."] = true,
+        ["Sets the mana threshold for drinks. 0% turns drink alerts off."] = true,
+        ["Shows the estimated wait on the banner. The number stays the same."] = true,
+    }
     local documented, inTable = {}, false
     for line in io.lines("README.md") do
         if line:match("^| Section | Option | Default |") then
@@ -58,7 +62,12 @@ test("the README lists the registered controls in order with their displayed def
         elseif inTable then
             if not line:match("^|") then break end
             local group, label, value = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) |")
-            if group then documented[#documented + 1] = group .. " | " .. label .. " | " .. value end
+            local description = line:match("| ([^|]+) |$")
+            if retired[description] then
+                retired[description] = nil
+            elseif group then
+                documented[#documented + 1] = group .. " | " .. label .. " | " .. value
+            end
         end
     end
     expect(documented, unpack(expected))
@@ -71,7 +80,7 @@ test("native settings are in their approved sections with their labels and defau
         { "showWhatsNew", "Show What's New", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
         { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
+        { "needMana", "Only When Low on a Key Heal", false },
         { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
         { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
         { "doneMessage", "Done Chat Line", done },
@@ -100,8 +109,7 @@ test("native settings are in their approved sections with their labels and defau
     expect(names,
         "[General]", "Enable HoldThePull", "Show What's New",
         "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Only Announce Below Mana %",
-        "Only When Low on a Key Heal", "Key Heal",
+        "Announce When Interrupted", "Only When Low on a Key Heal", "Key Heal",
         "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
         "Done Chat Line", "Interrupted Chat Line",
         "[Banners]", "Send Banner to Group", "Show My Own Banner", "Show Banners From Others",
@@ -120,12 +128,7 @@ test("native settings are in their approved sections with their labels and defau
         local control = assert(controls[setting], key)
         local tooltip = control.tooltip or control.data.tooltip
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
-        if key == "manaPercent" then
-            local slider = control.choices
-            assert(control.kind == "slider" and slider.min == 0 and slider.max == 100 and slider.step == 5)
-            assert(slider.Right(60) == "60%")
-            assert(tooltip:lower():find("drinks below this mana", 1, true), tooltip)
-        elseif key == "heal" then
+        if key == "heal" then
             local entries = control.choices()
             assert(control.kind == "dropdown" and #entries == 1 and entries[1].label == "None Selected")
         elseif key == "tankMarker" or key == "healerMarker" then
@@ -149,6 +152,13 @@ test("native settings are in their approved sections with their labels and defau
     local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
     assert(compartment:find("beside the minimap", 1, true)
         and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+
+    local needMana, heal = controls[option.settings.needMana], controls[option.settings.heal]
+    assert(needMana.predicate() and heal.predicate())
+    w:set("drinks", false)
+    assert(not needMana.predicate() and not heal.predicate())
+    w:set("drinks", true)
+    assert(needMana.predicate() and heal.predicate())
 
     local marks = controls[option.settings.tankHealerMarks]
     local tank = controls[option.settings.tankMarker]
@@ -549,10 +559,10 @@ do
     end)
 
     test("Thank Buffers keeps the checked option and saved caster cooldown from 1.2.1", function()
-        local w = thankWorld({ lastSeenVersion = "1.2.1", thankBuffers = true, manaPercent = 35, partyChat = false,
+        local w = thankWorld({ lastSeenVersion = "1.2.1", thankBuffers = true, partyChat = false,
             thankBufferServerCooldowns = { ["lin vale"] = 999900 } })
         assert(w.option.settings.thankBuffers:GetValue() == true)
-        assert(w.api.HoldThePullDB.manaPercent == 35 and w.api.HoldThePullDB.partyChat == false)
+        assert(w.api.HoldThePullDB.partyChat == false)
         receive(w, timedBuff(w, "target", 1))
         w:advance(199)
         expect(w.emotes)
@@ -587,20 +597,20 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
 
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
-    w:set("manaPercent", 45)
+    w:set("heal", 2061)
     w:set("drinks", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
     row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
-    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
+    assert(w.option.settings.heal:GetValue() == 2061 and not w.option.settings.drinks:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == "eating/drinking.")
-    w.option.settings.manaPercent:SetValueToDefault()
+    w.option.settings.heal:SetValueToDefault()
     w.option.settings.drinks:SetValueToDefault()
-    assert(w.option.settings.manaPercent:GetValue() == 60)
+    assert(w.option.settings.heal:GetValue() == 0)
     assert(w.option.settings.drinks:GetValue())
 end)
 
@@ -611,7 +621,6 @@ local v100Save = {
     enabled = true,
     foods = false,
     heal = 2061,
-    manaPercent = 35,
     message = "Give the healer a moment for mana.",
     minimap = {
         hide = true,
@@ -817,13 +826,13 @@ local function expectLegacyHold(w, suffix, ready)
     expect({ db.message, row.Editor:GetText(), w.chat[1] }, expected, suffix, "PARTY " .. expected)
     assert(db.ready == ready and db.announceInterrupted == ready)
     assert(db.doneMessage == "Ready  NOW!" and db.interruptedMessage == "Back in the fight.")
-    assert(db.manaPercent == 45 and db.sendBanner == false)
+    assert(db.sendBanner == false)
     if ready then expect(w.chat, "PARTY " .. expected, "PARTY Ready  NOW!")
     else expect(w.chat, "PARTY " .. expected) end
 end
 
 local function newWithHoldMessage(message, ready, announceInterrupted)
-    return new({ message = message, ready = ready, manaPercent = 45, sendBanner = false,
+    return new({ message = message, ready = ready, sendBanner = false,
         doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight.",
         announceInterrupted = announceInterrupted })
 end
@@ -1090,7 +1099,7 @@ end)
 test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", function()
     local saved = {
         enabled = false, showWhatsNew = false, drinks = false, foods = false, ready = false,
-        announceInterrupted = true, manaPercent = 35, needMana = true, heal = 2061,
+        announceInterrupted = true, needMana = true, heal = 2061,
         partyChat = false, raidChat = false, raidWarning = true, message = "Hold the pull. Quick drink.",
         doneMessage = "Ready!", interruptedMessage = "In combat!",
         sendBanner = false, showBanners = false, sound = false,

@@ -22,7 +22,6 @@ local function install(env, world)
             self.data = nil
         end,
     }
-    env.MinimalSliderWithSteppersMixin = { Label = { Right = "Right" } }
 
     local function makeSetting(variable, key, label, default, get, set)
         local setting = { label = label, default = default, GetValue = get, controls = {} }
@@ -81,14 +80,6 @@ local function install(env, world)
         end,
         CreateCheckbox = function(_, setting, tooltip)
             return addControl(setting, "checkbox", tooltip)
-        end,
-        CreateSliderOptions = function(min, max, step)
-            return { min = min, max = max, step = step, SetLabelFormatter = function(self, position, format)
-                self[position] = format
-            end }
-        end,
-        CreateSlider = function(_, setting, options, tooltip)
-            return addControl(setting, "slider", tooltip, options)
         end,
         CreateDropdown = function(_, setting, options, tooltip)
             return addControl(setting, "dropdown", tooltip, options)
