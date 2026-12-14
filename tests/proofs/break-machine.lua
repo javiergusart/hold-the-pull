@@ -206,13 +206,18 @@ local formats = {
     { "corrupt current before valid legacy", { phase = "active", channel = "PARTY" }, "text", nil, false },
 }
 local function boot(db, reload, locked)
+    local lookedUpName = false
+    local function recordLookup(spell)
+        if type(spell) == "string" then lookedUpName = true end
+    end
     local w = client.new(db, function(world)
         world.reloading, world.locked = reload, locked
-        world.api.C_Spell.GetSpellInfo = function(spell)
-            if spell == "Flash Heal" then return { spellID = 2061 } end
-        end
+        world.api.C_Spell.GetSpellInfo = recordLookup
+        world.api.C_Spell.GetSpellName = recordLookup
     end)
-    assert(db.heal == 0 and db.food == nil and db.foodCounts == nil)
+    assert(not lookedUpName, "B5 looked up a saved spell by name")
+    assert(db.watchedSpell == "Flash Heal" and db.heal == nil and db.announceOutOfMana == true)
+    assert(db.food == nil and db.foodCounts == nil)
     assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
     assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
         and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
@@ -224,7 +229,7 @@ local function migration(row, reload, first, second)
     local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
         midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
         midDrinkBannerChannels = { PARTY = mode == "marker" }, partyChat = mode ~= "marker",
-        heal = " Flash Heal ", food = 1, foodCounts = 2,
+        heal = " Flash Heal ", announceOutOfMana = true, food = 1, foodCounts = 2,
         minimap = { hide = true, minimapPos = 42, showInCompartment = false },
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
     local locked, pending = true, reload and receipt
