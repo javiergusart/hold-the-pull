@@ -34,6 +34,32 @@ local function captureSends(w, results, attempts)
     return attempts
 end
 
+local function setSpellBook(world, items)
+    local api = world.api
+    local book = api.C_SpellBook
+    function book.GetNumSpellBookSkillLines() return 1 end
+    function book.GetSpellBookSkillLineInfo()
+        return { itemIndexOffset = 0, numSpellBookItems = #items }
+    end
+    function book.GetSpellBookItemInfo(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        local item = items[slot]
+        return { spellID = item.spellID, name = item.name, isPassive = item.isPassive == true,
+            itemType = item.itemType or api.Enum.SpellBookItemType.Spell }
+    end
+    function book.IsSpellBookItemLowRank(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        return items[slot].lowRank == true
+    end
+    function api.C_Spell.GetSpellPowerCost(id)
+        for _, item in ipairs(items) do
+            if item.spellID == id and item.cost ~= nil then
+                return { { type = item.powerType or api.Enum.PowerType.Mana, cost = item.cost } }
+            end
+        end
+    end
+end
+
 local function client(db, change, startup)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
@@ -275,9 +301,8 @@ local function client(db, change, startup)
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
             SendAddonMessageResult = { Success = 0, GeneralError = 9 },
             SpellBookSpellBank = { Player = 0 },
-            SpellBookItemType = { Spell = 1 },
+            SpellBookItemType = { Spell = 1, FutureSpell = 2 },
         },
-        IsPlayerSpell = function() return false end,
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
         RaidWarningUtil = { AddMessage = record(w.warnings) },
@@ -342,7 +367,7 @@ local function suite(selection)
 end
 
 return {
-    new = client, assert = scenarioAssert, expect = expect, suite = suite,
+    new = client, setSpellBook = setSpellBook, assert = scenarioAssert, expect = expect, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }
