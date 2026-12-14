@@ -1718,11 +1718,33 @@ test("out of mana automatically follows the highest known Greater Heal as the pr
     expect(w.chat, line)
     w:checkHeal(affordable, 10965)
     known[25314] = true
-    w:event("LEARNED_SPELL_IN_TAB")
+    w:event("LEARNED_SPELL_IN_SKILL_LINE", 25314, 2, false)
     w:checkHeal(affordable, 25314)
     w:checkHeal(insufficientMana, 25314)
     expect(w.chat, line, line)
     assert(w.api.HoldThePullDB.heal == 0)
+end)
+
+test("out of mana uses each class's highest learned heal with the Forever spellbook", function()
+    for _, case in ipairs({
+        { "Priest", 2053, 6063 }, { "Druid", 5185, 9889 },
+        { "Paladin", 635, 1042 }, { "Shaman", 331, 25357 },
+    }) do
+        local class, lower, higher = unpack(case)
+        local watched
+        local w = new(nil, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+            world.api.IsPlayerSpell = nil
+            world.api.C_SpellBook.IsSpellKnown = function(id) return id == lower or id == higher end
+            world.api.C_Spell.IsSpellUsable = function(id)
+                watched = id
+                return false, true
+            end
+        end)
+        w.frame:OnUpdate(0.5)
+        assert(watched == higher, class)
+        expect(w.chat, "PARTY " .. outOfMana)
+    end
 end)
 
 test("out of mana follows the highest Lesser Heal rank for a manual choice even with Greater Heal", function()
@@ -1731,6 +1753,16 @@ test("out of mana follows the highest Lesser Heal rank for a manual choice even 
     w:checkHeal(insufficientMana, 2053)
     expect(w.chat, "PARTY " .. outOfMana)
     assert(w.api.HoldThePullDB.heal == 2050)
+end)
+
+test("out of mana follows a manual Flash Heal choice and can return to Automatic", function()
+    local w = keyHealWorld(nil, { [2060] = true, [2061] = true, [10917] = true })
+    w:checkHeal(affordable, 2060)
+    w:set("heal", 2061)
+    w:checkHeal(insufficientMana, 10917)
+    w:set("heal", 0)
+    w:checkHeal(affordable, 2060)
+    expect(w.chat, "PARTY " .. outOfMana)
 end)
 
 test("out of mana stays quiet for a cooldown or an unknown heal", function()
@@ -3830,4 +3862,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 260)
+report("Settings and messaging scenarios", 262)
