@@ -738,9 +738,8 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
     end
 end)
 
-test("combat, unreadable resources, and an obscured Food sample preserve the Hold", function()
+test("unreadable combat state, resources or Food preserve the Hold", function()
     for _, breakRead in ipairs({
-        function(w) w.combat = true w:event("PLAYER_REGEN_DISABLED") end,
         function(w) w.combat = secret w:event("UNIT_AURA", "player") end,
         function(w) w:power(secret) end,
         function(w) w.secretIndex = 2 w:event("UNIT_AURA", "player") end,
