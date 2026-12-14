@@ -277,6 +277,7 @@ local function client(db, change, startup)
             SpellBookSpellBank = { Player = 0 },
             SpellBookItemType = { Spell = 1 },
         },
+        IsPlayerSpell = function() return false end,
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
         RaidWarningUtil = { AddMessage = record(w.warnings) },
