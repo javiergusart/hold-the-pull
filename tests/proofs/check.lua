@@ -50,7 +50,7 @@ end
 
 local booleanDefaults = {
     enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
-    announceOutOfMana = true, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
+    announceOutOfMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
     showOwnBanner = true, showBanners = true, sound = true, dungeons = true, raids = true,
     openWorld = true, tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
@@ -60,7 +60,7 @@ local booleanDefaults = {
 prove("S1 saved settings shape and defaults", function(check)
     local w = client.new({ needMana = true, heal = "" })
     local settings, api = w.addon.settings, w.api
-    check(api.HoldThePullDB.heal == 0, "an empty legacy selection uses Automatic")
+    check(api.HoldThePullDB.heal == 0, "an empty legacy selection uses None Selected")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
@@ -85,7 +85,7 @@ prove("S1 saved settings shape and defaults", function(check)
         api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }
         settings.load()
         check(api.HoldThePullDB.onlyGrouped == nil)
-        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == true)
+        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
@@ -97,9 +97,9 @@ prove("S1 saved settings shape and defaults", function(check)
         check(db.minimap.showInCompartment == nil and db.minimap.minimapPos ==
             ((input == -1 or input == 101) and input or nil))
     end
-    api.HoldThePullDB = { heal = 2061, outOfManaMessage = "Need mana." }
+    api.HoldThePullDB = { announceOutOfMana = true, heal = 2061, outOfManaMessage = "Need mana." }
     settings.load()
-    check(api.HoldThePullDB.heal == 2061)
+    check(api.HoldThePullDB.announceOutOfMana == true and api.HoldThePullDB.heal == 2061)
     check(api.HoldThePullDB.outOfManaMessage == "Need mana.")
     api.HoldThePullDB = { heal = "2061" }
     settings.load()
