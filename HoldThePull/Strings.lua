@@ -16,6 +16,7 @@ local enUS = {
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
         .. "\n- /htp toggle turns new alerts on or off."
         .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
+        .. "\n- /htp marks hides or shows all party mark icons."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     anySpell = "Any Spell",
@@ -30,6 +31,11 @@ local enUS = {
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group.\nRestore with Bring Back Hidden Icons in Settings.",
+    marksDisabled = "Turn on Tank & Healer Marks in settings first.",
+    marksCombat = "Wait until combat ends, then try again.",
+    restoreMarks = "Bring Back Hidden Icons",
+    restoreMarksButton = "Show",
+    restoreMarksTooltip = "Show all hidden party icons outside combat.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to turn new alerts on or off.",
     options = {
@@ -117,7 +123,7 @@ enUS.sections = {
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "World", "Thank players who buff you outside instances." },
     },
-    { name = "Tank & Healer Marks",
+    { name = "Tank & Healer Marks", restoreMarks = true,
         { "tankHealerMarks", false, "Enable", function()
             local db = HoldThePullDB
             return ("On raid-style party frames, left-click %s for tanks or %s for healers."

@@ -18,6 +18,7 @@ local commands = {
         local name = addon.channels.displayName("player") or L.fallbackPlayer
         addon.banner.show(strings.warningMessage(name), HoldThePullDB.ownBannerSound)
     end,
+    marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,
     toggle = function()
         local enabled = not HoldThePullDB.enabled
@@ -30,7 +31,7 @@ local function run(command)
     local action = commands[command]
     if not action then
         strings.localMessage(L.slashHelp)
-    elseif command ~= "whatsnew" and inCombat() then
+    elseif command ~= "whatsnew" and command ~= "marks" and inCombat() then
         pending = pending or {}
         pending[command] = command ~= "toggle" or not pending[command]
     else

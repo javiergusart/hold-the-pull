@@ -201,7 +201,7 @@ local function linkControls(rows)
     link("showOwnBanner", { "ownBannerSound" }, "sendBanner")
     link("showBanners", { "otherBannerSound" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
-    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
+    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids", "restoreMarks" })
 end
 
 local function register()
@@ -218,6 +218,10 @@ local function register()
         if section.preview then
             layout:AddInitializer(CreateSettingsButtonInitializer(
                 L.preview, L.previewButton, access.preview, L.previewTooltip, true))
+        elseif section.restoreMarks then
+            rows.restoreMarks = CreateSettingsButtonInitializer(
+                L.restoreMarks, L.restoreMarksButton, addon.partyMarks.restore, L.restoreMarksTooltip, true)
+            layout:AddInitializer(rows.restoreMarks)
         end
     end
     linkControls(rows)
