@@ -130,7 +130,8 @@ local function reload(w, configure)
     w:event("PLAYER_LOGOUT")
     return new(client.copySave(w.api.HoldThePullDB), function(loaded)
         loaded.reloading, loaded.serverNow, loaded.now = true, w.serverNow, 1000
-        loaded.group, loaded.leader, loaded.mana = w.group, w.leader, w.mana
+        loaded.group, loaded.mana = w.group, w.mana
+        loaded.leader, loaded.assist = w.leader, w.assist
         loaded.auras = client.copySave(w.auras)
         for _, aura in ipairs(loaded.auras) do
             if aura.expires then aura.expires = loaded.now + (aura.expires - w.now) end
@@ -360,37 +361,37 @@ local function finishAtExpiry()
     return cases
 end
 
-local function raidWarnings(sendBanner)
+local function raidDelivery(sendBanner)
     local cases = 0
-    for _, external in ipairs({ "neither", "before Hold", "before Done", "both" }) do
+    for _, rank in ipairs({ "leader", "assist" }) do
         for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
-            for _, raidChat in ipairs({ false, true }) do
-                local w = new({ raidWarning = true, raidChat = raidChat, sendBanner = sendBanner }, function(world)
-                    world.group, world.leader = "RAID", true
+            for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
+                local atHold, atDone = unpack(chat)
+                local w = new({ raidChat = atHold, sendBanner = sendBanner }, function(world)
+                    world.group, world[rank] = "RAID", true
                 end)
-                if external == "before Hold" or external == "both" then
-                    w:raidWarning("Pulling.")
-                end
                 w:buffs(w:drink(81, 30))
-                check("W06", "one native Hold on the first event",
-                    #w.chat == 1 and w.chat[1] == "RAID_WARNING " .. client.hold and w.chatSentAt[1] == w.now)
-                check("W06", "only Send Banner adds a raid D3 to Hold",
-                    #w.markers == (sendBanner and 1 or 0) and (not sendBanner or w.markers[1]:match("^RAID D3:%x+$")))
+                check("W06", "only Raid Chat sends the Hold line",
+                    #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
+                        and w.chatSentAt[1] == w.now))
+                local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+)$")
+                check("W06", "only Send Banner adds a raid D3", #w.markers == (sendBanner and 1 or 0)
+                    and (not sendBanner or id))
                 if reloadAt == "before Done" then w = reload(w) end
                 w:advance(0.125)
-                if external == "before Done" or external == "both" then
-                    w:raidWarning("Pulling.")
-                end
-                local before = reloadAt == "before Done" and 0 or 1
+                w.api.HoldThePullDB.raidChat = atDone
+                local before = atHold and reloadAt ~= "before Done" and 1 or 0
+                local markers = sendBanner and reloadAt ~= "before Done" and 1 or 0
+                local text = atDone and (atHold or sendBanner)
                 local endedAt = w.now
                 w:buffs()
-                local route = raidChat and "RAID " or "RAID_WARNING "
-                check("W06", "one Done on the selected route",
-                    #w.chat == before + 1 and w.chat[before + 1] == route .. client.done)
-                check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == endedAt)
-                local markers = sendBanner and before or 0
-                check("W06", "chat Done sends no extra packet", #w.markers == markers)
-                local expected = #w.chat
+                local expected = before + (text and 1 or 0)
+                check("W06", "only Raid Chat sends the Done line", #w.chat == expected
+                    and (not text or w.chat[expected] == "RAID " .. client.done))
+                check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
+                if sendBanner and not atDone then markers = markers + 1 end
+                check("W06", "only a banner without Done chat needs its paired finish", #w.markers == markers
+                    and (not sendBanner or atDone or w.markers[markers] == "RAID F1:" .. id))
                 if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
                 w:event("GROUP_ROSTER_UPDATE")
                 w:buffs()
@@ -527,7 +528,7 @@ local families = {
     { "deferred", deferred, 40 },
     { "home", homes, 13 },
     { "expiry", finishAtExpiry, 26 },
-    { "raid warning", function() return raidWarnings(false) + raidWarnings(true) end, 48 },
+    { "raid delivery", function() return raidDelivery(false) + raidDelivery(true) end, 48 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
     { "Hold delivery", holdDelivery, 6 },

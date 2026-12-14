@@ -4,12 +4,12 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 322, S2 = 5576,
+    S1 = 312, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
-    R1 = 292, R2 = 36,
+    R1 = 76, R2 = 36,
     T1 = 1857,
     U1 = 192, U2 = 80,
 }
@@ -50,16 +50,17 @@ end
 
 local booleanDefaults = {
     enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
-    announceOutOfMana = false, partyChat = true, raidChat = true, raidWarning = false, sendBanner = true,
+    announceInterrupted = true, announceOutOfMana = false, partyChat = true, raidChat = true, sendBanner = true,
     showOwnBanner = true, showBanners = true, sound = true, dungeons = true, raids = true,
-    openWorld = true, tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
+    openWorld = true, tankHealerMarks = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
     thankDungeons = true, thankRaids = true, thankOpenWorld = true,
 }
 
 prove("S1 saved settings shape and defaults", function(check)
-    local w = client.new({ needMana = true, heal = "" })
+    local w = client.new({ needMana = true, heal = "", raidWarning = true, keepMarkIcons = false })
     local settings, api = w.addon.settings, w.api
+    check(not w.option.settings.raidWarning and not w.option.settings.keepMarkIcons, "old switches stay hidden")
     check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil,
         "an empty legacy selection uses None Selected")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
@@ -1116,21 +1117,16 @@ end)
 prove("R1 saved delivery shape and legacy marker routing", function(check)
     local w = client.new()
     cases({ { absent, "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT", "unknown" }, { absent, true, false, "true" },
-        { absent, true, false, "true" }, { absent, "ab", "!!" } }, function(route, finished, native, marker)
+        { absent, "ab", "!!" } }, function(route, finished, marker)
         local db = w.api.HoldThePullDB
-        db.resumeBreak = { route = value(route), finished = value(finished), native = value(native),
-            marker = value(marker) }
+        db.resumeBreak = { route = value(route), finished = value(finished), marker = value(marker) }
         w.addon.runtime.initialize()
         local expected = false
         if type(finished) == "boolean" then
             if route == absent then
-                expected = finished and native == absent and marker == absent
-            elseif route ~= "unknown" and native ~= "true" then
-                if native == true then
-                    expected = route == "RAID" and (marker == absent or marker == "ab")
-                else
-                    expected = marker == absent or (marker == "ab" and (route == "PARTY" or route == "RAID"))
-                end
+                expected = finished and marker == absent
+            elseif route ~= "unknown" then
+                expected = marker == absent or (marker == "ab" and (route == "PARTY" or route == "RAID"))
             end
         end
         check((db.resumeBreak ~= nil) == expected
