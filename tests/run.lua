@@ -3030,6 +3030,34 @@ test("Show My Own Banner off keeps group delivery and incoming banners", functio
     expect(sender.sounds, 8959)
 end)
 
+test("muting others' banners leaves my banner and its preview audible", function()
+    local w = new()
+    w:set("otherBannerSound", false)
+    w:receive("D3:a1", "Lin")
+    local incoming = "Hold the pull, Lin is eating/drinking."
+    local own = "Hold the pull, Mira is eating/drinking."
+    expect(w.warnings, incoming)
+    expect(w.sounds)
+    w:buffs(w:drink())
+    expect(w.warnings, incoming, own)
+    expect(w.sounds, 8959)
+    settings.findRow(w.option, "Preview Banner").buttonClick()
+    expect(w.warnings, incoming, own, own)
+    expect(w.sounds, 8959, 8959)
+end)
+
+test("muting my banner leaves incoming banners audible", function()
+    local w = new()
+    w:set("ownBannerSound", false)
+    w:buffs(w:drink())
+    local own = "Hold the pull, Mira is eating/drinking."
+    expect(w.warnings, own)
+    expect(w.sounds)
+    w:receive("D3:a1", "Lin")
+    expect(w.warnings, own, "Hold the pull, Lin is eating/drinking.")
+    expect(w.sounds, 8959)
+end)
+
 test("the PARTY sender banner follows Send Banner to Group", function()
     local warning = "Hold the pull, Mira is eating/drinking."
     local sender = new({ partyChat = false, showBanners = false })
@@ -4040,4 +4068,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 272)
+report("Settings and messaging scenarios", 274)
