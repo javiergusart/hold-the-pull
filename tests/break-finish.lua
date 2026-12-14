@@ -1885,7 +1885,7 @@ test("a drink that continues after combat finishes normally behind an unreadable
     expect(w.chat, hold, done)
 end)
 
-test("a blocked Interrupted is never posted when dungeon chat unlocks", function()
+test("(g) a locked boss interruption posts Interrupted once when chat opens after combat", function()
     for _, banner in ipairs({ false, true }) do
         local w = party({ sendBanner = banner })
         w.api.Enum.AddOnRestrictionType = { Chat = 5 }
@@ -1900,16 +1900,17 @@ test("a blocked Interrupted is never posted when dungeon chat unlocks", function
         client.setCombat(w, true)
         chatChanged(true)
         w:buffs()
+        expect(w.chat, hold)
         client.setCombat(w, false)
         w:advance(32)
         chatChanged(true)
         expect(w.chat, hold)
         chatChanged(false)
-        expect(w.chat, hold)
-        expect(w.chatSentAt, 0)
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.chatSentAt, 0, w.now)
         chatChanged(false)
         fullUpdate(w)
-        expect(w.chat, hold)
+        expect(w.chat, hold, "PARTY " .. interrupted)
         if banner then expect(w.markers, start, "PARTY I1:" .. id) else expect(w.markers) end
         client.assert(w.blockedCalls == 0)
     end
@@ -2237,7 +2238,8 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             end
             fullUpdate(w)
             w:advance(3)
-            expect(w.chat, hold, recoverInCombat and "PARTY " .. interrupted or nil)
+            local posted = recoverInCombat or gate == "lockdown"
+            expect(w.chat, hold, posted and "PARTY " .. interrupted or nil)
             expect(w.markers, start, "PARTY I1:" .. id)
             client.assert(w.blockedCalls == 0)
         end
@@ -2920,17 +2922,19 @@ for _, case in ipairs({ "later frame", "Hold frame", "under chat lockdown" }) do
             w:advance(1.5)
             expect(w.chat, hold)
             unlock(w)
+            expect(w.chat, hold)
+            w:advance(1)
+            client.setCombat(w, false)
         elseif case == "Hold frame" then
             expect(w.chat, hold)
             w:nextFrame()
         end
-        local message = case ~= "under chat lockdown" and "PARTY " .. interrupted or nil
-        expect(w.chat, hold, message)
-        expect(w.chatSentAt, 0, message and w.now)
-        client.setCombat(w, false)
+        expect(w.chat, hold, "PARTY " .. interrupted)
+        expect(w.chatSentAt, 0, w.now)
+        if w.combat then client.setCombat(w, false) end
         w:advance(3)
         fullUpdate(w)
-        expect(w.chat, hold, message)
+        expect(w.chat, hold, "PARTY " .. interrupted)
         assert(#w.markers == 2 and w.blockedCalls == 0)
     end)
 end
@@ -3403,7 +3407,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         client.setCombat(w, false)
                         fullUpdate(w)
                         w:advance(1)
-                        if chatEnabled and not combatLoss then chat[2] = done end
+                        if chatEnabled then chat[2] = finish end
                         if combatLoss or not chatEnabled then
                             markers[2] = "PARTY " .. (combatLoss and "I1:" or "F1:") .. id
                         end
@@ -3555,7 +3559,7 @@ local function checkFirstCombatAction(first, offset, evidence, gate)
     w:buffs()
     client.setCombat(w, false)
     w:advance(2)
-    expect(w.chat, hold, (sent or not expired) and "PARTY " .. interrupted or nil)
+    expect(w.chat, hold, "PARTY " .. interrupted)
     expect(w.markers, start, "PARTY I1:" .. marker)
     client.assert(w.blockedCalls == 0)
 end
