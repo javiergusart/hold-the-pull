@@ -31,6 +31,7 @@ Turn on **Enable** under **Out of Mana** to tell your group when a spell fails f
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
 - Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
+- Your spell choice is shared by all your characters. If this character hasn't learned it, mana alerts stay quiet until you pick another spell.
 - Once the alert goes out, it stays quiet until you drink or start a new fight. If combat blocks chat, **Any Spell** sends once after the fight. For a chosen spell, you must still lack mana for it.
 - **Use In (Out of Mana)** starts with **Dungeons** and **World** on and **Raids** off. On upgrade, existing mana alerts keep your previous locations.
 

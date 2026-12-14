@@ -94,7 +94,8 @@ enUS.sections = {
                 .. " The alert stays quiet until you drink or start a new fight." },
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell needs only the "Not enough mana" error.'
-                .. " If you pick a spell and rank, you must also lack mana for it." },
+                .. " If you pick a spell and rank, you must also lack mana for it."
+                .. " Your choice is shared by all your characters." },
     },
     { name = "Use In (Out of Mana)",
         { "manaDungeons", true, "Dungeons", "Allow out-of-mana alerts in dungeons." },
