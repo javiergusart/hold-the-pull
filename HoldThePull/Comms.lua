@@ -76,6 +76,13 @@ local function restrictionAllows(method)
     if ok and not isSecret(restricted) and type(restricted) == "boolean" then return not restricted end
 end
 
+local function outOfMana(channel)
+    if group.textEnabled(channel) and group.zoneEnabled(group.zone())
+        and C_ChatInfo and C_ChatInfo.SendChatMessage and restrictionAllows("InChatMessagingLockdown") then
+        pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.outOfManaMessage, channel)
+    end
+end
+
 local function markerAllowed(channel)
     if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
     if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
@@ -651,7 +658,7 @@ local function onEvent(event, ...)
     return false
 end
 
-addon.comms = { hold = hold, retryHold = retryHold, done = done,
+addon.comms = { hold = hold, retryHold = retryHold, done = done, outOfMana = outOfMana,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

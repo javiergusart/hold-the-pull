@@ -78,7 +78,6 @@ for _, output in ipairs({ "warnings", "printed" }) do
                     if output == "printed" then world.api.RaidWarningUtil = nil end
                     world.regionalNames = true
                     world.roster.player = { raw, "Suárez" }
-                    world.mana = 40
                 end)
                 local expected = prefix .. holdText(plain)
                 w.locked = deferred
@@ -92,7 +91,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                 expect(w[output], expected)
                 expect(w.chat, "PARTY " .. client.hold)
                 w:nextFrame()
-                w:power(100)
+                w:buffs()
                 expect(w.chat, "PARTY " .. client.hold, "PARTY " .. done)
                 w:advance(1)
                 expect(w[output], expected)

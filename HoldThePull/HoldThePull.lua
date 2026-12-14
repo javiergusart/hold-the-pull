@@ -31,6 +31,7 @@ local function dispatch(event, arg1, ...)
     end
     if event == "PLAYER_LOGIN" then
         settings.finishMigration()
+        addon.power.updateMonitor()
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
