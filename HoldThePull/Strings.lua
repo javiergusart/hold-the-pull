@@ -18,7 +18,7 @@ local enUS = {
         .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
-    noHeal = "None Selected",
+    automaticHeal = "Automatic",
     rankedSpell = "%s (%s)",
     resetMessage = "Reset",
     resetMessageTooltip = "Outside combat, click Reset to restore this message.",
@@ -58,9 +58,10 @@ enUS.sections = {
             "Done posts when your food or drink runs out or you stand up." },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group when combat interrupts your break." },
-        { "announceOutOfMana", false, "Announce When Out of Mana",
-            "Tell your group when you don't have enough mana to cast your Key Heal." },
-        { "heal", 0, "Key Heal", "Choose the heal to check for this alert." },
+        { "announceOutOfMana", true, "Announce When Out of Mana",
+            "Tell your group when you don't have enough mana to cast the heal you watch." },
+        { "heal", 0, "Heal to Watch",
+            "Choose a heal or let the addon pick one for your class. It watches the highest rank you know." },
     },
     { name = "Chat",
         { "partyChat", true, "Party Chat Line",

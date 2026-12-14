@@ -33,7 +33,7 @@ files["HoldThePull/Auras.lua"].read_globals = {
     "C_UnitAuras.GetAuraDuration",
 }
 files["HoldThePull/Power.lua"].read_globals = {
-    "HoldThePullDB", "C_Spell.IsSpellUsable", "C_SpellBook.IsSpellKnown", "CreateFrame",
+    "HoldThePullDB", "C_Spell.IsSpellUsable", "C_SpellBook.IsSpellKnown", "IsPlayerSpell", "UnitClass", "CreateFrame",
     "Enum.PowerType.Mana", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
 }
 files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.lastRaidWarningServerAt",
@@ -73,7 +73,7 @@ files["HoldThePull/PartyMarks.lua"].read_globals = {
 files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
 files["HoldThePull/Settings.lua"].read_globals = {
     "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
-    "C_Spell.GetSpellInfo", "C_SpellBook", "Enum.SpellBookSpellBank", "Enum.SpellBookItemType",
+    "C_SpellBook", "Enum.SpellBookSpellBank", "Enum.SpellBookItemType",
 }
 files["HoldThePull/SettingsMessage.lua"].globals = { "HoldThePullMessageControlMixin" }
 files["HoldThePull/SettingsMessage.lua"].read_globals = { "CreateFromMixins", "SettingsControlMixin", "Settings" }

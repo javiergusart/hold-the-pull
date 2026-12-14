@@ -4,13 +4,6 @@ local L, isSecret = strings.enUS, addon.isSecret
 
 local registered = {}
 local markerSettings = { tankMarker = true, healerMarker = true }
-local legacyHeal
-
-local function resolveLegacyHeal(spell)
-    if not spell or spell == "" then return end
-    local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(tonumber(spell) or spell)
-    if info and addon.isPositiveInteger(info.spellID) then return info.spellID end
-end
 
 local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
@@ -48,12 +41,8 @@ local function load()
         db[key] = strings.cleanMessage(key, db[key], messageSource)
     end
 
-    if not addon.isPositiveInteger(db.heal) then
-        legacyHeal = type(db.heal) == "string" and db.heal:match("^%s*(.-)%s*$") or nil
-        local migrated = resolveLegacyHeal(legacyHeal)
-        db.heal = migrated or 0
-        if migrated then legacyHeal = nil end
-    end
+    local heal = type(db.heal) == "string" and tonumber(db.heal) or db.heal
+    db.heal = addon.isPositiveInteger(heal) and heal or 0
 
     if type(db.minimap) ~= "table" then db.minimap = {} end
     local minimap = db.minimap
@@ -68,7 +57,6 @@ end
 
 local function changed(key)
     if key == "enabled" or key == "announceOutOfMana" or key == "heal" then
-        if key == "heal" then legacyHeal = nil end
         addon.power.updateMonitor()
         if key ~= "enabled" then return end
     end
@@ -106,14 +94,6 @@ local function set(key, value)
     end
 end
 
-local function finishMigration()
-    local spell = legacyHeal
-    legacyHeal = nil
-    if HoldThePullDB.heal ~= 0 then return end
-    local migrated = resolveLegacyHeal(spell)
-    if migrated then set("heal", migrated) end
-end
-
 local function save()
     for key in pairs(strings.messageDefaults) do
         HoldThePullDB[key] = addon.readPendingMessage(key) or strings.cleanMessage(key, HoldThePullDB[key])
@@ -122,7 +102,7 @@ end
 
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
-    container:Add(0, L.noHeal)
+    container:Add(0, L.automaticHeal)
     local book = C_SpellBook
     local bank = Enum.SpellBookSpellBank.Player
     local spell = Enum.SpellBookItemType.Spell
@@ -170,6 +150,11 @@ local function registerControl(category, layout, key, default, label, tooltip)
         setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
             function() return not HoldThePullDB.minimap.hide end,
             function(show) HoldThePullDB.minimap.hide = not show end)
+    elseif key == "announceOutOfMana" then
+        -- The saved preference is shared. Other classes show it as off without changing it.
+        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
+            function() return addon.power.canWatch() and HoldThePullDB.announceOutOfMana end,
+            function(value) if addon.power.canWatch() then HoldThePullDB.announceOutOfMana = value end end)
     else
         setting = Settings.RegisterAddOnSetting(category, variable, key, HoldThePullDB, type(default), label, default)
     end
@@ -204,11 +189,14 @@ local function linkControls(rows)
         end
     end
 
-    link("enabled", { "drinks", "foods", "ready", "announceInterrupted", "announceOutOfMana",
+    link("enabled", { "drinks", "foods", "ready", "announceInterrupted",
         "partyChat", "raidChat", "raidWarning", "message", "sendBanner", "showBanners",
         "dungeons", "raids", "openWorld", "tankHealerMarks", "thankBuffers" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
+    rows.announceOutOfMana:SetParentInitializer(rows.enabled, function()
+        return registered.enabled:GetValue() and addon.power.canWatch()
+    end)
     link("announceOutOfMana", { "heal", "outOfManaMessage" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
@@ -241,4 +229,4 @@ local function register()
     addon.settings.category = category
 end
 
-addon.settings = { load = load, save = save, finishMigration = finishMigration, register = register, set = set }
+addon.settings = { load = load, save = save, register = register, set = set }

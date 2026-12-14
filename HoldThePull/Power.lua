@@ -22,8 +22,38 @@ local function resource(kind)
     if ok then return current, maximum, noManaPool end
 end
 
-local monitor, warned
+local ranks = addon.spellRanks
+local classHeals = {
+    PRIEST = { ranks[2060], ranks[2054], ranks[2050] }, -- Greater Heal, Heal, Lesser Heal
+    DRUID = { ranks[5185] }, -- Healing Touch
+    PALADIN = { ranks[635] }, -- Holy Light
+    SHAMAN = { ranks[331] }, -- Healing Wave
+}
+local defaults, watched, monitor, warned
 local elapsed = 0
+
+local function canWatch()
+    return defaults ~= nil
+end
+
+local function highestKnown(ids)
+    -- Forever's deprecated IsPlayerSpell wrapper is optional.
+    local knows = IsPlayerSpell or C_SpellBook.IsSpellKnown
+    for _, id in ipairs(ids) do
+        local known = knows(id)
+        if not isSecret(known) and known == true then return id end
+    end
+end
+
+local function resolveHeal()
+    local db = HoldThePullDB
+    if not defaults or not db.enabled or not db.announceOutOfMana then return end
+    if db.heal ~= 0 then return highestKnown(ranks[db.heal] or { db.heal }) end
+    for _, ids in ipairs(defaults) do
+        local id = highestKnown(ids)
+        if id then return id end
+    end
+end
 
 local function onUpdate(_, delta)
     elapsed = elapsed + delta
@@ -31,10 +61,7 @@ local function onUpdate(_, delta)
     elapsed = 0
     local channel = addon.channels.route()
     if not channel or channel == "LOCAL" then return end
-    local spell = HoldThePullDB.heal
-    local known = C_SpellBook.IsSpellKnown(spell)
-    if isSecret(known) or known ~= true then return end
-    local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, spell)
+    local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, watched)
     if not ok or isSecret(usable) or isSecret(insufficient) then return end
     if usable == true and insufficient == false then
         warned = false
@@ -46,16 +73,30 @@ local function onUpdate(_, delta)
 end
 
 local function updateMonitor()
-    local db = HoldThePullDB
-    local active = db.enabled and db.announceOutOfMana and addon.isPositiveInteger(db.heal)
-    if active and not monitor then monitor = CreateFrame("Frame") end
+    local spell = resolveHeal()
+    if spell == watched then return end
+    watched = spell
+    if watched and not monitor then monitor = CreateFrame("Frame") end
     if monitor then
         elapsed = 0
-        monitor:SetScript("OnUpdate", active and onUpdate or nil)
+        monitor:SetScript("OnUpdate", watched and onUpdate or nil)
     end
+end
+
+local function login(frame)
+    local _, class = UnitClass("player")
+    if isSecret(class) then return end
+    defaults = classHeals[class]
+    if not defaults then return end
+    frame:RegisterEvent("SPELLS_CHANGED")
+    frame:RegisterEvent("LEARNED_SPELL_IN_SKILL_LINE")
+    addon.registerOptionalEvent(frame, "LEARNED_SPELL_IN_TAB")
+    updateMonitor()
 end
 
 addon.power = {
     resource = resource,
+    login = login,
+    canWatch = canWatch,
     updateMonitor = updateMonitor,
 }

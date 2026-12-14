@@ -30,8 +30,7 @@ local function dispatch(event, arg1, ...)
         addon.partyMarks.update()
     end
     if event == "PLAYER_LOGIN" then
-        settings.finishMigration()
-        addon.power.updateMonitor()
+        addon.power.login(frame)
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
@@ -87,6 +86,10 @@ frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    if event == "SPELLS_CHANGED" or event == "LEARNED_SPELL_IN_SKILL_LINE" or event == "LEARNED_SPELL_IN_TAB" then
+        addon.power.updateMonitor()
+        return
+    end
     if not startup and runtimeOnlyEvents[event] then
         runtime.onEvent(event, arg1, ...)
         return

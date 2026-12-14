@@ -75,8 +75,9 @@ local function install(env, world)
                 function(value) db[key] = value end)
         end,
         RegisterProxySetting = function(_, variable, varType, label, default, get, set)
-            assert(variable == "HoldThePullMinimap" and varType == "boolean")
-            return makeSetting(variable, "minimap", label, default, get, set)
+            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
+            assert(keys[variable] and varType == "boolean")
+            return makeSetting(variable, keys[variable], label, default, get, set)
         end,
         CreateCheckbox = function(_, setting, tooltip)
             return addControl(setting, "checkbox", tooltip)
