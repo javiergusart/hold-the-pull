@@ -47,7 +47,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     peer:advance(duration)
     sender:buffs()
     local messages, warning = { banner("Mira") }, banner("Mira")
-    local firstID = check(first:match("^D3:(%x+)$"))
+    local firstID = check(first:match("^D3:(%x+):0$"))
     if chat then
         expect(sender.chat, route .. " " .. client.hold, route .. " " .. client.done)
         expect(sender.markers, route .. " " .. first)
@@ -65,7 +65,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     sender:set(route == "PARTY" and "partyChat" or "raidChat", false)
     sender:buffs(sender:drink(2))
     local second = marker(chat and 2 or 3)
-    local secondID = check(second:match("^D3:(%x+)$"))
+    local secondID = check(second:match("^D3:(%x+):0$"))
     check(secondID ~= firstID)
     receive(second)
     receive(first)
@@ -97,9 +97,9 @@ property("rank leaves chat and banner settings unchanged in parties and raids", 
     if text then expect(w.chat, route .. " " .. client.hold, route .. " " .. client.done)
     else expect(w.chat) end
     if send then
-        local id = check(w.markers[1]:match("^" .. route .. " D3:(%x+)$"))
-        if text then expect(w.markers, route .. " D3:" .. id)
-        else expect(w.markers, route .. " D3:" .. id, route .. " F1:" .. id) end
+        local id = check(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
+        if text then expect(w.markers, route .. " D3:" .. id .. ":0")
+        else expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id) end
     else
         expect(w.markers)
     end
@@ -148,8 +148,8 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     peer.instanceCount = instanceCount
 
     sender:buffs(sender:drink())
-    local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+)$")
-    local id = check(start):match("^D3:(%x+)$")
+    local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+:0)$")
+    local id = check(start):match("^D3:(%x+):0$")
     local messages, sounds = {}, {}
     if home then
         peer:receive(start, senderName, home)
@@ -218,7 +218,7 @@ property("regular party senders can hide their own banner without changing deliv
     localOutput(send and (text or result == 0))
     w:advance(1)
     local shown = send and (text or result ~= 5)
-    local marker = send and check(attempts[1]):match("^PARTY (D3:%x+)$")
+    local marker = send and check(attempts[1]):match("^PARTY (D3:%x+:0)$")
     if send then
         check(marker)
         local start = "PARTY " .. marker
@@ -240,7 +240,7 @@ property("regular party senders can hide their own banner without changing deliv
     else expect(w.chat) end
     if send and result ~= 5 then
         if text then expect(w.markers, "PARTY " .. marker)
-        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+)$")) end
+        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+):0$")) end
     else
         expect(w.markers)
     end
@@ -462,8 +462,8 @@ local function enterFinder(w, instanceID)
 end
 
 local function breakPackets(w, channel)
-    local payload = check(w.markers[1]):match("^" .. channel .. " (D3:%x+)$")
-    local id = check(payload):match("^D3:(%x+)$")
+    local payload = check(w.markers[1]):match("^" .. channel .. " (D3:%x+:0)$")
+    local id = check(payload):match("^D3:(%x+):0$")
     return payload, "F1:" .. id
 end
 

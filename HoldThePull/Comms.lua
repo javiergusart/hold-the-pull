@@ -188,7 +188,8 @@ local function hold(channel, markerAttempted)
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
         local id = newMarkerID(GetTime(), banner, overlapsDone and "cd" or "dd", audience)
-        local payload = "D3:" .. id
+        -- 1.2.2 requires a seconds field. Zero means no countdown.
+        local payload = "D3:" .. id .. ":0"
         local sent
         sent, result = sendMarker(banner, payload)
         if sent then
@@ -446,7 +447,7 @@ local function receive(tag, payload, channel, sender)
         or type(payload) ~= "string" or #payload > 40 then return end
     local version, id = payload:match("^D(3):(%x+)$")
     if not version then
-        -- Older senders append seconds. Validate the field and discard it.
+        -- Validate the seconds field without displaying a countdown.
         local digits
         version, id, digits = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
         if digits and tonumber(digits) > 3600 then return end

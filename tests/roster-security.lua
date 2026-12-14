@@ -381,7 +381,7 @@ local function startTaggedBreak(channel, home)
     end)
     sender:event("GROUP_JOINED", 1, home)
     sender:buffs(sender:drink())
-    local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+))$")
+    local payload, id = assert(sender.markers[1]):match("^" .. channel .. " (D3:(%x+):0)$")
     assert(payload and #id == 32 and #payload <= 40)
     return sender, payload, id
 end
@@ -660,7 +660,7 @@ test("receiver reload retains the sender's remaining capacity for distinct Holds
         end
         sender:nextFrame()
         sender:buffs()
-        payload = assert(sender.markers[index * 2 - 1]:match("^PARTY (D3:%x+)$"))
+        payload = assert(sender.markers[index * 2 - 1]:match("^PARTY (D3:%x+:0)$"))
         finish = assert(sender.markers[index * 2]:match("^PARTY (F1:%x+)$"))
         if index == 16 then
             assert(#peer.sounds == 15 and #peer.warnings == 30)
@@ -692,7 +692,7 @@ test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold 
     sender:nextFrame()
     sender:buffs()
     local firstDone = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
-    local second = assert(sender.markers[3]:match("^PARTY (D3:%x+)$"))
+    local second = assert(sender.markers[3]:match("^PARTY (D3:%x+:0)$"))
     local secondDone = assert(sender.markers[4]:match("^PARTY (F1:%x+)$"))
     local peer = new()
     peer:event("GROUP_JOINED", 1, "Party-A")

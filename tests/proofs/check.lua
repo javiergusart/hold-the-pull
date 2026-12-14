@@ -427,7 +427,7 @@ end)
 
 prove("C4 pending Done stays with its observed home", function(check)
     local function expectedDone(route, markerOnly, hold)
-        if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+)$")) end
+        if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):0$")) end
         return route .. " " .. client.done
     end
 
@@ -660,14 +660,14 @@ prove("C4 pending Done stays with its observed home", function(check)
         w:buffs(w:drink(1))
         local first = assert(delivered[1])
         local prefix = markerOnly and route .. " F1:" or route .. " "
-        local doneA = prefix .. (markerOnly and assert(first:match("D3:(%x+)$")) or client.done)
+        local doneA = prefix .. (markerOnly and assert(first:match("D3:(%x+):0$")) or client.done)
         deferFinish(w)
         soloRoster(w)
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
         check(#delivered == 2)
-        local doneB = prefix .. (markerOnly and assert(delivered[2]:match("D3:(%x+)$")) or client.done)
+        local doneB = prefix .. (markerOnly and assert(delivered[2]:match("D3:(%x+):0$")) or client.done)
         if schedule == "A named before reload" then
             w:event("GROUP_LEFT", 1, "A")
             namedA = true
@@ -927,7 +927,7 @@ prove("C6 combat ends the break immediately and never retries Interrupted chat",
         client.setCombat(w, false)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(30)
-        local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+)$")
+        local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
         check(table.concat(w.chat, "|") == expected, trace .. " after combat and expiry")
         check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id, trace)
         check(w.blockedCalls == 0, trace)

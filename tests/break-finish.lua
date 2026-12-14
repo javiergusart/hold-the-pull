@@ -613,7 +613,7 @@ end)
 test("MEAL-COMBAT combat interrupts a hidden drink immediately", function()
     local w = startedDrink(draw(100000), 15 + draw(50))
     local start = assert(w.markers[1])
-    local id = assert(start:match("^PARTY D3:(%x+)$"))
+    local id = assert(start:match("^PARTY D3:(%x+):0$"))
     w.combat, w.aurasSecret = true, true
     w:event("PLAYER_REGEN_DISABLED")
     expect(w.chat, hold, "PARTY " .. interrupted)
@@ -1831,7 +1831,7 @@ test("chat locked at combat entry drops Interrupted and still clears the banner"
         end
         w:buffs(w:drink(81, 30))
         local start = w.markers[1]
-        local id = banner and assert(start:match("^PARTY D3:(%x+)$"))
+        local id = banner and assert(start:match("^PARTY D3:(%x+):0$"))
         w:nextFrame()
         chatChanged(true)
         client.setCombat(w, true)
@@ -1883,7 +1883,7 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             local w = party()
             w:buffs(w:drink(81, 30))
             local start = assert(w.markers[1])
-            local id = assert(start:match("^PARTY D3:(%x+)$"))
+            local id = assert(start:match("^PARTY D3:(%x+):0$"))
             w:nextFrame()
             local api = w.api
             local group, zone, lockdown, send = api.IsInGroup, w.zone, api.C_ChatInfo.InChatMessagingLockdown,
@@ -1929,7 +1929,7 @@ end
 test("loading after combat entry does not repeat Interrupted", function()
     local w = startedDrink(81, 30)
     local start = assert(w.markers[1])
-    local id = assert(start:match("^PARTY D3:(%x+)$"))
+    local id = assert(start:match("^PARTY D3:(%x+):0$"))
     client.setCombat(w, true)
     expect(w.chat, hold, "PARTY " .. interrupted)
     w:event("LOADING_SCREEN_ENABLED")
@@ -2154,7 +2154,7 @@ for _, delivery in ipairs(combatRoutes) do
         local chat = text and { route .. " " .. client.hold } or {}
         local chatSentAt = text and { 0 } or {}
         local markers = { assert(w.markers[1]) }
-        local markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+)$"))
+        local markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+):0$"))
         w:nextFrame()
         client.setCombat(w, true)
         if text then chat[2], chatSentAt[2] = route .. " " .. interrupted, w.now end
@@ -2191,7 +2191,7 @@ test("combat break loss clears only the matching peer receipt without a banner o
         sender:event("GROUP_JOINED", 1, "Party-A")
         peer:event("GROUP_JOINED", 1, "Party-A")
         sender:buffs(sender:drink(81, 30))
-        local start, id = sender.markers[1]:match("^PARTY (D3:(%x+))$")
+        local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
         local warning = "Hold the pull, Mira is eating/drinking."
         peer:receive(start, "Mira")
@@ -2235,7 +2235,7 @@ for _, chatLocked in ipairs({ false, true }) do
         local w = party({ ready = false, announceInterrupted = true })
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
-        local start, id = w.markers[1]:match("^PARTY (D3:(%x+))$")
+        local start, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
         assert(start)
         w:nextFrame()
         w.locked, w.addonRestricted = chatLocked, true
@@ -2270,7 +2270,7 @@ test("older latched Interrupted saves only clear the peer Hold", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(81, 30))
-    local id = assert(w.markers[1]:match("^PARTY D3:(%x+)$"))
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
     local saved = client.copySave(w.api.HoldThePullDB)
     saved.resumeBreak.interrupted = true
     for _, legacyChatSent in ipairs({ false, true }) do
@@ -2507,7 +2507,7 @@ test("raid chat delivers Done on early loss or natural expiry", function()
         w:advance(endedAt - 1 / 64)
         expect(w.chat, raidHold)
         local start = assert(w.markers[1])
-        assert(start:match("^RAID D3:%x+$"))
+        assert(start:match("^RAID D3:%x+:0$"))
         w:advance(1 / 64)
         if not natural then w:buffs() end
         expect(w.chat, raidHold, raidDone)
@@ -2574,7 +2574,7 @@ test("SEATED only a food refill finishes on or after the Hold frame", function()
             expect(w.chat, hold)
             expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
             local marker = assert(attempts[1])
-            client.assert(marker:match("^PARTY D3:%x+$"))
+            client.assert(marker:match("^PARTY D3:%x+:0$"))
             expect(attempts.times, 0)
             if not sameFrame then
                 expect(w.markers)
@@ -2617,7 +2617,7 @@ test("SEATED Hold stays plain after gains during lockdown and Done follows the r
     unlock(partial)
     expect(partial.chat, hold)
     expect(partial.warnings, "Hold the pull, Mira is eating/drinking.")
-    client.assert(#partial.markers == 1 and partial.markers[1]:match("^PARTY D3:%x+$"))
+    client.assert(#partial.markers == 1 and partial.markers[1]:match("^PARTY D3:%x+:0$"))
     partial:advance(0.25)
     partial:heal(100)
     expect(partial.chat, hold, done)
@@ -2929,7 +2929,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         w:event("GROUP_JOINED", 1, "Party-A")
                         w:buffs(w:drink(81, 30))
                         local start = assert(w.markers[1])
-                        local id = assert(start:match("^PARTY D3:(%x+)$"))
+                        local id = assert(start:match("^PARTY D3:(%x+):0$"))
                         local combatLoss = order ~= "combat after loss"
                         local chat, markers = chatEnabled and { hold } or {}, { start }
                         expect(w.chat, unpack(chat))
@@ -2990,7 +2990,7 @@ test("Done and Interrupted settings control their own lines while interrupted Ho
             w:set("ready", ready)
             w:set("announceInterrupted", not ready)
             local start = assert(w.markers[1])
-            local id = assert(start:match("^PARTY D3:(%x+)$"))
+            local id = assert(start:match("^PARTY D3:(%x+):0$"))
             if inCombat then
                 client.setCombat(w, true)
                 w:event("PLAYER_STARTED_MOVING")
@@ -3162,7 +3162,7 @@ end
 test("Interrupted and Out of Mana each post once in the same fight", function()
     local w = watchedBreak()
     local start = assert(w.markers[1])
-    local id = assert(start:match("^PARTY D3:(%x+)$"))
+    local id = assert(start:match("^PARTY D3:(%x+):0$"))
     w.spell = { false, true }
     manaError(w)
     expect(w.chat, hold, "PARTY " .. interrupted, outOfMana)
@@ -3199,7 +3199,7 @@ for _, stillShort in ipairs({ true, false }) do
         test("a locked interruption and mana error send " .. result .. " when chat opens " .. timing, function()
             local w = watchedBreak(true)
             local start = assert(w.markers[1])
-            local id = assert(start:match("^PARTY D3:(%x+)$"))
+            local id = assert(start:match("^PARTY D3:(%x+):0$"))
             w.spell = { false, true }
             manaError(w)
             w:buffs()

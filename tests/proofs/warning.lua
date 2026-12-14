@@ -369,7 +369,7 @@ local function raidDelivery(sendBanner)
                 check("W06", "only Raid Chat sends the Hold line",
                     #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
                         and w.chatSentAt[1] == w.now))
-                local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+)$")
+                local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+):0$")
                 check("W06", "only Send Banner adds a raid D3", #w.markers == (sendBanner and 1 or 0)
                     and (not sendBanner or id))
                 if reloadAt == "before Done" then w = reload(w) end
@@ -411,7 +411,7 @@ local function markers()
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:buffs(w:drink(1))
             w:nextFrame()
-            local id = attempts[1]:match("^PARTY D3:(%x+)$")
+            local id = attempts[1]:match("^PARTY D3:(%x+):0$")
             check("W07", reject .. " only a throttled Hold retries next frame",
                 id and attempts.times[1] == 0 and #attempts == (rejectedHold and 2 or 1)
                     and (not rejectedHold or (attempts[1] == attempts[2] and attempts.times[2] == w.now)))
@@ -504,7 +504,7 @@ local function holdDelivery()
                 #w.chat == 1 and w.chat[1] == hold and w.chatSentAt[1] == w.now)
             check("W11", "local banner and group marker agree on that event",
                 #w.warnings == 1 and w.warnings[1] == "Hold the pull, Mira is eating/drinking."
-                    and #w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+$"))
+                    and #w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
             w:advance(1.125)
             w:power(w.mana + 5)
             check("W11", "a late gain cannot revise Hold", #w.chat == 1 and #w.warnings == 1 and #w.markers == 1)
