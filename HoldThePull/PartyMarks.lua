@@ -157,4 +157,19 @@ local function rosterChanged()
     update(true)
 end
 
-addon.partyMarks = { update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath }
+local function restore()
+    if addon.access.inCombat() then return addon.strings.localMessage(L.marksCombat) end
+    hidden, hideAll, clicked = {}, false, {}
+    sync()
+end
+
+local function toggle()
+    if addon.access.inCombat() then return addon.strings.localMessage(L.marksCombat) end
+    if not HoldThePullDB.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
+    if hideAll then restore() else hideAllIcons() end
+end
+
+addon.partyMarks = {
+    update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath,
+    restore = restore, toggle = toggle,
+}
