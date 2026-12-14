@@ -106,8 +106,7 @@ local function warningAllowed(channel)
 end
 
 local function holdOutputs(channel, markerAttempted)
-    if warningAllowed(channel) then return "RAID_WARNING" end
-    local text = group.textEnabled(channel) and channel
+    local text = warningAllowed(channel) and "RAID_WARNING" or (group.textEnabled(channel) and channel)
     local banner = HoldThePullDB.sendBanner and not markerAttempted and group.bannerRoute()
     if banner and not markerAllowed(banner) then banner = nil end
     return text, banner
@@ -154,12 +153,8 @@ local function hold(channel, markerAttempted)
     local message = strings.chatHold()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
-    if text == "RAID_WARNING" then
-        C_ChatInfo.SendChatMessage(message, "RAID_WARNING")
-        return { route = channel, native = true, home = home }
-    end
     if text then C_ChatInfo.SendChatMessage(message, text) end
-    local delivery = { route = channel, home = home }
+    local delivery = { route = channel, home = home, native = text == "RAID_WARNING" or nil }
     local result
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
@@ -259,6 +254,8 @@ local function done(delivery, channel, recheck, interruptChat)
     end
     local target = group.textEnabled(channel) and channel
         or (delivery.route == channel and delivery.native and warningAllowed(channel) and "RAID_WARNING")
+    -- A paired banner must not consume a pending native Done while officer status is unavailable.
+    if delivery.native and not target then return end
     local marker = delivery.marker
     local needsMarker = not target or (target == channel and marker and holdHasFinishText(marker))
     local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)

@@ -1696,7 +1696,7 @@ end
 local function validDelivery(route, marker, native, markerInstance, markerRoster)
     if isSecret(route) or isSecret(marker) or isSecret(native) or not routes[route]
         or not (native == nil or type(native) == "boolean") then return end
-    if native then return route == "RAID" and marker == nil end
+    if native and route ~= "RAID" then return end
     return marker == nil or (comms.validId(marker) and
         (route ~= "INSTANCE_CHAT" or channels.validHomeID(markerInstance) or comms.validId(markerRoster)))
 end
