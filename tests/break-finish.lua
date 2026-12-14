@@ -2498,24 +2498,23 @@ end
 for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
     test("a combat meal loss uses the allowed " .. route .. " chat route", function()
         for _, chatEnabled in ipairs(route == "RAID" and { false, true } or { true }) do
-            local w = client.new({ raidWarning = true,
-                partyChat = chatEnabled, raidChat = chatEnabled, sendBanner = false }, function(world)
-                world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
+            local settings = { partyChat = chatEnabled, raidChat = chatEnabled, sendBanner = false }
+            local w = client.new(settings, function(world)
+                world.group, world.zone = route, route == "RAID" and "raid" or "party"
             end)
             w:buffs(w:drink(81, 30))
-            local first = (route == "RAID" and "RAID_WARNING" or route) .. " " .. client.hold
-            expect(w.chat, first)
+            local chat = chatEnabled and { route .. " " .. client.hold } or {}
+            expect(w.chat, unpack(chat))
             w:nextFrame()
             client.setCombat(w, true)
             w:event("PLAYER_STARTED_MOVING")
             w:buffs()
-            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
-            else expect(w.chat, first) end
+            if chatEnabled then chat[2] = route .. " " .. interrupted end
+            expect(w.chat, unpack(chat))
             client.setCombat(w, false)
             w:advance(6)
             fullUpdate(w)
-            if chatEnabled then expect(w.chat, first, route .. " " .. interrupted)
-            else expect(w.chat, first) end
+            expect(w.chat, unpack(chat))
             expect(w.markers)
             assert(w.blockedCalls == 0)
         end
@@ -2531,20 +2530,18 @@ local combatRoutes = {
     { route = "PARTY", text = false },
     { route = "PARTY", text = true, banner = "INSTANCE_CHAT" },
     { route = "RAID", text = true },
-    { route = "RAID", text = true, native = true },
-    { route = "RAID", text = false, native = true },
+    { route = "RAID", text = false },
     { route = "INSTANCE_CHAT", text = true },
     { route = "INSTANCE_CHAT", text = false },
 }
 for _, delivery in ipairs(combatRoutes) do
-    local route, text, native = delivery.route, delivery.text, delivery.native
-    local holdRoute = native and "RAID_WARNING" or route
+    local route, text = delivery.route, delivery.text
     local bannerRoute = delivery.banner or route
     for _, action in ipairs(combatActions) do
         test(("COMBAT-ROUTE %s on %s with %s banners and group chat %s")
-            :format(action[1], holdRoute, bannerRoute, tostring(text)), function()
-            local w = client.new({ raidWarning = native, partyChat = text, raidChat = text }, function(world)
-                world.group, world.zone, world.assist = route, route == "RAID" and "raid" or "party", true
+            :format(action[1], route, bannerRoute, tostring(text)), function()
+            local w = client.new({ partyChat = text, raidChat = text }, function(world)
+                world.group, world.zone = route, route == "RAID" and "raid" or "party"
                 if delivery.banner then
                     local member = world.api.IsInGroup
                     world.api.IsInGroup = function(category) return category == 2 or member(category) end
@@ -2555,8 +2552,8 @@ for _, delivery in ipairs(combatRoutes) do
                 w:event("GROUP_JOINED", 2, "Instance")
             end
             w:buffs(w:drink(81, 30))
-            local chat = (text or native) and { holdRoute .. " " .. client.hold } or {}
-            local chatSentAt = (text or native) and { 0 } or {}
+            local chat = text and { route .. " " .. client.hold } or {}
+            local chatSentAt = text and { 0 } or {}
             local markers = { assert(w.markers[1]) }
             local markerID = assert(markers[1]:match("^" .. bannerRoute .. " D3:(%x+)$"))
             w:nextFrame()
@@ -2938,26 +2935,24 @@ for _, case in ipairs({ "later frame", "Hold frame", "under chat lockdown" }) do
     end)
 end
 
-test("native-only Done arrives on early loss or natural expiry", function()
+test("raid chat delivers Done on early loss or natural expiry", function()
     for _, natural in ipairs({ false, true }) do
-        local w = client.new({ raidChat = false, raidWarning = true }, function(world)
-            world.group, world.leader = "RAID", true
-        end)
-        local nativeHold, nativeDone = "RAID_WARNING " .. client.hold, "RAID_WARNING " .. client.done
+        local w = client.new(nil, function(world) world.group = "RAID" end)
+        local raidHold, raidDone = "RAID " .. client.hold, "RAID " .. client.done
         local expires = natural and 2 or 30
         w:buffs(w:drink(81, expires))
         local endedAt = natural and expires or 0.25
         w:advance(endedAt - 1 / 64)
-        expect(w.chat, nativeHold)
+        expect(w.chat, raidHold)
         local start = assert(w.markers[1])
         assert(start:match("^RAID D3:%x+$"))
         w:advance(1 / 64)
         if not natural then w:buffs() end
-        expect(w.chat, nativeHold, nativeDone)
+        expect(w.chat, raidHold, raidDone)
         expect(w.chatSentAt, 0, endedAt)
         w:buffs()
         w:advance(6)
-        expect(w.chat, nativeHold, nativeDone)
+        expect(w.chat, raidHold, raidDone)
         expect(w.markers, start)
         assert(w.blockedCalls == 0)
     end
@@ -3687,4 +3682,4 @@ for _, case in ipairs(combatEndCases) do
     end)
 end
 
-report("Break finish scenarios", 292 + interruptionCases + resourceCases + firstActionCases)
+report("Break finish scenarios", 289 + interruptionCases + resourceCases + firstActionCases)

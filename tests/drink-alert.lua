@@ -722,13 +722,9 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
         { finished = true, route = "UNKNOWN" },
         { finished = true, route = secret },
         { finished = true, marker = "abcd" },
-        { finished = true, native = false },
         { finished = true, route = "PARTY", marker = "bad marker" },
         { finished = true, route = "PARTY", marker = secret },
-        { finished = true, route = "PARTY", native = "true" },
-        { finished = true, route = "PARTY", native = secret },
-        { finished = true, route = "PARTY", native = true },
-        { finished = true, route = "RAID", native = true, marker = "bad marker" },
+        { finished = true, route = "RAID", marker = "bad marker" },
         { finished = true, route = "INSTANCE_CHAT", marker = "abcd" },
         { finished = true, route = "LOCAL", marker = "abcd" },
     }) do
@@ -1121,7 +1117,7 @@ for _, case in ipairs({
 end
 
 test("a prior active text save without kinds resumes until the aura ends", function()
-    local w = new({ resumeBreak = { route = "PARTY", finished = false, native = false } }, function(reloaded)
+    local w = new({ resumeBreak = { route = "PARTY", finished = false } }, function(reloaded)
         reloaded.reloading = true
         reloaded.auras = { reloaded:drink(1, 30) }
     end)
@@ -1542,31 +1538,27 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-for _, change in ipairs({ "raid warning setting", "sender's raid role" }) do
-    test("a native Hold permits a successor after a change to the " .. change, function()
-        local w = new({ raidWarning = true, raidChat = false }, function(world)
-            world.group, world.leader = "RAID", true
-        end)
-        w:buffs(w:drink(1))
-        expect(w.chat, "RAID_WARNING " .. hold)
-        local first = assert(w.markers[1])
-        local firstId = assert(first:match("^RAID D3:(%x+)$"))
-        w:advance(4)
-        if change == "raid warning setting" then w:set("raidWarning", false) else w.leader = false end
-        w:event("PLAYER_STARTED_MOVING")
-        w:buffs()
-        w:advance(4)
-        expect(w.markers, first)
-        w:buffs(w:drink(2))
-        local marker = assert(w.markers[2], "missing successor after native warning became unavailable")
-        local id = assert(marker:match("^RAID D3:(%x+)$"))
-        assert(id ~= firstId)
-        clearAurasNextFrame(w)
-        w:advance(6)
-        expect(w.markers, first, marker, "RAID F1:" .. id)
-        expect(w.chat, "RAID_WARNING " .. hold)
-    end)
-end
+test("muting raid chat pairs the current and next Hold with their own Done banners", function()
+    local w = new(nil, function(world) world.group = "RAID" end)
+    w:buffs(w:drink(1))
+    expect(w.chat, "RAID " .. hold)
+    local first = assert(w.markers[1])
+    local firstId = assert(first:match("^RAID D3:(%x+)$"))
+    w:advance(4)
+    w:set("raidChat", false)
+    w:event("PLAYER_STARTED_MOVING")
+    w:buffs()
+    w:advance(4)
+    expect(w.markers, first, "RAID F1:" .. firstId)
+    w:buffs(w:drink(2))
+    local marker = assert(w.markers[3])
+    local id = assert(marker:match("^RAID D3:(%x+)$"))
+    assert(id ~= firstId)
+    clearAurasNextFrame(w)
+    w:advance(6)
+    expect(w.markers, first, "RAID F1:" .. firstId, marker, "RAID F1:" .. id)
+    expect(w.chat, "RAID " .. hold)
+end)
 
 test("unlock announces the drink already underway and cancels the old Done", function()
     local w = new()
@@ -4038,41 +4030,37 @@ test("a text-only Done survives reload in another party and waits for its origin
 end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
-    for _, native in ipairs(channel == "RAID" and { false, true } or { false }) do
-        local route = native and "RAID_WARNING" or channel
-        test(route .. " defers old Done past a late formation until the named home returns", function()
-            local w = new({ partyChat = not native, raidChat = not native, raidWarning = native,
-                sendBanner = false }, function(world)
-                world.group, world.leader = channel, native
-                namedHome(world)
-            end)
-            w:event("GROUP_FORMED", 1, "Party-A")
-            w:buffs(w:drink(1, 30))
-            expect(w.chat, route .. " " .. hold)
-            w.locked = true
-            w:power(100)
-            clearAurasNextFrame(w)
-            w:advance(7.75)
-            joinBeforeLeave(w, "Party-A", "Party-B", "GROUP_FORMED")
-
-            w:advance(4.75)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat, route .. " " .. hold)
-
-            w:advance(2.5)
-            w.locked = true
-            moveHome(w, channel, "Party-B", "Party-A")
-            w:event("GROUP_FORMED", 1, "Party-B")
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat, route .. " " .. hold, route .. " " .. done)
-            w:advance(25)
-            expect(w.chat, route .. " " .. hold, route .. " " .. done)
-            expect(w.markers)
-            assert(w.blockedCalls == 0)
+    test(channel .. " defers old Done past a late formation until the named home returns", function()
+        local w = new({ sendBanner = false }, function(world)
+            world.group = channel
+            namedHome(world)
         end)
-    end
+        w:event("GROUP_FORMED", 1, "Party-A")
+        w:buffs(w:drink(1, 30))
+        expect(w.chat, channel .. " " .. hold)
+        w.locked = true
+        w:power(100)
+        clearAurasNextFrame(w)
+        w:advance(7.75)
+        joinBeforeLeave(w, "Party-A", "Party-B", "GROUP_FORMED")
+
+        w:advance(4.75)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, channel .. " " .. hold)
+
+        w:advance(2.5)
+        w.locked = true
+        moveHome(w, channel, "Party-B", "Party-A")
+        w:event("GROUP_FORMED", 1, "Party-B")
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        w:advance(25)
+        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        expect(w.markers)
+        assert(w.blockedCalls == 0)
+    end)
 
     test(channel .. " ignores obsolete home hints while away and after a confirmed solo return", function()
         local w = new({ partyChat = false, raidChat = false }, function(world)
@@ -4227,9 +4215,9 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end)
 end
 
-test("queued native Done waits for its home and the addon's lead-or-assist check", function()
-    local w = new({ raidChat = false, raidWarning = true }, function(world)
-        world.group, world.leader, world.prefixResult = "RAID", true, 2
+test("queued raid Done waits for its original group when banners are unavailable", function()
+    local w = new(nil, function(world)
+        world.group, world.prefixResult = "RAID", 2
         namedHome(world)
     end)
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -4242,35 +4230,24 @@ test("queued native Done waits for its home and the addon's lead-or-assist check
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w.leader = false
+    expect(w.chat, "RAID " .. hold)
     moveHome(w, "RAID", "Party-B", "Party-A")
     w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w.assist = true
-    w:event("GROUP_ROSTER_UPDATE")
-    w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID " .. hold, "RAID " .. done)
     expect(w.markers)
     assert(w.blockedCalls == 0)
 end)
 
-test("enabling ordinary raid chat delivers Done after the leader is demoted", function()
-    local w = new({ raidChat = false, raidWarning = true }, function(world)
-        twoPlayers(world)
-        world.group, world.leader = "RAID", true
-    end)
-    w:buffs(w:drink())
-    w:nextFrame()
-    w.leader = false
-    w:power(100)
-    w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w:set("raidChat", true)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
-    w.assist = true
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
+test("an old raid warning save follows the current raid chat setting for Done", function()
+    for _, enabled in ipairs({ true, false }) do
+        local saved = { route = "RAID", finished = true, native = true, marker = "abcd" }
+        local w = new({ raidChat = enabled, resumeBreak = saved }, function(world)
+            world.group, world.reloading = "RAID", true
+        end)
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, enabled and "RAID " .. done or nil)
+        expect(w.markers, not enabled and "RAID F1:abcd" or nil)
+    end
 end)
 
 test("a health gain after Food expires cannot announce a first Hold", function()
@@ -4352,7 +4329,7 @@ for _, case in ipairs({
     { name = "party text", settings = { sendBanner = false } },
     { name = "instance text", group = "INSTANCE_CHAT" },
     { name = "raid text", group = "RAID", settings = { sendBanner = false } },
-    { name = "native warning", group = "RAID", settings = { raidWarning = true } },
+    { name = "raid text and banner", group = "RAID", banner = true },
     { name = "party text with a restricted banner",
         configure = function(w) w.addonRestricted = true end },
     { name = "party text without addon messaging",
@@ -4365,18 +4342,17 @@ for _, case in ipairs({
     property("MEAL-SHORT a short drink announces Hold and Done through " .. case.name, function(draw)
         local group, settings = case.group or "PARTY", case.settings or {}
         local w = new(settings, function(world)
-            world.group, world.leader = group, true
+            world.group = group
             if case.configure then case.configure(world) end
         end)
-        local startRoute = settings.raidWarning and "RAID_WARNING" or group
-        local first = startRoute .. " " .. (settings.message or hold)
+        local first = group .. " " .. (settings.message or hold)
         w:buffs(w:drink(draw(100000), 15 + draw(50)))
         expect(w.chat, first)
         w:advance(draw(30) / 16)
         w:buffs()
         w:advance(3)
         expect(w.chat, first, group .. " " .. done)
-        if settings.raidWarning then
+        if case.banner then
             assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
         else
             expect(w.markers)
@@ -4401,18 +4377,15 @@ property("MEAL-SHORT a short drink sends paired banners with party chat disabled
 end)
 
 for _, case in ipairs({
-    { name = "raid text", group = "RAID", prefix = "RAID" },
-    { name = "instance text", group = "INSTANCE_CHAT", prefix = "INSTANCE_CHAT" },
-    { name = "native warning", group = "RAID", prefix = "RAID_WARNING" },
+    { name = "raid text", group = "RAID" },
+    { name = "instance text", group = "INSTANCE_CHAT" },
 }) do
     test(case.name .. " sends once at the first eligible event", function()
         for _, locked in ipairs({ false, true }) do
-            local w = new({ raidWarning = case.prefix == "RAID_WARNING", raidChat = case.prefix == "RAID",
-                sendBanner = false },
-                function(world) world.group, world.leader = case.group, true end)
+            local w = new({ sendBanner = false }, function(world) world.group = case.group end)
             w.locked = locked
             w:buffs(w:drink(1, 60))
-            local message = case.prefix .. " " .. hold
+            local message = case.group .. " " .. hold
             if locked then expectQuiet(w) else expect(w.chat, message) end
             manaAfter(w, 0.25, 30)
             w.locked = false
@@ -4445,8 +4418,8 @@ test("a banner-only drink sends Hold and Done when its route opens late", functi
     assert(w.blockedCalls == 0)
 end)
 
-test("a raid member sends a fallback banner and its matching Done", function()
-    local w = new({ raidWarning = true, raidChat = false }, function(world)
+test("a raid member with chat off sends a banner and its matching Done", function()
+    local w = new({ raidChat = false }, function(world)
         world.group = "RAID"
     end)
     w.locked = true
@@ -4461,8 +4434,8 @@ test("a raid member sends a fallback banner and its matching Done", function()
     expect(w.chat)
 end)
 
-test("promotion allows a native Hold when chat unlocks", function()
-    local w = new({ raidWarning = true, raidChat = false }, function(world)
+test("a raid roster update sends one Hold and banner when chat unlocks", function()
+    local w = new(nil, function(world)
         world.group = "RAID"
     end)
     w.locked = true
@@ -4471,15 +4444,14 @@ test("promotion allows a native Hold when chat unlocks", function()
     expect(w.chat)
     expect(w.markers)
     w:advance(0.25)
-    w.assist = true
     w.locked = false
     w:event("GROUP_ROSTER_UPDATE")
     w:buffs(drink)
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     w:nextFrame()
     w:buffs()
     w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID " .. hold, "RAID " .. done)
     assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
 end)
 
@@ -4897,43 +4869,45 @@ for _, kind in ipairs({ "drink", "food" }) do
     end
 end
 
-test("enabling ordinary raid chat during lockdown makes it the preferred Done route", function()
-    local w = new({ raidChat = false, raidWarning = true }, function(world)
+test("enabling raid chat during lockdown sends one queued Done in raid chat", function()
+    local w = new({ raidChat = false }, function(world)
         twoPlayers(world)
-        world.group, world.leader = "RAID", true
+        world.group = "RAID"
     end)
     w:buffs(w:drink())
+    local marker = assert(w.markers[1])
+    assert(marker:match("^RAID D3:%x+$"))
     w.locked = true
     w:power(100)
     clearAurasNextFrame(w)
     w:set("raidChat", true)
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
+    expect(w.chat, "RAID " .. done)
     w:advance(5)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID " .. done)
+    expect(w.chat, "RAID " .. done)
+    expect(w.markers, marker)
 end)
 
-
-test("opting into raid warnings during lockdown sends a native Hold when chat unlocks", function()
-    local w = new({ raidWarning = false, raidChat = false }, function(world)
-        world.group, world.assist = "RAID", true
+test("enabling raid chat during lockdown sends Hold when chat unlocks", function()
+    local w = new({ raidChat = false }, function(world)
+        world.group = "RAID"
     end)
     w.locked = true
     w:buffs(w:drink(1, 60))
     w:advance(0.5)
     expectQuiet(w)
-    w:set("raidWarning", true)
+    w:set("raidChat", true)
     w.locked = false
     w:power(30)
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     w:advance(0.5)
     w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID " .. hold, "RAID " .. done)
     expect(w.chatSentAt, 0.5, 1)
     assert(#w.markers == 1 and w.markers[1]:match("^RAID D3:%x+$"))
 end)
 
-report("Drink and food scenarios", 604)
+report("Drink and food scenarios", 601)
