@@ -248,6 +248,27 @@ property("regular party senders can hide their own banner without changing deliv
     check(w.blockedCalls == 0)
 end)
 
+for _, own in ipairs({ false, true }) do
+    for _, other in ipairs({ false, true }) do
+        test(("banner sounds own=%s other=%s"):format(tostring(own), tostring(other)), function()
+            local w = client.new({ ownBannerSound = own, otherBannerSound = other })
+            local warnings, sounds = {}, {}
+            local function expectBanner(name, audible)
+                warnings[#warnings + 1] = banner(name)
+                if audible then sounds[#sounds + 1] = 8959 end
+                expect(w.warnings, unpack(warnings))
+                expect(w.sounds, unpack(sounds))
+            end
+            w.api.SlashCmdList.HTP("test")
+            expectBanner("Mira", own)
+            w:buffs(w:drink())
+            expectBanner("Mira", own)
+            w:receive("D3:ab", "Lin")
+            expectBanner("Lin", other)
+        end)
+    end
+end
+
 local zones = { { "none", "openWorld", "PARTY" }, { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" } }
 property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interval", 48, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
@@ -255,7 +276,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     local sound = math.floor((index - 1) / 4) % 2 == 0
     local zone, toggle, route = unpack(zones[math.floor((index - 1) / 8) % 3 + 1])
     local renderer = index <= 24
-    local w = client.new({ sound = sound }, function(world)
+    local w = client.new({ ownBannerSound = not sound, otherBannerSound = sound }, function(world)
         world.zone, world.group = zone, route
         if not renderer then world.api.RaidWarningUtil = nil end
     end)
@@ -289,11 +310,11 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
         expect(w.sounds, unpack(sounds))
         w:set(gate, true)
     end
-    w:set("sound", false)
+    w:set("otherBannerSound", false)
     w:receive("D3:c3:8", "Lin")
     record("Lin", false)
     w:advance(10)
-    w:set("sound", true)
+    w:set("otherBannerSound", true)
     w:receive("D3:d4", "Lin")
     record("Lin", true)
     expect(messages, unpack(expected))
@@ -608,4 +629,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 276)
+report("Group properties (seed " .. seed .. ")", 280)

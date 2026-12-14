@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 324, S2 = 5576,
+    S1 = 339, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192, C8 = 120,
@@ -51,8 +51,9 @@ end
 local booleanDefaults = {
     enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
     announceInterrupted = true, announceOutOfMana = false, partyChat = true, raidChat = true, sendBanner = true,
-    showOwnBanner = true, showBanners = true, sound = true, dungeons = true, raids = true,
-    openWorld = true, tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
+    showOwnBanner = true, ownBannerSound = true, showBanners = true, otherBannerSound = true,
+    dungeons = true, raids = true, openWorld = true,
+    tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
     thankBuffers = false, showCompartment = true,
     thankDungeons = true, thankRaids = true, thankOpenWorld = true,
 }
@@ -83,6 +84,18 @@ prove("S1 saved settings shape and defaults", function(check)
             local db = api.HoldThePullDB
             check(db[key] == expected and db.food == nil and db.foodCounts == nil, key)
         end
+    end
+    for _, sound in ipairs(booleans) do
+        api.HoldThePullDB = { sound = sound }
+        settings.load()
+        local db = api.HoldThePullDB
+        check(db.sound == nil and db.ownBannerSound == sound and db.otherBannerSound == sound,
+            "both banner sounds inherit the old preference")
+        db.ownBannerSound, db.otherBannerSound = true, false
+        settings.load()
+        db = api.HoldThePullDB
+        check(db.sound == nil and db.ownBannerSound == true and db.otherBannerSound == false,
+            "the next load preserves separate banner sounds")
     end
     for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
         api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }

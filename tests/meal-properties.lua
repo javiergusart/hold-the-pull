@@ -246,7 +246,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         expect(chatSentAt, holdAt, expiry)
     end
     w:advance(lossLag)
-    if boundary == "settings" then w:set("sound", false) else w:buffs() end
+    if boundary == "settings" then w:set("ownBannerSound", false) else w:buffs() end
     w:advance(draw(48) * frame)
     local channel = "PARTY"
     if boundary == "raid" then
