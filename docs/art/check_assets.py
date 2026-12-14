@@ -9,9 +9,9 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ROOT / "docs/images"
 APPROVED = {
-    "banner": ((1600, 500), "f46df8932faefcf6192514cd50d829e1d20103b8ecd8dd6e136d625ab32f1529"),
-    "chat": ((1600, 844), "56ff4775b4498f3e41d045653dc82dc8cd701fffc5f951d00f138e32cda7959e"),
-    "settings": ((1600, 844), "ca69700854fcd90e9a8cdf9e581d8e34a0b15e7e9dfdef4a7e64735cc620a969"),
+    "banner": ((1600, 500), "f524d3778c828c367e77a0e7eb70b7da6ed3d9397262e2cab5044fdfc213609b"),
+    "chat": ((1600, 844), "2bfe42602ed44e16e093a32694fb14718884e69a240081c51684c7e344ae34b5"),
+    "settings": ((1600, 1160), "6e3903c496b2b11e76bb5777ac4016a678982efda4aa83cfe97ca3715be7e261"),
     "icon-512": ((512, 512), "153f8dd4292af472cc78e756712265d7d02248295ae41edaf69f4341e339c5d6"),
     "icon-64": ((64, 64), "def412f67496e1743c3098406c064083b9211cf8778f3c23575424375d81a277"),
 }

@@ -37,7 +37,7 @@ Turn on **Enable Out of Mana Alerts** to tell your group when a spell fails for 
 
 ## Chat and banners
 
-![A banner asks the group to wait. Party chat shows when a break starts, ends or gets interrupted.](docs/images/hold-the-pull-chat.png)
+![Elowen's break banner and four party messages for starting, finishing or interrupting a break and running out of mana.](docs/images/hold-the-pull-chat.png)
 
 - **Party Chat** and **Raid Chat** control all four chat lines. Both start on. Messages go to your regular group, or to instance chat if that's your only group.
 - **Send Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
@@ -69,7 +69,7 @@ This option starts off. If you use raid frames for your party, turn it on to see
 
 ## Shortcuts and extras
 
-![Type /htp or /holdthepull to choose when to announce breaks, show banners and check mana.](docs/images/hold-the-pull-settings.png)
+![Settings preview with the default choices for breaks, group chat, mana alerts, banners, thanks and role icons.](docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, Settings, the banner preview and the main toggle wait until the fight ends.
 - **Enable Hold the Pull** starts on. `/htp toggle` turns alerts, banners, thanks and marks on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
