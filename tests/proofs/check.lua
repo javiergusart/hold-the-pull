@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 318, S2 = 5576,
+    S1 = 321, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192,
@@ -60,14 +60,15 @@ local booleanDefaults = {
 prove("S1 saved settings shape and defaults", function(check)
     local w = client.new({ needMana = true, heal = "" })
     local settings, api = w.addon.settings, w.api
-    check(api.HoldThePullDB.heal == 0, "an empty legacy selection uses None Selected")
+    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil,
+        "an empty legacy selection uses None Selected")
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
         local db = api.HoldThePullDB
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
         check(db.onlyGrouped == nil)
-        check(db.heal == 0 and db.message == client.hold)
+        check(db.watchedSpell == "" and db.heal == nil and db.message == client.hold)
         check(db.outOfManaMessage == "Out of mana, need a drink.")
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
@@ -89,21 +90,35 @@ prove("S1 saved settings shape and defaults", function(check)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
-        api.HoldThePullDB = { heal = 0 / 0,
-            minimap = { hide = 0, minimapPos = value(input), showInCompartment = false } }
+        api.HoldThePullDB = { minimap = { hide = 0, minimapPos = value(input), showInCompartment = false } }
         settings.load()
         local db = api.HoldThePullDB
-        check(db.heal == 0 and db.minimap.hide == false)
+        check(db.minimap.hide == false)
         check(db.minimap.showInCompartment == nil and db.minimap.minimapPos ==
             ((input == -1 or input == 101) and input or nil))
     end
+    api.HoldThePullDB = { heal = 0 }
+    settings.load()
+    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil, "no Key Heal selected")
     api.HoldThePullDB = { announceOutOfMana = true, heal = 2061, outOfManaMessage = "Need mana." }
     settings.load()
-    check(api.HoldThePullDB.announceOutOfMana == true and api.HoldThePullDB.heal == 2061)
-    check(api.HoldThePullDB.outOfManaMessage == "Need mana.")
+    local db = api.HoldThePullDB
+    check(db.watchedSpell == "" and db.heal == 2061, "the spell ID waits for a login spellbook match")
+    check(db.announceOutOfMana == true and db.outOfManaMessage == "Need mana.")
     api.HoldThePullDB = { heal = "2061" }
     settings.load()
-    check(api.HoldThePullDB.heal == 2061, "a numeric string becomes a spell ID")
+    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == 2061,
+        "a numeric string becomes a pending spell ID")
+    api.HoldThePullDB = { heal = " Flash Heal ", announceOutOfMana = false }
+    settings.load()
+    db = api.HoldThePullDB
+    check(db.watchedSpell == "Flash Heal" and db.heal == nil and db.announceOutOfMana == false,
+        "migrating a legacy name preserves the opt-out")
+    api.HoldThePullDB = { watchedSpell = "Renew", announceOutOfMana = true }
+    settings.load()
+    db = api.HoldThePullDB
+    check(db.watchedSpell == "Renew" and db.heal == nil and db.announceOutOfMana == true,
+        "loading a saved name preserves the opt-in")
 end)
 
 prove("S2 chat normalization and size", function(check)
