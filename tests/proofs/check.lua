@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 374, S2 = 5576,
     P2 = 260,
     E1 = 410,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 800, C7 = 192, C8 = 120,
+    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 192, C8 = 120,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
     R1 = 76, R2 = 36,
     T1 = 1857,
@@ -912,43 +912,31 @@ prove("C5 current and legacy Hold packets show the same plain banner", function(
         end)
 end)
 
-prove("C6 Interrupted posts once even when chat is locked at combat meal loss", function(check)
+prove("C6 combat ends the break immediately and never retries Interrupted chat", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
-    local throws = {}
-    local combatReadings = { absent, false, true, secret, throws }
-    local actions = { "none", "move", "sent", "start" }
-    local domains = { actions, booleans, combatReadings, booleans, booleans }
-    cases(domains, function(action, gap, combat, chatLocked, markerLocked)
-        local w = client.new()
-        w:buffs(w:drink(81, 30))
+    local domains = { { "food", "drink" }, booleans, booleans, booleans }
+    cases(domains, function(meal, announce, chatLocked, markerLocked)
+        local trace = table.concat({ meal, announce and "enabled" or "disabled",
+            chatLocked and "chat locked" or "chat open", markerLocked and "marker locked" or "marker open" }, " / ")
+        local w = client.new({ announceInterrupted = announce }, function(world) world.zone = "party" end)
+        w:buffs(w[meal](w, 81, 30))
         w:nextFrame()
-        w.aurasSecret = gap
+        w.aurasSecret, w.locked, w.addonRestricted = true, chatLocked, markerLocked
         client.setCombat(w, true)
-        local readCombat = w.api.UnitAffectingCombat
-        w.api.UnitAffectingCombat = function()
-            if combat == throws then error("combat unavailable") end
-            return value(combat)
-        end
-        w.locked, w.addonRestricted = chatLocked, markerLocked
-        if action == "move" then w:event("PLAYER_STARTED_MOVING") end
-        if action == "sent" then w:event("UNIT_SPELLCAST_SENT", "player", secret, "Cast-1", 585) end
-        if action == "start" then w:event("UNIT_SPELLCAST_START", "player", "Cast-1", 585, 1) end
-        local expected = hold .. "|" .. interrupted
-        check(table.concat(w.chat, "|") == hold, action)
+        local expected = announce and not chatLocked and hold .. "|" .. interrupted or hold
+        check(table.concat(w.chat, "|") == expected, trace .. " at combat start")
         w:buffs()
-        check(table.concat(w.chat, "|") == ((gap or chatLocked) and hold or expected), action)
+        check(table.concat(w.chat, "|") == expected, trace .. " after meal loss")
 
         w.locked, w.addonRestricted, w.aurasSecret = false, false, false
-        w.api.UnitAffectingCombat = readCombat
         client.setCombat(w, false)
-        w:event("PLAYER_STARTED_MOVING")
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        w:advance(2)
+        w:advance(30)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+)$")
-        check(table.concat(w.chat, "|") == expected)
-        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id)
-        check(w.blockedCalls == 0)
+        check(table.concat(w.chat, "|") == expected, trace .. " after combat and expiry")
+        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id, trace)
+        check(w.blockedCalls == 0, trace)
     end)
 end)
 

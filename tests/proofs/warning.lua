@@ -142,7 +142,7 @@ end
 
 local function deferred()
     local cases = 0
-    for _, reason in ipairs({ "power update", "move", "dead", "combat", "early loss" }) do
+    for _, reason in ipairs({ "power update", "move", "dead", "early loss" }) do
         for _, gate in ipairs({ "lock", "route", "zone", "ready" }) do
             for _, roundTrip in ipairs({ false, true }) do
                 local w = new()
@@ -157,10 +157,6 @@ local function deferred()
                 if reason == "power update" then w:power(100) end
                 if reason == "move" then w:event("PLAYER_STARTED_MOVING") end
                 if reason == "dead" then w:event("PLAYER_DEAD") end
-                if reason == "combat" then
-                    w.combat = true
-                    w:event("PLAYER_REGEN_DISABLED")
-                end
                 if reason == "early loss" then w:buffs() end
                 local label = table.concat({ reason, gate, tostring(roundTrip) }, ", ")
                 check("W04", label .. " closed route", #w.chat == 1 and w.blockedCalls == 0)
@@ -168,9 +164,8 @@ local function deferred()
                 local before = roundTrip and 0 or 1
                 w:advance(2)
                 check("W04", label .. " still blocked", #w.chat == before and w.blockedCalls == 0)
-                w.locked, w.combat, w.zone = false, false, "none"
+                w.locked, w.zone = false, "none"
                 if gate == "route" then w.api.IsInRaid = function() return false end end
-                w:event("PLAYER_REGEN_ENABLED")
                 w:event("GROUP_ROSTER_UPDATE")
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:buffs()
@@ -525,7 +520,7 @@ end
 
 local families = {
     { "rearm", rearm, 28 },
-    { "deferred", deferred, 40 },
+    { "deferred", deferred, 32 },
     { "home", homes, 13 },
     { "expiry", finishAtExpiry, 26 },
     { "raid delivery", function() return raidDelivery(false) + raidDelivery(true) end, 48 },
@@ -543,7 +538,7 @@ end
 
 local checks = 0
 local expectedChecks = {
-    W01 = 60, W02 = 26, W03 = 86, W04 = 121, W05 = 104, W06 = 288,
+    W01 = 60, W02 = 26, W03 = 78, W04 = 97, W05 = 104, W06 = 288,
     W07 = 8, W08 = 24, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
