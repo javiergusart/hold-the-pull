@@ -696,7 +696,7 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
     local db, options = w.api.HoldThePullDB, w.option.settings
     for key, value in pairs(v100Save) do
         if key == "heal" then
-            assert(db.heal == value and options.watchedSpell:GetValue() == "")
+            assert(db.heal == value and options.watchedSpell:GetValue() == tostring(value))
         elseif key == "raidWarning" then
             assert(options.raidWarning == nil)
         elseif key == "sound" then
@@ -799,7 +799,8 @@ test("out of mana keeps a legacy spell ID until its lower rank appears in the bo
             client.setSpellBook(world, { { spellID = 139, name = "Renew", cost = 30 } })
         end)
         assert(w.api.HoldThePullDB.announceOutOfMana == false)
-        assert(tonumber(w.api.HoldThePullDB.heal) == 2050 and w.option.settings.watchedSpell:GetValue() == "")
+        local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+        assert(choice.id == w.option.settings.watchedSpell:GetValue() and choice.label == "Previous spell unavailable")
         w = reloadUpgrade(w)
         local db = w.api.HoldThePullDB
         assert(tonumber(db.heal) == 2050 and db.watchedSpell == "")
@@ -1246,6 +1247,8 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
                 assert(setting:GetValue() == saved.sound, key)
             elseif key == "manaDungeons" or key == "manaOpenWorld" then
                 assert(setting:GetValue() == false, key)
+            elseif key == "watchedSpell" then
+                assert(setting:GetValue() == tostring(saved.heal), key)
             elseif saved[key] == nil then
                 assert(setting:GetValue() == setting.default, key)
             else
@@ -1892,8 +1895,20 @@ test("out of mana stays silent when only a lower rank of the selected spell is l
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, {
         { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
     }, "Mage")
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+    assert(choice.id == "205" and choice.label == "Previous spell unavailable")
     assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
+end)
+
+test("choosing Any Spell replaces an unavailable Key Heal", function()
+    local w = manaWorld({ announceOutOfMana = true, heal = 2061 })
+    assert(w:manaError(insufficientMana) == nil)
+    expect(w.chat)
+    w:set("watchedSpell", "")
+    assert(w.api.HoldThePullDB.heal == nil)
+    w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
 end)
 
 test("out of mana retries empty login costs after two seconds without a spell change", function()
@@ -1901,10 +1916,10 @@ test("out of mana retries empty login costs after two seconds without a spell ch
         { spellID = 2050, name = "Lesser Heal" },
     })
     local choices = settings.findRow(w.option, "Mana Check Spell").choices
-    assert(#choices() == 1)
+    assert(choices()[2].label == "Previous spell unavailable")
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
     w:advance(1.5)
-    assert(#choices() == 1)
+    assert(choices()[2].label == "Previous spell unavailable")
     expect(w.chat)
     w:advance(0.5)
     assert(choices()[2].id == "Lesser Heal")
@@ -1921,7 +1936,7 @@ test("out of mana defers a spellbook change until combat ends", function()
         { spellID = 139, name = "Renew", cost = 30 },
     })
     w:event("SPELLS_CHANGED")
-    assert(#choices() == 2)
+    assert(choices()[2].label == "Previous spell unavailable")
     expect(w.chat)
     setCombat(w, false)
     assert(choices()[3].id == "Renew")
@@ -4229,4 +4244,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 284)
+report("Settings and messaging scenarios", 285)

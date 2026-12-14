@@ -20,6 +20,7 @@ local enUS = {
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     anySpell = "Any Spell",
+    unavailableSpell = "Previous spell unavailable",
     highestRank = "Highest Rank",
     spellWithRank = "%s (%s)",
     resetMessage = "Reset",

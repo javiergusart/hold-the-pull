@@ -65,7 +65,7 @@ local function install(env, world)
     end
 
     env.Settings = {
-        VarType = { Boolean = "boolean" },
+        VarType = { Boolean = "boolean", String = "string" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, id = 41 }
             category = { name = name, GetID = function() return world.option.id end }
@@ -81,8 +81,9 @@ local function install(env, world)
                 function(value) db[key] = value end)
         end,
         RegisterProxySetting = function(_, variable, varType, label, default, get, set)
-            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
-            assert(keys[variable] and varType == "boolean")
+            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana",
+                HoldThePullWatchedSpell = "watchedSpell" }
+            assert(keys[variable] and varType == type(default))
             return makeSetting(variable, keys[variable], label, default, get, set)
         end,
         CreateCheckbox = function(_, setting, tooltip)

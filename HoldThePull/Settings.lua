@@ -71,7 +71,6 @@ local function load()
 end
 
 local function changed(key)
-    if key == "watchedSpell" then HoldThePullDB.heal = nil end
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
     if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
         addon.partyMarks.update()
@@ -98,9 +97,15 @@ local function changed(key)
     end
 end
 
+local function setSpell(value)
+    HoldThePullDB.watchedSpell, HoldThePullDB.heal = value, nil
+end
+
 local function set(key, value)
     if registered[key] then
         registered[key]:SetValue(value)
+    elseif key == "watchedSpell" then
+        setSpell(value)
     else
         HoldThePullDB[key] = value
         changed(key)
@@ -113,9 +118,18 @@ local function save()
     end
 end
 
+local function selectedSpell()
+    local db = HoldThePullDB
+    return db.heal and tostring(db.heal) or db.watchedSpell
+end
+
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
     container:Add("", L.anySpell)
+    local selected = selectedSpell()
+    if selected ~= "" and not addon.spellBook.id(selected) then
+        container:Add(selected, L.unavailableSpell)
+    end
     for _, choice in ipairs(addon.spellBook.choices()) do
         container:Add(choice.key, L.spellWithRank:format(choice.name, choice.rank or L.highestRank))
     end
@@ -138,6 +152,9 @@ local function registerControl(category, layout, key, default, label, tooltip)
         setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
             function() return not HoldThePullDB.minimap.hide end,
             function(show) HoldThePullDB.minimap.hide = not show end)
+    elseif key == "watchedSpell" then
+        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.String, label, default,
+            selectedSpell, setSpell)
     elseif key == "announceOutOfMana" then
         -- The saved preference is shared. Other classes show it as off without changing it.
         setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
