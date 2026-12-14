@@ -1667,27 +1667,34 @@ end)
 
 local affordable, insufficientMana, cooldown = { true, false }, { false, true }, { false, false }
 
-local function keyHealWorld(db)
-    return new(db or { announceOutOfMana = true, heal = 2050 }, function(w)
-        local result = affordable
-        w.api.C_SpellBook.IsSpellKnown = function(id) return id == 2050 end
+local function keyHealWorld(db, known, class)
+    known = known or { [2050] = true }
+    class = class or "Priest"
+    return new(db, function(w)
+        local result, checked = affordable
+        w.api.UnitClass = function() return class, class:upper() end
+        w.api.IsPlayerSpell = function(id) return known[id] == true end
         w.api.C_Spell.IsSpellUsable = function(id)
-            if id == 2050 then return unpack(result) end
+            checked = id
+            return unpack(result)
         end
-        function w:checkHeal(state)
-            result = state
+        function w:checkHeal(state, expectedID)
+            result, checked = state, nil
             self:advance(0.5)
-            self.frame:OnUpdate(0.5)
+            if self.frame.OnUpdate then self.frame:OnUpdate(0.5) end
+            if expectedID then
+                assert(checked == expectedID, ("expected heal %d, got %s"):format(expectedID, tostring(checked)))
+            end
         end
     end)
 end
 
-test("out of mana posts once until the Key Heal is affordable again", function()
+test("out of mana posts once until a level 1 priest can afford Lesser Heal again", function()
     local w = keyHealWorld()
     local line = "PARTY " .. outOfMana
     w:checkHeal(affordable)
     expect(w.chat)
-    w:checkHeal(insufficientMana)
+    w:checkHeal(insufficientMana, 2050)
     expect(w.chat, line)
     w:checkHeal(insufficientMana)
     w:checkHeal(cooldown)
@@ -1699,22 +1706,55 @@ test("out of mana posts once until the Key Heal is affordable again", function()
     expect(w.chat, line, line)
 end)
 
-test("out of mana stays quiet for a cooldown or an unknown Key Heal", function()
+test("out of mana automatically follows the highest known Greater Heal as the priest learns ranks", function()
+    local known = { [2050] = true, [2053] = true }
+    local w = keyHealWorld(nil, known)
+    local line = "PARTY " .. outOfMana
+    w:checkHeal(affordable, 2053)
+    known[10965] = true
+    w:event("SPELLS_CHANGED")
+    w:checkHeal(affordable, 10965)
+    w:checkHeal(insufficientMana, 10965)
+    expect(w.chat, line)
+    w:checkHeal(affordable, 10965)
+    known[25314] = true
+    w:event("LEARNED_SPELL_IN_TAB")
+    w:checkHeal(affordable, 25314)
+    w:checkHeal(insufficientMana, 25314)
+    expect(w.chat, line, line)
+    assert(w.api.HoldThePullDB.heal == 0)
+end)
+
+test("out of mana follows the highest Lesser Heal rank for a manual choice even with Greater Heal", function()
+    local w = keyHealWorld({ heal = 2050 }, { [2050] = true, [2053] = true, [10965] = true })
+    w:checkHeal(affordable, 2053)
+    w:checkHeal(insufficientMana, 2053)
+    expect(w.chat, "PARTY " .. outOfMana)
+    assert(w.api.HoldThePullDB.heal == 2050)
+end)
+
+test("out of mana stays quiet for a cooldown or an unknown heal", function()
     local w = keyHealWorld()
     w:checkHeal(affordable)
     w:checkHeal(cooldown)
     expect(w.chat)
-    w.api.C_SpellBook.IsSpellKnown = function() return false end
+    w = keyHealWorld({ heal = 2061 })
+    w:checkHeal(affordable)
     w:checkHeal(insufficientMana)
     expect(w.chat)
 end)
 
-test("out of mana stays off by default with a picked Key Heal", function()
-    local w = keyHealWorld({ heal = 2050 })
-    if w.frame.OnUpdate then
-        w:checkHeal(affordable)
-        w:checkHeal(insufficientMana)
-    end
+test("out of mana stays quiet on a warrior with a saved priest heal", function()
+    local w = keyHealWorld({ heal = 2050, announceOutOfMana = true }, {}, "Warrior")
+    w:checkHeal(affordable)
+    w:checkHeal(insufficientMana)
+    expect(w.chat)
+end)
+
+test("out of mana respects a saved opt-out until the player turns it on", function()
+    local w = keyHealWorld({ heal = 2050, announceOutOfMana = false })
+    w:checkHeal(affordable)
+    w:checkHeal(insufficientMana)
     expect(w.chat)
     w:set("announceOutOfMana", true)
     w:checkHeal(affordable)
@@ -1722,18 +1762,30 @@ test("out of mana stays off by default with a picked Key Heal", function()
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
-test("out of mana skips locked chat without posting later", function()
+test("out of mana posts once when chat unlocks if the priest still lacks mana", function()
     local w = keyHealWorld()
     w:checkHeal(affordable)
     w.locked = true
     w:checkHeal(insufficientMana)
+    expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
     w:checkHeal(insufficientMana)
-    expect(w.chat)
-    w:checkHeal(affordable)
+    expect(w.chat, "PARTY " .. outOfMana)
     w:checkHeal(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana stays quiet if the priest recovers before chat unlocks", function()
+    local w = keyHealWorld()
+    w:checkHeal(affordable)
+    w.locked = true
+    w:checkHeal(insufficientMana)
+    w:checkHeal(affordable)
+    w.locked = false
+    w:checkHeal(affordable)
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
 end)
 
 test("out of mana uses the custom line and each group's chat toggle", function()
@@ -3778,4 +3830,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 256)
+report("Settings and messaging scenarios", 260)
