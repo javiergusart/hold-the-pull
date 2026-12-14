@@ -34,7 +34,7 @@ local enUS = {
     marksHint = "Hidden until you leave the group completely."
         .. "\nBring them back with /htp marks or Show beside Bring Back Hidden Icons in Settings.",
     addonDisabled = "Turn on Hold the Pull in Settings first.",
-    marksDisabled = "Turn on Hold the Pull and Tank & Healer Marks in Settings first.",
+    marksDisabled = "Turn on Tank & Healer Marks in Settings first.",
     marksPartyOnly = "Join a party to show or hide tank and healer icons.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Icons",
@@ -62,7 +62,8 @@ enUS.sections = {
                 .. " Announce When Done and Announce When Interrupted"
                 .. " still apply to breaks you've already announced." },
         { "showWhatsNew", true, "Show What's New",
-            "Show update notes after an update, when you're out of combat and outside a dungeon or raid."
+            "Show update notes after an update, when you're out of combat"
+                .. " and not inside a dungeon, raid or battleground."
                 .. " Type /htp whatsnew to read them any time. Turning this off skips the current update." },
     },
     { name = "Group Chat",
@@ -77,7 +78,7 @@ enUS.sections = {
         { "drinks", true, "Announce When Drinking",
             "Tell your group when you start a drink Hold the Pull recognizes." },
         { "foods", true, "Announce When Eating",
-            "Announce a break when you start eating a food the addon recognizes." },
+            "Tell your group when you start eating a food Hold the Pull recognizes." },
         { "ready", true, "Announce When Done",
             "Tell your group when you finish eating or drinking, or start moving." },
         { "announceInterrupted", true, "Announce When Interrupted",

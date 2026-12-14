@@ -13,13 +13,13 @@ local changes = {
         "Drink announcements no longer depend on your mana percentage or a Key Heal.",
         "If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking"
             .. " announcements stay off after the update.",
-        "Raid groups now use regular raid chat instead of raid warnings.",
-        "In a raid, your break messages go to raid chat, and banners are optional.",
+        "Raid groups now use regular raid chat instead of raid warnings, and banners work there"
+            .. " just like in a party.",
         "You can mute your own banner sound separately from other players' banners. The preview"
             .. " follows Play Sound for My Banner even when Show My Own Banner is off." },
     { "Out of Mana",
-        "Turn on Out of Mana to tell your group when a spell fails for lack of mana. Choose Any Spell"
-            .. " or require that you also lack mana for a specific spell and rank.",
+        "Turn on Enable Out of Mana Alerts to tell your group when a spell fails for lack of mana."
+            .. " Choose Any Spell or require that you also lack mana for a specific spell and rank.",
         "Your spell choice is shared by all your characters. If this character hasn't learned"
             .. " it, mana alerts stay quiet until you pick another spell.",
         "You get one alert until you drink or start a new fight. If chat is locked, the alert waits"
@@ -38,8 +38,9 @@ local changes = {
             .. " group changes.",
         "Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts"
             .. " until you leave the group completely, even if someone else leaves or roles change.",
-        "Type /htp marks to hide or show all party icons. In combat, you'll see a reminder to try"
-            .. " again after the fight. Bring Back Hidden Icons in Settings also restores them.",
+        "Type /htp marks to hide all party icons, or to bring them back if none are showing."
+            .. " In combat, you'll see a reminder to try again after the fight. Bring Back Hidden Icons"
+            .. " in Settings also restores them.",
         "Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid."
             .. " Clicking a raid icon does nothing.",
         "The README and CurseForge page have a new guide to what Hold the Pull can do in WoW"

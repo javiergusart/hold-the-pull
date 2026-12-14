@@ -33,7 +33,7 @@ Turn on **Enable Out of Mana Alerts** to tell your group when a spell fails for 
 - Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. If this character hasn't learned it, mana alerts stay quiet until you pick another spell.
 - Once the alert goes out, it stays quiet until you drink or start a new fight. If the game blocks chat during a fight, Hold the Pull tries again afterward with the same group. If you chose a spell, you must still lack mana for it.
-- **Use In (Out of Mana)** controls where alerts work. On a new installation, **Dungeons** and **World** start on and **Raids** starts off. When you update, your dungeon and world choices carry over. Your raid choice carries over if you already had mana alerts on.
+- **Use In (Out of Mana)** controls where alerts work. On a new installation, **Dungeons** and **World** start on and **Raids** starts off. When you update from 1.2.2, your Dungeons and World choices carry over, and Raids starts off.
 
 ## Chat and banners
 
@@ -74,7 +74,7 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, Settings, the banner preview and the main toggle wait until the fight ends.
 - **Enable Hold the Pull** starts on. `/htp toggle` turns alerts, banners, thanks and marks on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle alerts, banners, thanks and marks. Reload your UI after hiding the compartment shortcut.
-- **Show What's New** starts on. After an update, the notes appear when you're out of combat and not inside a dungeon or raid. Read them any time with `/htp whatsnew`.
+- **Show What's New** starts on. After an update, the notes appear when you're out of combat and not inside a dungeon, raid or battleground. Read them any time with `/htp whatsnew`.
 - **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. **Use In (Thank Buffers)** starts on for dungeons, raids and the world. Thanks stay off in battlegrounds.
 
 <details>
@@ -82,11 +82,11 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| General | **Enable Hold the Pull** | On | Turns new alerts, incoming banners, thanks and marks on or off. |
+| General | **Enable Hold the Pull** | On | Turns alerts, incoming banners, thanks and marks on or off. |
 | General | **Show What's New** | On | Shows what changed after an update. |
 | Group Chat | **Party Chat** | On | Sends all enabled chat lines to your party. |
 | Group Chat | **Raid Chat** | On | Sends all enabled chat lines to your raid. |
-| Break Announcements | **Announce When Drinking** | On | Announces drinks that restore mana. |
+| Break Announcements | **Announce When Drinking** | On | Announces when you start a drink Hold the Pull recognizes. |
 | Break Announcements | **Announce When Eating** | On | Announces food the addon recognizes. |
 | Break Announcements | **Announce When Done** | On | Announces a normal end to your break. |
 | Break Announcements | **Announce When Interrupted** | On | Announces combat entry during a break if chat is open. |
@@ -134,7 +134,7 @@ This option starts off. Turn it on to see an icon for every assigned tank and he
 - **Mana.** The game reports the "Not enough mana" error. Forever hides your current mana from Hold the Pull, so this version doesn't announce a mana percentage or estimate how long your drink will take. Health is hidden too, so filling either bar can't trigger Done.
 - **After combat.** When chat reopens, **Any Spell** sends a missed mana alert once. For a chosen spell, the game must still report too little mana.
 - **Group chat.** Group members can read chat without the addon, but the addon can't confirm delivery or predict chat locks in raids or the world. Banners need Hold the Pull on both sides.
-- **Marks.** The addon sees assigned roles but can't read existing marks. You can left-click a party icon mid-fight. The addon waits until combat ends to show, hide or move icons. Raid icons are for display only.
+- **Marks.** The addon sees assigned roles but can't read existing marks. You can left-click a party icon mid-fight. The addon waits until combat ends to show, hide or update icons. Raid icons are for display only.
 - **Thank Buffers** can identify the caster outside combat, even when you're solo. During combat, Hold the Pull waits until the fight ends, then checks buffs you still have. It skips anyone it can't identify.
 
 ### For addon makers
@@ -218,13 +218,12 @@ Version 1.3.0 · **Breaks and chat**
 - Chat messages and banners no longer show a countdown.
 - Drink announcements no longer depend on your mana percentage or a Key Heal.
 - If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking announcements stay off after the update.
-- Raid groups now use regular raid chat instead of raid warnings.
-- In a raid, your break messages go to raid chat, and banners are optional.
+- Raid groups now use regular raid chat instead of raid warnings, and banners work there just like in a party.
 - You can mute your own banner sound separately from other players' banners. The preview follows Play Sound for My Banner even when Show My Own Banner is off.
 
 **Out of Mana**
 
-- Turn on Out of Mana to tell your group when a spell fails for lack of mana. Choose Any Spell or require that you also lack mana for a specific spell and rank.
+- Turn on Enable Out of Mana Alerts to tell your group when a spell fails for lack of mana. Choose Any Spell or require that you also lack mana for a specific spell and rank.
 - Your spell choice is shared by all your characters. If this character hasn't learned it, mana alerts stay quiet until you pick another spell.
 - You get one alert until you drink or start a new fight. If chat is locked, the alert waits until combat ends and checks your chosen spell again.
 - Choose where mana alerts run. Dungeons and World start on for new users. Raids start off.
@@ -239,7 +238,7 @@ Version 1.3.0 · **Breaks and chat**
 - Left-click to request a mark, even in combat. If allowed, it replaces a different mark. Outside combat, a left-click hides the icon unless Keep Icons Showing is on.
 - Hold the Pull waits until combat ends to show, hide or update party icons after role or group changes.
 - Outside combat, right-click and choose Hide this icon or Hide all icons. Your choice lasts until you leave the group completely, even if someone else leaves or roles change.
-- Type /htp marks to hide or show all party icons. In combat, you'll see a reminder to try again after the fight. Bring Back Hidden Icons in Settings also restores them.
+- Type /htp marks to hide all party icons, or to bring them back if none are showing. In combat, you'll see a reminder to try again after the fight. Bring Back Hidden Icons in Settings also restores them.
 - Show Icons on Raid Frames adds an icon for every assigned tank and healer in a raid. Clicking a raid icon does nothing.
 - The README and CurseForge page have a new guide to what Hold the Pull can do in WoW Forever.
 
