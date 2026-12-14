@@ -88,12 +88,12 @@ local function rearm()
         local w = new(nil, function(world) world.mana = 80 end)
         if auraFirst then
             w:buffs(w:drink(1, 2))
-            w:power(25)
+            w:power(85)
         else
-            w:power(25)
+            w:power(85)
             w:buffs(w:drink(1, 2))
         end
-        check("W02", "either admission order", #w.chat == 1 and w.chat[1] == hold)
+        check("W02", "high mana allows one Hold in either event order", #w.chat == 1 and w.chat[1] == hold)
         w:advance(2)
         check("W03", "the timer finishes at expiry", #w.chat == 2 and w.chat[2] == done and w.chatSentAt[2] == 2)
         w.mana, w.auras = 100, {}
