@@ -1703,18 +1703,20 @@ local function manaWorld(db, items, class, reloading)
     items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
-        local result, checked = affordable
+        local checked
+        w.usability = affordable
         w.reloading = reloading
         w.api.UnitClass = function() return class, class:upper() end
         client.setSpellBook(w, items)
         w.api.C_Spell.IsSpellUsable = function(id)
             checked = id
-            return unpack(result)
+            return unpack(w.usability)
         end
-        function w:checkSpell(state, expectedID)
-            result, checked = state, nil
-            self:advance(0.5)
-            if self.frame.OnUpdate then self.frame:OnUpdate(0.5) end
+        function w:manaError(state, expectedID)
+            self.usability, checked = state, nil
+            if self.frame:IsEventRegistered("UI_ERROR_MESSAGE") then
+                self:event("UI_ERROR_MESSAGE", self.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
+            end
             if expectedID then
                 assert(checked == expectedID, ("expected spell %d, got %s"):format(expectedID, tostring(checked)))
             end
@@ -1723,20 +1725,38 @@ local function manaWorld(db, items, class, reloading)
     end)
 end
 
-test("out of mana posts once until a level 1 priest can afford Lesser Heal again", function()
+test("out of mana requires the mana error even when Lesser Heal is unaffordable", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w.usability = insufficientMana
+    w:advance(1)
+    if w.frame.OnUpdate then w.frame:OnUpdate(1) end
+    expect(w.chat)
+    w:event("UI_ERROR_MESSAGE", "OTHER", "Not enough mana")
+    expect(w.chat)
+    w:manaError(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana posts immediately during a trash fight", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setCombat(w, true)
+    w:manaError(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.chatSentAt, 0)
+end)
+
+test("out of mana posts once for ten failed casts in one fight and resets for the next fight", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     local line = "PARTY " .. outOfMana
-    w:checkSpell(affordable)
-    expect(w.chat)
-    w:checkSpell(insufficientMana, 2050)
+    setCombat(w, true)
+    for _ = 1, 10 do w:manaError(insufficientMana) end
     expect(w.chat, line)
-    w:checkSpell(insufficientMana)
-    w:checkSpell(unavailable)
-    w:checkSpell(insufficientMana)
+    w:advance(31)
+    w:manaError(insufficientMana)
+    setCombat(w, false)
     expect(w.chat, line)
-    w:checkSpell(affordable)
-    expect(w.chat, line)
-    w:checkSpell(insufficientMana)
+    setCombat(w, true)
+    w:manaError(insufficientMana)
     expect(w.chat, line, line)
 end)
 
@@ -1758,22 +1778,22 @@ test("out of mana maps old spell names and legacy rank IDs to Highest Rank", fun
         assert(highest.label == "Frostbolt (Highest Rank)" and highest.id == "Frostbolt")
         assert(w.option.settings.watchedSpell:GetValue() == highest.id)
         assert(w.api.HoldThePullDB.watchedSpell == highest.id and w.api.HoldThePullDB.heal == nil)
-        w:checkSpell(affordable, 205)
+        w:manaError(affordable, 205)
     end
 end)
 
 test("out of mana tracks the mage's Frostbolt choice when a higher rank is learned", function()
     local w = manaWorld(nil, frostboltThroughRank2, "Mage")
     w:set("announceOutOfMana", true)
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
     local choice = settings.findRow(w.option, "Spell").choices()[2]
     assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
     w:set("watchedSpell", choice.id)
-    w:checkSpell(affordable, 205)
+    w:manaError(affordable, 205)
     client.setSpellBook(w, frostboltThroughRank3)
     w:event("SPELLS_CHANGED")
-    w:checkSpell(insufficientMana, 837)
+    w:manaError(insufficientMana, 837)
     expect(w.chat, "PARTY " .. outOfMana)
     assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
 end)
@@ -1784,34 +1804,36 @@ test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", f
     assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
     w:set("watchedSpell", choice.id)
     assert(w.api.HoldThePullDB.watchedSpell == "205")
-    w:checkSpell(affordable, 205)
+    w:manaError(affordable, 205)
     client.setSpellBook(w, frostboltThroughRank3)
     w:event("SPELLS_CHANGED")
-    w:checkSpell(affordable, 205)
+    w:manaError(affordable, 205)
     w:event("PLAYER_LOGOUT")
     w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true)
     assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullDB.watchedSpell == "205")
-    w:checkSpell(affordable, 205)
+    w:manaError(affordable, 205)
 end)
 
-test("out of mana posts once per shortage for Frostbolt Rank 2 even with Rank 3 learned", function()
+test("out of mana posts immediately and once per 30 seconds outside combat for Frostbolt Rank 2", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, frostboltThroughRank3, "Mage")
     local line = "PARTY " .. outOfMana
-    w:checkSpell(insufficientMana, 205)
+    w:manaError(insufficientMana, 205)
     expect(w.chat, line)
-    w:checkSpell(insufficientMana, 205)
+    w:advance(29)
+    w:manaError(insufficientMana)
     expect(w.chat, line)
-    w:checkSpell(affordable, 205)
+    w:advance(1)
     expect(w.chat, line)
-    w:checkSpell(insufficientMana, 205)
+    w:manaError(insufficientMana, 205)
     expect(w.chat, line, line)
+    expect(w.chatSentAt, 0, 30)
 end)
 
 test("out of mana stays silent when only a lower rank of the selected spell is learned", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, {
         { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
     }, "Mage")
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
 end)
 
@@ -1827,7 +1849,7 @@ test("out of mana retries empty login costs after two seconds without a spell ch
     expect(w.chat)
     w:advance(0.5)
     assert(choices()[2].id == "Lesser Heal")
-    w:checkSpell(insufficientMana, 2050)
+    w:manaError(insufficientMana, 2050)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
@@ -1844,7 +1866,7 @@ test("out of mana defers a spellbook change until combat ends", function()
     expect(w.chat)
     setCombat(w, false)
     assert(choices()[3].id == "Renew")
-    w:checkSpell(insufficientMana, 139)
+    w:manaError(insufficientMana, 139)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
@@ -1859,7 +1881,7 @@ test("out of mana watches the current rank after migrating a saved lower rank", 
             { spellID = lower, name = name, cost = 25, lowRank = true },
         }, class)
         assert(w.api.HoldThePullDB.watchedSpell == name and w.api.HoldThePullDB.heal == nil, class)
-        w:checkSpell(insufficientMana, higher)
+        w:manaError(insufficientMana, higher)
         expect(w.chat, "PARTY " .. outOfMana)
     end
 end)
@@ -1872,9 +1894,9 @@ test("out of mana follows only the exact spell name when several heals are known
         { spellID = 10965, name = "Greater Heal", cost = 655 },
     })
     w:set("watchedSpell", "Lesser Heal")
-    w:checkSpell(affordable, 2053)
+    w:manaError(affordable, 2053)
     w:set("watchedSpell", "Heal")
-    w:checkSpell(insufficientMana, 6064)
+    w:manaError(insufficientMana, 6064)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
@@ -1887,29 +1909,29 @@ test("out of mana checks no spell with None Selected before or after choosing Fl
     local w = manaWorld(nil, items)
     w:set("announceOutOfMana", true)
     assert(w.api.HoldThePullDB.watchedSpell == "")
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
     w:set("watchedSpell", "Flash Heal")
-    w:checkSpell(insufficientMana, 10917)
+    w:manaError(insufficientMana, 10917)
     expect(w.chat, "PARTY " .. outOfMana)
-    w:checkSpell(affordable, 10917)
+    w:advance(30)
     w:set("watchedSpell", "")
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat, "PARTY " .. outOfMana)
     w = manaWorld(client.copySave(w.api.HoldThePullDB), items)
     assert(w.option.settings.announceOutOfMana:GetValue() and w.option.settings.watchedSpell:GetValue() == "")
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
 end)
 
 test("out of mana stays quiet for a cooldown or a missing spell", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
-    w:checkSpell(affordable, 2050)
-    w:checkSpell(unavailable, 2050)
+    w:manaError(affordable, 2050)
+    w:manaError(unavailable, 2050)
     expect(w.chat)
     client.setSpellBook(w, { { spellID = 139, name = "Renew", cost = 30 } })
     w:event("SPELLS_CHANGED")
-    assert(w:checkSpell(insufficientMana) == nil)
+    assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
 end)
 
@@ -1917,9 +1939,9 @@ test("out of mana stays quiet when a druid's form prevents Healing Touch", funct
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Healing Touch" }, {
         { spellID = 5185, name = "Healing Touch", cost = 25 },
     }, "Druid")
-    w:checkSpell(unavailable, 5185)
+    w:manaError(unavailable, 5185)
     expect(w.chat)
-    w:checkSpell(insufficientMana, 5185)
+    w:manaError(insufficientMana, 5185)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
@@ -1929,19 +1951,19 @@ test("out of mana stays quiet on warriors and rogues without erasing saved choic
         assert(w.option.settings.announceOutOfMana:GetValue() == false, class)
         local db = w.api.HoldThePullDB
         assert(db.announceOutOfMana == true and db.watchedSpell == "Lesser Heal", class)
-        assert(w:checkSpell(insufficientMana) == nil)
+        assert(w:manaError(insufficientMana) == nil)
         expect(w.chat)
     end
 end)
 
 test("out of mana respects a saved opt-out until the player turns it on", function()
     local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = false })
-    w:checkSpell(affordable)
-    w:checkSpell(insufficientMana)
+    w:manaError(affordable)
+    w:manaError(insufficientMana)
     expect(w.chat)
     w:set("announceOutOfMana", true)
-    w:checkSpell(affordable)
-    w:checkSpell(insufficientMana)
+    w:manaError(affordable)
+    w:manaError(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
@@ -1956,39 +1978,42 @@ local function setChatRestriction(w, state)
     if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
 end
 
-test("out of mana stays armed while the Chat restriction is active", function()
+test("out of mana waits for the boss fight to end and posts once if still short", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
-    setChatRestriction(w, 2)
-    w:checkSpell(insufficientMana)
-    expect(w.chat)
-    setChatRestriction(w, 0)
-    w:checkSpell(insufficientMana)
-    w:checkSpell(insufficientMana)
-    expect(w.chat, "PARTY " .. outOfMana)
-end)
-
-test("out of mana posts once when chat unlocks if the priest still lacks mana", function()
-    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
-    w:checkSpell(affordable)
+    setCombat(w, true)
     w.locked = true
-    w:checkSpell(insufficientMana)
+    w:manaError(insufficientMana)
     expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
-    w:checkSpell(insufficientMana)
+    setCombat(w, false)
     expect(w.chat, "PARTY " .. outOfMana)
-    w:checkSpell(insufficientMana)
+    w:advance(1)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
-test("out of mana stays quiet if the priest recovers before chat unlocks", function()
+test("out of mana waits for combat to end when the Chat restriction lifts during a fight", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
-    w:checkSpell(affordable)
+    setCombat(w, true)
+    setChatRestriction(w, 2)
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    setChatRestriction(w, 0)
+    expect(w.chat)
+    setCombat(w, false)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana stays quiet after a boss fight if mana recovered", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setCombat(w, true)
     w.locked = true
-    w:checkSpell(insufficientMana)
-    w:checkSpell(affordable)
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    w.usability = affordable
     w.locked = false
-    w:checkSpell(affordable)
+    setCombat(w, false)
+    w:advance(1)
     expect(w.chat)
     assert(w.blockedCalls == 0)
 end)
@@ -1998,12 +2023,12 @@ test("out of mana uses the custom line and each group's chat toggle", function()
         local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
         w.group = channel
         w:set("outOfManaMessage", "Need mana.")
-        w:checkSpell(affordable)
-        w:checkSpell(insufficientMana)
+        w:manaError(affordable)
+        w:manaError(insufficientMana)
         expect(w.chat, channel .. " Need mana.")
         w:set(toggle, false)
-        w:checkSpell(affordable)
-        w:checkSpell(insufficientMana)
+        w:advance(30)
+        w:manaError(insufficientMana)
         expect(w.chat, channel .. " Need mana.")
     end
 end)
@@ -2011,8 +2036,8 @@ end)
 test("out of mana stays quiet when solo", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     w.group = nil
-    w:checkSpell(affordable)
-    w:checkSpell(insufficientMana)
+    w:manaError(affordable)
+    w:manaError(insufficientMana)
     expect(w.chat)
     assert(w.blockedCalls == 0)
 end)
@@ -4067,4 +4092,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 273)
+report("Settings and messaging scenarios", 275)
