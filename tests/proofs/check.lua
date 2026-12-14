@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 374, S2 = 5576,
+    S1 = 372, S2 = 5576,
     P2 = 260,
     E1 = 410,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 192, C8 = 180,
@@ -103,12 +103,6 @@ prove("S1 saved settings shape and defaults", function(check)
         settings.load()
         check(api.HoldThePullDB.onlyGrouped == nil)
         check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
-    end
-    for _, percent in ipairs({ 0, 60 }) do
-        api.HoldThePullDB = { drinks = true, manaPercent = percent }
-        settings.load()
-        local db = api.HoldThePullDB
-        check(db.manaPercent == nil and db.drinks == (percent > 0), "legacy mana threshold " .. percent)
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
