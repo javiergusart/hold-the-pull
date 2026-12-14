@@ -1250,10 +1250,6 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     w = new({ message = prefix .. "|7é" })
     assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7é")
     w:buffs(w:drink(1, 60))
-    w:advance(0.5)
-    w:power(30)
-    w:advance(1)
-    w:power(35)
     expect(w.chat, "PARTY " .. holdPrefix .. prefix .. "7")
 end)
 
@@ -1440,7 +1436,6 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     click(icon, "RightButton")
     assert(w.option.settings.enabled:GetValue() == false)
     w:buffs(w:drink())
-    w:power(100)
     w:buffs()
     w:advance(6)
     expect(w.chat)
@@ -1452,7 +1447,6 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     click(icon, "RightButton")
     assert(w.option.settings.enabled:GetValue() == true)
     expect(w.openedCategories, w.option.id, w.option.id)
-    w:power(25)
     w:buffs(w:drink(2))
     w:nextFrame()
     w:buffs()
@@ -1903,7 +1897,6 @@ for _, phase in ipairs({ "active", "pending" }) do
         w:event("GROUP_ROSTER_UPDATE")
         expect(w.chat, first)
 
-        w:power(25)
         w:buffs(w:drink(2, 30))
         w:event("GROUP_LEFT", 2, "A")
         expect(w.chat, first, first)
@@ -2050,71 +2043,62 @@ end
 
 for _, home in ipairs({ "PARTY", "RAID" }) do
     for _, startup in ipairs({ "live", "late roster", "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
-        for _, first in ipairs({ "UNIT_AURA", "UNIT_POWER_UPDATE" }) do
-            test(("a3b6bb5 preserve home Done (%s, %s, %s)"):format(home, startup, first), function()
-                local random = generator()
-                local id, groupID = random(65535), "Home-" .. random(10000)
-                local db = { sendBanner = false }
-                local w = new(db, function(world) world.group = home end)
-                w:event("GROUP_JOINED", 1, groupID)
-                w:buffs(w:drink(id, 30))
-                local expected = { home .. " " .. hold }
-                expect(w.chat, unpack(expected))
-                w:nextFrame()
+        test(("a3b6bb5 preserve home Done (%s, %s)"):format(home, startup), function()
+            local random = generator()
+            local id, groupID = random(65535), "Home-" .. random(10000)
+            local db = { sendBanner = false }
+            local w = new(db, function(world) world.group = home end)
+            w:event("GROUP_JOINED", 1, groupID)
+            w:buffs(w:drink(id, 30))
+            local expected = { home .. " " .. hold }
+            expect(w.chat, unpack(expected))
+            w:nextFrame()
 
-                if startup == "late roster" then
-                    w.locked = true
-                    w:buffs()
-                    expect(w.chat, unpack(expected))
-                end
-                w.group, w.zone, w.locked = "INSTANCE_CHAT", "party", false
-                if startup ~= "late roster" then
-                    w:event("GROUP_ROSTER_UPDATE")
-                    expect(w.chat, unpack(expected))
-                    w:buffs()
-                    expect(w.chat, unpack(expected))
-                end
-                if startup ~= "live" and startup ~= "late roster" then
-                    w:event("PLAYER_LOGOUT")
-                    w = new(w.api.HoldThePullDB, function(world)
-                        world.group, world.zone, world.reloading = "INSTANCE_CHAT", "party", true
-                    end, function(world, loaded)
-                        for step in startup:gmatch(".") do
-                            if step == "L" then loaded()
-                            elseif step == "W" then world:event("PLAYER_ENTERING_WORLD", false, true)
-                            else world:event("GROUP_ROSTER_UPDATE") end
-                        end
-                    end)
-                    expected = {}
-                    expect(w.chat)
-                end
-
-                w.mana = 60 + random(40)
-                if first == "UNIT_AURA" then
-                    w:buffs(w:drink(id + 1, 30))
-                    w:power(random(59))
-                else
-                    w:power(random(59))
-                    w:buffs(w:drink(id + 1, 30))
-                end
-                expected[#expected + 1] = "INSTANCE_CHAT " .. hold
-                expect(w.chat, unpack(expected))
-                w:nextFrame()
-                if startup == "late roster" then w:event("GROUP_ROSTER_UPDATE") end
+            if startup == "late roster" then
+                w.locked = true
                 w:buffs()
-                expected[#expected + 1] = "INSTANCE_CHAT " .. done
                 expect(w.chat, unpack(expected))
-
-                w.group, w.zone = home, "none"
-                w:event("GROUP_JOINED", 1, groupID)
+            end
+            w.group, w.zone, w.locked = "INSTANCE_CHAT", "party", false
+            if startup ~= "late roster" then
                 w:event("GROUP_ROSTER_UPDATE")
-                w:advance(4)
-                expected[#expected + 1] = home .. " " .. done
                 expect(w.chat, unpack(expected))
-                expect(w.markers)
-                assert(w.blockedCalls == 0)
-            end)
-        end
+                w:buffs()
+                expect(w.chat, unpack(expected))
+            end
+            if startup ~= "live" and startup ~= "late roster" then
+                w:event("PLAYER_LOGOUT")
+                w = new(w.api.HoldThePullDB, function(world)
+                    world.group, world.zone, world.reloading = "INSTANCE_CHAT", "party", true
+                end, function(world, loaded)
+                    for step in startup:gmatch(".") do
+                        if step == "L" then loaded()
+                        elseif step == "W" then world:event("PLAYER_ENTERING_WORLD", false, true)
+                        else world:event("GROUP_ROSTER_UPDATE") end
+                    end
+                end)
+                expected = {}
+                expect(w.chat)
+            end
+
+            w:buffs(w:drink(id + 1, 30))
+            expected[#expected + 1] = "INSTANCE_CHAT " .. hold
+            expect(w.chat, unpack(expected))
+            w:nextFrame()
+            if startup == "late roster" then w:event("GROUP_ROSTER_UPDATE") end
+            w:buffs()
+            expected[#expected + 1] = "INSTANCE_CHAT " .. done
+            expect(w.chat, unpack(expected))
+
+            w.group, w.zone = home, "none"
+            w:event("GROUP_JOINED", 1, groupID)
+            w:event("GROUP_ROSTER_UPDATE")
+            w:advance(4)
+            expected[#expected + 1] = home .. " " .. done
+            expect(w.chat, unpack(expected))
+            expect(w.markers)
+            assert(w.blockedCalls == 0)
+        end)
     end
 end
 
@@ -2609,7 +2593,6 @@ for _, identical in ipairs({ false, true }) do
         local nativeHold, nativeDone = "RAID_WARNING " .. (message or hold), "RAID_WARNING " .. (message or done)
         local expected = {}
         for id = 1, 3 do
-            w:power(25)
             local drink = w:drink(id, w.now + 30)
             w:buffs(drink)
             expected[#expected + 1] = nativeHold
@@ -2617,12 +2600,10 @@ for _, identical in ipairs({ false, true }) do
             w:buffs(drink)
             w:advance(0.25)
             expect(w.chat, unpack(expected))
-            w:power(100)
+            w:buffs()
             w:advance(1)
             expected[#expected + 1] = nativeDone
             expect(w.chat, unpack(expected))
-            w:power(100)
-            w:buffs(drink)
             w:buffs()
             expect(w.chat, unpack(expected))
         end
@@ -2852,7 +2833,6 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:advance(6)
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         w:set(channel == "PARTY" and "partyChat" or "raidChat", false)
-        w:power(25)
         w:buffs(w:drink(2))
         w:nextFrame()
         w:buffs()
@@ -3060,7 +3040,6 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                     return send(prefix, payload, route)
                 end
                 w:buffs(w:drink())
-                w:power(50)
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:nextFrame()
                 w:buffs()
@@ -3665,4 +3644,4 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-report("Settings and messaging scenarios", 263)
+report("Settings and messaging scenarios", 247)
