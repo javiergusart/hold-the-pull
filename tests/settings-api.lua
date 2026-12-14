@@ -49,7 +49,7 @@ local function install(env, world)
         end
         function row:SetParentInitializer(parent, predicate)
             self.parent = assert(parent)
-            self:AddModifyPredicate(predicate)
+            if predicate then self:AddModifyPredicate(predicate) end
         end
         function row.AddEvaluateStateCVar(_, variable) assert(type(variable) == "string") end
         return row

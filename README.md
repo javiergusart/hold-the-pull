@@ -43,7 +43,7 @@ Turn on **Enable** under **Out of Mana** to tell your group when a spell fails f
 - **Send Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
 - **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
 - **Play Sound for My Banner** and **Play Sound for Others' Banners** let you mute either sound separately. Both start on and inherit your old sound choice on upgrade.
-- Click **Test** next to **Preview Banner** to see your banner.
+- Click **Test** next to **Preview Banner** to see your banner. **Play Sound for My Banner** controls the preview sound even when your own banner is hidden.
 
 ## Make the chat lines yours
 

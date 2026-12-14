@@ -162,13 +162,21 @@ test("native settings are in their approved sections with their labels and defau
     w:set("drinks", true)
 
     local ownSound, otherSound = controls.ownBannerSound, controls.otherBannerSound
-    assert(ownSound.parent == controls.showOwnBanner and ownSound.predicate())
+    assert(ownSound.parent == controls.showOwnBanner)
     assert(otherSound.parent == controls.showBanners and otherSound.predicate())
     w:set("showOwnBanner", false)
-    assert(not ownSound.predicate() and otherSound.predicate())
+    w:set("sendBanner", false)
+    assert((not ownSound.predicate or ownSound.predicate()) and otherSound.predicate())
+    w:set("ownBannerSound", false)
+    w.api.SlashCmdList.HTP("test")
+    expect(w.sounds)
+    w:set("ownBannerSound", true)
+    settings.findRow(option, "Preview Banner").buttonClick()
+    expect(w.sounds, 8959)
+    w:set("sendBanner", true)
     w:set("showOwnBanner", true)
     w:set("showBanners", false)
-    assert(ownSound.predicate() and not otherSound.predicate())
+    assert(not otherSound.predicate())
     w:set("showBanners", true)
 
     local marks, tank, healer = controls.tankHealerMarks, controls.tankMarker, controls.healerMarker

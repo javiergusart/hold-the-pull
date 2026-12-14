@@ -28,7 +28,7 @@ local enUS = {
     longMessageHint = "Your full text stays in Settings, but only the part below fits in chat.",
     preview = "Preview Banner",
     previewButton = "Test",
-    previewTooltip = "Show a sample banner only on your screen. It uses your own banner sound setting.",
+    previewTooltip = "Show a sample banner only on your screen. It plays a sound if Play Sound for My Banner is on.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group.\nRestore with Bring Back Hidden Icons in Settings.",
@@ -108,9 +108,11 @@ enUS.sections = {
             "Send your break banner to group members who use Hold the Pull."
                 .. " Inside an instance, your instance group gets it if you have one." },
         { "showOwnBanner", true, "Show My Own Banner",
-            "Show your own banner when you send it to a regular party. Hiding it also mutes it for you." },
+            "Show your own break banner when you announce a break in a regular party."
+                .. " Turn this off to hide it and mute its sound for you." },
         { "ownBannerSound", true, "Play Sound for My Banner",
-            "Play a sound for your own banner and the preview." },
+            "Play a sound for your own banner and the preview."
+                .. " You can still hear the preview when your banner is hidden." },
         { "showBanners", true, "Show Others' Banners",
             "Show break banners from other group members who use Hold the Pull." },
         { "otherBannerSound", true, "Play Sound for Others' Banners",

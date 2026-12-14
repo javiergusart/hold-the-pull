@@ -188,14 +188,13 @@ local function linkControls(rows)
         end)
         row:AddEvaluateStateCVar(registered.enabled:GetVariable())
     end
-    local function link(parent, keys, grandparent)
+    local function link(parent, keys)
         local function enabled()
-            return registered[parent]:GetValue() and (not grandparent or registered[grandparent]:GetValue())
+            return registered[parent]:GetValue()
         end
         for _, key in ipairs(keys) do
             rows[key]:SetParentInitializer(rows[parent], enabled)
             requireAlerts(rows[key])
-            if grandparent then rows[key]:AddEvaluateStateCVar(registered[grandparent]:GetVariable()) end
         end
     end
 
@@ -215,7 +214,7 @@ local function linkControls(rows)
     link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld" })
     requireAlerts(rows.showOwnBanner, function() return registered.sendBanner:GetValue() end)
     rows.showOwnBanner:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
-    link("showOwnBanner", { "ownBannerSound" }, "sendBanner")
+    rows.ownBannerSound:SetParentInitializer(rows.showOwnBanner)
     link("showBanners", { "otherBannerSound" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids", "restoreMarks" })
