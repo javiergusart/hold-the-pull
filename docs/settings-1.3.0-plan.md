@@ -26,11 +26,11 @@ These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
 
 | Feature | Existing input and reader |
 | --- | --- |
-| General | Saved preferences and minimap position in `Settings.lua:8-72`, click actions in `Minimap.lua:10-21`, version and world entry in `WhatsNew.lua` and `HoldThePull.lua:50-88`. |
+| General | Saved preferences and minimap position in `Settings.lua:10-104`, click actions in `Minimap.lua:10-21`, version and world entry in `WhatsNew.lua` and `HoldThePull.lua:50-88`. |
 | Locations and audiences | Instance type, party and raid membership, home and instance group routes in `Channels.lua:3-73`. Use the same location reading for each feature. |
-| Breaks | Player food and drink observations in `Auras.lua:56-169`, movement, combat, death and break history in `Runtime.lua:675-700,795-825,1028-1165`. Chat restrictions and delivery in `Comms.lua:72-84,179-210,273-294`. |
-| Mana | Named mana error and combat events in `Runtime.lua:1963-2010`, class and spell usability in `Power.lua:4-34`, spellbook choices in `SpellBook.lua`, death and pending send checks in `Comms.lua:86-120`. |
-| Banners | Same meal and group inputs, addon permissions and send results in `Comms.lua:122-141`, sender and break ID checks in `Comms.lua:446-501`. Player name, warning display and sound in `Access.lua:16-20` and `Banner.lua:10-81`. |
+| Breaks | Player food and drink observations in `Auras.lua:56-169`, movement, combat, death and break history in `Runtime.lua:675-700,795-825,1028-1165`. Chat restrictions and delivery in `Comms.lua:72-84,165-170,204-244,307-338`. |
+| Mana | Named mana error and combat events in `Runtime.lua:1963-2010`, class and spell usability in `Power.lua:4-34`, spellbook choices in `SpellBook.lua`, death and pending send checks in `Comms.lua:114-163`. |
+| Banners | Same meal and group inputs, addon permissions and send results in `Comms.lua:93-112`, sender and break ID checks in `Comms.lua:497-568`. Player name, warning display and sound in `Channels.lua:347-369`, `Banner.lua:66-92` and `Settings.lua:10-26`. |
 | Thanks | Existing helpful buff, caster, duration and cooldown checks in `ThankBuffers.lua:81-89,113-180,245-297,322-465`. |
 | Markers | Visible group frames, assigned roles, group membership, hide history and combat state in `PartyMarks.lua:10-175`. Use the same secure click and display-only raid icons. |
 | Editors and reset | Existing Settings values and callbacks in `Settings.lua:103-177`, pending drafts and per-line reset in `SettingsMessage.lua:42-166`, combat check in `Access.lua:6-9`. |
@@ -57,21 +57,21 @@ These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
 
 ## Walkthrough matrix
 
-WORKS records an earlier simulator result. CHECK marks updated cases to run with the new controls. A send attempt cannot prove what another player saw. File references are under `HoldThePull/`.
+WORKS means the simulator checked the addon's choices. A send attempt cannot prove what another player saw. File references are under `HoldThePull/`.
 
 Use the player's location for each feature's **Works In** switch, even in an outdoor raid. An unchecked location or disabled feature stops its new alerts. Chat below requires Breaks, an allowed group channel and permission to send. Turning off Breaks leaves Banners available. If the game blocks outgoing chat, your own banner can still appear. Thanks and markers ignore both chat and banner choices.
 
 | Situation | Solo | Party or raid | Fight and switch checks | Result and evidence |
 | --- | --- | --- | --- | --- |
-| Start | Quiet | Post the break line when meal chat is on. Show or share Hold the pull separately. | Check for a recognized meal between fights. | CHECK · `Runtime.lua`, `Comms.lua` |
-| Done | Quiet | Finish an announced chat break for the same group. Check Done banners separately. | Check for a confirmed end or movement. Hidden food or a timer alone is insufficient. | CHECK · `Runtime.lua`, `Comms.lua` |
-| Interrupted | Quiet | One chat attempt for a break announced in chat. Show and share Interrupted independently. | Skip blocked chat. Retry sharing when allowed. | CHECK · `Runtime.lua`, `Comms.lua` |
-| Out of mana | Quiet | Check chat and banners separately for a living mana user. A selected spell must also be unaffordable. | In or out of combat. Recheck the mana message when chat reopens. Death cancels it. | CHECK · `Power.lua`, `Comms.lua` |
-| Banners | Preview only | Check all four types for local display, sharing, incoming display and sound. | Ordinary combat allows send, receive and display. A send block only delays sharing. Preview waits for combat to end. | CHECK · `Banner.lua`, `Comms.lua`, `Access.lua` |
+| Start | Quiet | Post the break line when meal chat is on. Show or share Hold the pull separately. | Check for a recognized meal between fights. | WORKS · `Runtime.lua`, `Comms.lua` |
+| Done | Quiet | Finish an announced chat break for the same group. Check Done banners separately. | Check for a confirmed end or movement. Hidden food or a timer alone is insufficient. | WORKS · `Runtime.lua`, `Comms.lua` |
+| Interrupted | Quiet | One chat attempt for a break announced in chat. Show and share Interrupted independently. | Skip blocked chat. Retry sharing when allowed. | WORKS · `Runtime.lua`, `Comms.lua` |
+| Out of mana | Quiet | Check chat and banners separately for a living mana user. A selected spell must also be unaffordable. | In or out of combat. Recheck the mana message when chat reopens. Death cancels it. | WORKS · `Power.lua`, `Comms.lua` |
+| Banners | Preview only | Check all four types for local display, sharing, incoming display and sound. | Ordinary combat allows send, receive and display. A send block only delays sharing. Preview waits for combat to end. | WORKS · `Banner.lua`, `Comms.lua`, `Access.lua` |
 | Markers | None | Party clicks request marks for assigned roles. Raid icons only show roles. | Existing party buttons accept left-clicks in combat. Show, hide and move icons outside combat. | WORKS · `PartyMarks.lua:26–69,101–179` |
 | Thank Buffers | Eligible | Same as solo. Try to thank an identifiable player for a new qualifying buff. | After combat check surviving buffs. Allow five minutes between attempts per player. | WORKS · `ThankBuffers.lua:245–298,330–372,426–487` |
-| What's New | Same as grouped | No chat, banner or location switch needed. | Automatic notes wait for the open world, visible interface, closed menus and no combat. Manual notes work in fights. | WORKS · `WhatsNew.lua:262–345` |
-| Reset | Same as grouped | Restore defaults, clear old mutes and resume. Keep position, update history and cooldowns. | Outside combat only, regardless of chat, banners or location. | CHECK · `Settings.lua`, `Runtime.lua` |
-| Upgrade | Same as grouped | Combine meal chat choices and keep old mutes as described above. | Load preferences regardless of combat, location, chat or banners. | CHECK · `Settings.lua` |
+| What's New | Same as grouped | No chat, banner or location switch needed. | Automatic notes wait for the open world, visible interface, closed menus and no combat. Manual notes work in fights. | WORKS · `WhatsNew.lua:273–358` |
+| Reset | Same as grouped | Restore defaults, clear old mutes and resume. Keep position, update history and cooldowns. | Outside combat only, regardless of chat, banners or location. | WORKS · `Settings.lua`, `Runtime.lua` |
+| Upgrade | Same as grouped | Combine meal chat choices and keep old mutes as described above. | Load preferences regardless of combat, location, chat or banners. | WORKS · `Settings.lua` |
 
 **NOT CONFIRMED** in the simulator are actual delivery, which individual buffs stay readable, who receives a thank, and which mark requests the game accepts. See the [live checks](../README.md#unconfirmed-in-wow-forever).
