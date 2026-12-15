@@ -1,6 +1,7 @@
 local _, addon = ...
 local L = addon.strings.enUS
 local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
+local markerZones = { dungeons = "markDungeons", raids = "markRaids", openWorld = "markOpenWorld" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local buttons, clicked = {}, {}
 local hidden, hideAll = {}, false
@@ -40,9 +41,13 @@ local function updateRaidIcon(member)
     icon:Show()
 end
 
-local function syncRaid()
+local function markersEnabled()
     local db = HoldThePullDB
-    local enabled = db.enabled and db.tankHealerMarks and db.showMarksInRaids
+    return db.enabled and db.tankHealerMarks and db[markerZones[addon.channels.zone()]]
+end
+
+local function syncRaid()
+    local enabled = markersEnabled()
     if not enabled and not raidLayer then return end
     if addon.access.inCombat() then return end
     local raid = CompactRaidFrameContainer
@@ -114,7 +119,7 @@ end
 
 function sync()
     local db = HoldThePullDB
-    local enabled = db.enabled and db.tankHealerMarks
+    local enabled = markersEnabled()
     if not enabled and not watching then return end
     if addon.access.inCombat() then return end
     local party = CompactPartyFrame

@@ -1,6 +1,7 @@
 local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
+local bannerZones = { dungeons = "bannerDungeons", raids = "bannerRaids", openWorld = "bannerOpenWorld" }
 local chatSettings = { PARTY = "partyChat", RAID = "raidChat" }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
@@ -14,8 +15,12 @@ local function zone()
     end
 end
 
-local function zoneEnabled(zoneKey)
-    return zoneKey and HoldThePullDB[zoneKey]
+local function breaksEnabled(zoneKey)
+    return HoldThePullDB.breaksEnabled and HoldThePullDB[zoneKey]
+end
+
+local function bannersEnabled(zoneKey)
+    return HoldThePullDB.bannersEnabled and HoldThePullDB[bannerZones[zoneKey]]
 end
 
 local function readableBoolean(value)
@@ -317,7 +322,8 @@ local function textEnabled(channel)
         if raid == nil then return end
         channel = raid and "RAID" or "PARTY"
     end
-    return HoldThePullDB[chatSettings[channel]]
+    local key = chatSettings[channel]
+    return key and HoldThePullDB[key] ~= false
 end
 
 local space, hyphen = string.byte(" "), string.byte("-")
@@ -480,7 +486,8 @@ local function rosterMember(key, channel)
     if not unresolved then return false end
 end
 
-addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, bannerRoute = bannerRoute,
+addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
+    route = route, bannerRoute = bannerRoute,
     textEnabled = textEnabled,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,

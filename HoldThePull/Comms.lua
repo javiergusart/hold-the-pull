@@ -93,8 +93,9 @@ end
 local function sendMana(combat, pending)
     if UnitIsDeadOrGhost("player") then return end
     local channel = group.route()
-    if not channel or channel == "LOCAL" or not group.textEnabled(channel)
-        or not HoldThePullDB[manaZones[group.zone()]] then return end
+    local zone = group.zone()
+    if not group.breaksEnabled(zone) or HoldThePullDB[manaZones[zone]] == false
+        or not channel or channel == "LOCAL" or not group.textEnabled(channel) then return end
     local spell = addon.power.shortSpell()
     if not spell then return end
     if pending and (channel ~= pending.channel or channelGroup(channel) ~= pending.audience
@@ -134,9 +135,10 @@ local function sendMarker(channel, payload, recheck)
     return result == Enum.SendAddonMessageResult.Success, result
 end
 
-local function holdOutputs(channel, markerAttempted)
-    local text = group.textEnabled(channel) and channel
-    local banner = HoldThePullDB.sendBanner and not markerAttempted and group.bannerRoute()
+local function holdOutputs(channel, markerAttempted, zone)
+    local text = group.breaksEnabled(zone) and group.textEnabled(channel) and channel
+    local banner = group.bannersEnabled(zone) and HoldThePullDB.sendBanner
+        and not markerAttempted and group.bannerRoute()
     if banner and not markerAllowed(banner) then banner = nil end
     return text, banner
 end
@@ -177,13 +179,14 @@ local function recordMarker(delivery, route, id, audience, text)
 end
 
 local function hold(channel, markerAttempted)
-    local text, banner = holdOutputs(channel, markerAttempted)
+    local zone = group.zone()
+    local text, banner = holdOutputs(channel, markerAttempted, zone)
     if not text and not banner then return end
     local message = strings.chatHold()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
-    local delivery = { route = channel, home = home }
+    local delivery = { route = channel, home = home, bannerOnly = not group.breaksEnabled(zone) or nil }
     local result
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
@@ -222,7 +225,8 @@ local function retryHold(delivery, active)
 end
 
 local function pairedMarkerRoute(delivery, channel)
-    if not delivery.marker or (not delivery.interrupted and not HoldThePullDB.sendBanner) then return false end
+    if not delivery.marker or (not delivery.interrupted
+        and not (HoldThePullDB.sendBanner and group.bannersEnabled(group.zone()))) then return false end
     local route = delivery.markerRoute or delivery.route
     if route ~= "INSTANCE_CHAT" then
         if route == channel and group.homeRosterRoute() == route then return route end
@@ -273,14 +277,14 @@ end
 local function done(delivery, channel, recheck, interruptChat)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     if not restrictionAllows("InChatMessagingLockdown") then return end
+    local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.textEnabled(channel)
     if delivery.interrupted then
-        if interruptChat and group.textEnabled(channel) then
+        if interruptChat and text then
             pcall(C_ChatInfo.SendChatMessage, HoldThePullDB.interruptedMessage, channel)
         end
         if delivery.markerRoute or not delivery.marker then return true end
         return clearInterrupted(delivery, channel)
     end
-    local text = group.textEnabled(channel)
     local marker = delivery.marker
     local needsMarker = not text or (marker and holdHasFinishText(marker))
     local markerRoute = needsMarker and not delivery.markerRoute and pairedMarkerRoute(delivery, channel)
@@ -298,7 +302,7 @@ local function recipientBannersEnabled()
     local db = HoldThePullDB
     if not db.enabled or not db.showBanners then return false end
     local zone, readable = group.zone()
-    if readable then return group.zoneEnabled(zone) == true end
+    if readable then return group.bannersEnabled(zone) == true end
 end
 
 -- SavedVariables are account-wide. Bind receipts to the viewer without storing names.

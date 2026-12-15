@@ -1026,7 +1026,7 @@ local function observe(event, update)
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
     local now, combat = GetTime(), playerCombat()
     local zone, zoneReadable = channels.zone()
-    local zoneEnabled = channels.zoneEnabled(zone)
+    local zoneEnabled = channels.breaksEnabled(zone) or channels.bannersEnabled(zone)
     if state and state.phase == "watching" and not state.watchWindow and channel and not boundary then
         if not state.route then state.route, unchangedRoster = channel, false end
         state = state.route == channel and state or nil
@@ -1260,7 +1260,7 @@ announce = function(candidate, channel, zone, now)
             local active = state == candidate and sameHold and channels.route() == channel
                 and not (saved or leaving or loading or candidate.signalEnd or candidate.endConfirmed
                     or candidate.mealEnded or delivery.interrupted or unsafe(playerCombat()))
-                and db.enabled and currentZone == zone and channels.zoneEnabled(zone) and observation.live
+                and db.enabled and currentZone == zone and channels.bannersEnabled(zone) and observation.live
             if comms.retryHold(delivery, active) then
                 if delivery.retryOnly then
                     commitHold(candidate, delivery, zone, GetTime())
@@ -1723,10 +1723,10 @@ local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
     local delivery = { route = route, marker = resume.marker, tracked = tracked }
+    delivery.bannerOnly = savedFlag(resume.bannerOnly)
     if not isSecret(resume.markerRoute) and resume.markerRoute == "INSTANCE_CHAT" and routes[route]
         and route ~= "INSTANCE_CHAT" then
         delivery.markerRoute = resume.markerRoute
-        delivery.bannerOnly = savedFlag(resume.bannerOnly)
         delivery.homeDone = delivery.marker and savedFlag(resume.homeDone)
     end
     if (delivery.markerRoute or route) == "INSTANCE_CHAT" and channels.validHomeID(resume.markerInstance) then
@@ -2016,6 +2016,11 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
+        if setting == "reset" then
+            comms.cancelPendingMana()
+            thankBuffers.onEvent("SETTINGS")
+            return
+        end
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
             thankBuffers.onEvent("SETTINGS")
         end
