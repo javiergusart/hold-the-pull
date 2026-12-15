@@ -17,7 +17,8 @@ All three start on. Done and Interrupted only post for breaks you announced in c
 If your class uses mana, turn on **Announce When Out of Mana** under **Breaks**. Your group gets a chat message when a spell fails for lack of mana. The **Out of mana** banner works even with this message off.
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
-- Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. Your choice applies to chat and banners. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
+- Turn on **Announce When Out of Mana** to choose a **Mana Check Spell**. You'll get an alert only if you also lack mana for that spell. The choice still applies to banners if you turn chat back off.
+- **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. **Previous spell unavailable** means this character can't use the saved spell or rank. Learn it, pick another spell or choose **Any Spell** to get alerts.
 - After a mana alert, you won't send another until you drink or start a new fight. You won't send one while dead or a ghost. Dying cancels a waiting alert.
 - Mana chat starts off and uses **Works In** under **Breaks**. If you had mana chat on, each place you muted stays muted until you change that location. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana mutes.
@@ -37,7 +38,7 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 | Interrupted | A fight cuts your break short. | Elowen's break was interrupted, back in the fight. |
 | Out of mana | A spell fails because you lack mana. | Elowen is out of mana. |
 
-**Enable Banners** works in a party or raid, even with group chat off. It has its own **Works In** settings. Choose which of the four banners you want under each switch. All start on.
+**Enable Banners** works only in a party or raid, even with group chat off. It has its own **Works In** settings. Choose which of the four banners you want under each switch. All start on.
 
 - **See my own banners** shows your alerts on your screen, even if you share nothing.
 - **Share my banners with my group** sends your alerts to other players with Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.

@@ -1,22 +1,24 @@
 # Hold the Pull settings plan
 
-Starting point `4135d2e`. Keep one scrolling Settings category and the current slash and minimap entry points. The gallery shows features turned on so you can see them. Fresh installs still start with mana alerts, thanks and markers off.
+Starting point `4135d2e`. Keep one scrolling Settings category and the current slash and minimap entry points. The gallery shows features turned on so you can see them. Fresh installs still start with mana chat, thanks and markers off.
 
 ## Page and saved choices
 
 | Area | Change |
 | --- | --- |
 | General | Put Show What's New, Show Minimap Button and Show in Addon Compartment first. Keep the existing quick pause and resume through right-click and `/htp toggle`. Remove the master checkbox. |
-| Breaks | Replace the channel switches and separate mana locations with Enable Breaks and Works In. Follow Drinking and Eating with their shared line, Done and Interrupted with their own lines, then Out of Mana, its line and Mana Check Spell. Keep the fixed opening, editable suffix, individual resets, editor anchors and spell choice. |
-| Banners | Add Enable Banners and Works In. Put Show My Own Banner with Play Sound before Send My Banner to Group, then Show Others' Banners with Play Sound. Finish with one Preview Banner button. |
+| Breaks | Use Enable Breaks and Works In for group chat. Announce When Eating or Drinking has one Break Chat Line. Follow it with Done, Interrupted and Out of Mana, each with its own line. Keep Mana Check Spell, the fixed opening, editable suffix, individual resets and editor anchors. |
+| Banners | Keep Enable Banners and Works In. Give See my own banners, Share my banners with my group and See my group's banners four choices each. Follow them with Banner sounds and Preview Banner. |
 | Extras | Give Thank Buffers and Tank & Healer Markers their own enable switch followed by Works In. Align the icon dropdowns close to Tank Marker and Healer Marker. Rename the keep and restore controls to Always Show Markers on Frames and Bring Back Hidden Markers on Frames with Show. |
 | Bottom | Separate Reset Hold the Pull to Default Settings from the features. Reset registered values, custom lines, pending edits, spell and old overrides outside combat. Keep the minimap position, update history and cooldowns. |
 
-Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Either start switch enables the shared editor. Each Play Sound follows its own display switch. Keep access and manual preview available even while paused. Preview uses the saved sound for your own banner.
+Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Each chat switch enables its own editor. Each banner switch has Hold the pull, Done, Interrupted and Out of mana, all on by default. Under Banner sounds only Hold the pull starts on. Each sound covers your banners and your group's. Keep access and manual preview available even while paused. Preview uses the Hold the pull sound setting.
 
 Use the existing account table. Keep explicit false values, the old pause state, marker choices, message edits, sound choices and earlier upgrade conversions. New Breaks and Banners switches default on. Copy the old shared locations to Banners before changing Breaks. Keep the thanks locations. All four location lists default to all on. Carry the old raid marker choice to Markers Raids. Default Tank Marker to Square and Healer Marker to Triangle.
 
-An audience and a location can differ. Keep muted chat channels until Enable Breaks or any Breaks location changes. Keep old mana exclusions if mana alerts were enabled. A location change clears its mana exclusion. Changing Enable Breaks or Announce When Out of Mana clears all mana exclusions. Reset clears both kinds of mute. Fresh profiles use the new controls alone. Retain the saved local display preference independently of sending. Do not add another set of visible switches.
+When `meals` is missing, turn it on if either old meal switch was on. Count a saved mana cutoff of 0% as drinking off before combining them. Keep the old Hold the pull sound choice. If only your own or your group's banners were muted, keep that mute until the sound setting changes or you reset.
+
+Keep muted chat channels until Enable Breaks or any Breaks location changes. Keep old mana chat exclusions if mana chat was enabled. A location change clears its mana exclusion. Changing Enable Breaks or Announce When Out of Mana clears all mana exclusions. Reset clears both kinds of chat mute. Keep banner settings independent of chat.
 
 ## What the addon reads
 
@@ -39,38 +41,37 @@ These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
 | --- | --- |
 | Dungeon, raid instance or open world | Check Dungeons, Raids or Open World respectively for each enabled feature. A disabled feature or unchecked location stops that feature. Unsupported locations start nothing. |
 | Breaks and Banners both off here | No new break chat, mana alert or automatic banner. Thanks and markers still use their own choices. |
-| Breaks only | An enabled meal sends its edited start line to the current party, raid or instance group when chat is allowed. No automatic banner. |
-| Banners only | Keep using the saved Drinking and Eating choices. If Announce When Done is on, a group that received only a banner can get a silent finish banner. No group text. Apply the three banner switches below. |
-| Both on | Combine the allowed outputs once. A disabled meal type starts neither chat nor a banner. A banner alone must never create finish chat. |
-| Announced break ends or combat starts | Done posts the edited line when the meal ends or you move away outside combat if enabled. Interrupted posts once at combat entry if enabled and allowed, with no later replay. Keep existing audience and cleanup checks. |
-| Mana alerts on in an allowed Breaks location | A living mana user gets one alert on a mana error. Any Spell accepts the error alone. A selected spell must also lack power. Recheck a blocked alert for the same group and spell after combat. Death cancels it. Drinking or another fight rearms it. |
-| Own off, Send off | No outgoing banner or local display of your own break. Others' banners follow their own switch. |
-| Own on, Send off | Show the player's banner locally without needing chat or an addon send. |
-| Own off, Send on | Send the group banner when allowed, without displaying your own. Breaks controls chat separately. |
-| Own on, Send on | Show once locally and send independently. Keep automatic breaks grouped. |
-| Others on or off | Show eligible incoming group banners only when on, independently of Own and Send. Each sound affects only its corresponding display. |
-| Preview | Show a local sample using Play Sound under Show My Own Banner, even when automatic banners are off. Send no chat or packet. |
+| Breaks only | Announce When Eating or Drinking sends the edited start line to the current party, raid or instance group when chat is allowed. No automatic banner. |
+| Banners only | See, share and receive the selected banner types without sending group chat. Each viewer's surname setting applies. Banners add no realm name. |
+| Both on | Check each chat and banner choice separately. A banner alone never starts finish chat. |
+| Announced break ends or combat starts | Done posts when the meal ends or you move away between fights. Interrupted posts once at combat entry. Both need a break announced in chat and the matching chat switch. Skip blocked Interrupted chat. |
+| A spell fails for lack of mana | Check the saved Mana Check Spell for both chat and banners. Any Spell accepts the mana error alone. A selected spell must also lack power. Recheck blocked mana chat for the same group and spell after combat. Death cancels it. Drinking or another fight allows another alert. |
+| See my own banners | Show selected types right away, even in combat or with sharing off. |
+| Share my banners with my group | Send selected types to group members with Hold the Pull, even if you hide your own banners. |
+| See my group's banners | Show selected types from other group members, even in ordinary fights. |
+| Forever blocks sending | Plan for this during dungeon and raid boss fights. Check the Chat restriction and lockdown result 11. Retry sharing when `ADDON_RESTRICTION_STATE_CHANGED` reports that Chat is inactive, even in combat. |
+| Preview | Show a local sample with the Hold the pull sound setting, even solo or with automatic banners off. Send nothing to the group. Wait until combat ends. |
 | Thanks on here | Try the existing targeted thank emote for a new eligible buff, even solo. Skip existing and excluded buffs. |
 | Markers on here | Show assigned tank and healer icons on supported frames. Party clicks request marks, raid icons only display. Keep or hide after a click according to the switch. Show restores hidden icons. Frame changes wait for combat to end. |
 | Reset | Outside combat, resume the addon and restore the fresh-install switches, locations, messages, Any Spell and both marker choices. Keep the minimap position. Refresh the controls without announcing a meal. |
 
 ## Walkthrough matrix
 
-WORKS means the addon made the expected choice in the simulator. A send attempt cannot prove what another player saw. File references are under `HoldThePull/`.
+WORKS records an earlier simulator result. CHECK marks updated cases to run with the new controls. A send attempt cannot prove what another player saw. File references are under `HoldThePull/`.
 
 Use the player's location for each feature's **Works In** switch, even in an outdoor raid. An unchecked location or disabled feature stops its new alerts. Chat below requires Breaks, an allowed group channel and permission to send. Turning off Breaks leaves Banners available. If the game blocks outgoing chat, your own banner can still appear. Thanks and markers ignore both chat and banner choices.
 
 | Situation | Solo | Party or raid | Fight and switch checks | Result and evidence |
 | --- | --- | --- | --- | --- |
-| Start | Quiet | Post the break line with chat on. Show or send banners separately. | Outside combat, check for a recognized, selected food or drink. Both outputs off means silence. | WORKS · `Runtime.lua:1124–1165,1231–1245`, `Comms.lua:178–207` |
-| Done | Quiet | With Done on, finish an announced break for the same group. A banner alone never starts chat. | Outside combat, check for a confirmed end or movement. Hidden food or a timer alone is insufficient. | WORKS · `Runtime.lua:104–109,797–867`, `Comms.lua:274–295` |
-| Interrupted | Quiet | One chat attempt for a break announced in chat. A matching banner can clear silently. | Check Interrupted and chat at combat entry. Skip blocked text permanently. | WORKS · `Runtime.lua:797–808`, `Comms.lua:274–284` |
-| Out of Mana | Quiet | Chat only for a living mana user with the alert on and a mana error. A selected spell must also be unaffordable. | In or out of combat. Recheck a blocked combat alert for the same group and spell afterward. Death cancels it. | WORKS · `Power.lua:13–23`, `Comms.lua:93–121` |
-| Banners | Preview only | Choose local display, group send and incoming display independently. Each start sound follows its display. | Skip incoming starts in combat. A matching silent finish can wait. Preview waits too and works even when paused. | WORKS · `Comms.lua:397–419,447–504`, `Access.lua:16–49` |
+| Start | Quiet | Post the break line when meal chat is on. Show or share Hold the pull separately. | Check for a recognized meal between fights. | CHECK · `Runtime.lua`, `Comms.lua` |
+| Done | Quiet | Finish an announced chat break for the same group. Check Done banners separately. | Check for a confirmed end or movement. Hidden food or a timer alone is insufficient. | CHECK · `Runtime.lua`, `Comms.lua` |
+| Interrupted | Quiet | One chat attempt for a break announced in chat. Show and share Interrupted independently. | Skip blocked chat. Retry sharing when allowed. | CHECK · `Runtime.lua`, `Comms.lua` |
+| Out of mana | Quiet | Check chat and banners separately for a living mana user. A selected spell must also be unaffordable. | In or out of combat. Recheck blocked mana chat after combat. Death cancels it. | CHECK · `Power.lua`, `Comms.lua` |
+| Banners | Preview only | Check all four types for local display, sharing, incoming display and sound. | Ordinary combat allows send, receive and display. A send block only delays sharing. Preview waits for combat to end. | CHECK · `Banner.lua`, `Comms.lua`, `Access.lua` |
 | Markers | None | Party clicks request marks for assigned roles. Raid icons only show roles. | Existing party buttons accept left-clicks in combat. Show, hide and move icons outside combat. | WORKS · `PartyMarks.lua:26–69,101–179` |
 | Thank Buffers | Eligible | Same as solo. Try to thank an identifiable player for a new qualifying buff. | After combat check surviving buffs. Allow five minutes between attempts per player. | WORKS · `ThankBuffers.lua:245–298,330–372,426–487` |
 | What's New | Same as grouped | No chat, banner or location switch needed. | Automatic notes wait for the open world, visible interface, closed menus and no combat. Manual notes work in fights. | WORKS · `WhatsNew.lua:262–345` |
-| Reset | Same as grouped | Restore all settings and resume, keeping position, update history and cooldowns. | Outside combat only, regardless of chat, banners or location. | WORKS · `Settings.lua:130–145`, `Runtime.lua:2016–2023` |
-| Upgrade | Same as grouped | Keep saved choices and mutes as described above. | Load preferences regardless of combat, location, chat or banners. | WORKS · `Settings.lua:10–98` |
+| Reset | Same as grouped | Restore defaults, clear old mutes and resume. Keep position, update history and cooldowns. | Outside combat only, regardless of chat, banners or location. | CHECK · `Settings.lua`, `Runtime.lua` |
+| Upgrade | Same as grouped | Combine meal chat choices and keep old mutes as described above. | Load preferences regardless of combat, location, chat or banners. | CHECK · `Settings.lua` |
 
 **NOT CONFIRMED** in the simulator are actual delivery, which individual buffs stay readable, who receives a thank, and which mark requests the game accepts. See the [live checks](../README.md#unconfirmed-in-wow-forever).

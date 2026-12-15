@@ -33,7 +33,8 @@ All three start on. Done and Interrupted only post for breaks you announced in c
 If your class uses mana, turn on **Announce When Out of Mana** under **Breaks**. Your group gets a chat message when a spell fails for lack of mana. The **Out of mana** banner works even with this message off.
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
-- Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. Your choice applies to chat and banners. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
+- Turn on **Announce When Out of Mana** to choose a **Mana Check Spell**. You'll get an alert only if you also lack mana for that spell. The choice still applies to banners if you turn chat back off.
+- **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. **Previous spell unavailable** means this character can't use the saved spell or rank. Learn it, pick another spell or choose **Any Spell** to get alerts.
 - After a mana alert, you won't send another until you drink or start a new fight. You won't send one while dead or a ghost. Dying cancels a waiting alert.
 - Mana chat starts off and uses **Works In** under **Breaks**. If you had mana chat on, each place you muted stays muted until you change that location. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana mutes.
@@ -53,7 +54,7 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 | Interrupted | A fight cuts your break short. | Elowen's break was interrupted, back in the fight. |
 | Out of mana | A spell fails because you lack mana. | Elowen is out of mana. |
 
-**Enable Banners** works in a party or raid, even with group chat off. It has its own **Works In** settings. Choose which of the four banners you want under each switch. All start on.
+**Enable Banners** works only in a party or raid, even with group chat off. It has its own **Works In** settings. Choose which of the four banners you want under each switch. All start on.
 
 - **See my own banners** shows your alerts on your screen, even if you share nothing.
 - **Share my banners with my group** sends your alerts to other players with Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
@@ -113,30 +114,43 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 | General | **Show What's New** | On | After an update, show the notes in the open world, between fights and with menus closed. Type /htp whatsnew to read them any time. Turning this off skips the current update. |
 | General | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | General | **Show in Addon Compartment** | On | List Hold the Pull in the numbered menu beside the minimap. Reload the game interface to hide it after turning this off. |
-| Breaks | **Enable Breaks** | On | Send break and mana messages to your group's chat where you choose below. When this is off, banners still use your Drinking, Eating and Done choices. |
+| Breaks | **Enable Breaks** | On | Send break and mana messages in group chat. Everyone in your party or raid can read them, even without Hold the Pull. Banners have their own settings. |
 | Breaks / Works In | **Dungeons** | On | Send break and mana messages in dungeons. |
 | Breaks / Works In | **Raids** | On | Send break and mana messages in raid instances. |
 | Breaks / Works In | **Open World** | On | Send break and mana messages outside instances. |
-| Breaks | **Announce When Drinking** | On | Between fights, allow chat and banners when you start a drink the addon recognizes. |
-| Breaks | **Announce When Eating** | On | Between fights, allow chat and banners when you start eating food the addon recognizes. |
+| Breaks | **Announce When Eating or Drinking** | On | Tell your group in chat when you start eating or drinking between fights. Both use the same chat line. Banners have their own settings. |
 | Breaks | **Break Chat Line** | `Hold the pull, eating/drinking.` | Edit the words after "Hold the pull," or clear them to send "Hold the pull." |
-| Breaks | **Announce When Done** | On | Between fights, tell your group when your meal ends or you move away. If you sent only a banner, this sends a silent finish banner. |
+| Breaks | **Announce When Done** | On | If you announced a break in chat, tell your group when you finish or move away. |
 | Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
 | Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, skip the message. |
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
-| Breaks | **Announce When Out of Mana** | Off | On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight. If chat is blocked, try again after the fight with the same group. Dying cancels the alert. After a message, stay quiet until you drink or start a new fight. |
+| Breaks | **Announce When Out of Mana** | Off | On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight. If chat is blocked, try again with the same group after combat. Out of mana banners work even with this off. |
 | Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when you're out of mana. |
-| Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only if you also lack mana for it, even on a retry after combat. Highest Rank follows new ranks as you learn them. Your characters share this choice. |
-| Banners | **Enable Banners** | On | Show or send break banners between fights in a party or raid, even with break chat off. |
-| Banners / Works In | **Dungeons** | On | Use break banners in dungeons. |
-| Banners / Works In | **Raids** | On | Use break banners in raid instances. |
-| Banners / Works In | **Open World** | On | Use break banners outside instances. |
-| Banners | **Show My Own Banner** | On | Show your own break banner even when you don't send it to your group. |
-| Banners | **Play Sound** | On | Play a sound for your own banner. The preview uses this setting even when you hide your banner. |
-| Banners | **Send My Banner to Group** | On | Send your break banner to group members who use Hold the Pull. Inside an instance, send it to your instance group if you have one. |
-| Banners | **Show Others' Banners** | On | Show break banners from others in your group. Skip new breaks during a fight. |
-| Banners | **Play Sound** | On | Play a sound when another player's break starts. Finish banners are silent. |
-| Banners | **Preview Banner** | Button | Preview your banner and sound just for you, even solo. The preview waits until combat ends. |
+| Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks. Your characters share this choice for both chat and banners. |
+| Banners | **Enable Banners** | On | A banner looks like a raid warning but isn't one. Only group members with Hold the Pull can see it. Choose each banner separately, even with chat off. |
+| Banners / Works In | **Dungeons** | On | Use banners in dungeons. |
+| Banners / Works In | **Raids** | On | Use banners in raid instances. |
+| Banners / Works In | **Open World** | On | Use banners outside instances. |
+| Banners | **See my own banners** | On | In a group, see your own banners right away, even in combat or with sharing off. |
+| Banners | **Hold the pull** | On | See a banner when you start eating or drinking. |
+| Banners | **Done** | On | See a banner when your meal ends or you move away. |
+| Banners | **Interrupted** | On | See a banner when combat interrupts your break. |
+| Banners | **Out of mana** | On | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
+| Banners | **Share my banners with my group** | On | Share banners with group members who use Hold the Pull. During dungeon and raid boss fights, expect Forever to block addons from sending chat lines and banners. They may arrive right after the fight. |
+| Banners | **Hold the pull** | On | Share a banner when you start eating or drinking. |
+| Banners | **Done** | On | Share a banner when your meal ends or you move away. |
+| Banners | **Interrupted** | On | Share a banner when combat interrupts your break. |
+| Banners | **Out of mana** | On | Share a banner when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
+| Banners | **See my group's banners** | On | See the banners other players in your group share with Hold the Pull. |
+| Banners | **Hold the pull** | On | See when a group member starts eating or drinking. |
+| Banners | **Done** | On | See when a group member finishes a break or moves away. |
+| Banners | **Interrupted** | On | See when combat interrupts a group member's break. |
+| Banners | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
+| Banner sounds | **Hold the pull** | On | Play a sound for every Hold the pull banner you see, including the preview. |
+| Banner sounds | **Done** | Off | Play a sound whenever you see a Done banner. |
+| Banner sounds | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
+| Banner sounds | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
+| Banner sounds | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your Hold the pull sound setting and waits until combat ends. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
