@@ -88,7 +88,7 @@ property("rank leaves chat and banner settings unchanged in parties and raids", 
     local send = math.floor((index - 1) / 3) % 2 == 0
     local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
     local text = index <= 12
-    local w = client.new({ partyChat = text, raidChat = text, sendBanner = send }, function(world)
+    local w = client.new({ breaksEnabled = text, sendBanner = send }, function(world)
         world.group, world[rank] = route, true
     end)
     w:buffs(w:drink(random(100000)))
@@ -114,7 +114,7 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     local senderName, peerName, homeName = "Mira" .. random(999), "Lin" .. random(999), "Nox" .. random(999)
     local instanceID = "Instance-" .. random(9999)
     local function join(name, member)
-        local w = client.new({ partyChat = text, raidChat = text },
+        local w = client.new({ breaksEnabled = text },
             function(world)
                 world.zone, world.group, world.instanceCount = "party", home or "INSTANCE_CHAT", instanceCount
                 world.roster.player = { name }
@@ -148,6 +148,8 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     peer.instanceCount = instanceCount
 
     sender:buffs(sender:drink())
+    expect(sender.warnings, banner(senderName))
+    expect(sender.sounds, 8959)
     local start = check(sender.markers[1]):match("^INSTANCE_CHAT (D3:%x+:0)$")
     local id = check(start):match("^D3:(%x+):0$")
     local messages, sounds = {}, {}
@@ -197,7 +199,7 @@ property("regular party senders can hide their own banner without changing deliv
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
     local w = client.new({ sendBanner = send, showBanners = showOthers, showOwnBanner = showOwn,
-        partyChat = text }, function(world)
+        breaksEnabled = text }, function(world)
         world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
@@ -206,8 +208,8 @@ property("regular party senders can hide their own banner without changing deliv
     local attempts = client.captureSends(w, { result })
     local drink = w:drink()
     w:buffs(drink)
-    local function localOutput(shown)
-        if showOwn and shown then
+    local function localOutput()
+        if showOwn then
             expect(w.warnings, banner(name))
             expect(w.sounds, 8959)
         else
@@ -215,9 +217,8 @@ property("regular party senders can hide their own banner without changing deliv
             expect(w.sounds)
         end
     end
-    localOutput(send and (text or result == 0))
+    localOutput()
     w:advance(1)
-    local shown = send and (text or result ~= 5)
     local marker = send and check(attempts[1]):match("^PARTY (D3:%x+:0)$")
     if send then
         check(marker)
@@ -233,7 +234,7 @@ property("regular party senders can hide their own banner without changing deliv
     end
     w:buffs(drink)
     w:event("GROUP_ROSTER_UPDATE")
-    localOutput(shown)
+    localOutput()
     w:nextFrame()
     w:event("PLAYER_STARTED_MOVING")
     if text then expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
@@ -244,7 +245,7 @@ property("regular party senders can hide their own banner without changing deliv
     else
         expect(w.markers)
     end
-    localOutput(shown)
+    localOutput()
     check(w.blockedCalls == 0)
 end)
 
@@ -269,7 +270,11 @@ for _, own in ipairs({ false, true }) do
     end
 end
 
-local zones = { { "none", "openWorld", "PARTY" }, { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" } }
+local zones = {
+    { "none", "bannerOpenWorld", "PARTY" },
+    { "party", "bannerDungeons", "PARTY" },
+    { "raid", "bannerRaids", "RAID" },
+}
 property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interval", 48, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
     local suffix = math.floor((index - 1) / 2) % 2 == 0 and ":0" or ":3600"
@@ -302,7 +307,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     w:receive("D2:b2:21", "Lin")
     record("Lin", sound)
     w:advance(10)
-    for _, gate in ipairs({ toggle, "showBanners" }) do
+    for _, gate in ipairs({ toggle, "bannersEnabled", "showBanners" }) do
         w:set(gate, false)
         w:receive("D3:c3:8", "Lin")
         w:receive("F1:c3", "Lin")
@@ -347,7 +352,7 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
             enabled = not enabled
             printed[#printed + 1] = "[HoldThePull] Hold the Pull is " .. (enabled and "on." or "off.")
         end
-        check(w.option.settings.enabled:GetValue() == enabled)
+        check(w.api.HoldThePullDB.enabled == enabled)
         check(w.option.settings.showCompartment:GetValue() == showAfterReload)
         check(#w.api.AddonCompartmentFrame.registeredAddons == 1 and icon:IsShown())
         expect(w.openedCategories, unpack(opened))
@@ -436,7 +441,7 @@ end)
 
 local function breakClient(home, homeID, count, name, other, previous)
     local w = client.new(previous and client.copySave(previous.api.HoldThePullDB) or {
-        partyChat = false, raidChat = false, showBanners = false,
+        breaksEnabled = false, showBanners = false,
     }, function(world)
         world.group = home
         world.roster.player, world.roster.party1 = { name }, { other }
@@ -487,9 +492,7 @@ local function splitBreak(random, home, result, audience, order)
         end
     end
     local function expectLocalHold()
-        if home == "PARTY" then
-            senderWarnings[#senderWarnings + 1], senderSounds[#senderSounds + 1] = warning, 8959
-        end
+        senderWarnings[#senderWarnings + 1], senderSounds[#senderSounds + 1] = warning, 8959
         expect(sender.warnings, unpack(senderWarnings))
         expect(sender.sounds, unpack(senderSounds))
     end
@@ -509,7 +512,7 @@ local function splitBreak(random, home, result, audience, order)
     enterFinder(sender, instanceID)
     enterFinder(peer, instanceID)
     deliver(homeHold, "INSTANCE_CHAT")
-    sender:set(home == "PARTY" and "partyChat" or "raidChat", true)
+    sender:set("breaksEnabled", true)
 
     local attempts = client.captureSends(sender, { result })
     local start = sender.now

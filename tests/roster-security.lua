@@ -83,7 +83,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                 w.locked = deferred
                 w:buffs(w:drink())
                 if deferred then
-                    expect(w[output])
+                    expect(w[output], expected)
                     expect(w.chat)
                     w.locked = false
                     w:event("ADDON_RESTRICTION_STATE_CHANGED")
@@ -371,8 +371,8 @@ local function queueDone(w)
     expect(w.warnings, hold)
 end
 
-local function startTaggedBreak(channel, home)
-    local sender = new({ partyChat = false, raidChat = false }, function(w)
+local function startTaggedBreak(channel, home, chatEnabled)
+    local sender = new({ breaksEnabled = chatEnabled == true }, function(w)
         w.group = channel
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
         w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, nil
@@ -508,7 +508,7 @@ test("receiver reload waits for a readable roster and still matches a sender who
 end)
 
 test("receiver reload retires a queued Done when the zone or settings block banners", function()
-    for _, gate in ipairs({ "pvp", "openWorld", "showBanners", "enabled" }) do
+    for _, gate in ipairs({ "pvp", "bannerOpenWorld", "bannersEnabled", "showBanners", "enabled" }) do
         local db, finish = savedHold("PARTY", "Party-A", true)
         local peer = new(db, function(w) w.reloading = true end)
         peer.combat = true
@@ -1039,11 +1039,13 @@ end
 
 for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
     local origin, destination = unpack(transition)
+    local startLine = origin .. " " .. client.hold
+    local interrupted = destination .. " Break interrupted, back in the fight."
     local toggled = origin == destination
     local change = toggled and "disabling group banners" or ("converting " .. origin .. " to " .. destination)
     test("interruption clears the original native Hold after " .. change, function()
         for _, chatEnabled in ipairs({ false, true }) do
-            local sender, start, id = startTaggedBreak(origin, "Party-A")
+            local sender, start, id = startTaggedBreak(origin, "Party-A", chatEnabled)
             local peer = new(nil, function(w) w.group = origin end)
             local frame = nativeWarnings(peer)
             peer:event("GROUP_JOINED", 1, "Party-A")
@@ -1062,8 +1064,6 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
                 peer:event("GROUP_ROSTER_UPDATE")
                 sender:event("GROUP_ROSTER_UPDATE")
             end
-            local chatSetting = destination == "PARTY" and "partyChat" or "raidChat"
-            sender:set(chatSetting, chatEnabled)
             if chatEnabled then sender.addonRestricted = true end
             client.setCombat(sender, true)
             client.setCombat(peer, true)
@@ -1071,7 +1071,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             sender:event("PLAYER_STARTED_MOVING")
             if chatEnabled then
                 expect(sender.markers, origin .. " " .. start)
-                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+                expect(sender.chat, startLine, interrupted)
                 sender.addonRestricted = false
                 sender:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
@@ -1101,7 +1101,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             expect(peer.printed)
             expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
             if chatEnabled then
-                expect(sender.chat, destination .. " Break interrupted, back in the fight.")
+                expect(sender.chat, startLine, interrupted)
             else
                 expect(sender.chat)
             end
