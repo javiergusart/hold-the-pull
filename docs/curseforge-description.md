@@ -80,14 +80,18 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 ### What Hold the Pull can and can't do in Forever
 
 - **Dungeons, raids and the world.** The game identifies your location. Breaks, Banners, Thank Buffers and Tank & Healer Markers each have their own **Works In** settings. All stay off in battlegrounds.
-- **Food and drink.** The addon can see your buffs between fights. Combat can hide them, so a missing buff doesn't prove your break ended.
-- **Combat.** The game reports when a fight starts. If you've announced a break and the game allows chat, your interrupted message posts once. You can still send a mana alert in the same fight.
-- **Dungeon bosses.** In tests, the game allowed party chat against ordinary enemies and blocked it during seven boss fights. When the game blocks chat, the addon skips your interrupted message and waits until after the fight to send a mana alert.
-- **Mana.** The game reports the "Not enough mana" error. Forever hides your current mana from Hold the Pull, so this version doesn't announce a mana percentage or estimate how long your drink will take. Health is hidden too, so filling either bar won't tell your group you've finished your break.
+- **Food and drink.** Between fights, Hold the Pull can tell your party or raid when you start a food or drink it recognizes. It stays quiet when you're solo.
+- **Finishing a break.** With **Announce When Done** on, your group hears when your meal ends or you move away. A buff the game hides during a fight doesn't tell the addon that your meal ended.
+- **Combat.** If a fight starts during a break you announced in chat, **Announce When Interrupted** sends one message if the game allows it. You can still send a mana alert in the same fight.
+- **Dungeon bosses.** In tests, the game allowed party chat against ordinary enemies and blocked it during seven boss fights. If the game blocks chat, Hold the Pull skips the interrupted message and saves an eligible mana alert for after the fight.
+- **Mana.** The game reports “Not enough mana” even in a fight. **Announce When Out of Mana** uses group chat only. The game hides your current mana and health, so the addon can't tell when either bar fills.
 - **After combat.** When chat reopens, **Any Spell** retries once if you're alive, still in the same group and still eligible for alerts. For a chosen spell, the game must still report too little mana.
-- **Group chat.** Group members can read chat without the addon, but the addon can't confirm delivery or predict when the game will block chat in raids or the world. To see another player's banner, you both need Hold the Pull.
-- **Tank & Healer Markers.** The addon sees assigned roles but can't read existing marks. You can left-click a party icon mid-fight. The addon waits until combat ends to show, hide or update icons. Raid icons are for display only.
-- **Thank Buffers** can identify the caster outside combat, even when you're solo. During combat, Hold the Pull waits until the fight ends, then checks buffs you still have. It skips anyone it can't identify.
+- **Group chat.** Your group can read your messages without the addon. Hold the Pull can't confirm delivery or predict when the game will block chat in raids or the open world.
+- **Banners.** You can see your own break banner in a group even with break chat off. Other players need Hold the Pull to see it. During a fight, the addon skips new break banners and waits to show a matching finish banner.
+- **Tank & Healer Markers.** Icons show assigned roles. Left-click a party icon to ask for a mark, even in a fight. The addon can't tell whether it landed. Icons update after combat. Raid icons only show roles.
+- **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. After a fight it checks the buffs you still have.
+- **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
+- **Settings.** Updates keep your saved choices, including muted chat. Outside combat, the reset at the bottom restores the defaults and resumes the addon. Your minimap button stays in place.
 
 ## What's new
 
