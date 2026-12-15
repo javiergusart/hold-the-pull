@@ -3258,6 +3258,20 @@ test("own banners appear once per grouped meal without chat or a group send", fu
     expect(solo.sounds)
 end)
 
+test("resuming during a drink does not repeat a local-only banner or its sound", function()
+    local w = new({ breaksEnabled = false, sendBanner = false })
+    w:buffs(w:drink())
+    w.api.SlashCmdList.HTP("toggle")
+    w.api.SlashCmdList.HTP("toggle")
+    w:power(75)
+    expect(w.warnings, ownBanner)
+    expect(w.sounds, 8959)
+    w:buffs()
+    w:buffs(w:food())
+    expect(w.warnings, ownBanner, ownBanner)
+    expect(w.sounds, 8959, 8959)
+end)
+
 test("others' banners still appear with both own display and sending off", function()
     local w = new({ showOwnBanner = false, sendBanner = false, breaksEnabled = false })
     w:buffs(w:drink())
@@ -4491,4 +4505,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 295)
+report("Settings and messaging scenarios", 296)

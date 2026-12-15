@@ -1144,7 +1144,7 @@ local function observe(event, update)
         else
             state.resuming = nil
         end
-    elseif state and state.phase == "watching" and boundary then
+    elseif state and state.phase == "watching" and (boundary or (interrupted and state.ownShown)) then
         stop(true)
     end
     local rearmed
