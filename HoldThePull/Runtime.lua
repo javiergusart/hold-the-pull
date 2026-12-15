@@ -105,8 +105,10 @@ local function finishEnabled(delivery, interruptChat)
     if delivery.laterHomes and delivery.laterHomes[""] and not (delivery.markerRoute and delivery.marker) then
         return false
     end
-    if delivery.interrupted then return delivery.marker ~= nil or interruptChat end
-    return HoldThePullDB.ready
+    local kind = delivery.interrupted and "Interrupted" or "Done"
+    local zone = channels.zone()
+    return interruptChat or (not delivery.interrupted and not delivery.bannerOnly and HoldThePullDB.ready)
+        or delivery.marker or addon.banner.enabled("own", kind, zone) or addon.banner.enabled("share", kind, zone)
 end
 
 local function finishChannel(delivery, channel, zoneEnabled)
@@ -141,6 +143,11 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     end
     if not owner.endConfirmed then return end
     local recheck = not delivery.interrupted and canSendDone
+    local kind = delivery.interrupted and "Interrupted" or "Done"
+    if not delivery.ownFinished and addon.banner.enabled("own", kind, channels.zone())
+        and channel and channel ~= "LOCAL" then
+        delivery.ownFinished = addon.banner.show(kind, "player")
+    end
     if delivery.markerRoute then
         if delivery.marker and zoneEnabled then
             local sent, result = comms.finishSeparateBanner(delivery, recheck)
@@ -1343,6 +1350,7 @@ save = function(watchWindow)
         and previous.bannerOnly == bannerOnly
         and previous.home == home and previous.away == away
         and previous.interrupted == interrupted
+        and previous.ownFinished == (delivery and delivery.ownFinished)
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1368,7 +1376,7 @@ save = function(watchWindow)
 
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, home = home, away = away,
-        interrupted = interrupted,
+        interrupted = interrupted, ownFinished = delivery and delivery.ownFinished,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -1719,6 +1727,7 @@ local function restoreDelivery(resume)
         delivery.markerInstance = resume.markerInstance
     end
     delivery.interrupted = savedFlag(resume.interrupted)
+    delivery.ownFinished = savedFlag(resume.ownFinished)
     delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then
@@ -1948,7 +1957,7 @@ end
 local function onEvent(event, unit, detail)
     if event == "UI_ERROR_MESSAGE" then
         if unit == LE_GAME_ERR_OUT_OF_MANA then
-            comms.manaPress(playerCombat())
+            comms.manaPress()
         end
         return
     end
@@ -1991,7 +2000,7 @@ local function onEvent(event, unit, detail)
         if inCombat then comms.rearmMana() end
     end
     if event == "PLAYER_REGEN_ENABLED" or (event == restriction and playerCombat() == false) then
-        comms.afterCombat()
+        comms.retryMana()
     end
     refresh(event, event == "UNIT_AURA" and detail)
 end
