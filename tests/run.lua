@@ -3842,7 +3842,7 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
         function(w) w:event("LOADING_SCREEN_ENABLED") end,
     }) do
         for _, code in ipairs({ 3, 8 }) do
-            local w = new({ partyChat = false, ownDone = false })
+            local w = new({ partyChat = false, ownDone = false, shareDone = false })
             local attempts = client.captureSends(w, { code })
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink())

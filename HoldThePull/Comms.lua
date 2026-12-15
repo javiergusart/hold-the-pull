@@ -204,7 +204,8 @@ end
 local function hold(channel, markerAttempted)
     local zone = group.zone()
     local text, banner = holdOutputs(channel, markerAttempted, zone)
-    if not channel or (markerAttempted and pendingRetry) then return end
+    if not channel then return end
+    if not prefixRegistered then banner = nil end
     local track = addon.banner.enabled("own", "Done", zone) or addon.banner.enabled("own", "Interrupted", zone)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
@@ -233,7 +234,7 @@ local function hold(channel, markerAttempted)
                 if sent == nil then
                     delivery.waitForChat = true
                 else
-                    delivery.retry, delivery.retryOnly = true, not text or nil
+                    delivery.retry, delivery.retryOnly = true, not (text or track) or nil
                 end
             end
         end
@@ -246,6 +247,7 @@ local function retryHold(delivery, active)
     delivery.retry = nil
     local retry = pendingRetry
     if not retry or retry.delivery ~= delivery then return end
+    if delivery.waitForChat and not restrictionAllows("InChatMessagingLockdown") then return end
     pendingRetry = nil
     if not active or not addon.banner.enabled("share", "Hold", group.zone())
         or not restrictionAllows("InChatMessagingLockdown") or not sameRetryAudience(retry) then return end
