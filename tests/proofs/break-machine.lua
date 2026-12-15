@@ -35,7 +35,7 @@ local function step(s, action)
 end
 
 local function start()
-    local w = client.new({ sendBanner = false })
+    local w = client.new({ sendBanner = false, ownDone = false })
     w:event("GROUP_JOINED", 1, "A")
     w:buffs(w:drink(1))
     w:nextFrame()
@@ -226,9 +226,10 @@ end
 
 local function migration(row, reload, first, second)
     local label, legacy, mode, receipt, current = unpack(row, 1, 5)
+    local markerOnly = mode == "marker"
     local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
         midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
-        midDrinkBannerChannels = { PARTY = mode == "marker" }, partyChat = mode ~= "marker",
+        midDrinkBannerChannels = { PARTY = markerOnly }, partyChat = not markerOnly, shareDone = markerOnly,
         heal = " Flash Heal ", announceOutOfMana = true, food = 1, foodCounts = 2,
         minimap = { hide = true, minimapPos = 42, showInCompartment = false },
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
@@ -249,7 +250,7 @@ local function migration(row, reload, first, second)
             previous = 0
         end
         local output = not locked and pending
-        local lines = mode == "marker" and w.markers or w.chat
+        local lines = markerOnly and w.markers or w.chat
         assert(#w.chat + #w.markers == previous + (output and 1 or 0)
             and (not output or lines[#lines] == output), "B5 " .. table.concat(trace, " > "))
         if output then pending = nil end
@@ -352,7 +353,8 @@ local function receiver(elapsed, first, second)
     w:receive(packet, "Mira")
     w:receive(finish, "Mira")
     local banner = "Hold the pull, Mira is eating/drinking."
-    local expected, sounds = { banner, client.done }, 1
+    local doneBanner = "Mira is done eating/drinking, ready."
+    local expected, sounds = { banner, doneBanner }, 1
     client.expect(w.warnings, unpack(expected))
     client.expect(w.sounds, 8959)
     w:advance(elapsed)
@@ -363,7 +365,7 @@ local function receiver(elapsed, first, second)
             expected[#expected + 1], sounds = banner, sounds + 1
             eligible, armed = false, true
         elseif action == "F1" and armed then
-            expected[#expected + 1], armed = client.done, false
+            expected[#expected + 1], armed = doneBanner, false
         end
         assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == sounds,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))

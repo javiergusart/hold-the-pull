@@ -256,7 +256,7 @@ local function homes()
         end
     end
 
-    local w = new()
+    local w = new({ ownDone = false })
     w:event("GROUP_JOINED", 1, "Group-A")
     w:buffs(w:drink(1, 30))
     w.group = nil
@@ -383,9 +383,9 @@ local function raidDelivery(sendBanner)
                 check("W06", "Done chat requires a Hold line and Breaks still on", #w.chat == expected
                     and (not text or w.chat[expected] == "RAID " .. client.done))
                 check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
-                if sendBanner and not text then markers = markers + 1 end
-                check("W06", "only a banner without Done chat needs its paired finish", #w.markers == markers
-                    and (not sendBanner or text or w.markers[markers] == "RAID F1:" .. id))
+                if sendBanner then markers = markers + 1 end
+                check("W06", "a shared Hold gets its paired finish with or without Done chat", #w.markers == markers
+                    and (not sendBanner or w.markers[markers] == "RAID F1:" .. id))
                 if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
                 w:event("GROUP_ROSTER_UPDATE")
                 w:buffs()
@@ -421,9 +421,10 @@ local function markers()
             w:event("GROUP_ROSTER_UPDATE")
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:advance(5)
-            check("W07", reject .. " rejection leaves at most one Done attempt following a successful Hold",
-                #attempts == 2 and (rejectedHold or
-                    (attempts[2] == "PARTY F1:" .. id and attempts.times[2] == endedAt)))
+            check("W07", reject .. " rejection leaves one Done attempt paired only with a successful Hold",
+                (rejectedHold and #attempts == 3 and attempts[3]:match("^PARTY F2:%x+$"))
+                    or (not rejectedHold and #attempts == 2 and attempts[2] == "PARTY F1:" .. id
+                        and attempts.times[2] == endedAt))
             cases = cases + 1
         end
     end
@@ -432,6 +433,7 @@ end
 
 local function banners()
     local cases = 0
+    local doneBanner = "Mira is done eating/drinking, ready."
     for _, mode in ipairs({ "live", "combat", "disabled" }) do
         for _, textFinish in ipairs({ false, true }) do
             local w = new({ partyChat = textFinish, sendBanner = true, doneMessage = client.hold })
@@ -444,8 +446,8 @@ local function banners()
                 end
             end)
             w:buffs(w:drink(1))
-            local marker = assert(w.markers[1]:match("^PARTY (.*)$"))
-            peer:receive(marker, "Mira")
+            local marker, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
+            peer:receive(assert(marker), "Mira")
             check("W08", mode .. " visible Hold", #peer.warnings == 1 and #peer.sounds == 1 and durations[1] == 5)
             peer:advance(10)
             if mode == "combat" then
@@ -456,19 +458,20 @@ local function banners()
             end
             endBreak(w)
             local finish = assert(w.markers[2]:match("^PARTY (.*)$"))
-            check("W08", mode .. " finish marker kind", finish:sub(1, 2) == (textFinish and "C1" or "F1"))
+            check("W08", mode .. " paired finish regardless of chat",
+                finish == "F1:" .. id and #w.chat == (textFinish and 2 or 0)
+                    and (not textFinish or w.chat[2] == hold))
             peer:receive(finish, "Mira")
             peer:receive(finish, "Mira")
-            local expected = mode == "live" and not textFinish and 2 or 1
+            local expected = mode ~= "disabled" and 2 or 1
             check("W08", mode .. " finish before combat ends", #peer.warnings == expected and #peer.sounds == 1)
             peer.combat = false
             peer:event("PLAYER_REGEN_ENABLED")
             peer:event("PLAYER_REGEN_ENABLED")
             peer:set("showBanners", true)
             peer:receive(finish, "Mira")
-            expected = mode ~= "disabled" and not textFinish and 2 or 1
             check("W08", mode .. " final silent Done", #peer.warnings == expected and #peer.sounds == 1
-                and (expected == 1 or (peer.warnings[2] == client.done and durations[2] == 5)))
+                and (expected == 1 or (peer.warnings[2] == doneBanner and durations[2] == 5)))
             cases = cases + 1
         end
     end
@@ -479,7 +482,7 @@ local function holdDelivery()
     local cases = 0
     for gains = 0, 2 do
         for _, replaced in ipairs({ false, true }) do
-            local w = client.new()
+            local w = client.new({ ownDone = false })
             w.locked = replaced or gains > 0
             w:buffs(w:drink(1, 20))
             local localHolds = replaced and 2 or 1

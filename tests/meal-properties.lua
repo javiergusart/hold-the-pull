@@ -70,7 +70,7 @@ for _, kind in ipairs({ "food", "drink" }) do
     local ids = spells[kind]
     for _, biscuit in ipairs(biscuits) do ids[#ids + 1] = biscuit[kind].spellId end
     property("MEAL-ID " .. kind, #ids + #biscuits + 1, function(i, draw)
-        local w = client.new()
+        local w = client.new({ bannersEnabled = false })
         local aura = w[kind](w, draw(100000), 15 + draw(60))
         local biscuit = biscuits[i - #ids]
         if biscuit then
@@ -80,11 +80,11 @@ for _, kind in ipairs({ "food", "drink" }) do
         else
             aura.spellId = 2000000 + draw(1000) -- Keep the English Food or Drink name for fallback.
         end
-        w:set(kind .. "s", false)
+        w:set("meals", false)
         w:buffs(aura)
         expect(w.chat)
         expect(w.markers)
-        w:set(kind .. "s", true)
+        w:set("meals", true)
         w:buffs(aura)
         expect(w.chat, hold)
         w:nextFrame()
@@ -116,9 +116,8 @@ test("MEAL-NAME unrelated auras stay quiet with localized meal names", function(
 end)
 
 for _, first in ipairs({ "food", "drink" }) do
-    test("a biscuit still announces when " .. first .. " alerts are off and other buffs drop", function()
-        local w = client.new()
-        w:set(first .. "s", false)
+    test("a biscuit still announces after migrating disabled " .. first .. " alerts and losing other buffs", function()
+        local w = client.new({ foods = first ~= "food", drinks = first ~= "drink" })
         w:buffs({ spellId = 1243, name = "Fortitude", auraInstanceID = 1 },
             { spellId = 17, name = "Shield", auraInstanceID = 2 })
         expect(w.chat)
@@ -147,7 +146,7 @@ local function checkBiscuit(i, draw, localized)
     w:buffs(food, drink)
     expect(w.chat, hold)
     w:nextFrame()
-    if i > 24 then w:set(i % 2 == 1 and "foods" or "drinks", false) end
+    if i > 24 then w:set("meals", false) end
     w:power(100)
     update(w)
     expect(w.chat, hold)
@@ -196,7 +195,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
     local lossLag = math.floor((i - 1) / 16) * 3 * frame
     local convertOnReload = i % 3 ~= 0
     local chatSentAt = {}
-    local w = client.new(nil, function(world)
+    local w = client.new({ bannersEnabled = not deferred }, function(world)
         recordChat(world, chatSentAt)
         if convertOnReload then
             world.api.GetServerTime = function() return math.floor(world.serverNow + 0.5) end
@@ -210,7 +209,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         w:nextFrame()
         w.locked = true
         w:buffs()
-        w:set("drinks", false)
+        w:set("meals", false)
     end
     w:buffs(w:drink(id + 1, expires))
     w.locked = natural and boundary == "reload"
@@ -236,7 +235,7 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         expect(chatSentAt, holdAt, expiry)
     end
     w:advance(lossLag)
-    if boundary == "settings" then w:set("ownBannerSound", false) else w:buffs() end
+    if boundary == "settings" then w:set("holdSound", false) else w:buffs() end
     w:advance(draw(48) * frame)
     local channel = "PARTY"
     if boundary == "raid" then

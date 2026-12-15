@@ -17,6 +17,10 @@ local function banner(name)
     return "Hold the pull, " .. name .. " is eating/drinking."
 end
 
+local function doneBanner(name)
+    return name .. " is done eating/drinking, ready."
+end
+
 -- PR #3. Deliver the sender's actual wire messages to a second client.
 property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, function(random, index)
     local route = index % 2 == 0 and "RAID" or "PARTY"
@@ -46,15 +50,18 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     sender:advance(duration)
     peer:advance(duration)
     sender:buffs()
-    local messages, warning = { banner("Mira") }, banner("Mira")
+    local warning, done = banner("Mira"), doneBanner("Mira")
+    local messages = { warning }
     local firstID = check(first:match("^D3:(%x+):0$"))
+    expect(sender.markers, route .. " " .. first, route .. " F1:" .. firstID)
+    local firstFinish = marker(2)
     if chat then
+        -- Deliver this Done late so the next Hold replaces an open one.
         expect(sender.chat, route .. " " .. client.hold, route .. " " .. client.done)
-        expect(sender.markers, route .. " " .. first)
     else
-        check(marker(2) == "F1:" .. firstID)
-        receive(marker(2))
-        messages[#messages + 1] = client.done
+        expect(sender.chat)
+        receive(firstFinish)
+        messages[#messages + 1] = done
     end
     receive(first)
     expect(peer.warnings, unpack(messages))
@@ -64,12 +71,12 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     peer:advance(gap)
     sender:set(route == "PARTY" and "partyChat" or "raidChat", false)
     sender:buffs(sender:drink(2))
-    local second = marker(chat and 2 or 3)
+    local second = marker(3)
     local secondID = check(second:match("^D3:(%x+):0$"))
     check(secondID ~= firstID)
     receive(second)
     receive(first)
-    receive("F1:" .. firstID)
+    receive(firstFinish)
     sender:nextFrame()
     sender:buffs()
     local finish = marker(#sender.markers)
@@ -78,7 +85,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     receive(second)
     receive(finish)
     messages[#messages + 1] = warning
-    messages[#messages + 1] = client.done
+    messages[#messages + 1] = done
     expect(peer.warnings, unpack(messages))
     expect(peer.sounds, 8959, 8959)
 end)
@@ -98,8 +105,7 @@ property("rank leaves chat and banner settings unchanged in parties and raids", 
     else expect(w.chat) end
     if send then
         local id = check(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
-        if text then expect(w.markers, route .. " D3:" .. id .. ":0")
-        else expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id) end
+        expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
     else
         expect(w.markers)
     end
@@ -173,17 +179,13 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     local finish = "F1:" .. id
     if text then expect(sender.chat, route .. " " .. client.hold, route .. " " .. client.done)
     else expect(sender.chat) end
-    if text and not home then
-        expect(sender.markers, "INSTANCE_CHAT " .. start)
-    else
-        expect(sender.markers, "INSTANCE_CHAT " .. start, "INSTANCE_CHAT " .. finish)
-        if home then peer:receive(finish, senderName, home) end
-        for _ = 1, random(4) do peer:receive(finish, senderName, "INSTANCE_CHAT") end
-        messages[#messages + 1] = client.done
-    end
+    expect(sender.markers, "INSTANCE_CHAT " .. start, "INSTANCE_CHAT " .. finish)
+    if home then peer:receive(finish, senderName, home) end
+    for _ = 1, random(4) do peer:receive(finish, senderName, "INSTANCE_CHAT") end
+    messages[#messages + 1] = doneBanner(senderName)
     if home and index > 12 then
         peer:receive("F1:a1", homeName, home)
-        messages[#messages + 1] = client.done
+        messages[#messages + 1] = doneBanner(homeName)
     end
     expect(peer.warnings, unpack(messages))
     expect(peer.sounds, unpack(sounds))
@@ -208,9 +210,10 @@ property("regular party senders can hide their own banner without changing deliv
     local attempts = client.captureSends(w, { result })
     local drink = w:drink()
     w:buffs(drink)
-    local function localOutput()
+    local function localOutput(finished)
         if showOwn then
-            expect(w.warnings, banner(name))
+            if finished then expect(w.warnings, banner(name), doneBanner(name))
+            else expect(w.warnings, banner(name)) end
             expect(w.sounds, 8959)
         else
             expect(w.warnings)
@@ -239,19 +242,20 @@ property("regular party senders can hide their own banner without changing deliv
     w:event("PLAYER_STARTED_MOVING")
     if text then expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
     else expect(w.chat) end
-    if send and result ~= 5 then
-        if text then expect(w.markers, "PARTY " .. marker)
-        else expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+):0$")) end
+    if send and result == 5 then
+        check(#w.markers == 1 and w.markers[1]:match("^PARTY F2:%x+$"))
+    elseif send then
+        expect(w.markers, "PARTY " .. marker, "PARTY F1:" .. marker:match("^D3:(%x+):0$"))
     else
         expect(w.markers)
     end
-    localOutput()
+    localOutput(true)
     check(w.blockedCalls == 0)
 end)
 
 for _, own in ipairs({ false, true }) do
     for _, other in ipairs({ false, true }) do
-        test(("banner sounds own=%s other=%s"):format(tostring(own), tostring(other)), function()
+        test(("legacy Hold sounds own=%s other=%s"):format(tostring(own), tostring(other)), function()
             local w = client.new({ ownBannerSound = own, otherBannerSound = other })
             local warnings, sounds = {}, {}
             local function expectBanner(name, audible)
@@ -281,7 +285,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     local sound = math.floor((index - 1) / 4) % 2 == 0
     local zone, toggle, route = unpack(zones[math.floor((index - 1) / 8) % 3 + 1])
     local renderer = index <= 24
-    local w = client.new({ ownBannerSound = not sound, otherBannerSound = sound }, function(world)
+    local w = client.new({ holdSound = sound }, function(world)
         world.zone, world.group = zone, route
         if not renderer then world.api.RaidWarningUtil = nil end
     end)
@@ -302,7 +306,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     end
     w:advance(10)
     w:receive("F1:" .. id, "Lin")
-    expected[#expected + 1] = prefix .. client.done
+    expected[#expected + 1] = prefix .. doneBanner("Lin")
     w:advance(10)
     w:receive("D2:b2:21", "Lin")
     record("Lin", sound)
@@ -315,11 +319,11 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
         expect(w.sounds, unpack(sounds))
         w:set(gate, true)
     end
-    w:set("otherBannerSound", false)
+    w:set("holdSound", false)
     w:receive("D3:c3:8", "Lin")
     record("Lin", false)
     w:advance(10)
-    w:set("otherBannerSound", true)
+    w:set("holdSound", true)
     w:receive("D3:d4", "Lin")
     record("Lin", true)
     expect(messages, unpack(expected))
@@ -479,7 +483,8 @@ local function splitBreak(random, home, result, audience, order)
     local sender = breakClient(home, homeID, count, senderName, peerName)
     local peer = breakClient(home, homeID, count, peerName, senderName)
     peer:set("showBanners", true)
-    local warning, peerWarnings, peerSounds = banner(senderName), {}, {}
+    local warning, done = banner(senderName), doneBanner(senderName)
+    local peerWarnings, peerSounds = {}, {}
     local senderWarnings, senderSounds = {}, {}
     local function deliver(payload, channel, shown)
         if shown then
@@ -506,6 +511,8 @@ local function splitBreak(random, home, result, audience, order)
     sender:advance(1 / 8)
     peer:advance(1 / 8)
     sender:buffs()
+    senderWarnings[#senderWarnings + 1] = done
+    expect(sender.warnings, unpack(senderWarnings))
     expect(sender.chat)
     expect(sender.markers, home .. " " .. homeHold, home .. " " .. homeDone)
     homeDone = check(sender.markers[2]):match("^%S+ (.+)$")
@@ -548,6 +555,8 @@ local function splitBreak(random, home, result, audience, order)
 
     sender.addonRestricted = true
     sender:event("PLAYER_STARTED_MOVING")
+    senderWarnings[#senderWarnings + 1] = done
+    expect(sender.warnings, unpack(senderWarnings))
     expect(sender.chat, home .. " " .. client.hold, home .. " " .. client.done)
     expect(sender.markers, attempt)
     expect(attempts, unpack(expectedAttempts))
@@ -607,13 +616,13 @@ local function splitBreak(random, home, result, audience, order)
     else
         finish = check(sender.markers[#sent]):match("^INSTANCE_CHAT (F1:%x+)$")
         deliver(finish, home)
-        deliver(finish, "INSTANCE_CHAT", order == "ordered" and client.done or nil)
+        deliver(finish, "INSTANCE_CHAT", order == "ordered" and done or nil)
     end
-    deliver(homeDone, home, not homeReplaced and client.done or nil)
+    deliver(homeDone, home, not homeReplaced and done or nil)
     if finish then
         if order ~= "ordered" then
             deliver(instanceHold, "INSTANCE_CHAT", warning)
-            deliver(finish, "INSTANCE_CHAT", client.done)
+            deliver(finish, "INSTANCE_CHAT", done)
         end
         deliver(instanceHold, "INSTANCE_CHAT")
         deliver(finish, "INSTANCE_CHAT")

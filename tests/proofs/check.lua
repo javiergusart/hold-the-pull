@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 394, S2 = 5576, S3 = 180,
+    S1 = 537, S2 = 5576, S3 = 180,
     E1 = 330,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -48,9 +48,13 @@ local function prove(name, enumerate)
 end
 
 local booleanDefaults = {
-    enabled = true, breaksEnabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
+    enabled = true, breaksEnabled = true, meals = true, ready = true, showWhatsNew = true,
     announceInterrupted = true, announceOutOfMana = false, bannersEnabled = true, sendBanner = true,
-    showOwnBanner = true, ownBannerSound = true, showBanners = true, otherBannerSound = true,
+    showOwnBanner = true, showBanners = true,
+    ownHold = true, ownDone = true, ownInterrupted = true, ownMana = true,
+    shareHold = true, shareDone = true, shareInterrupted = true, shareMana = true,
+    groupHold = true, groupDone = true, groupInterrupted = true, groupMana = true,
+    holdSound = true, doneSound = false, interruptedSound = false, manaSound = false,
     dungeons = true, raids = true, openWorld = true,
     bannerDungeons = true, bannerRaids = true, bannerOpenWorld = true,
     tankHealerMarks = false, keepMarkIcons = false,
@@ -90,13 +94,15 @@ prove("S1 saved settings shape and defaults", function(check)
         api.HoldThePullDB = { sound = sound }
         settings.load()
         local db = api.HoldThePullDB
-        check(db.sound == nil and db.ownBannerSound == sound and db.otherBannerSound == sound,
-            "both banner sounds inherit the old preference")
-        db.ownBannerSound, db.otherBannerSound = true, false
+        check(db.sound == nil and db.holdSound == sound, "Hold sound inherits the old preference")
+        api.HoldThePullDB = { ownBannerSound = sound, otherBannerSound = not sound }
         settings.load()
-        db = api.HoldThePullDB
-        check(db.sound == nil and db.ownBannerSound == true and db.otherBannerSound == false,
-            "the next load preserves separate banner sounds")
+        local loaded = client.new(client.copySave(api.HoldThePullDB))
+        loaded:receive("D3:ab:0", "Lin")
+        local groupSounds = #loaded.sounds
+        loaded:buffs(loaded:drink())
+        check(#loaded.warnings == 2 and groupSounds == (sound and 0 or 1) and #loaded.sounds == 1,
+            "the next load preserves the muted Hold source")
     end
     for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
         api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }
@@ -188,7 +194,7 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("S3 upgrades preserve drinking, banner locations and active mana exclusions", function(check)
+prove("S3 upgrades preserve meal chat, banner locations and active mana exclusions", function(check)
     local w = client.new()
     local choice = { absent, false, true }
     local function reloadTwice(db, verify)
@@ -199,8 +205,9 @@ prove("S3 upgrades preserve drinking, banner locations and active mana exclusion
         end
     end
     cases({ choice, { absent, 0, 75 } }, function(drinks, percent)
-        reloadTwice({ drinks = value(drinks), manaPercent = value(percent) }, function(db)
-            check(db.manaPercent == nil and db.drinks == (drinks ~= false and percent ~= 0), "drink threshold")
+        reloadTwice({ drinks = value(drinks), foods = false, manaPercent = value(percent) }, function(db)
+            check(db.manaPercent == nil and db.drinks == nil and db.foods == nil
+                and db.meals == (drinks ~= false and percent ~= 0), "drink threshold with food off")
         end)
     end)
     local zones = {
@@ -368,38 +375,37 @@ prove("C1 group routes and chat policy", function(check)
     end
 end)
 
+local linDone = "Lin is done eating/drinking, ready."
+
 prove("C2 recipient Hold deduplication and Done correlation", function(check)
     local actions = { "hold", "duplicate", "supersede", "done", "wrongID", "wrongSender", "wrongRoute",
         "combat", "leaveCombat" }
     cases({ actions, actions, actions, actions }, function(...)
         local w = client.new()
         local trace = { ... }
-        local armed, deferred, combat, holds, finishes = nil, false, false, 0, 0
+        local armed, holds, finishes = nil, 0, 0
         for _, action in ipairs(trace) do
             w:advance(10)
             if action == "hold" or action == "duplicate" or action == "supersede" then
                 local id = action == "supersede" and "b" or "a"
                 local packetID = action == "duplicate" and "A" or id
-                if not combat and id ~= armed then armed, deferred, holds = id, false, holds + 1 end
+                if id ~= armed then armed, holds = id, holds + 1 end
                 local sender = action == "duplicate" and "LIN" or "Lin"
                 w:receive("D3:" .. packetID, sender)
             elseif action == "combat" or action == "leaveCombat" then
-                combat = action == "combat"
-                if not combat and deferred then armed, deferred, finishes = nil, false, finishes + 1 end
-                w.combat = combat
-                w:event(combat and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+                client.setCombat(w, action == "combat")
             else
                 local sender = action == "wrongSender" and "Paz Other" or "Lin"
                 local id = action == "wrongID" and "c" or "a"
                 local channel = action == "wrongRoute" and "RAID" or "PARTY"
                 if id == armed and sender == "Lin" and channel == "PARTY" then
-                    if combat then deferred = true else armed, deferred, finishes = nil, false, finishes + 1 end
+                    armed, finishes = nil, finishes + 1
                 end
                 w:receive("F1:" .. id, sender, channel)
             end
             check(#w.sounds == holds and #w.warnings == holds + finishes, table.concat(trace, ", "))
             local done = 0
-            for _, line in ipairs(w.warnings) do if line == client.done then done = done + 1 end end
+            for _, line in ipairs(w.warnings) do if line == linDone then done = done + 1 end end
             check(done == finishes)
         end
     end)
@@ -418,7 +424,7 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
         w:event("PLAYER_REGEN_ENABLED")
         local expected = enabledOnRecovery and 2 or 1
         check(#w.warnings == expected and #w.sounds == 1
-            and (not enabledOnRecovery or w.warnings[2] == client.done), "recovery after one F1")
+            and (not enabledOnRecovery or w.warnings[2] == linDone), "recovery after one F1")
         w:receive("F1:a", "Lin")
         check(#w.warnings == expected and #w.sounds == 1, "duplicate F1 stays silent")
     end)
@@ -918,7 +924,8 @@ prove("C6 combat ends the break immediately and never retries Interrupted chat",
         w.aurasSecret, w.locked, w.addonRestricted = true, chatLocked, markerLocked
         client.setCombat(w, true)
         local expected = announce and not chatLocked and hold .. "|" .. interrupted or hold
-        check(table.concat(w.chat, "|") == expected, trace .. " at combat start")
+        check(table.concat(w.chat, "|") == expected and #w.markers == ((chatLocked or markerLocked) and 1 or 2)
+            and w.warnings[2] == "Mira's break was interrupted, back in the fight.", trace .. " at combat start")
         w:buffs()
         check(table.concat(w.chat, "|") == expected, trace .. " after meal loss")
 
@@ -927,7 +934,7 @@ prove("C6 combat ends the break immediately and never retries Interrupted chat",
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(30)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
-        check(table.concat(w.chat, "|") == expected, trace .. " after combat and expiry")
+        check(table.concat(w.chat, "|") == expected and #w.warnings == 2, trace .. " after combat and expiry")
         check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id, trace)
         check(w.blockedCalls == 0, trace)
     end)
@@ -970,10 +977,17 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
     local hold = "PARTY " .. client.hold
     local interrupted = "|PARTY Break interrupted, back in the fight."
     local outOfMana = "|PARTY Out of mana, need a drink."
+    local function manaPackets(w)
+        local count = 0
+        for _, packet in ipairs(w.markers) do
+            if packet:match("^PARTY M1:%x+$") then count = count + 1 end
+        end
+        return count
+    end
     local domains = { { "open", "locked", "locked then regrouped" }, booleans,
         { "no press", "Any Spell", "affordable", "still short", "recovered" } }
     cases(domains, function(chat, banner, mana)
-        local trace = table.concat({ chat, banner and "banner" or "chat only", mana }, " / ")
+        local trace = table.concat({ chat, banner and "sharing on" or "sharing off", mana }, " / ")
         local spell = mana == "Any Spell" and "" or "Lesser Heal"
         local w = client.new({ announceOutOfMana = true, watchedSpell = spell, sendBanner = banner }, function(world)
             world.zone, world.mana = "party", secret
@@ -988,11 +1002,14 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
         client.setCombat(w, true)
         local expected = w.locked and hold or hold .. interrupted
         w.insufficient = mana == "still short" or mana == "recovered" or mana == "no press"
-        if mana ~= "no press" then
-            w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
-            if not w.locked and mana ~= "affordable" then expected = expected .. outOfMana end
-        end
-        check(table.concat(w.chat, "|") == expected, trace .. " in combat")
+        local triggered = mana ~= "no press" and mana ~= "affordable"
+        local sentMana = triggered and not w.locked
+        if mana ~= "no press" then w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana") end
+        if sentMana then expected = expected .. outOfMana end
+        local warnings = triggered and 3 or 2
+        check(table.concat(w.chat, "|") == expected and manaPackets(w) == (banner and sentMana and 1 or 0)
+            and #w.warnings == warnings
+            and (not triggered or w.warnings[3] == "Mira is out of mana."), trace .. " in combat")
         w:buffs()
         w.aurasSecret = false
         if mana == "recovered" then w.insufficient = false end
@@ -1006,12 +1023,15 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
         end
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if chat == "locked" and (mana == "Any Spell" or mana == "still short") then expected = expected .. outOfMana end
-        check(table.concat(w.chat, "|") == expected, trace)
+        if chat == "locked" and (mana == "Any Spell" or mana == "still short") then
+            sentMana, expected = true, expected .. outOfMana
+        end
+        local shared = banner and sentMana and 1 or 0
+        check(table.concat(w.chat, "|") == expected and manaPackets(w) == shared, trace)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:power(100)
         w:advance(2)
-        check(table.concat(w.chat, "|") == expected, trace)
+        check(table.concat(w.chat, "|") == expected and manaPackets(w) == shared and #w.warnings == warnings, trace)
         check(w.blockedCalls == 0, trace)
     end)
 end)

@@ -2,6 +2,7 @@ return function(test, property, client, immediate, namedHome)
     local assert, expect, done = client.assert, client.expect, client.done
     local healer, partner = "Mira", "Lin"
     local banner = "Hold the pull, Mira is eating/drinking."
+    local doneBanner = "Mira is done eating/drinking, ready."
 
     test("a party member leaving and rejoining keeps the Hold until the Drink leaves", function()
         local w = immediate(nil, function(world)
@@ -11,7 +12,7 @@ return function(test, property, client, immediate, namedHome)
         w:buffs(w:drink())
         expect(w.chat, partyHold)
         local holdMarker = assert(w.markers[1])
-        assert(holdMarker:match("^PARTY D3:%x+:0$"))
+        local id = assert(holdMarker:match("^PARTY D3:(%x+):0$"))
 
         local member = w.roster.party2
         w:nextFrame()
@@ -25,11 +26,11 @@ return function(test, property, client, immediate, namedHome)
         expect(w.chat, partyHold)
         w:buffs()
         expect(w.chat, partyHold, partyDone)
-        expect(w.markers, holdMarker)
+        expect(w.markers, holdMarker, "PARTY F1:" .. id)
 
         w:power(100)
         expect(w.chat, partyHold, partyDone)
-        expect(w.markers, holdMarker)
+        expect(w.markers, holdMarker, "PARTY F1:" .. id)
     end)
 
     local function setPartner(w, name)
@@ -136,13 +137,11 @@ return function(test, property, client, immediate, namedHome)
     local function expectDone(peer, channel, id, text)
         if text then
             expect(peer.chat, channel .. " " .. client.hold, channel .. " " .. done)
-            expect(peer.finishes)
-            expect(peer.warnings, banner)
         else
             expect(peer.chat)
-            expect(peer.finishes, id)
-            expect(peer.warnings, banner, done)
         end
+        expect(peer.finishes, id)
+        expect(peer.warnings, banner, doneBanner)
         expect(peer.sounds, 8959)
     end
 
@@ -193,8 +192,8 @@ return function(test, property, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "B")
                     w:advance(20)
                     local bTime = confirmed and 14.5 or inB and 14.625 or 20
-                    expect(a.doneTimes, 15)
-                    expect(b.doneTimes, bTime)
+                    expect(a.doneTimes, 15, text and 15 or nil)
+                    expect(b.doneTimes, bTime, text and bTime or nil)
                     expectDone(a, channel, idA, text)
                     expectDone(b, channel, idB, text)
                 end)
@@ -243,25 +242,23 @@ return function(test, property, client, immediate, namedHome)
                     w:event("GROUP_JOINED", 1, "A")
                 end
                 unlock(w, 15)
-                expect(a.doneTimes, 15)
+                expect(a.doneTimes, 15, text and 15 or nil)
                 expectDone(a, channel, idA, text)
                 w:advance(2)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(3)
-                expect(a.doneTimes, 15)
+                expect(a.doneTimes, 15, text and 15 or nil)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
                 if raidHold then
                     expect(b.chat, "RAID " .. client.hold)
-                    expect(b.warnings, banner, done)
+                    expect(b.warnings, banner, doneBanner)
                     expect(b.sounds, 8959)
                 else
                     expectDone(b, channel, idB, text)
                 end
-                if not text then
-                    assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
-                end
+                assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
                 local markerCount, lineCount = #w.markers, #w.chat
                 w:advance(20)
                 assert(#w.markers == markerCount and #w.chat == lineCount)
@@ -301,7 +298,7 @@ return function(test, property, client, immediate, namedHome)
                 end
                 if locked then unlock(w, 15) end
                 assert(w.markers[2] == channel .. " F1:" .. id, "A missed the first corroborated return")
-                expect(a.warnings, banner, done)
+                expect(a.warnings, banner, doneBanner)
                 expect(a.sounds, 8959)
                 w:advance(2)
                 w:event("GROUP_ROSTER_UPDATE")
@@ -333,7 +330,7 @@ return function(test, property, client, immediate, namedHome)
                 w:advance(0.625)
                 w:buffs()
                 assert(w.markers[3] == channel .. " F1:" .. idB)
-                expect(b.warnings, banner, done)
+                expect(b.warnings, banner, doneBanner)
                 expect(b.sounds, 8959)
                 w:advance(1.125)
                 w.locked, w.peer = true, a
@@ -342,7 +339,7 @@ return function(test, property, client, immediate, namedHome)
                 w:event(event, 1, "B")
                 unlock(w, 15)
                 expect(a.finishes, idA)
-                expect(a.warnings, banner, done)
+                expect(a.warnings, banner, doneBanner)
                 expect(a.sounds, 8959)
                 w:advance(25)
                 assert(#w.markers == 4 and w.blockedCalls == 0)
