@@ -97,7 +97,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 Version 1.3.0 · **New**
 
-- Turn on Announce When Out of Mana under Breaks to tell your group when a spell fails for lack of mana.
+- Turn on Announce When Out of Mana under Breaks to tell your group in chat when a spell fails for lack of mana, even during a fight.
 - Any Spell listens for the game's 'Not enough mana' message. Pick a spell and rank to warn only when you also lack mana for that spell.
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
 - Mana alerts start off and use the locations you choose under Breaks.
@@ -108,7 +108,7 @@ Version 1.3.0 · **New**
 
 - Break messages now post right away without the one-second wait.
 - Your group gets one mana alert until you drink or start a new fight.
-- If the game blocks chat during a fight, the alert waits for your group chat to reopen after combat. Dying cancels it. If you picked a spell, you must still lack mana for it.
+- If the game blocks chat during a fight, the addon tries again afterward with the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Use Enable Breaks for chat and Send My Banner to Group for banners.
 - Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.
 - Include Time to Full is gone. Your break message no longer estimates how long you'll need.
@@ -116,35 +116,35 @@ Version 1.3.0 · **New**
 - Only When Low on a Key Heal is gone. Drink announcements no longer check whether you can cast a spell.
 - Mana Check Spell replaces Key Heal for mana alerts. Your saved spell carries over. None Selected becomes Any Spell.
 - Settings now fit on one scrolling page under General and Extras.
-- Use /htp toggle or right-click the minimap button to pause or resume alerts, banners, thanks and marks.
+- Use /htp toggle or right-click the minimap button to pause or resume. Breaks you already announced can still send a final message.
 - Breaks, Banners, Thank Buffers and Tank & Healer Markers each have their own Works In settings.
-- Enable Breaks and Enable Banners work independently. Both start on in Dungeons, Raids and Open World.
+- Breaks and Banners start on in all three locations. With Breaks off, banners still use your Drinking, Eating and Done choices.
 - Party Chat Line and Raid Chat in Raids are gone. Enable Breaks sends messages to your group where you allow them.
-- Old chat mutes carry over. If you had mana alerts on, your muted locations carry over too. Change them under Breaks or reset.
+- Old chat mutes carry over until you change Enable Breaks or a Breaks location. Changing a location also clears its old mana mute.
 - Group Chat Line is now Break Chat Line.
 - Send Banner to Group is now Send My Banner to Group.
 - Show Banners From Others is now Show Others' Banners.
 - Turn on an announcement to edit its chat line. Eating and drinking share the same line.
-- Reset Hold the Pull to Default Settings is at the bottom of the page. It also resets chat lines and spell choice.
+- Between fights, click Reset Hold the Pull to Default Settings at the bottom of Settings. This also resets your chat lines and spell choice.
 - The README and CurseForge page explain what Hold the Pull can do in WoW Forever.
 
 **Fixed**
 
 - Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon.
-- Your done message posts when your food or drink ends. It no longer waits for full mana, which Forever hides from addons.
-- If a fight starts during an announced break, your interrupted message posts once. If the game blocks chat, the addon skips that message.
+- Announce When Done tells your group when your meal ends or you move away. It no longer waits for full mana, which the game hides.
+- If a fight starts during a break you announced in chat, your interrupted message posts once. If the game blocks chat, the addon skips that message.
 - Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.
 - Preview Banner shows a sample only to you. It uses your own sound setting even when Show My Own Banner is off.
 
 **Extras**
 
-- Thank Buffers is now Enable Thank Buffers. It has its own section and location settings.
+- Thank Buffers is now Enable Thank Buffers. It works solo or grouped and checks the buffs you still have after a fight.
 - Thank Buffers skips Battle Shout.
 - Under Extras, turn on Enable Tank & Healer Markers to see role icons if you use raid frames for your party. It starts off.
-- Left-click a party icon to mark that player, even in combat. If the game allows it, the new mark replaces any previous one.
+- Left-click a party icon to request a mark, even during a fight. If the game allows it, the new mark replaces the old one.
 - Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.
-- Outside combat, right-click to hide one icon or all of them until you leave the group.
-- Type /htp marks outside combat to hide all party icons or bring them back. You can also click Show beside Bring Back Hidden Markers on Frames in Settings.
+- Between fights, right-click to hide one or all icons until you leave the group or reload your interface.
+- Between fights, use /htp marks where markers are on. It hides all party icons or brings them back if none are showing. Click Show in Settings to restore them all.
 - Party icons update after the fight if roles or group members change during combat.
 - In a raid, icons for assigned tanks and healers are for display only.
 - The minimap and addon compartment tooltips now explain what a right-click turns on or off.
