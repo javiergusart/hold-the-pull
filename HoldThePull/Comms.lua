@@ -13,7 +13,7 @@ local recentPeerHolds, recentInstanceHolds = {}, {}
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
 local instanceGeneration = 0
-local pendingRetry
+local pendingRetry, sendBlocked
 local originHome, originFingerprint
 
 -- Older senders start their hex IDs with decimal time. They treat this prefix as part of the ID.
@@ -97,10 +97,16 @@ local function markerAllowed(channel)
 end
 
 local function sendMarker(channel, payload, recheck)
+    if sendBlocked or not restrictionAllows("InChatMessagingLockdown") then return end
     if isSecret(payload) or not markerAllowed(channel) then return end
     if recheck and not recheck() then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
+    -- The lock can start between the guard and the send. Wait for the next unlock signal.
+    if result == (Enum.SendAddonMessageResult.AddOnMessageLockdown or 11) then
+        sendBlocked = true
+        return
+    end
     -- For a Hold, Success lets the addon pair the marker with Done.
     return result == Enum.SendAddonMessageResult.Success, result
 end
@@ -132,9 +138,9 @@ local function sendMana(pending)
         end
         if route then
             local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
-            local sent, result = sendMarker(route, "M1:" .. id)
+            local sent = sendMarker(route, "M1:" .. id)
             if sent then manaSent = true end
-            if result ~= 11 then route = nil end
+            if sent ~= nil then route = nil end
         end
     end
     if text or route then
@@ -147,7 +153,9 @@ local function manaPress()
     if not manaSent and not pendingMana then sendMana() end
 end
 
-local function retryMana()
+local function chatChanged()
+    if not restrictionAllows("InChatMessagingLockdown") then return end
+    sendBlocked = nil
     if not pendingMana then return end
     local pending = pendingMana
     pendingMana = nil
@@ -158,7 +166,6 @@ local function holdOutputs(channel, markerAttempted, zone)
     local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(channel) and channel
     local banner = addon.banner.enabled("share", "Hold", zone)
         and not markerAttempted and group.bannerRoute()
-    if banner and not markerAllowed(banner) then banner = nil end
     return text, banner
 end
 
@@ -201,6 +208,7 @@ local function hold(channel, markerAttempted)
     local track = addon.banner.enabled("own", "Done", zone) or addon.banner.enabled("own", "Interrupted", zone)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
+    if banner and not text and not markerAllowed(banner) then return end
     local message = strings.chatHold()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
@@ -217,16 +225,20 @@ local function hold(channel, markerAttempted)
         sent, result = sendMarker(banner, payload)
         if sent then
             recordMarker(delivery, banner, id, audience)
-        elseif result == 3 or result == 8 then
+        elseif sent == nil or result == 3 or result == 8 then
             local roster = rosterFingerprint(banner)
             if roster then
                 pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
                     audience = channelGroup(banner) }
-                delivery.retry, delivery.retryOnly = true, not text or nil
+                if sent == nil then
+                    delivery.waitForChat = true
+                else
+                    delivery.retry, delivery.retryOnly = true, not text or nil
+                end
             end
         end
     end
-    if text or delivery.marker or delivery.retry or track then return delivery, result end
+    if text or delivery.marker or delivery.retry or delivery.waitForChat or track then return delivery, result end
     return nil, result
 end
 
@@ -237,7 +249,11 @@ local function retryHold(delivery, active)
     pendingRetry = nil
     if not active or not addon.banner.enabled("share", "Hold", group.zone())
         or not restrictionAllows("InChatMessagingLockdown") or not sameRetryAudience(retry) then return end
-    if sendMarker(retry.route, retry.payload) then
+    local sent = sendMarker(retry.route, retry.payload)
+    if sent == nil then
+        pendingRetry, delivery.waitForChat = retry, true
+    elseif sent then
+        delivery.waitForChat = nil
         recordMarker(delivery, retry.route, retry.id, retry.audience)
         return true
     end
@@ -296,7 +312,10 @@ local function done(delivery, channel, recheck, interruptChat)
         pcall(C_ChatInfo.SendChatMessage, message, channel)
         delivery.bannerOnly = true
     end
-    if delivery.markerRoute or not sharesFinish(delivery) then return true end
+    if delivery.markerRoute or not sharesFinish(delivery) then
+        if delivery.interrupted or delivery.bannerOnly or not HoldThePullDB.ready then return true end
+        return
+    end
 
     local kind = delivery.interrupted and "I" or "F"
     if delivery.marker then
@@ -305,11 +324,11 @@ local function done(delivery, channel, recheck, interruptChat)
             route = channel
         end
         if route then return sendMarker(route, kind .. "1:" .. delivery.marker, recheck) end
-        if route == false then return false, false end
+        if route == false and (delivery.route == "INSTANCE_CHAT" or text) then return false, false end
     else
         -- The player can share a finish without sharing the start of the break.
         local route = group.bannerRoute()
-        if not route then return true end
+        if not route or not prefixRegistered then return true end
         local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
         return sendMarker(route, kind .. "2:" .. id, recheck)
     end
@@ -731,7 +750,7 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
-    manaPress = manaPress, rearmMana = rearmMana, retryMana = retryMana,
+    manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
     cancelPendingMana = function() pendingMana = nil end,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,

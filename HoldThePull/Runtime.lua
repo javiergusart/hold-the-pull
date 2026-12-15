@@ -1141,6 +1141,9 @@ local function observe(event, update)
             return
         else
             state.resuming = nil
+            if delivery.waitForChat and (event == restriction or event == "PLAYER_REGEN_ENABLED") then
+                comms.retryHold(delivery, observation.live)
+            end
         end
     elseif state and state.phase == "watching" and (boundary or (interrupted and state.ownShown)) then
         stop(true)
@@ -1999,8 +2002,8 @@ local function onEvent(event, unit, detail)
         inCombat = event == "PLAYER_REGEN_DISABLED"
         if inCombat then comms.rearmMana() end
     end
-    if event == "PLAYER_REGEN_ENABLED" or (event == restriction and playerCombat() == false) then
-        comms.retryMana()
+    if event == "PLAYER_REGEN_ENABLED" or event == restriction then
+        comms.chatChanged()
     end
     refresh(event, event == "UNIT_AURA" and detail)
 end
@@ -2011,6 +2014,10 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
+        if setting == "ready" and not HoldThePullDB.ready then
+            if state and state.delivery and state.endConfirmed then state.delivery.bannerOnly = true end
+            for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
+        end
         if setting == "reset" then
             comms.cancelPendingMana()
             if next(seen) and (not state or state.phase == "watching") then
