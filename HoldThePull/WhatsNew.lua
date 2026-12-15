@@ -18,6 +18,7 @@ local changes = {
         "Play Sound With Banner is now two switches, Play Sound for My Banner and Play Sound for Others' Banners."
             .. " Both keep your old setting." },
     { "Improved",
+        "Break messages now post right away without the one-second wait.",
         "Your group gets one mana alert until you drink or start a new fight.",
         "If the game blocks chat during a fight, the mana alert waits until the fight ends. If you picked a spell,"
             .. " you must still lack mana for it.",
@@ -42,6 +43,9 @@ local changes = {
         "You can edit all four messages whenever Party Chat or Raid Chat is on.",
         "The README and CurseForge page explain what Hold the Pull can do in WoW Forever." },
     { "Fixed",
+        "Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon.",
+        "Your done message posts when your food or drink ends. It no longer waits for full mana, which Forever"
+            .. " hides from addons.",
         "If a fight starts during an announced break, your interrupted message posts once. If the game blocks chat,"
             .. " the addon skips that message.",
         "Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.",

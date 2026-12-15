@@ -39,6 +39,8 @@ Turn on **Enable Out of Mana Alerts** to tell your group when a spell fails for 
 
 ![Elowen's break banner and four party messages for starting, finishing or interrupting a break and running out of mana.](docs/images/hold-the-pull-chat.png)
 
+We removed Raid Warning because the game doesn't tell the addon whether the warning reached your raid. Sending a banner as well could show the same break twice.
+
 - **Party Chat** and **Raid Chat** control all four chat lines. Both start on. Messages go to your regular group, or to instance chat if that's your only group.
 - **Send Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
 - **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
@@ -61,6 +63,8 @@ When you update, chat lines that match an old default switch to the new wording.
 ## Tank & Healer Marks
 
 This option starts off. If you use raid frames for your party, turn it on to see an icon beside the health bar of every assigned tank and healer. Tanks get a square and healers get a triangle. You can change both icons in Settings.
+
+You click to mark a player because the game won't let addons do it automatically. The game locks the icons during combat, so they update after the fight.
 
 - Left-click an icon to ask the game to mark that player, even during a fight. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Keep Icons Showing** is on.
 - Outside combat, right-click an icon and choose **Hide this icon** or **Hide all icons**. Icons you hide this way stay hidden until you leave the group completely, even if someone else leaves or changes roles.
@@ -223,6 +227,7 @@ Version 1.3.0 · **New**
 
 **Improved**
 
+- Break messages now post right away without the one-second wait.
 - Your group gets one mana alert until you drink or start a new fight.
 - If the game blocks chat during a fight, the mana alert waits until the fight ends. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Use Raid Chat for messages and Send Banner to Group for banners.
@@ -246,6 +251,8 @@ Version 1.3.0 · **New**
 
 **Fixed**
 
+- Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon.
+- Your done message posts when your food or drink ends. It no longer waits for full mana, which Forever hides from addons.
 - If a fight starts during an announced break, your interrupted message posts once. If the game blocks chat, the addon skips that message.
 - Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.
 - The preview follows Play Sound for My Banner even when Show My Own Banner is off.

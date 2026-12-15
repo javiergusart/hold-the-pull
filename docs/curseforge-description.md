@@ -96,6 +96,7 @@ Version 1.3.0 · **New**
 
 **Improved**
 
+- Break messages now post right away without the one-second wait.
 - Your group gets one mana alert until you drink or start a new fight.
 - If the game blocks chat during a fight, the mana alert waits until the fight ends. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Use Raid Chat for messages and Send Banner to Group for banners.
@@ -119,6 +120,8 @@ Version 1.3.0 · **New**
 
 **Fixed**
 
+- Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon.
+- Your done message posts when your food or drink ends. It no longer waits for full mana, which Forever hides from addons.
 - If a fight starts during an announced break, your interrupted message posts once. If the game blocks chat, the addon skips that message.
 - Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.
 - The preview follows Play Sound for My Banner even when Show My Own Banner is off.
