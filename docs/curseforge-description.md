@@ -4,20 +4,20 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink and whe
 
 ## Break alerts
 
-- **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on. If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking announcements stay off after the update.
-- **Announce When Done** starts on. It tells your group when your food or drink runs out or you move away.
-- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break. Your interrupted message posts once when the fight starts. If the game blocks chat during the fight, the addon skips that message.
+- Between fights, **Announce When Eating** and **Announce When Drinking** tell your party or raid when you start a meal the addon recognizes. Both start on. If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking announcements stay off after the update.
+- **Announce When Done** starts on. It tells your group when your food or drink runs out or you move away. If your group got only a banner, this switch allows a silent finish banner instead of chat.
+- **Announce When Interrupted** starts on. It tells your group when combat interrupts your break. If you announced the break in chat, the addon tries once when the fight starts. If the game blocks chat then, it skips the message.
 - **Enable Breaks** controls break messages and mana alerts. Under **Works In**, **Dungeons**, **Raids** and **Open World** start on. Break alerts stay quiet when you're solo or in a battleground.
 
 ## Out of Mana
 
-Under **Breaks**, turn on **Announce When Out of Mana** to tell your group when a spell fails for lack of mana. This optional alert works on mana-using classes.
+Under **Breaks**, turn on **Announce When Out of Mana** to tell your party or raid when a spell fails for lack of mana, even during a fight. This alert uses group chat only and works on classes that use mana.
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
 - Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. **Previous spell unavailable** means this character can't use the saved spell or rank. Learn it, pick another spell or choose **Any Spell** to get alerts.
 - Once the alert goes out, it stays quiet until you drink or start a new fight. You won't send an alert while dead or a ghost. Dying cancels a waiting alert. If the game blocks chat during a fight, Hold the Pull tries again afterward with the same group. If you chose a spell, you must still lack mana for it.
-- Mana alerts start off. When you turn them on, they use the locations you chose under **Breaks**. If you had mana alerts on before the update, places you muted stay muted until you change their **Breaks** setting. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana exclusions.
+- Mana alerts start off and use **Works In** under **Breaks**. If you had alerts on before the update, each place you muted stays muted until you change that location under **Breaks**. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana mutes.
 
 ## Chat and banners
 
@@ -26,11 +26,11 @@ Under **Breaks**, turn on **Announce When Out of Mana** to tell your group when 
 We removed Raid Warning because the game doesn't tell the addon whether the warning reached your raid. Sending a banner as well could show the same break twice.
 
 - Messages go to your regular group, or to instance chat if that's your only group. Party or raid chat you muted stays muted until you change **Enable Breaks**, change a **Breaks** location or reset.
-- **Enable Banners** has its own **Works In** settings. You can keep banners on even with **Enable Breaks** off. **Announce When Drinking** and **Announce When Eating** choose which of your breaks can start a banner.
-- **Send My Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
+- **Enable Banners** has its own **Works In** settings. When **Enable Breaks** is off, banners still use your saved Drinking, Eating and Done choices. Turn Breaks on to change those choices.
+- **Send My Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group. During a fight, the addon skips new break banners from other players.
 - **Show My Own Banner** starts on. In any group, you can see your own banner even when you send no banner or chat message.
 - **Show My Own Banner** and **Show Others' Banners** each have a **Play Sound** switch. Both start on and inherit your old sound choice on upgrade. Turn on the matching display switch to change its sound. Banners at the end of a break are silent.
-- Click **Preview Banner** to see a sample only on your screen. It uses your own banner sound setting and sends nothing to the group.
+- Click **Preview Banner** to see a sample even when you're solo, paused or have banners off. It uses your own banner sound setting and sends nothing to the group. In a fight, the preview waits until combat ends.
 
 ## Make the chat lines yours
 
@@ -49,11 +49,11 @@ When you update, chat lines that match an old default switch to the new wording.
 
 Under **Extras**, **Enable Tank & Healer Markers** starts off. If you use raid frames for your party, turn it on to see an icon beside the health bar of every assigned tank and healer. Tanks get a square and healers get a triangle. You can change both icons in Settings.
 
-You click to mark a player because the game won't let addons do it automatically. The game locks the icons during combat, so they update after the fight.
+The icons show assigned roles. They can't tell you which marks are already on players. You choose who to mark by clicking. If roles change during a fight, the icons update afterward.
 
 - Left-click an icon to ask the game to mark that player, even during a fight. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Always Show Markers on Frames** is on.
-- Outside combat, right-click an icon and choose **Hide this icon** or **Hide all icons**. Icons you hide this way stay hidden until you leave the group completely, even if someone else leaves or changes roles.
-- Type `/htp marks` to hide all party icons. If none are showing, the command brings them all back. In combat, you'll see a reminder to try again after the fight. You can also click **Show** beside **Bring Back Hidden Markers on Frames** in Settings outside combat.
+- Between fights, right-click an icon and choose **Hide this icon** or **Hide all icons**. The icons stay hidden even if someone else leaves or changes roles. Leaving the group completely or reloading your interface clears your choices.
+- Where markers are on, type `/htp marks` to hide all party icons. If none are showing, it brings them back. During a fight, you'll see a reminder to try again afterward. To restore all hidden icons between fights, click **Show** beside **Bring Back Hidden Markers on Frames** in Settings.
 - In a raid group, icons for assigned tanks and healers are for display only. Clicking them does nothing. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
 
 ## Shortcuts and extras
@@ -63,9 +63,9 @@ You click to mark a player because the game won't let addons do it automatically
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, requests to open Settings, preview a banner or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle alerts, banners, thanks and marks. Reload your UI after hiding the compartment shortcut.
-- **Show What's New** starts on. After an update, the notes appear when you're out of combat and not inside a dungeon, raid or battleground. Read them any time with `/htp whatsnew`.
-- **Enable Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. Thanks stay off in battlegrounds.
-- Outside combat, click **Reset Hold the Pull to Default Settings** at the bottom of Settings. This restores all switches, chat lines and your spell choice, clears old exclusions and resumes the addon. Your minimap button stays in place.
+- **Show What's New** starts on. After an update, the notes appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Read the notes any time with `/htp whatsnew`.
+- **Enable Thank Buffers** starts off. Solo or grouped, it tries to `/thank` players for new buffs in the places you choose. It waits until you finish fighting or casting. It skips buffs under 30 seconds, Battle Shout and most buffs you get just by standing nearby. It waits five minutes before thanking the same player again.
+- Outside combat, click **Reset Hold the Pull to Default Settings** at the bottom of Settings. It restores all switches, chat lines, spell and marker choices, clears old mutes and resumes the addon. Your minimap button stays in place.
 
 ## Get started
 
