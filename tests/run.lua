@@ -7,6 +7,7 @@ local holdPrefix = "Hold the pull, "
 local outOfMana = "Out of mana, need a drink."
 local resetLabel = "Reset Hold the Pull to Default Settings"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
+local ownBanner = "Hold the pull, Mira is eating/drinking."
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -2252,9 +2253,9 @@ test("the zone toggles control Hold and PvP is always quiet", function()
 end)
 
 for _, row in ipairs(zoneCases) do
-    local zone, toggle, channel = unpack(row)
+    local zone, toggle, channel, _, bannerToggle = unpack(row)
     test("zone " .. toggle .. " gates outgoing chat Hold and Done", function()
-        local w = new({ sendBanner = false }, function(world)
+        local w = new({ [bannerToggle] = false }, function(world)
             world.zone, world.group = zone, channel
         end)
         w:buffs(w:drink())
@@ -2268,34 +2269,37 @@ for _, row in ipairs(zoneCases) do
         w:nextFrame()
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
         expect(w.markers)
+        expect(w.warnings)
         expect(w.printed)
     end)
 
-    test("zone " .. toggle .. " gates outgoing banners and keeps the matched Done", function()
+    test("zone " .. bannerToggle .. " gates outgoing banners and keeps the matched Done", function()
         local function location(world) world.zone, world.group = zone, channel end
-        local sender = new({ partyChat = false, raidChat = false }, location)
+        local sender = new({ [toggle] = false, [bannerToggle] = true }, location)
         local peer = new(nil, location)
-        sender:set(toggle, false)
+        sender:set(bannerToggle, false)
         sender:buffs(sender:drink(11))
         sender:buffs()
         expect(sender.markers)
+        expect(sender.warnings)
 
-        sender:set(toggle, true)
+        sender:set(bannerToggle, true)
         sender:buffs(sender:drink(12))
         local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
         local start = "D3:" .. id .. ":0"
         local warning = "Hold the pull, Lin is eating/drinking."
+        expect(sender.warnings, ownBanner)
         peer:receive(start, "Lin")
         expect(peer.warnings, warning)
         expect(peer.sounds, 8959)
 
         sender:nextFrame()
-        sender:set(toggle, false)
+        sender:set(bannerToggle, false)
         sender:buffs()
         sender:advance(10)
         expect(sender.markers, channel .. " " .. start)
 
-        sender:set(toggle, true)
+        sender:set(bannerToggle, true)
         sender:nextFrame()
         local finish = "F1:" .. id
         expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
@@ -2547,6 +2551,7 @@ test("instance party departure survives reload until its original party returns 
     w:event("GROUP_LEFT", 2, "A")
     w:buffs()
     w:set("dungeons", false)
+    w:set("bannerDungeons", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(world)
@@ -3212,7 +3217,66 @@ test("muting my banner leaves incoming banners audible", function()
     expect(w.sounds, 8959)
 end)
 
-test("the PARTY sender banner follows Send Banner to Group", function()
+test("own banners appear once per grouped meal without chat or a group send", function()
+    for _, route in ipairs({ { "PARTY", "none" }, { "RAID", "raid" }, { "INSTANCE_CHAT", "party" } }) do
+        local w = new({ breaksEnabled = false, sendBanner = false }, function(world)
+            world.group, world.zone = unpack(route)
+        end)
+        w:buffs(w:drink())
+        w:nextFrame()
+        w:buffs(w:drink())
+        w:buffs()
+        expect(w.warnings, ownBanner)
+        expect(w.sounds, 8959)
+        w:buffs(w:food())
+        w:nextFrame()
+        w:buffs()
+        expect(w.warnings, ownBanner, ownBanner)
+        expect(w.sounds, 8959, 8959)
+        expect(w.chat)
+        expect(w.markers)
+    end
+    local solo = new(nil, function(w) w.group = nil end)
+    solo:buffs(solo:drink())
+    expect(solo.warnings)
+    expect(solo.sounds)
+end)
+
+test("others' banners still appear with both own display and sending off", function()
+    local w = new({ showOwnBanner = false, sendBanner = false, breaksEnabled = false })
+    w:buffs(w:drink())
+    w:receive("D3:a1", "Lin")
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
+    expect(w.sounds, 8959)
+    expect(w.chat)
+    expect(w.markers)
+end)
+
+test("a banner-only meal cannot create finish chat when Breaks comes back on", function()
+    local w = new({ breaksEnabled = false, showOwnBanner = false })
+    w:buffs(w:drink())
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    w:nextFrame()
+    w:set("breaksEnabled", true)
+    w:buffs()
+    expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+    expect(w.chat)
+    expect(w.warnings)
+end)
+
+test("disabling Banners leaves Breaks chat independent of incoming and outgoing banners", function()
+    local w = new({ bannersEnabled = false })
+    w:receive("D3:a1", "Lin")
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    expect(w.markers)
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("the PARTY sender sees one local banner independently of sending to the group", function()
     local warning = "Hold the pull, Mira is eating/drinking."
     local sender = new({ partyChat = false, showBanners = false })
     sender:buffs(sender:drink())
@@ -3241,8 +3305,8 @@ test("the PARTY sender banner follows Send Banner to Group", function()
     disabled:buffs(disabled:drink())
     expect(disabled.chat, "PARTY " .. hold)
     expect(disabled.markers)
-    expect(disabled.warnings)
-    expect(disabled.sounds)
+    expect(disabled.warnings, warning)
+    expect(disabled.sounds, 8959)
 end)
 
 test("a party leader with a saved raid warning setting uses party chat", function()
@@ -3281,7 +3345,8 @@ for _, identical in ipairs({ false, true }) do
         w:advance(6)
         expect(w.chat, unpack(expected))
         expect(w.markers, unpack(markers))
-        expect(w.sounds)
+        expect(w.warnings, ownBanner, ownBanner, ownBanner)
+        expect(w.sounds, 8959, 8959, 8959)
     end)
 end
 
@@ -3586,13 +3651,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:nextFrame()
             w:buffs()
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
-            if channel == "PARTY" then
-                expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-                expect(w.sounds, 8959)
-            else
-                expect(w.warnings)
-                expect(w.sounds)
-            end
+            expect(w.warnings, ownBanner)
+            expect(w.sounds, 8959)
             if rejected == "D3" then
                 expect(attempts, "D3")
                 expect(w.markers)
@@ -3642,11 +3702,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                     expect(attempts, "D3", "F1")
                 end
                 expect(w.chat)
-                if channel == "PARTY" and kind == "F1" then
-                    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-                else
-                    expect(w.warnings)
-                end
+                expect(w.warnings, ownBanner)
             end
         end)
     end
@@ -3680,9 +3736,9 @@ test("a successful instance banner-only retry retains the same finish ID", funct
     local attempts = client.captureSends(w, { 8 })
     w:buffs(w:drink())
     local id = assert(attempts[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
-    expect(w.warnings)
+    expect(w.warnings, ownBanner)
     w:advance(1)
-    expect(w.warnings)
+    expect(w.warnings, ownBanner)
     w:nextFrame()
     w:event("PLAYER_STARTED_MOVING")
     local first, finish = "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id
@@ -3703,7 +3759,7 @@ test("a second throttle or any other failure gives up without an unmatched banne
         assert(#attempts == ((code == 3 or code == 8) and 2 or 1))
         expect(w.markers)
         expect(w.chat)
-        expect(w.warnings)
+        expect(w.warnings, ownBanner)
     end
 end)
 
@@ -3732,7 +3788,7 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
             w:advance(2)
             assert(#attempts == 1)
             expect(w.markers)
-            expect(w.warnings)
+            expect(w.warnings, ownBanner)
         end
     end
 end)
@@ -3824,7 +3880,7 @@ test("ineligible incoming payloads leave the sender interval available", functio
 end)
 
 for _, row in ipairs(zoneCases) do
-    local zone, toggle, channel = unpack(row)
+    local zone, _, channel, _, toggle = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
         local warning = "Hold the pull, Lin is eating/drinking."
         for _, renderer in ipairs({ true, false }) do
@@ -4005,10 +4061,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
 
     test("recipient combat " .. channel .. " shows Done once after combat", function()
         local peer, warning = receiveCombatDone(channel)
-        local senderWarning, senderSound
-        if channel == "PARTY" then
-            senderWarning, senderSound = "Hold the pull, Lin is eating/drinking.", 8959
-        end
+        local senderWarning = "Hold the pull, Lin is eating/drinking."
         peer:buffs(peer:drink())
         expect(peer.markers)
         peer.combat = false
@@ -4018,15 +4071,15 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
 
         peer:event("PLAYER_REGEN_ENABLED")
         expect(peer.warnings, warning, done, senderWarning)
-        expect(peer.sounds, 8959, senderSound)
+        expect(peer.sounds, 8959, 8959)
         expect(peer.printed)
     end)
 end
 
 test("recipient combat honors current settings when Done would display", function()
-    for _, toggle in ipairs({ "enabled", "showBanners", "dungeons", "openWorld" }) do
+    for _, toggle in ipairs({ "enabled", "bannersEnabled", "showBanners", "bannerDungeons", "bannerOpenWorld" }) do
         local peer, warning = receiveCombatDone("PARTY")
-        if toggle == "openWorld" then peer.zone = "none" end
+        if toggle == "bannerOpenWorld" then peer.zone = "none" end
         peer:set(toggle, false)
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
@@ -4366,4 +4419,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 288)
+report("Settings and messaging scenarios", 292)
