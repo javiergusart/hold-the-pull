@@ -2924,11 +2924,14 @@ for _, first in ipairs({ "drink", "food" }) do
             w:nextFrame()
             w.addonRestricted = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.markers, start)
+            local id = assert(w.markers[2]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+            local nextStart = "INSTANCE_CHAT D3:" .. id .. ":0"
+            assert(start ~= nextStart)
+            expect(w.markers, start, nextStart)
             w:buffs()
             w:advance(2)
             expect(w.chat, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. hold, "PARTY " .. done)
-            expect(w.markers, start)
+            expect(w.markers, start, nextStart, "INSTANCE_CHAT F1:" .. id)
         end)
     end
 end
@@ -2988,7 +2991,9 @@ test("a restricted instance banner finish stays pending after home Done", functi
         end
         w:advance(2)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if not nextBreak and path ~= "different instance" and path ~= "lockdown result" then
+        if nextBreak then
+            markers[#markers + 1] = assert(w.markers[#markers + 1]:match("^INSTANCE_CHAT F2:%x+$"))
+        elseif path ~= "different instance" then
             markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id
         end
         expect(w.chat, unpack(lines))
@@ -3596,15 +3601,14 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     expect(peer.sounds, 8959)
 end)
 
-test("banner-only Hold waits for banner sending to return and gets one silent Done", function()
+test("turning sharing back on skips a Done that happened with banner sharing off", function()
     local sender = new({ partyChat = false })
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
     local warning = "Hold the pull, Mira is eating/drinking."
     sender:buffs(sender:drink(1, 60))
-    local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
-    assert(start)
+    local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
     peer:receive(start, "Mira")
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
@@ -3613,22 +3617,16 @@ test("banner-only Hold waits for banner sending to return and gets one silent Do
     sender:nextFrame()
     sender:buffs()
     sender:advance(10)
-    peer:advance(10)
     expect(sender.chat)
     expect(sender.markers, "PARTY " .. start)
 
     sender:set("sendBanner", true)
-    local finish = "F1:" .. id
-    expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
-    peer:receive(finish, "Mira")
-    expect(peer.warnings, warning, miraDone)
-    expect(peer.sounds, 8959)
-
     sender:event("ADDON_RESTRICTION_STATE_CHANGED")
     sender:buffs()
     sender:advance(60)
     expect(sender.chat)
-    expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
+    expect(sender.markers, "PARTY " .. start)
+    expect(sender.warnings, ownBanner, miraDone)
 end)
 
 test("Done waits while group text and banners are off after a mixed Hold", function()
