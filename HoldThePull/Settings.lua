@@ -3,6 +3,7 @@ local strings, access = addon.strings, addon.access
 local L = strings.enUS
 
 local registered = {}
+local resetting = false
 local markerSettings = { tankMarker = true, healerMarker = true }
 local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
 
@@ -126,6 +127,23 @@ local function setSpell(value)
     HoldThePullDB.watchedSpell, HoldThePullDB.heal = value, nil
 end
 
+local function resetSettings()
+    if access.inCombat() then return end
+    resetting = true
+    addon.discardMessageDrafts()
+    local db = HoldThePullDB
+    db.enabled = true
+    db.partyChat, db.raidChat = nil, nil
+    db.manaDungeons, db.manaRaids, db.manaOpenWorld = nil, nil, nil
+    -- On a non-mana class the proxy already reads false, even for a saved true.
+    db.announceOutOfMana = false
+    for _, setting in pairs(registered) do setting:SetValueToDefault() end
+    resetting = false
+    addon.minimap.refresh()
+    addon.partyMarks.update(true)
+    addon.runtime.update("reset")
+end
+
 local function set(key, value)
     if registered[key] then
         registered[key]:SetValue(value)
@@ -195,7 +213,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
             if previous == HoldThePullDB[key] then return end
             previous = HoldThePullDB[key]
         end
-        changed(key)
+        if not resetting then changed(key) end
     end)
 
     if key == "watchedSpell" then
@@ -277,6 +295,9 @@ local function register()
             layout:AddInitializer(rows.restoreMarks)
         end
     end
+    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(""))
+    layout:AddInitializer(CreateSettingsButtonInitializer(
+        L.resetSettings, L.resetSettings, resetSettings, L.resetSettingsTooltip, true))
     linkControls(rows)
     Settings.RegisterAddOnCategory(category)
     addon.settings.category = category

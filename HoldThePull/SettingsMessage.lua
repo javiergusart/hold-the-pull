@@ -158,6 +158,13 @@ function addon.discardPendingMessage(key)
     pendingDrafts[key] = nil
 end
 
+function addon.discardMessageDrafts()
+    local editor = activeEditor
+    activeEditor = nil
+    if editor then editor.Editor:ClearFocus() end
+    pendingDrafts = {}
+end
+
 function addon.readPendingMessage(key)
     if activeEditor and activeEditor.data.messageKey == key then
         local draft = readEditorDraft(activeEditor)
