@@ -1984,13 +1984,8 @@ for _, delivery in ipairs(combatRoutes) do
         fullUpdate(w)
         expect(w.chat, unpack(chat))
         expect(w.markers, unpack(markers))
-        if route == "PARTY" then
-            expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-            expect(w.sounds, 8959)
-        else
-            expect(w.warnings)
-            expect(w.sounds)
-        end
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+        expect(w.sounds, 8959)
         assert(w.blockedCalls == 0)
     end)
 end
@@ -2419,7 +2414,7 @@ test("SEATED a food break posts a plain Hold when chat unlocks", function()
             w:buffs(food)
         end
         expect(w.chat)
-        expect(w.warnings)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         expect(w.markers)
         w:advance(0.25)
         unlock(w)

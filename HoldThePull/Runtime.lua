@@ -695,7 +695,9 @@ local function recovery(breakState, now)
     end
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
-    if next(samples) and not ambiguous and not continuing then breakState.holdUntil = nil end
+    if next(samples) and not ambiguous and not continuing then
+        breakState.holdUntil, breakState.ownShown = nil, nil
+    end
 end
 
 local function watcher(zone, channel)
@@ -1203,14 +1205,6 @@ local function observe(event, update)
     announce(state, channel, zone, now)
 end
 
-local function showOwnBanner(delivery)
-    local db = HoldThePullDB
-    if db.sendBanner and db.showOwnBanner and delivery.route == "PARTY" then
-        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
-        addon.banner.show(strings.warningMessage(name), db.ownBannerSound)
-    end
-end
-
 local function commitHold(candidate, delivery, zone, now)
     local channel = delivery.route
     channels.admitDelivery(delivery)
@@ -1240,6 +1234,11 @@ announce = function(candidate, channel, zone, now)
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
+    -- A local display needs no group send and must not create a finish message.
+    if channel and not candidate.ownShown and db.showOwnBanner and channels.bannersEnabled(zone) then
+        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
+        candidate.ownShown = addon.banner.show(strings.warningMessage(name), db.ownBannerSound)
+    end
     local delivery, result = comms.hold(channel, candidate.markerAttempted)
     if not delivery then
         if result ~= nil then candidate.markerAttempted = true end
@@ -1249,7 +1248,6 @@ announce = function(candidate, channel, zone, now)
         candidate.markerAttempted = true
     else
         commitHold(candidate, delivery, zone, now)
-        showOwnBanner(delivery)
     end
     if delivery.retry then
         C_Timer.After(0, function()
@@ -1264,7 +1262,6 @@ announce = function(candidate, channel, zone, now)
             if comms.retryHold(delivery, active) then
                 if delivery.retryOnly then
                     commitHold(candidate, delivery, zone, GetTime())
-                    showOwnBanner(delivery)
                 end
                 save()
             end
