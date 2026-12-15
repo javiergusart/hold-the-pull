@@ -1527,7 +1527,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     entry.func(nil, { buttonName = "LeftButton" }, menu)
     entry.func(nil, { buttonName = "RightButton" }, menu)
     expect(w.openedCategories, w.option.id, w.option.id)
-    assert(w.option.settings.enabled:GetValue() == false)
+    assert(w.api.HoldThePullDB.enabled == false)
     w:set("showCompartment", true)
     w:set("showCompartment", true)
     assert(#entries == 1 and entries[1] == entry)
@@ -1535,7 +1535,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     expect(w.openedCategories, w.option.id, w.option.id, w.option.id)
     slash("help")
     slash("toggle")
-    assert(w.option.settings.enabled:GetValue() == true)
+    assert(w.api.HoldThePullDB.enabled == true)
     expect(w.printed, "[HoldThePull] Hold the Pull is off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
             .. "\n- /htp toggle turns alerts, banners, thanks and marks on or off."
@@ -1597,7 +1597,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.printed)
 
     click(icon, "RightButton")
-    assert(w.option.settings.enabled:GetValue() == false)
+    assert(w.api.HoldThePullDB.enabled == false)
     w:buffs(w:drink())
     w:buffs()
     w:advance(6)
@@ -1608,7 +1608,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.printed, "[HoldThePull] Hold the Pull is off.")
 
     click(icon, "RightButton")
-    assert(w.option.settings.enabled:GetValue() == true)
+    assert(w.api.HoldThePullDB.enabled == true)
     expect(w.openedCategories, w.option.id, w.option.id)
     w:buffs(w:drink(2))
     w:nextFrame()
@@ -1676,7 +1676,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
 
     setCombat(w, false)
     local option = w.option
-    assert(option.settings.enabled:GetValue() == false and db.enabled == false)
+    assert(db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")

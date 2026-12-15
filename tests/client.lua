@@ -114,6 +114,10 @@ local function client(db, change, startup)
         self:advance(frameTime)
     end
     function w:set(key, value)
+        -- Regression cases still exercise the shortcut pause and legacy channel preferences.
+        if key == "enabled" or key == "partyChat" or key == "raidChat" then
+            return self.addon.settings.set(key, value)
+        end
         self.option.settings[key]:SetValue(value)
     end
     function w:receive(payload, sender, channel, prefix)
