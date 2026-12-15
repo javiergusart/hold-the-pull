@@ -23,17 +23,17 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Announce When Eating** and **Announce When Drinking** announce food and drinks the addon recognizes. Both start on. If you set the old 'Only Announce Below Mana %' slider to 0% in 1.2.2, drinking announcements stay off after the update.
 - **Announce When Done** starts on. It tells your group when your food or drink runs out or you move away.
 - **Announce When Interrupted** starts on. It tells your group when combat interrupts your break. Your interrupted message posts once when the fight starts. If the game blocks chat during the fight, the addon skips that message.
-- **Use In (Breaks and Banners)** controls break messages and the banners you send and receive. **Dungeons**, **Raids** and **World** start on. Break alerts stay quiet when you're solo or in a battleground.
+- **Enable Breaks** controls break messages and mana alerts. Under **Works In**, **Dungeons**, **Raids** and **Open World** start on. Break alerts stay quiet when you're solo or in a battleground.
 
 ## Out of Mana
 
-Turn on **Enable Out of Mana Alerts** to tell your group when a spell fails for lack of mana. This optional alert works on mana-using classes, independently of break announcements.
+Under **Breaks**, turn on **Announce When Out of Mana** to tell your group when a spell fails for lack of mana. This optional alert works on mana-using classes.
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
 - Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. If this character hasn't learned it, mana alerts stay quiet until you pick another spell.
 - Once the alert goes out, it stays quiet until you drink or start a new fight. If the game blocks chat during a fight, Hold the Pull tries again afterward with the same group. If you chose a spell, you must still lack mana for it.
-- **Use In (Out of Mana)** controls where alerts work. On a new installation, **Dungeons** and **World** start on and **Raids** starts off. When you update from 1.2.2, your Dungeons and World choices carry over, and Raids starts off.
+- Mana alerts start off. When you turn them on, they use the locations you chose under **Breaks**. If you previously excluded a location, change that location under **Breaks** to clear the exclusion. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana exclusions.
 
 ## Chat and banners
 
@@ -41,15 +41,16 @@ Turn on **Enable Out of Mana Alerts** to tell your group when a spell fails for 
 
 We removed Raid Warning because the game doesn't tell the addon whether the warning reached your raid. Sending a banner as well could show the same break twice.
 
-- **Party Chat** and **Raid Chat** control all four chat lines. Both start on. Messages go to your regular group, or to instance chat if that's your only group.
-- **Send Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
-- **Show My Own Banner** starts on. In a regular party, you see your own break banner when **Send Banner to Group** is on. Turn off **Show My Own Banner** to hide it and mute its sound just for you.
-- **Play Sound for My Banner** and **Play Sound for Others' Banners** let you mute either sound separately. Both start on and inherit your old sound choice on upgrade.
-- Click **Test** next to **Preview Banner** to see your banner. **Play Sound for My Banner** controls the preview sound even when your own banner is hidden.
+- Messages go to your regular group, or to instance chat if that's your only group. Party or raid chat you muted stays muted until you change **Enable Breaks**, change a **Breaks** location or reset.
+- **Enable Banners** has its own **Works In** settings. You can keep banners on even with **Enable Breaks** off.
+- **Send My Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
+- **Show My Own Banner** starts on. In any group, you can see your own banner even when you send no banner or chat message.
+- **Show My Own Banner** and **Show Others' Banners** each have a **Play Sound** switch. Both start on and inherit your old sound choice on upgrade.
+- Click **Preview Banner** to see a sample only on your screen. It uses your own banner sound setting and sends nothing to the group.
 
 ## Make the chat lines yours
 
-You can edit all four lines whenever at least one group chat channel is on.
+Under **Breaks**, turn on an announcement to edit its chat line. Eating and drinking share the same line. Either switch lets you edit it.
 
 - **Break Chat Line** defaults to `Hold the pull, eating/drinking.` Edit the words after the opening or clear them to send `Hold the pull.`
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
@@ -60,26 +61,27 @@ Press Enter to save. Outside combat, **Reset** restores that line's default.
 
 When you update, chat lines that match an old default switch to the new wording.
 
-## Tank & Healer Marks
+## Tank & Healer Markers
 
 This option starts off. If you use raid frames for your party, turn it on to see an icon beside the health bar of every assigned tank and healer. Tanks get a square and healers get a triangle. You can change both icons in Settings.
 
 You click to mark a player because the game won't let addons do it automatically. The game locks the icons during combat, so they update after the fight.
 
-- Left-click an icon to ask the game to mark that player, even during a fight. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Keep Icons Showing** is on.
+- Left-click an icon to ask the game to mark that player, even during a fight. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Always Show Markers on Frames** is on.
 - Outside combat, right-click an icon and choose **Hide this icon** or **Hide all icons**. Icons you hide this way stay hidden until you leave the group completely, even if someone else leaves or changes roles.
-- Type `/htp marks` to hide all party icons. If none are showing, the command brings them all back. In combat, you'll see a reminder to try again after the fight. You can also click **Show** beside **Bring Back Hidden Icons** in Settings outside combat.
-- Turn on **Show Icons on Raid Frames** to see an icon for every assigned tank and healer in a raid. These icons are for display only. Clicking them does nothing.
+- Type `/htp marks` to hide all party icons. If none are showing, the command brings them all back. In combat, you'll see a reminder to try again after the fight. You can also click **Show** beside **Bring Back Hidden Markers on Frames** in Settings outside combat.
+- In a raid, icons for assigned tanks and healers are for display only. Clicking them does nothing.
 
 ## Shortcuts and extras
 
 ![Settings preview with the default choices for breaks, group chat, mana alerts, banners, thanks and role icons.](docs/images/hold-the-pull-settings.png)
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, Settings, the banner preview and the main toggle wait until the fight ends.
-- **Enable Hold the Pull** starts on. `/htp toggle` turns alerts, banners, thanks and marks on or off. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
+- `/htp toggle` pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle alerts, banners, thanks and marks. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear when you're out of combat and not inside a dungeon, raid or battleground. Read them any time with `/htp whatsnew`.
-- **Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. **Use In (Thank Buffers)** starts on for dungeons, raids and the world. Thanks stay off in battlegrounds.
+- **Enable Thank Buffers** starts off. It tries to `/thank` players who buff you, even solo. It skips short buffs, Battle Shout and most nearby auras. It waits five minutes before thanking the same player again. Thanks stay off in battlegrounds.
+- Outside combat, click **Reset Hold the Pull to Default Settings** at the bottom of Settings. This also resets your chat lines and spell choice and clears old exclusions.
 
 <details>
 <summary>All settings and their defaults</summary>
@@ -131,7 +133,7 @@ You click to mark a player because the game won't let addons do it automatically
 
 ### What Hold the Pull can and can't do in Forever
 
-- **Dungeons, raids and the world.** The game identifies your location. Breaks and banners share **Use In** settings. Mana alerts and thanks each have their own. All stay off in battlegrounds.
+- **Dungeons, raids and the world.** The game identifies your location. Breaks, Banners, Thank Buffers and Tank & Healer Markers each have their own **Works In** settings. All stay off in battlegrounds.
 - **Food and drink.** The addon can see your buffs between fights. Combat can hide them, so a missing buff doesn't prove your break ended.
 - **Combat.** The game reports when a fight starts. If you've announced a break and the game allows chat, your interrupted message posts once. You can still send a mana alert in the same fight.
 - **Dungeon bosses.** In tests, the game allowed party chat against ordinary enemies and blocked it during seven boss fights. When the game blocks chat, the addon skips your interrupted message and waits until after the fight to send a mana alert.
@@ -188,7 +190,7 @@ The links point to [Forever UI 1.60.1.71309](https://github.com/Ketho/wow-ui-sou
 
 ##### Locations and settings
 
-- **Location.** [`IsInInstance`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/InstanceDocumentation.lua#L170-L178) and [`GetInstanceInfo`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/InstanceDocumentation.lua#L103-L120) expose the instance type without a secrecy flag. The latter also gives the difficulty ID. Blizzard compares [`party` and `raid`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_FrameXML/BossBannerToast.lua#L195-L196) and [`pvp` and `arena`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_FrameXMLUtil/PartyUtil.lua#L100-L103). [Hold the Pull maps](https://github.com/javiergusart/hold-the-pull/blob/9efd1e050454b79ee07e8ce57b7373601830e5ca/HoldThePull/Channels.lua#L3-L18) `party` to Dungeons, `raid` to Raids and `none` to World. Other types have no **Use In** switch.
+- **Location.** [`IsInInstance`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/InstanceDocumentation.lua#L170-L178) and [`GetInstanceInfo`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_APIDocumentationGenerated/InstanceDocumentation.lua#L103-L120) expose the instance type without a secrecy flag. The latter also gives the difficulty ID. Blizzard compares [`party` and `raid`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_FrameXML/BossBannerToast.lua#L195-L196) and [`pvp` and `arena`](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_FrameXMLUtil/PartyUtil.lua#L100-L103). [Hold the Pull maps](https://github.com/javiergusart/hold-the-pull/blob/9efd1e050454b79ee07e8ce57b7373601830e5ca/HoldThePull/Channels.lua#L3-L18) `party` to Dungeons, `raid` to Raids and `none` to Open World. Other types have no **Works In** switch.
 - **Game data.** [Map records](https://wago.tools/db2/Map/csv?build=1.60.1.71346&product=wowf) include Alterac Valley, Warsong Gulch and Arathi Basin. [Difficulty records](https://wago.tools/db2/Difficulty/csv?build=1.60.1.71346&product=wowf) include dungeon IDs 1, 184, 198, 201 and 213 and raid IDs 9 (40 players), 148 and 185 (20), 197 and 243 (10). This build lists no scenario, delve, timewalking, heroic or mythic difficulty. The [Group Finder manifest](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_GroupFinder/Blizzard_GroupFinder.toc#L6-L10) excludes the scenario finder from Forever.
 - **Settings layout.** The [vertical list](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingsList.lua#L52-L86) scrolls one row per element. It supports [headers and parent conditions](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L131-L177) and [subcategories](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L154-L168). `SetParentInitializer` with a condition greys out dependent rows. The [indent is 15 pixels](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1). [Further nesting](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L223-L245) adds no extra space.
 - **Controls.** A checkbox can share a row with a [button](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1310-L1321), [slider](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1503-L1520), [dropdown](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1694-L1708) or [color picker](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1853-L1863). [Multi-select dropdowns](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L536-L550) store a bitmask. Several checkboxes on one row need a [custom template](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.xml#L107-L169). [Collapsible sections](https://github.com/Ketho/wow-ui-source-forever/blob/e52e9b10ac9a55e7e3a7956f407da0872bf8a922/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingControls.lua#L1865-L1907) need their own sizing and expansion logic. Thanks for the Buff [registers its options](https://github.com/Gogo1951/Thanks-for-the-Buff/blob/732be7f6080ac8032b70bc57bdf82e8ade6b6cbd/Options/Options-Kit.lua#L1293-L1308) through AceConfigDialog, which supports [canvas pages](https://github.com/Gogo1951/Thanks-for-the-Buff/blob/732be7f6080ac8032b70bc57bdf82e8ade6b6cbd/Includes/Libraries/AceConfig-3.0/AceConfigDialog-3.0/AceConfigDialog-3.0.lua#L2042-L2057).
