@@ -3419,7 +3419,8 @@ end)
 
 for _, origin in ipairs({ "PARTY", "RAID" }) do
     for _, converted in ipairs({ true, false }) do
-        local scenario = converted and " Hold finishes in late group text" or " Hold gets a silent same-route Done"
+        local scenario = converted and " banner-only break stays out of chat after conversion"
+            or " Hold gets a silent same-route Done"
         test(origin .. scenario, function()
             local sender = new({ partyChat = false, raidChat = false },
                 function(w) w.group = origin end)
@@ -3445,10 +3446,10 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             expect(sender.chat)
             if converted then
                 expect(sender.markers, origin .. " " .. first)
-                sender:set(destination == "RAID" and "raidChat" or "partyChat", true)
+                sender:set("dungeons", false)
                 sender:buffs()
                 sender:advance(6)
-                expect(sender.chat, destination .. " " .. done)
+                expect(sender.chat)
                 expect(sender.markers, origin .. " " .. first)
                 expect(peer.warnings, warning)
             else
@@ -3628,8 +3629,9 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(w.markers, first)
         expect(w.chat)
 
-        w:set(channel == "PARTY" and "partyChat" or "raidChat", true)
-        expect(w.chat, channel .. " " .. done)
+        w:set("dungeons", false)
+        expect(w.chat)
+        assert(attempts == 0)
     end)
 
     test(channel .. " keeps ordinary chat when an addon send fails", function()
