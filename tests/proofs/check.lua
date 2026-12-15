@@ -414,7 +414,7 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
         w:receive("F1:a", "Lin")
         check(#w.warnings == 1 and #w.sounds == 1, "unreadable zone defers Done")
         w.zone, w.combat = "none", false
-        w.api.HoldThePullDB.openWorld = enabledOnRecovery
+        w.api.HoldThePullDB.bannerOpenWorld = enabledOnRecovery
         w:event("PLAYER_REGEN_ENABLED")
         local expected = enabledOnRecovery and 2 or 1
         check(#w.warnings == expected and #w.sounds == 1
