@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: HoldThePull
-## Notes: Tell your party or raid when you stop to eat or drink between fights. Choose chat, banners or both. Out of Mana alerts use group chat only.
+## Notes: Tell your party or raid when you eat, drink, finish a break, get interrupted or run out of mana. Choose group chat, banners or both.
 ## Author: jeglr
 ## Version: 1.3.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon

@@ -17,7 +17,7 @@ All three start on. Done and Interrupted only post for breaks you announced in c
 If your class uses mana, turn on **Announce When Out of Mana** under **Breaks**. Your group gets a chat message when a spell fails for lack of mana. The **Out of mana** banner works even with this message off.
 
 - **Any Spell** is the default. The game's “Not enough mana” message triggers the alert.
-- Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
+- Choose a **Mana Check Spell** to warn only if you also lack mana for that spell. Your choice applies to chat and banners. **Highest Rank** follows trained ranks. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. **Previous spell unavailable** means this character can't use the saved spell or rank. Learn it, pick another spell or choose **Any Spell** to get alerts.
 - After a mana alert, you won't send another until you drink or start a new fight. You won't send one while dead or a ghost. Dying cancels a waiting alert.
 - Mana chat starts off and uses **Works In** under **Breaks**. If you had mana chat on, each place you muted stays muted until you change that location. Changing **Enable Breaks** or **Announce When Out of Mana** clears all old mana mutes.
@@ -43,7 +43,7 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 - **Share my banners with my group** sends your alerts to other players with Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
 - **See my group's banners** shows alerts other players share with you.
 
-Under **Banner sounds**, turn sound on or off for each type. This applies to your banners and your group's. Only **Hold the pull** starts with sound on.
+Under **Banner sounds**, turn sound on or off for each type. This applies to your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners, that mute stays until you change the **Hold the pull** sound setting.
 
 Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** sound setting, even solo, paused or with banners off. The preview waits until combat ends.
 
@@ -119,33 +119,37 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 
 Version 1.3.0 · **New**
 
-- Turn on Announce When Out of Mana under Breaks to tell your group in chat when a spell fails for lack of mana, even during a fight.
+- In a party or raid, you can use chat, banners or both.
+- Hold the pull shows who starts eating or drinking. Done tells you who's ready. Interrupted means a fight cut the break short.
+- Out of mana shows whose spell failed for lack of mana. For a chat message too, turn on Announce When Out of Mana under Breaks.
 - Any Spell listens for the game's 'Not enough mana' message. Pick a spell and rank to warn only when you also lack mana for that spell.
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
-- Mana alerts start off and use the locations you choose under Breaks.
-- In any group, you can see your own banner even when you send no banner or chat message.
-- Play Sound With Banner is now two Play Sound switches, one for your banner and one for others' banners. Both keep your old setting.
+- Mana chat starts off and uses the locations you choose under Breaks.
+- Choose which banners you see for yourself, share with your group or see from others. All four start on for each choice.
+- Banners use your surname setting and leave out realm names.
+- Under Banner sounds, only Hold the pull starts with sound on. Your old mutes carry over.
 
 **Improved**
 
 - Break messages now post right away without the one-second wait.
 - Your group gets one mana alert until you drink or start a new fight.
-- If the game blocks chat during a fight, the addon tries again afterward with the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
-- Raid Warning When Lead or Assist is gone. Use Enable Breaks for chat and Send My Banner to Group for banners.
+- If the game blocks mana chat, the addon tries again after combat with the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
+- Raid Warning When Lead or Assist is gone. Banners look like raid warnings. Only players with Hold the Pull see them. Everyone can read group chat.
+- You can share and see banners during ordinary fights. Your own banners appear right away.
+- During dungeon and raid boss fights, expect Forever to block the addon from sending chat and banners. Your group may see them right after the fight.
 - Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.
 - Include Time to Full is gone. Your break message no longer estimates how long you'll need.
-- Only Announce Below Mana % is gone. Announce When Drinking now covers every drink the addon recognizes.
+- Announce When Eating or Drinking replaces two switches. If either was on, the new switch is on for both.
+- Only Announce Below Mana % is gone. If you set it to 0%, the new switch follows your old eating setting.
 - Only When Low on a Key Heal is gone. Drink announcements no longer check whether you can cast a spell.
 - Mana Check Spell replaces Key Heal for mana alerts. Your saved spell carries over. None Selected becomes Any Spell.
 - Settings now fit on one scrolling page under General and Extras.
 - Use /htp toggle or right-click the minimap button to pause or resume. Breaks you already announced can still send a final message.
 - Breaks, Banners, Thank Buffers and Tank & Healer Markers each have their own Works In settings.
-- Breaks and Banners start on in all three locations. With Breaks off, banners still use your Drinking, Eating and Done choices.
+- Breaks and Banners start on in all three locations. You can turn either one off without changing the other.
 - Party Chat Line and Raid Chat in Raids are gone. Enable Breaks sends messages to your group where you allow them.
 - Old chat mutes carry over until you change Enable Breaks or a Breaks location. Changing a location also clears its old mana mute.
 - Group Chat Line is now Break Chat Line.
-- Send Banner to Group is now Send My Banner to Group.
-- Show Banners From Others is now Show Others' Banners.
 - Turn on an announcement to edit its chat line. Eating and drinking share the same line.
 - Between fights, click Reset Hold the Pull to Default Settings at the bottom of Settings. This also resets your chat lines and spell choice.
 - The README and CurseForge page explain what Hold the Pull can do in WoW Forever.
@@ -155,8 +159,7 @@ Version 1.3.0 · **New**
 - Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon.
 - Announce When Done tells your group when your meal ends or you move away. It no longer waits for full mana, which the game hides.
 - If a fight starts during a break you announced in chat, your interrupted message posts once. If the game blocks chat, the addon skips that message.
-- Drinking announcements stay off if you set Only Announce Below Mana % to 0% in 1.2.2.
-- Preview Banner shows a sample only to you. It uses your own sound setting even when Show My Own Banner is off.
+- Preview Banner shows a sample only to you. It uses the Hold the pull sound setting even when you hide your own banners.
 
 **Extras**
 
