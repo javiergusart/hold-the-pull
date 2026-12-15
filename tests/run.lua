@@ -2161,14 +2161,14 @@ test("out of mana waits for the boss fight to end and posts once if still short"
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
-test("out of mana waits for combat to end when the Chat restriction lifts during a fight", function()
+test("out of mana posts once when the Chat restriction lifts during a fight", function()
     local w = manaWorld({ announceOutOfMana = true })
     setCombat(w, true)
     setChatRestriction(w, 2)
     w:manaError(affordable)
     expect(w.chat)
     setChatRestriction(w, 0)
-    expect(w.chat)
+    expect(w.chat, "PARTY " .. outOfMana)
     setCombat(w, false)
     expect(w.chat, "PARTY " .. outOfMana)
     w:manaError(affordable)
@@ -4552,4 +4552,71 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 298)
+test("combat banners use the chat triggers even with both chat lines off", function()
+    local w = new({ announceInterrupted = false, announceOutOfMana = false,
+        interruptedSound = true, manaSound = true, holdSound = false })
+    w:buffs(w:drink())
+    w:nextFrame()
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    setCombat(w, true)
+    expect(w.warnings, ownBanner, miraInterrupted)
+    assert(w.markers[2] == "PARTY I1:" .. id)
+    w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.warnings, ownBanner, miraInterrupted, "Mira is out of mana.")
+    expect(w.sounds, 8959, 8959)
+    assert(#w.markers == 3 and w.markers[3]:match("^PARTY M1:%x+$"))
+
+    local peer = new({ groupHold = false })
+    setCombat(peer, true)
+    for _, packet in ipairs(w.markers) do peer:receive(packet:match("^PARTY (.+)$"), "Lin") end
+    expect(peer.warnings, "Lin's break was interrupted, back in the fight.", "Lin is out of mana.")
+    expect(peer.sounds)
+end)
+
+test("combat banners can share an interruption without sharing the start", function()
+    local w = new({ breaksEnabled = false, shareHold = false, showOwnBanner = false })
+    w:buffs(w:drink())
+    w:nextFrame()
+    setChatRestriction(w, 2)
+    setCombat(w, true)
+    expect(w.markers)
+    setChatRestriction(w, 0)
+    local payload = assert(w.markers[1]:match("^PARTY (I2:%x+)$"))
+    local peer = new()
+    setCombat(peer, true)
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, "Lin's break was interrupted, back in the fight.")
+    setCombat(w, false)
+    expect(w.chat)
+    expect(w.warnings)
+    expect(w.markers, "PARTY " .. payload)
+    assert(w.blockedCalls == 0)
+end)
+
+test("combat banners retry a lockdown result without repeating chat or the local banner", function()
+    for _, mana in ipairs({ false, true }) do
+        local w = new({ announceOutOfMana = true })
+        local blocked = w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
+        local attempts = client.captureSends(w, mana and { blocked } or { 0, blocked })
+        if not mana then w:buffs(w:drink()) w:nextFrame() end
+        setCombat(w, true)
+        if mana then w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA) end
+        local sent = mana and 0 or 1
+        assert(#w.markers == sent and #attempts == sent + 1)
+        setChatRestriction(w, 0)
+        local payload = assert(w.markers[sent + 1])
+        assert(payload:match(mana and "^PARTY M1:%x+$" or "^PARTY I1:%x+$"))
+        setCombat(w, false)
+        assert(#w.markers == sent + 1 and #attempts == sent + 2)
+        if mana then
+            expect(w.chat, "PARTY " .. outOfMana)
+            expect(w.warnings, "Mira is out of mana.")
+        else
+            expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
+            expect(w.warnings, ownBanner, miraInterrupted)
+        end
+    end
+end)
+
+report("Settings and messaging scenarios", 301)
