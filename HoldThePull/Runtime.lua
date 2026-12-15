@@ -1,6 +1,6 @@
 local _, addon = ...
 local auras, comms = addon.auras, addon.comms
-local isSecret, channels, strings = addon.isSecret, addon.channels, addon.strings
+local isSecret, channels = addon.isSecret, addon.channels
 local positiveInteger = addon.isPositiveInteger
 local thankBuffers = addon.thankBuffers
 
@@ -1236,8 +1236,7 @@ announce = function(candidate, channel, zone, now)
     local db = HoldThePullDB
     -- A local display needs no group send and must not create a finish message.
     if channel and not candidate.ownShown and db.showOwnBanner and channels.bannersEnabled(zone) then
-        local name = channels.displayName("player") or strings.enUS.fallbackPlayer
-        candidate.ownShown = addon.banner.show(strings.warningMessage(name), db.ownBannerSound)
+        candidate.ownShown = addon.banner.show(addon.banner.message("player"), db.ownBannerSound)
     end
     local delivery, result = comms.hold(channel, candidate.markerAttempted)
     if not delivery then

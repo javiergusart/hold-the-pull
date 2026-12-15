@@ -477,11 +477,10 @@ local function receive(tag, payload, channel, sender)
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
-        local name = group.displayName(unit, fullName) or strings.enUS.fallbackPlayer
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
-        showPeerHold(channel, canonical, id, isBreakID, strings.warningMessage(name))
+        showPeerHold(channel, canonical, id, isBreakID, addon.banner.message(unit, fullName))
         return
     end
 

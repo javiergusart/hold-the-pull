@@ -15,8 +15,7 @@ local commands = {
     end,
     test = function()
         if not (RaidWarningUtil and RaidWarningUtil.AddMessage) then return end
-        local name = addon.channels.displayName("player") or L.fallbackPlayer
-        addon.banner.show(strings.warningMessage(name), HoldThePullDB.ownBannerSound)
+        addon.banner.show(addon.banner.message("player"), HoldThePullDB.ownBannerSound)
     end,
     marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,

@@ -81,4 +81,9 @@ local function showWarning(message, sound, dismissible)
     return true, handle
 end
 
-addon.banner = { show = showWarning, hide = hideWarning }
+local function message(unit, fullName)
+    local name = addon.channels.displayName(unit, fullName) or addon.strings.enUS.fallbackPlayer
+    return addon.strings.warningMessage(name)
+end
+
+addon.banner = { show = showWarning, hide = hideWarning, message = message }
