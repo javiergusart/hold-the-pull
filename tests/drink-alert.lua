@@ -86,19 +86,20 @@ end)
 
 test("a throttled banner retries next frame only if the Drink is still eligible", function()
     local w = new({ partyChat = false })
-    local attempts = 0
-    w.markerFailure = function()
-        attempts = attempts + 1
+    local attempts = {}
+    w.markerFailure = function(payload)
+        attempts[#attempts + 1] = payload:sub(1, 2)
         return 3
     end
     local drink = w:drink(1)
     w:buffs(drink)
-    assert(attempts == 1)
+    expect(attempts, "D3")
 
     w:buffs()
     w:nextFrame()
     expect(w.markers)
-    assert(attempts == 1, "the ended drink retried its Hold")
+    expect(attempts, "D3", "F2")
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking.", "Mira is done eating/drinking, ready.")
 
     w.markerFailure = nil
     w:event("UNIT_AURA", "player")
