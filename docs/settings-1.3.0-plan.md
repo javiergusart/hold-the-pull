@@ -45,7 +45,7 @@ These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
 | Banners only | See, share and receive the selected banner types without sending group chat. Each viewer's surname setting applies. Banners add no realm name. |
 | Both on | Check each chat and banner choice separately. A banner alone never starts finish chat. |
 | Announced break ends or combat starts | Done posts when the meal ends or you move away between fights. Interrupted posts once at combat entry. Both need a break announced in chat and the matching chat switch. Skip blocked Interrupted chat. |
-| A spell fails for lack of mana | Check the saved Mana Check Spell for both chat and banners. Any Spell accepts the mana error alone. A selected spell must also lack power. Recheck blocked mana chat for the same group and spell after combat. Death cancels it. Drinking or another fight allows another alert. |
+| A spell fails for lack of mana | Check the saved Mana Check Spell for both chat and banners. Any Spell accepts the mana error alone. A selected spell must also lack power. When chat reopens, recheck the group and chosen spell before sending the mana message. Death cancels it. Drinking or another fight allows another alert. |
 | See my own banners | Show selected types right away, even in combat or with sharing off. |
 | Share my banners with my group | Send selected types to group members with Hold the Pull, even if you hide your own banners. |
 | See my group's banners | Show selected types from other group members, even in ordinary fights. |
@@ -66,7 +66,7 @@ Use the player's location for each feature's **Works In** switch, even in an out
 | Start | Quiet | Post the break line when meal chat is on. Show or share Hold the pull separately. | Check for a recognized meal between fights. | CHECK · `Runtime.lua`, `Comms.lua` |
 | Done | Quiet | Finish an announced chat break for the same group. Check Done banners separately. | Check for a confirmed end or movement. Hidden food or a timer alone is insufficient. | CHECK · `Runtime.lua`, `Comms.lua` |
 | Interrupted | Quiet | One chat attempt for a break announced in chat. Show and share Interrupted independently. | Skip blocked chat. Retry sharing when allowed. | CHECK · `Runtime.lua`, `Comms.lua` |
-| Out of mana | Quiet | Check chat and banners separately for a living mana user. A selected spell must also be unaffordable. | In or out of combat. Recheck blocked mana chat after combat. Death cancels it. | CHECK · `Power.lua`, `Comms.lua` |
+| Out of mana | Quiet | Check chat and banners separately for a living mana user. A selected spell must also be unaffordable. | In or out of combat. Recheck the mana message when chat reopens. Death cancels it. | CHECK · `Power.lua`, `Comms.lua` |
 | Banners | Preview only | Check all four types for local display, sharing, incoming display and sound. | Ordinary combat allows send, receive and display. A send block only delays sharing. Preview waits for combat to end. | CHECK · `Banner.lua`, `Comms.lua`, `Access.lua` |
 | Markers | None | Party clicks request marks for assigned roles. Raid icons only show roles. | Existing party buttons accept left-clicks in combat. Show, hide and move icons outside combat. | WORKS · `PartyMarks.lua:26–69,101–179` |
 | Thank Buffers | Eligible | Same as solo. Try to thank an identifiable player for a new qualifying buff. | After combat check surviving buffs. Allow five minutes between attempts per player. | WORKS · `ThankBuffers.lua:245–298,330–372,426–487` |

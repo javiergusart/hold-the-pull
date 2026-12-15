@@ -53,7 +53,7 @@ Click **Preview Banner** for a sample only you can see. It uses the **Hold the p
 You can share and see banners in ordinary fights. Your own banners appear right away. During dungeon and raid boss fights, plan for Forever to block the addon from sending chat and banners. Your group may see them right after the fight.
 
 - The addon tries to share your banners again as soon as the game allows it, even if you're still fighting.
-- The addon skips blocked **Interrupted** chat. It tries **Out of Mana** chat again after combat if you're alive and still in the same group. If you picked a spell, you must still lack mana for it.
+- The addon skips blocked **Interrupted** chat. The **Out of Mana** message waits for chat to reopen. You must still be alive and in the same group. If you picked a spell, you must still lack mana for it.
 
 ## Make the chat lines yours
 
@@ -110,7 +110,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Combat.** You can send and receive banners during ordinary fights. You see your own banners right away, even when the game blocks sending.
 - **Dungeon and raid bosses.** Expect Forever to block the addon from sending chat and banners during the fight. Shared banners can appear as soon as the block lifts. The addon skips blocked Interrupted chat.
 - **Mana.** The game reports "Not enough mana" even in a fight. It hides your current mana and health, so the addon can't tell when either bar fills.
-- **After combat.** The addon retries blocked mana chat if you're alive, still in the same group and still eligible. If you picked a spell, you must still lack mana for it.
+- **When chat reopens.** The addon retries blocked mana chat if you're alive, still in the same group and still eligible. If you picked a spell, you must still lack mana for it.
 - **Tank & Healer Markers.** Icons show assigned roles. Left-click a party icon to ask for a mark, even in a fight. The addon can't tell whether it landed. Icons update after combat. Raid icons only show roles.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. After a fight it checks the buffs you still have.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
@@ -134,7 +134,7 @@ Version 1.3.0 · **New**
 
 - Break messages now post right away without the one-second wait.
 - Your group gets one mana alert until you drink or start a new fight.
-- If the game blocks mana chat, the addon tries again after combat with the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
+- If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Banners look like raid warnings. Only players with Hold the Pull see them. Everyone can read group chat.
 - You can share and see banners during ordinary fights. Your own banners appear right away.
 - During dungeon and raid boss fights, expect Forever to block the addon from sending chat and banners. Your group may see them right after the fight.

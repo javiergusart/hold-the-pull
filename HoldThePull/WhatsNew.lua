@@ -24,7 +24,7 @@ local changes = {
     { "Improved",
         "Break messages now post right away without the one-second wait.",
         "Your group gets one mana alert until you drink or start a new fight.",
-        "If the game blocks mana chat, the addon tries again after combat with the same group. Dying cancels"
+        "If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels"
             .. " the alert. If you picked a spell, you must still lack mana for it.",
         "Raid Warning When Lead or Assist is gone. Banners look like raid warnings. Only players with Hold"
             .. " the Pull see them. Everyone can read group chat.",
