@@ -38,6 +38,7 @@ local changes = {
         "Old chat mutes carry over. If you had mana alerts on, your muted locations carry over too."
             .. " Change them under Breaks or reset.",
         "Group Chat Line is now Break Chat Line.",
+        "Send Banner to Group is now Send My Banner to Group.",
         "Show Banners From Others is now Show Others' Banners.",
         "Turn on an announcement to edit its chat line. Eating and drinking share the same line.",
         "Reset Hold the Pull to Default Settings is at the bottom of the page. It also resets chat lines and spell"
