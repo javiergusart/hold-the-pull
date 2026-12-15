@@ -188,6 +188,22 @@ local function markerChoices()
     return container:GetData()
 end
 
+local function markerDropdown(category, setting, tooltip)
+    local initializer = Settings.CreateDropdown(category, setting, markerChoices, tooltip)
+    function initializer:InitFrame(row)
+        row:Init(self)
+        row.Control:SetPoint("LEFT", row, "LEFT", row:GetIndent() + 150, 3)
+        row.Text:SetPoint("RIGHT", row.Control, "LEFT", -6, 0)
+        row.Tooltip:SetPoint("BOTTOMRIGHT", row.Control, "BOTTOMLEFT", -6, 0)
+    end
+    function initializer.Resetter(_, row)
+        row.Control:SetPoint("LEFT", row, "CENTER", -48, 3)
+        row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
+        row:Release()
+    end
+    return initializer
+end
+
 local function registerControl(category, layout, key, default, label, tooltip)
     local variable = "HoldThePull" .. key:sub(1, 1):upper() .. key:sub(2)
     local setting
@@ -219,7 +235,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
     if key == "watchedSpell" then
         return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
     elseif markerSettings[key] then
-        return Settings.CreateDropdown(category, setting, markerChoices, tooltip), setting
+        return markerDropdown(category, setting, tooltip), setting
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
@@ -272,32 +288,113 @@ local function linkControls(rows)
         "keepMarkIcons", "restoreMarks" })
 end
 
+local function heading(name)
+    local initializer = CreateSettingsListSectionHeaderInitializer(name)
+    local separator = name == ""
+    function initializer.GetExtent() return separator and 12 or 48 end
+    function initializer:InitFrame(row)
+        row:Init(self)
+        if not row.HoldThePullRule then
+            local rule = row:CreateTexture(nil, "ARTWORK")
+            rule:SetPoint("BOTTOMLEFT", 7, 0)
+            rule:SetPoint("BOTTOMRIGHT", -6, 0)
+            rule:SetHeight(1)
+            row.HoldThePullRule = rule
+        end
+        if separator then
+            row.HoldThePullRule:SetColorTexture(1, 1, 1, 0.4)
+        else
+            row.Title:SetScale(1.35)
+            row.Title:SetTextColor(1, 0.36, 0.2)
+            row.HoldThePullRule:SetColorTexture(1, 0.36, 0.2)
+        end
+        row.HoldThePullRule:Show()
+    end
+    function initializer.Resetter(_, row)
+        row.HoldThePullRule:Hide()
+        row.Title:SetScale(1)
+        row.Title:SetTextColor(1, 1, 1)
+    end
+    return initializer
+end
+
+local function worksIn(setting)
+    local initializer = CreateSettingsListSectionHeaderInitializer(L.worksIn)
+    function initializer.GetExtent() return 24 end
+    function initializer:InitFrame(row)
+        row:Init(self)
+        row.Title:SetScale(0.82)
+        row.Title:SetPoint("TOPLEFT", 7, -4)
+        local function refresh()
+            row.Title:SetAlpha(setting:GetValue() and 1 or 0.5)
+        end
+        refresh()
+        self.callback = Settings.SetOnValueChangedCallback(setting:GetVariable(), refresh)
+    end
+    function initializer:Resetter(row)
+        self.callback:Unregister()
+        self.callback = nil
+        row.Title:SetPoint("TOPLEFT", 7, -16)
+        row.Title:SetScale(1)
+        row.Title:SetAlpha(1)
+    end
+    return initializer
+end
+
+local function actionButton(name, click, tooltip, label)
+    local initializer = CreateSettingsButtonInitializer(label or name, name, click, tooltip, true)
+    function initializer:InitFrame(row)
+        row:Init(self)
+        row.Button:SetWidth(row.Button:GetFontString():GetUnboundedStringWidth() + 32)
+        if label then
+            row.Text:ClearAllPoints()
+            row.Text:SetPoint("LEFT", row, "LEFT", row:GetIndent() + 37, 0)
+            row.Button:SetPoint("LEFT", row.Text, "RIGHT", 12, 0)
+            local function refresh()
+                row.Text:SetAlpha(registered.tankHealerMarks:GetValue() and 1 or 0.5)
+            end
+            refresh()
+            row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh)
+        else
+            row.Text:SetText("")
+            row.Tooltip:Hide()
+            row.Button:SetPoint("LEFT", row, "LEFT", 7, 0)
+        end
+    end
+    function initializer.Resetter(_, row)
+        row.Text:SetAlpha(1)
+        row.Button:ClearAllPoints()
+        row.Button:SetWidth(200)
+        row:Release()
+    end
+    return initializer
+end
+
 local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local category, layout = Settings.RegisterVerticalLayoutCategory(L.title)
     local rows = {}
     for _, section in ipairs(L.sections) do
-        layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name))
+        layout:AddInitializer(section.heading and heading(section.name)
+            or CreateSettingsListSectionHeaderInitializer(section.name))
         for index, option in ipairs(section) do
             local key = option[1]
             rows[key], registered[key] = registerControl(category, layout, unpack(option))
             if index == 1 and not section.heading then
-                layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.worksIn))
+                layout:AddInitializer(worksIn(registered[key]))
             end
         end
         if section.preview then
-            layout:AddInitializer(CreateSettingsButtonInitializer(
-                L.preview, L.preview, access.preview, L.previewTooltip, true))
+            layout:AddInitializer(actionButton(L.preview, access.preview, L.previewTooltip))
         elseif section.restoreMarks then
-            rows.restoreMarks = CreateSettingsButtonInitializer(
-                L.restoreMarks, L.restoreMarksButton, addon.partyMarks.restore, L.restoreMarksTooltip, true)
+            rows.restoreMarks = actionButton(L.restoreMarksButton, addon.partyMarks.restore,
+                L.restoreMarksTooltip, L.restoreMarks)
             layout:AddInitializer(rows.restoreMarks)
         end
     end
-    layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(""))
-    layout:AddInitializer(CreateSettingsButtonInitializer(
-        L.resetSettings, L.resetSettings, resetSettings, L.resetSettingsTooltip, true))
+    layout:AddInitializer(heading(""))
+    layout:AddInitializer(actionButton(L.resetSettings, resetSettings, L.resetSettingsTooltip))
     linkControls(rows)
     Settings.RegisterAddOnCategory(category)
     addon.settings.category = category
