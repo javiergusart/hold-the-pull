@@ -2015,6 +2015,10 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     update = function(setting)
         if setting == "reset" then
             comms.cancelPendingMana()
+            if next(seen) and (not state or state.phase == "watching") then
+                state = state or {}
+                stop(true)
+            end
             thankBuffers.onEvent("SETTINGS")
             return
         end

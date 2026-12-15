@@ -789,6 +789,22 @@ test("bottom Reset restores the page and discarded edits stay gone after reload"
     end
 end)
 
+test("bottom Reset skips a meal already in progress and announces the next one", function()
+    local w = new({ enabled = false })
+    w:buffs(w:drink())
+    settings.findRow(w.option, resetLabel).buttonClick()
+    w:power(75)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings)
+    w:buffs(w:food())
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.warnings, ownBanner)
+end)
+
 test("upgrading clears both retired time settings", function()
     for _, enabled in ipairs({ false, true }) do
         local db = new({ chatTime = enabled, bannerCountdown = enabled }).api.HoldThePullDB
@@ -4475,4 +4491,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 294)
+report("Settings and messaging scenarios", 295)
