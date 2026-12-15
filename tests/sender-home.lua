@@ -45,9 +45,9 @@ return function(test, property, client, immediate, namedHome)
         w:buffs()
     end
 
-    local function visit(channel, draw, secondPartner)
+    local function visit(channel, draw, secondPartner, text)
         local function player(name, other, db, configure)
-            return immediate(db or { partyChat = false, raidChat = false }, function(w)
+            return immediate(db or { partyChat = text == true, raidChat = text == true }, function(w)
                 w.group = channel
                 namedHome(w)
                 w.roster.player = { name }
@@ -135,7 +135,7 @@ return function(test, property, client, immediate, namedHome)
 
     local function expectDone(peer, channel, id, text)
         if text then
-            expect(peer.chat, channel .. " " .. done)
+            expect(peer.chat, channel .. " " .. client.hold, channel .. " " .. done)
             expect(peer.finishes)
             expect(peer.warnings, banner)
         else
@@ -151,12 +151,12 @@ return function(test, property, client, immediate, namedHome)
             "fresh B confirmation", "copied save with fresh B confirmation" }) do
             for _, transport in ipairs({ "chat", "marker" }) do
                 property(("MEAL-HOME %s %s %s Done per home"):format(channel, schedule, transport), function(draw)
-                    local w, a, b, idA, reload = visit(channel, draw, "Paz")
+                    local text = transport == "chat"
+                    local w, a, b, idA, reload = visit(channel, draw, "Paz", text)
                     local copied = schedule == "copied save with fresh B confirmation"
                     local confirmed = copied or schedule == "fresh B confirmation"
                     local inB = confirmed or schedule == "delayed A while in B"
                     local lateUnlock = schedule == "unlock after B leaves"
-                    local text = transport == "chat"
                     setPartner(w, "Paz")
                     afterSolo(w, channel, client.secret)
                     local idB = assert(w.markers[2]:match(" D3:(%x+):0$"))
@@ -164,8 +164,6 @@ return function(test, property, client, immediate, namedHome)
                     w:advance(0.625)
                     w:event("GROUP_FORMED", 1, "B")
                     w:advance(0.625)
-                    local db = w.api.HoldThePullDB
-                    db.partyChat, db.raidChat = text, text
                     finishLocked(w, draw)
                     if copied then w = reload(true) end
                     w:advance(0.25)
@@ -207,9 +205,9 @@ return function(test, property, client, immediate, namedHome)
         if channel == "RAID" then transports[#transports + 1] = "raid chat disabled before Done" end
         for _, mode in ipairs(transports) do
             property("MEAL-HOME " .. channel .. " returns each blocked finish with " .. mode, function(draw)
-                local w, a, b, idA, reload = visit(channel, draw)
-                local db = w.api.HoldThePullDB
                 local text = mode == "ordinary"
+                local w, a, b, idA, reload = visit(channel, draw, nil, text)
+                local db = w.api.HoldThePullDB
                 local raidHold = mode == "raid chat disabled before Done"
                 if raidHold then db.raidChat, w.leader = true, true end
                 afterSolo(w, channel, client.secret)
@@ -224,7 +222,7 @@ return function(test, property, client, immediate, namedHome)
                     w:event("GROUP_FORMED", 1, "B")
                 end
                 w:advance(0.625)
-                db.partyChat, db.raidChat = text, text
+                if raidHold then db.raidChat = false end
                 finishLocked(w, draw)
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)
@@ -254,17 +252,16 @@ return function(test, property, client, immediate, namedHome)
                 w.peer = b
                 w:event("GROUP_LEFT", 1, "A")
                 w:event("GROUP_JOINED", 1, "B")
-                if text then
-                    expect(b.chat, channel .. " " .. done)
-                    expect(b.finishes)
-                    expect(b.warnings, banner)
-                else
-                    if raidHold then expect(b.chat, "RAID " .. client.hold)
-                    else expect(b.chat) end
-                    assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
+                if raidHold then
+                    expect(b.chat, "RAID " .. client.hold)
                     expect(b.warnings, banner, done)
+                    expect(b.sounds, 8959)
+                else
+                    expectDone(b, channel, idB, text)
                 end
-                expect(b.sounds, 8959)
+                if not text then
+                    assert(w.markers[#w.markers] == channel .. " F1:" .. idB, "B missed its exact F1 at 20")
+                end
                 local markerCount, lineCount = #w.markers, #w.chat
                 w:advance(20)
                 assert(#w.markers == markerCount and #w.chat == lineCount)
