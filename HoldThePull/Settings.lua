@@ -4,6 +4,22 @@ local L = strings.enUS
 
 local registered = {}
 local markerSettings = { tankMarker = true, healerMarker = true }
+local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
+
+local function migrateLocations(db)
+    if db.bannerDungeons == nil then db.bannerDungeons = db.dungeons end
+    if db.bannerRaids == nil then db.bannerRaids = db.raids end
+    if db.bannerOpenWorld == nil then db.bannerOpenWorld = db.openWorld end
+    if db.markRaids == nil then db.markRaids = db.showMarksInRaids end
+    db.showMarksInRaids = nil
+
+    -- Only explicit exclusions from the old controls still affect routing.
+    if db.partyChat ~= false then db.partyChat = nil end
+    if db.raidChat ~= false then db.raidChat = nil end
+    for _, key in pairs(manaZones) do
+        if db.announceOutOfMana ~= true or db[key] ~= false then db[key] = nil end
+    end
+end
 
 local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
@@ -24,9 +40,8 @@ local function load()
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
     end
-    if db.manaDungeons == nil then db.manaDungeons = db.dungeons end
-    if db.manaOpenWorld == nil then db.manaOpenWorld = db.openWorld end
-    if db.manaRaids == nil and db.announceOutOfMana == true then db.manaRaids = db.raids ~= false end
+    db.enabled = db.enabled ~= false
+    migrateLocations(db)
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
@@ -71,8 +86,18 @@ local function load()
 end
 
 local function changed(key)
+    local db = HoldThePullDB
+    if key == "breaksEnabled" or manaZones[key] then
+        db.partyChat, db.raidChat = nil, nil
+    end
+    if key == "breaksEnabled" or key == "announceOutOfMana" then
+        db.manaDungeons, db.manaRaids, db.manaOpenWorld = nil, nil, nil
+    elseif manaZones[key] then
+        db[manaZones[key]] = nil
+    end
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
-    if markerSettings[key] or key == "keepMarkIcons" or key == "showMarksInRaids" then
+    if markerSettings[key] or key == "keepMarkIcons"
+        or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
         addon.partyMarks.update()
         return
     end
@@ -163,7 +188,15 @@ local function registerControl(category, layout, key, default, label, tooltip)
     else
         setting = Settings.RegisterAddOnSetting(category, variable, key, HoldThePullDB, type(default), label, default)
     end
-    setting:SetValueChangedCallback(function() changed(key) end)
+    local previous = HoldThePullDB[key]
+    setting:SetValueChangedCallback(function()
+        -- Settings also sends notifications when reverting an unchanged value.
+        if key == "breaksEnabled" or manaZones[key] or key == "announceOutOfMana" then
+            if previous == HoldThePullDB[key] then return end
+            previous = HoldThePullDB[key]
+        end
+        changed(key)
+    end)
 
     if key == "watchedSpell" then
         return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
@@ -181,45 +214,44 @@ local function registerControl(category, layout, key, default, label, tooltip)
 end
 
 local function linkControls(rows)
-    -- Parent links also indent a row. Reserve them for a feature's own options.
-    local function requireAlerts(row, predicate)
-        row:AddModifyPredicate(function()
-            return registered.enabled:GetValue() and (not predicate or predicate())
-        end)
-        row:AddEvaluateStateCVar(registered.enabled:GetVariable())
-    end
     local function link(parent, keys)
         local function enabled()
             return registered[parent]:GetValue()
         end
         for _, key in ipairs(keys) do
             rows[key]:SetParentInitializer(rows[parent], enabled)
-            requireAlerts(rows[key])
         end
     end
 
-    for _, key in ipairs({ "partyChat", "raidChat", "drinks", "foods", "ready", "announceInterrupted",
-        "dungeons", "raids", "openWorld", "sendBanner", "showBanners", "thankBuffers", "tankHealerMarks" }) do
-        requireAlerts(rows[key])
+    local function requireFeature(feature, keys)
+        local setting = registered[feature]
+        local function enabled() return setting:GetValue() end
+        for _, key in ipairs(keys) do
+            rows[key]:AddModifyPredicate(enabled)
+            rows[key]:AddEvaluateStateCVar(setting:GetVariable())
+        end
     end
-    local function chatEnabled()
-        return registered.partyChat:GetValue() or registered.raidChat:GetValue()
-    end
-    for key in pairs(strings.messageDefaults) do
-        requireAlerts(rows[key])
-        rows[key]:AddModifyPredicate(chatEnabled)
-        rows[key]:AddEvaluateStateCVar(registered.partyChat:GetVariable())
-        rows[key]:AddEvaluateStateCVar(registered.raidChat:GetVariable())
-    end
-    requireAlerts(rows.announceOutOfMana, addon.power.canWatch)
-    link("announceOutOfMana", { "watchedSpell", "manaDungeons", "manaRaids", "manaOpenWorld" })
-    requireAlerts(rows.showOwnBanner, function() return registered.sendBanner:GetValue() end)
-    rows.showOwnBanner:AddEvaluateStateCVar(registered.sendBanner:GetVariable())
-    rows.ownBannerSound:SetParentInitializer(rows.showOwnBanner)
-    requireAlerts(rows.ownBannerSound)
+
+    link("breaksEnabled", { "dungeons", "raids", "openWorld" })
+    requireFeature("breaksEnabled", { "drinks", "foods", "message", "ready", "doneMessage", "announceInterrupted",
+        "interruptedMessage", "announceOutOfMana", "outOfManaMessage", "watchedSpell" })
+    rows.message:SetParentInitializer(rows.foods, function()
+        return registered.drinks:GetValue() or registered.foods:GetValue()
+    end)
+    rows.message:AddEvaluateStateCVar(registered.drinks:GetVariable())
+    link("ready", { "doneMessage" })
+    link("announceInterrupted", { "interruptedMessage" })
+    rows.announceOutOfMana:AddModifyPredicate(addon.power.canWatch)
+    link("announceOutOfMana", { "outOfManaMessage", "watchedSpell" })
+
+    link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
+    requireFeature("bannersEnabled", { "showOwnBanner", "ownBannerSound", "sendBanner", "showBanners",
+        "otherBannerSound" })
+    link("showOwnBanner", { "ownBannerSound" })
     link("showBanners", { "otherBannerSound" })
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
-    link("tankHealerMarks", { "tankMarker", "healerMarker", "keepMarkIcons", "showMarksInRaids", "restoreMarks" })
+    link("tankHealerMarks", { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
+        "keepMarkIcons", "restoreMarks" })
 end
 
 local function register()
@@ -229,13 +261,16 @@ local function register()
     local rows = {}
     for _, section in ipairs(L.sections) do
         layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name))
-        for _, option in ipairs(section) do
+        for index, option in ipairs(section) do
             local key = option[1]
             rows[key], registered[key] = registerControl(category, layout, unpack(option))
+            if index == 1 and not section.heading then
+                layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(L.worksIn))
+            end
         end
         if section.preview then
             layout:AddInitializer(CreateSettingsButtonInitializer(
-                L.preview, L.previewButton, access.preview, L.previewTooltip, true))
+                L.preview, L.preview, access.preview, L.previewTooltip, true))
         elseif section.restoreMarks then
             rows.restoreMarks = CreateSettingsButtonInitializer(
                 L.restoreMarks, L.restoreMarksButton, addon.partyMarks.restore, L.restoreMarksTooltip, true)

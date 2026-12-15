@@ -27,17 +27,17 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but only the part below fits in chat.",
     preview = "Preview Banner",
-    previewButton = "Test",
-    previewTooltip = "Show a sample banner only on your screen. It plays a sound if Play Sound for My Banner is on.",
+    previewTooltip = "Show a sample banner only on your screen. It uses the sound setting for your own banner.",
+    worksIn = "Works In",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group completely."
-        .. "\nBring them back with /htp marks or Show beside Bring Back Hidden Icons in Settings.",
-    addonDisabled = "Turn on Hold the Pull in Settings first.",
-    marksDisabled = "Turn on Tank & Healer Marks in Settings first.",
+        .. "\nBring them back with /htp marks or Show beside Bring Back Hidden Markers on Frames in Settings.",
+    addonDisabled = "Type /htp toggle to turn on Hold the Pull first.",
+    marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "Join a party to show or hide tank and healer icons.",
     marksCombat = "Wait until combat ends, then try again.",
-    restoreMarks = "Bring Back Hidden Icons",
+    restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
     restoreMarksTooltip = "Outside combat, click Show to bring back party icons you hid"
         .. " or that hid after you clicked them. Type /htp marks to hide or show them all.",
@@ -56,111 +56,92 @@ local enUS = {
 }
 
 enUS.sections = {
-    { name = "General",
-        { "enabled", true, "Enable Hold the Pull",
-            "Turn on your chosen alerts, banners, thanks and marks."
-                .. " Announce When Done and Announce When Interrupted"
-                .. " still apply to breaks you've already announced." },
+    { name = "General", heading = true,
         { "showWhatsNew", true, "Show What's New",
             "Show update notes after an update, when you're out of combat"
                 .. " and not inside a dungeon, raid or battleground."
                 .. " Type /htp whatsnew to read them any time. Turning this off skips the current update." },
+        { "minimap", true, "Show Minimap Button",
+            "Show a button beside the minimap to open Settings or toggle alerts." },
+        { "showCompartment", true, "Show in Addon Compartment",
+            "List Hold the Pull in the numbered menu beside the minimap."
+                .. " Reload the game interface to hide it after turning this off." },
     },
-    { name = "Group Chat",
-        { "partyChat", true, "Party Chat",
-            "Send break and mana messages to your party."
-                .. " If you only have an instance party, messages go to instance chat." },
-        { "raidChat", true, "Raid Chat",
-            "Send break and mana messages to your raid."
-                .. " If you only have an instance raid, messages go to instance chat." },
-    },
-    { name = "Break Announcements",
+    { name = "Breaks",
+        { "breaksEnabled", true, "Enable Breaks", "Send break and mana messages to your group." },
+        { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
+        { "raids", true, "Raids", "Send break and mana messages in raid instances." },
+        { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
         { "drinks", true, "Announce When Drinking",
             "Tell your group when you start a drink Hold the Pull recognizes." },
         { "foods", true, "Announce When Eating",
             "Tell your group when you start eating a food Hold the Pull recognizes." },
+        { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
             "Tell your group when you finish eating or drinking, or start moving." },
+        { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Send your interrupted message once if a fight starts during a break you've announced."
                 .. " If the game blocks chat then, skip the message." },
-        { "message", enUS.defaultHold, unpack(enUS.options.message) },
-        { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
-    },
-    { name = "Use In (Breaks and Banners)",
-        { "dungeons", true, "Dungeons", "Use break messages and banners in dungeons." },
-        { "raids", true, "Raids", "Use break messages and banners in raid instances." },
-        { "openWorld", true, "World", "Use break messages and banners outside instances." },
-    },
-    { name = "Out of Mana",
-        { "announceOutOfMana", false, "Enable Out of Mana Alerts",
+        { "announceOutOfMana", false, "Announce When Out of Mana",
             "Tell your group once when a spell fails because you don't have enough mana."
                 .. " Works on mana-using classes only. It won't repeat until you drink or start a new fight." },
+        { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell alerts on any "Not enough mana" error.'
                 .. " Pick a spell to alert only when you also lack mana for it."
                 .. " Highest Rank follows new ranks as you learn them. Your choice is shared by all your characters."
                 .. " If the game blocks chat during a fight, Any Spell sends your message afterward."
                 .. " For a chosen spell, you must still lack mana for it." },
-        { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
-    },
-    { name = "Use In (Out of Mana)",
-        { "manaDungeons", true, "Dungeons", "Allow out-of-mana alerts in dungeons." },
-        { "manaRaids", false, "Raids", "Allow out-of-mana alerts inside raid instances." },
-        { "manaOpenWorld", true, "World", "Allow out-of-mana alerts outside instances." },
     },
     { name = "Banners", preview = true,
-        { "sendBanner", true, "Send Banner to Group",
-            "Send your break banner to group members who use Hold the Pull."
-                .. " Inside an instance, your instance group gets it if you have one." },
+        { "bannersEnabled", true, "Enable Banners", "Show or send break banners in your group." },
+        { "bannerDungeons", true, "Dungeons", "Use break banners in dungeons." },
+        { "bannerRaids", true, "Raids", "Use break banners in raid instances." },
+        { "bannerOpenWorld", true, "Open World", "Use break banners outside instances." },
         { "showOwnBanner", true, "Show My Own Banner",
-            "Show your own break banner when you announce a break in a regular party."
-                .. " Turn this off to hide it and mute its sound for you." },
-        { "ownBannerSound", true, "Play Sound for My Banner",
+            "Show your own break banner even when you don't send it to your group." },
+        { "ownBannerSound", true, "Play Sound",
             "Play a sound for your own banner and the preview."
                 .. " You can still hear the preview when your banner is hidden." },
+        { "sendBanner", true, "Send My Banner to Group",
+            "Send your break banner to group members who use Hold the Pull."
+                .. " Inside an instance, your instance group gets it if you have one." },
         { "showBanners", true, "Show Others' Banners",
             "Show break banners from other group members who use Hold the Pull." },
-        { "otherBannerSound", true, "Play Sound for Others' Banners",
+        { "otherBannerSound", true, "Play Sound",
             "Play a sound when another player's banner appears." },
     },
+    { name = "Extras", heading = true },
     { name = "Thank Buffers",
         { "thankBuffers", false, "Enable Thank Buffers",
             "Try to thank players who give you a new buff, even when you're solo."
                 .. " Skips buffs shorter than 30 seconds, Battle Shout and most nearby auras."
                 .. " Waits five minutes before thanking the same player again." },
-    },
-    { name = "Use In (Thank Buffers)",
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
-        { "thankOpenWorld", true, "World", "Thank players who buff you outside instances." },
+        { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
     },
-    { name = "Tank & Healer Marks", restoreMarks = true,
-        { "tankHealerMarks", false, "Enable Tank & Healer Marks", function()
+    { name = "Tank & Healer Markers", restoreMarks = true,
+        { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("If you use raid frames for your party, tanks get %s and healers get %s."
                 .. " Left-click an icon to ask the game to mark that player, even in combat."
                 .. " If the game allows it, the new mark replaces a different one."
+                .. " In a raid group, icons only show roles."
                 .. " Outside combat, right-click to hide one or all icons until you leave the group.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
+        { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
+        { "markRaids", true, "Raids", "Show tank and healer markers in raid instances." },
+        { "markOpenWorld", true, "Open World", "Show tank and healer markers outside instances." },
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
-        { "keepMarkIcons", false, "Keep Icons Showing",
+        { "keepMarkIcons", false, "Always Show Markers on Frames",
             "Keep party icons visible after you left-click them."
                 .. " When off, the icon hides after an out-of-combat click until the group changes"
                 .. " or you bring icons back. In combat, clicking only marks the player." },
-        { "showMarksInRaids", false, "Show Icons on Raid Frames",
-            "Show your tank and healer icons on raid frames."
-                .. " These icons only show roles, and clicking them does nothing." },
-    },
-    { name = "Access",
-        { "minimap", true, "Show Minimap Button",
-            "Show a button beside the minimap to open Settings or toggle alerts." },
-        { "showCompartment", true, "Show in Addon Compartment",
-            "List Hold the Pull in the numbered menu beside the minimap."
-                .. " Reload the game interface to hide it after turning this off." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
