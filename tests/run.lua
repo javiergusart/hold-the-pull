@@ -719,6 +719,10 @@ local function expectUpgradedSettings(w, showMinimap, showCompartment)
     for key, value in pairs(v100Save) do
         if key == "heal" then
             assert(db.heal == value and options.watchedSpell:GetValue() == tostring(value))
+        elseif key == "enabled" or key == "raidChat" then
+            assert(db[key] == value and not options[key])
+        elseif key == "partyChat" then
+            assert(db.partyChat ~= false and not options.partyChat)
         elseif key == "raidWarning" then
             assert(options.raidWarning == nil)
         elseif key == "sound" then
@@ -782,15 +786,38 @@ test("v1.2.2 with a zero mana threshold keeps drink announcements off", function
     expect(w.chat)
 end)
 
-test("out of mana inherits missing zones and keeps raids off without a previous opt-in", function()
-    for _, enabled in ipairs({ false, true }) do
-        local w = new({ announceOutOfMana = enabled, dungeons = false, raids = true, openWorld = false })
+test("upgrading copies shared zones and the raid marker preference only once", function()
+    for _, raidMarks in ipairs({ true, false }) do
+        local w = new({ dungeons = false, raids = true, openWorld = false, showMarksInRaids = raidMarks,
+            thankRaids = false, tankHealerMarks = true, keepMarkIcons = true, tankMarker = 1, healerMarker = 8 })
         local db = w.api.HoldThePullDB
-        assert(db.manaDungeons == false and db.manaRaids == enabled and db.manaOpenWorld == false)
+        assert(not db.bannerDungeons and db.bannerRaids and not db.bannerOpenWorld)
+        assert(db.markRaids == raidMarks and db.markDungeons and db.markOpenWorld)
+        w:set("dungeons", true)
+        w:set("bannerRaids", false)
+        w:set("bannerOpenWorld", true)
+        w:set("markRaids", not raidMarks)
+        db = reloadUpgrade(w).api.HoldThePullDB
+        assert(db.dungeons and db.raids and not db.openWorld)
+        assert(not db.bannerDungeons and not db.bannerRaids and db.bannerOpenWorld)
+        assert(db.markRaids == (not raidMarks) and db.tankHealerMarks and db.keepMarkIcons)
+        assert(db.tankMarker == 1 and db.healerMarker == 8 and not db.thankRaids)
     end
-    local db = new({ announceOutOfMana = true, dungeons = true, raids = true, openWorld = false,
-        manaDungeons = false, manaRaids = false }).api.HoldThePullDB
-    assert(db.manaDungeons == false and db.manaRaids == false and db.manaOpenWorld == false)
+end)
+
+test("old channel exclusions survive reload until the player changes Breaks", function()
+    for _, key in ipairs({ "openWorld", "breaksEnabled" }) do
+        local w = reloadUpgrade(new({ partyChat = false, raidChat = false }))
+        w:set("bannerOpenWorld", false)
+        w:buffs(w:drink())
+        w:buffs()
+        expect(w.chat)
+        w:set(key, false)
+        w:set(key, true)
+        w:buffs(w:drink(2))
+        expect(w.chat, "PARTY " .. hold)
+        assert(w.api.HoldThePullDB.raidChat ~= false)
+    end
 end)
 
 test("upgrading clears the retired Fortitude setting on load and reload", function()
@@ -1262,12 +1289,14 @@ test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", fu
     }
     local w = new(client.copySave(saved))
     for load = 1, 2 do
+        local db = w.api.HoldThePullDB
+        assert(db.enabled == false and db.partyChat == false and db.raidChat == false)
         for key, setting in pairs(w.option.settings) do
             if key == "minimap" then
                 assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
             elseif key == "ownBannerSound" or key == "otherBannerSound" then
                 assert(setting:GetValue() == saved.sound, key)
-            elseif key == "manaDungeons" or key == "manaOpenWorld" then
+            elseif key == "bannerDungeons" or key == "bannerRaids" or key == "bannerOpenWorld" then
                 assert(setting:GetValue() == false, key)
             elseif key == "watchedSpell" then
                 assert(setting:GetValue() == tostring(saved.heal), key)
@@ -2151,22 +2180,41 @@ test("the retired Key Heal filter no longer blocks drink announcements", functio
 end)
 
 local zoneCases = {
-    { "party", "dungeons", "PARTY", "manaDungeons" },
-    { "raid", "raids", "RAID", "manaRaids" },
-    { "none", "openWorld", "PARTY", "manaOpenWorld" },
+    { "party", "dungeons", "PARTY", "manaDungeons", "bannerDungeons" },
+    { "raid", "raids", "RAID", "manaRaids", "bannerRaids" },
+    { "none", "openWorld", "PARTY", "manaOpenWorld", "bannerOpenWorld" },
 }
 
-test("out of mana uses its own zones independently of break announcements", function()
+test("mana follows Breaks locations and keeps earlier mutes until that location changes", function()
     for _, row in ipairs(zoneCases) do
         local zone, toggle, channel, manaToggle = unpack(row)
-        local w = manaWorld({ announceOutOfMana = true, [toggle] = true, [manaToggle] = false })
+        local w = manaWorld({ announceOutOfMana = true, [manaToggle] = false })
         w.zone, w.group = zone, channel
         w:manaError(affordable)
         expect(w.chat)
         w:set(toggle, false)
-        w:set(manaToggle, true)
+        w:manaError(affordable)
+        expect(w.chat)
+        w:set(toggle, true)
         w:manaError(affordable)
         expect(w.chat, channel .. " " .. outOfMana)
+    end
+end)
+
+test("changing mana alerts or Breaks clears old mana exclusions", function()
+    local upgraded = new({ announceOutOfMana = false, manaRaids = false })
+    assert(upgraded.api.HoldThePullDB.manaRaids ~= false)
+    for _, key in ipairs({ "announceOutOfMana", "breaksEnabled" }) do
+        local w = manaWorld({ announceOutOfMana = true, manaRaids = false })
+        w.zone, w.group = "raid", "RAID"
+        w:set("openWorld", false)
+        w:manaError(affordable)
+        w:set(key, false)
+        w:manaError(affordable)
+        expect(w.chat)
+        w:set(key, true)
+        w:manaError(affordable)
+        expect(w.chat, "RAID " .. outOfMana)
     end
 end)
 
@@ -4302,4 +4350,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 284)
+report("Settings and messaging scenarios", 286)
