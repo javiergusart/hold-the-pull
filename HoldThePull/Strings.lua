@@ -27,8 +27,10 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but only the part below fits in chat.",
     preview = "Preview Banner",
-    previewTooltip = "Preview your banner and sound just for you, even solo. The preview waits until combat ends.",
+    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull sound setting"
+        .. " and waits until combat ends.",
     worksIn = "Works In",
+    bannerSounds = "Banner sounds",
     resetSettings = "Reset Hold the Pull to Default Settings",
     resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
         .. " This resumes the addon and keeps your minimap button in place.",
@@ -71,19 +73,18 @@ enUS.sections = {
     },
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
-            "Send break and mana messages to your group's chat where you choose below."
-                .. " When this is off, banners still use your Drinking, Eating and Done choices." },
+            "Send break and mana messages in group chat. Everyone in your party or raid can read them,"
+                .. " even without Hold the Pull. Banners have their own settings." },
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
         { "drinks", true, "Announce When Drinking",
-            "Between fights, allow chat and banners when you start a drink the addon recognizes." },
+            "Tell your group in chat when you start drinking between fights." },
         { "foods", true, "Announce When Eating",
-            "Between fights, allow chat and banners when you start eating food the addon recognizes." },
+            "Tell your group in chat when you start eating between fights." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
-            "Between fights, tell your group when your meal ends or you move away."
-                .. " If you sent only a banner, this sends a silent finish banner." },
+            "If you announced a break in chat, tell your group when you finish or move away." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group once if a fight starts during a break you announced in chat."
@@ -91,31 +92,55 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
-                .. " If chat is blocked, try again after the fight with the same group. Dying cancels the alert."
-                .. " After a message, stay quiet until you drink or start a new fight." },
+                .. " If chat is blocked, try again with the same group when chat reopens."
+                .. " Out of mana banners work even with this off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell uses the game\'s "Not enough mana" message.'
-                .. " Pick a spell to warn only if you also lack mana for it, even on a retry after combat."
-                .. " Highest Rank follows new ranks as you learn them. Your characters share this choice." },
+                .. " Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks."
+                .. " Your characters share this choice for both chat and banners." },
     },
     { name = "Banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
-            "Show or send break banners between fights in a party or raid, even with break chat off." },
-        { "bannerDungeons", true, "Dungeons", "Use break banners in dungeons." },
-        { "bannerRaids", true, "Raids", "Use break banners in raid instances." },
-        { "bannerOpenWorld", true, "Open World", "Use break banners outside instances." },
-        { "showOwnBanner", true, "Show My Own Banner",
-            "Show your own break banner even when you don't send it to your group." },
-        { "ownBannerSound", true, "Play Sound",
-            "Play a sound for your own banner. The preview uses this setting even when you hide your banner." },
-        { "sendBanner", true, "Send My Banner to Group",
-            "Send your break banner to group members who use Hold the Pull."
-                .. " Inside an instance, send it to your instance group if you have one." },
-        { "showBanners", true, "Show Others' Banners",
-            "Show break banners from others in your group. Skip new breaks during a fight." },
-        { "otherBannerSound", true, "Play Sound",
-            "Play a sound when another player's break starts. Finish banners are silent." },
+            "A banner looks like a raid warning but isn't one. Only group members with Hold the Pull can see it."
+                .. " Choose each banner separately, even with chat off." },
+        { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
+        { "bannerRaids", true, "Raids", "Use banners in raid instances." },
+        { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
+        { "showOwnBanner", true, "See my own banners",
+            "In a group, see your own banners right away, even in combat or with sharing off." },
+        { "ownHold", true, "Hold the pull", "See a banner when you start eating or drinking." },
+        { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
+        { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
+        { "ownMana", true, "Out of mana",
+            "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
+        { "sendBanner", true, "Share my banners with my group",
+            "Share banners with group members who use Hold the Pull. During dungeon and raid boss fights,"
+                .. " Forever blocks addons from sending chat lines and banners."
+                .. " They may arrive right after the fight." },
+        { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
+        { "shareDone", true, "Done", "Share a banner when your meal ends or you move away." },
+        { "shareInterrupted", true, "Interrupted", "Share a banner when combat interrupts your break." },
+        { "shareMana", true, "Out of mana",
+            "Share a banner when a spell fails for lack of mana."
+                .. " Your saved Mana Check Spell applies even with chat off." },
+        { "showBanners", true, "See my group's banners",
+            "See the banners other players in your group share with Hold the Pull." },
+        { "groupHold", true, "Hold the pull", "See when a group member starts eating or drinking." },
+        { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
+        { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
+        { "groupMana", true, "Out of mana", "See when a group member lacks the mana to cast a spell." },
+        { "holdSound", true, "Hold the pull", function()
+            local muted = HoldThePullDB.mutedHoldSource
+            if muted then
+                local source = muted == "own" and "Your own banners and the preview" or "Your group's banners"
+                return source .. " are still muted. Change this to set the sound for all Hold the pull banners."
+            end
+            return "Play a sound for every Hold the pull banner you see, including the preview."
+        end },
+        { "doneSound", false, "Done", "Play a sound whenever you see a Done banner." },
+        { "interruptedSound", false, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
+        { "manaSound", false, "Out of mana", "Play a sound whenever you see an Out of mana banner." },
     },
     { name = "Extras", heading = true },
     { name = "Thank Buffers",

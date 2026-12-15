@@ -6,6 +6,23 @@ local registered = {}
 local resetting = false
 local markerSettings = { tankMarker = true, healerMarker = true }
 local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
+local soundKeys = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
+
+local function migrateBannerSounds(db)
+    if type(db.holdSound) ~= "boolean" then
+        local own, group = db.ownBannerSound ~= false, db.otherBannerSound ~= false
+        if type(db.sound) == "boolean" then own, group = db.sound, db.sound end
+        db.holdSound = own or group
+        if own ~= group then db.mutedHoldSource = own and "group" or "own" end
+    end
+    db.sound, db.ownBannerSound, db.otherBannerSound = nil, nil, nil
+end
+
+local function bannerSound(kind, own)
+    local db = HoldThePullDB
+    if kind == "Hold" and db.mutedHoldSource == (own and "own" or "group") then return false end
+    return db[soundKeys[kind]]
+end
 
 local function migrateLocations(db)
     if db.bannerDungeons == nil then db.bannerDungeons = db.dungeons end
@@ -34,15 +51,12 @@ local function load()
     if db.manaPercent == 0 then db.drinks = false end
     db.manaPercent, db.needMana = nil, nil
     db.fortitude = nil
-    if type(db.sound) == "boolean" then
-        db.ownBannerSound, db.otherBannerSound = db.sound, db.sound
-    end
-    db.sound = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
         db.announceInterrupted = db.ready
     end
     db.enabled = db.enabled ~= false
     migrateLocations(db)
+    migrateBannerSounds(db)
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
@@ -88,6 +102,7 @@ end
 
 local function changed(key)
     local db = HoldThePullDB
+    if key == "holdSound" then db.mutedHoldSource = nil end
     if key == "breaksEnabled" or manaZones[key] then
         db.partyChat, db.raidChat = nil, nil
     end
@@ -133,6 +148,7 @@ local function resetSettings()
     addon.discardMessageDrafts()
     local db = HoldThePullDB
     db.enabled = true
+    db.mutedHoldSource = nil
     db.partyChat, db.raidChat = nil, nil
     db.manaDungeons, db.manaRaids, db.manaOpenWorld = nil, nil, nil
     -- On a non-mana class the proxy already reads false, even for a saved true.
@@ -225,7 +241,7 @@ local function registerControl(category, layout, key, default, label, tooltip)
     local previous = HoldThePullDB[key]
     setting:SetValueChangedCallback(function()
         -- Settings also sends notifications when reverting an unchanged value.
-        if key == "breaksEnabled" or manaZones[key] or key == "announceOutOfMana" then
+        if key == "breaksEnabled" or manaZones[key] or key == "announceOutOfMana" or key == "holdSound" then
             if previous == HoldThePullDB[key] then return end
             previous = HoldThePullDB[key]
         end
@@ -257,7 +273,8 @@ local function linkControls(rows)
         end
     end
 
-    local function requireFeature(feature, keys)
+    local function requireFeature(feature, keys, parent)
+        if parent then link(parent, keys) end
         local setting = registered[feature]
         local function enabled() return setting:GetValue() end
         for _, key in ipairs(keys) do
@@ -279,10 +296,11 @@ local function linkControls(rows)
     link("announceOutOfMana", { "outOfManaMessage", "watchedSpell" })
 
     link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
-    requireFeature("bannersEnabled", { "showOwnBanner", "ownBannerSound", "sendBanner", "showBanners",
-        "otherBannerSound" })
-    link("showOwnBanner", { "ownBannerSound" })
-    link("showBanners", { "otherBannerSound" })
+    requireFeature("bannersEnabled", { "showOwnBanner", "sendBanner", "showBanners",
+        "holdSound", "doneSound", "interruptedSound", "manaSound" })
+    requireFeature("bannersEnabled", { "ownHold", "ownDone", "ownInterrupted", "ownMana" }, "showOwnBanner")
+    requireFeature("bannersEnabled", { "shareHold", "shareDone", "shareInterrupted", "shareMana" }, "sendBanner")
+    requireFeature("bannersEnabled", { "groupHold", "groupDone", "groupInterrupted", "groupMana" }, "showBanners")
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("tankHealerMarks", { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
         "keepMarkIcons", "restoreMarks" })
@@ -318,8 +336,8 @@ local function heading(name)
     return initializer
 end
 
-local function worksIn(setting)
-    local initializer = CreateSettingsListSectionHeaderInitializer(L.worksIn)
+local function compactHeading(name, setting)
+    local initializer = CreateSettingsListSectionHeaderInitializer(name)
     function initializer.GetExtent() return 24 end
     function initializer:InitFrame(row)
         row:Init(self)
@@ -380,9 +398,12 @@ local function register()
             or CreateSettingsListSectionHeaderInitializer(section.name))
         for index, option in ipairs(section) do
             local key = option[1]
+            if key == "holdSound" then
+                layout:AddInitializer(compactHeading(L.bannerSounds, registered.bannersEnabled))
+            end
             rows[key], registered[key] = registerControl(category, layout, unpack(option))
             if index == 1 and not section.heading then
-                layout:AddInitializer(worksIn(registered[key]))
+                layout:AddInitializer(compactHeading(L.worksIn, registered[key]))
             end
         end
         if section.preview then
@@ -400,4 +421,4 @@ local function register()
     addon.settings.category = category
 end
 
-addon.settings = { load = load, save = save, register = register, set = set }
+addon.settings = { load = load, save = save, register = register, set = set, bannerSound = bannerSound }
