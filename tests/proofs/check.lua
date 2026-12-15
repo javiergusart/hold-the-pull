@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 372, S2 = 5576, S3 = 180,
+    S1 = 394, S2 = 5576, S3 = 180,
     E1 = 330,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -48,12 +48,13 @@ local function prove(name, enumerate)
 end
 
 local booleanDefaults = {
-    enabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
-    announceInterrupted = true, announceOutOfMana = false, partyChat = true, raidChat = true, sendBanner = true,
+    enabled = true, breaksEnabled = true, drinks = true, foods = true, ready = true, showWhatsNew = true,
+    announceInterrupted = true, announceOutOfMana = false, bannersEnabled = true, sendBanner = true,
     showOwnBanner = true, ownBannerSound = true, showBanners = true, otherBannerSound = true,
     dungeons = true, raids = true, openWorld = true,
-    manaDungeons = true, manaRaids = false, manaOpenWorld = true,
-    tankHealerMarks = false, keepMarkIcons = false, showMarksInRaids = false,
+    bannerDungeons = true, bannerRaids = true, bannerOpenWorld = true,
+    tankHealerMarks = false, keepMarkIcons = false,
+    markDungeons = true, markRaids = true, markOpenWorld = true,
     thankBuffers = false, showCompartment = true,
     thankDungeons = true, thankRaids = true, thankOpenWorld = true,
 }
@@ -187,7 +188,7 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("S3 upgrades preserve drinking and independent mana locations", function(check)
+prove("S3 upgrades preserve drinking, banner locations and active mana exclusions", function(check)
     local w = client.new()
     local choice = { absent, false, true }
     local function reloadTwice(db, verify)
@@ -202,13 +203,21 @@ prove("S3 upgrades preserve drinking and independent mana locations", function(c
             check(db.manaPercent == nil and db.drinks == (drinks ~= false and percent ~= 0), "drink threshold")
         end)
     end)
-    local zones = { dungeons = "manaDungeons", openWorld = "manaOpenWorld", raids = "manaRaids" }
-    for zone, key in pairs(zones) do
+    local zones = {
+        dungeons = { "bannerDungeons", "manaDungeons" },
+        openWorld = { "bannerOpenWorld", "manaOpenWorld" },
+        raids = { "bannerRaids", "manaRaids" },
+    }
+    for zone, keys in pairs(zones) do
+        local banner, mana = unpack(keys)
         cases({ choice, choice, choice }, function(enabled, shared, saved)
-            local expected = value(saved)
-            if saved == absent then expected = shared ~= false and (zone ~= "raids" or enabled == true) end
-            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared), [key] = value(saved) },
-                function(db) check(db[key] == expected and db[zone] == (shared ~= false), key) end)
+            local expectedMana
+            if enabled == true and saved == false then expectedMana = false end
+            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared), [mana] = value(saved) },
+                function(db)
+                    check(db[mana] == expectedMana and db[zone] == (shared ~= false)
+                        and db[banner] == (shared ~= false), zone)
+                end)
         end)
     end
 end)
