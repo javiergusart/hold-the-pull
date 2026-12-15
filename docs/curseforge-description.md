@@ -26,10 +26,10 @@ Under **Breaks**, turn on **Announce When Out of Mana** to tell your group when 
 We removed Raid Warning because the game doesn't tell the addon whether the warning reached your raid. Sending a banner as well could show the same break twice.
 
 - Messages go to your regular group, or to instance chat if that's your only group. Party or raid chat you muted stays muted until you change **Enable Breaks**, change a **Breaks** location or reset.
-- **Enable Banners** has its own **Works In** settings. You can keep banners on even with **Enable Breaks** off. **Announce When Drinking** and **Announce When Eating** choose which breaks can start a banner.
+- **Enable Banners** has its own **Works In** settings. You can keep banners on even with **Enable Breaks** off. **Announce When Drinking** and **Announce When Eating** choose which of your breaks can start a banner.
 - **Send My Banner to Group** and **Show Others' Banners** start on. Inside an instance, banners go to your instance group if you have one. Otherwise, they go to your regular group.
 - **Show My Own Banner** starts on. In any group, you can see your own banner even when you send no banner or chat message.
-- **Show My Own Banner** and **Show Others' Banners** each have a **Play Sound** switch. Both start on and inherit your old sound choice on upgrade. Turn on the matching display switch to change its sound.
+- **Show My Own Banner** and **Show Others' Banners** each have a **Play Sound** switch. Both start on and inherit your old sound choice on upgrade. Turn on the matching display switch to change its sound. Banners at the end of a break are silent.
 - Click **Preview Banner** to see a sample only on your screen. It uses your own banner sound setting and sends nothing to the group.
 
 ## Make the chat lines yours
