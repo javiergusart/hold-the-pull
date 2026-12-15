@@ -145,8 +145,8 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     if not delivery.interrupted and not HoldThePullDB.ready then delivery.bannerOnly = true end
     local recheck = not delivery.interrupted and canSendDone
     local kind = delivery.interrupted and "Interrupted" or "Done"
-    if not delivery.ownFinished and addon.banner.enabled("own", kind, channels.zone())
-        and channel and channel ~= "LOCAL" then
+    local canFinish = finishChannel(delivery, channel, zoneEnabled)
+    if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, channels.zone()) then
         delivery.ownFinished = addon.banner.show(kind, "player")
     end
     if delivery.markerRoute then
@@ -163,7 +163,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
             return
         end
     end
-    if not finishChannel(delivery, channel, zoneEnabled) then return end
+    if not canFinish then return end
     local sent, result = comms.done(delivery, channel, recheck, interruptChat)
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true

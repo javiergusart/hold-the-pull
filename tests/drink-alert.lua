@@ -4052,6 +4052,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(7.5)
         expect(w.markers, first)
+        expect(w.warnings, peerHold)
         expect(w.chat)
 
         w.addonRestricted = true
@@ -4063,6 +4064,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         relayMarkers(w, peer, 7.75, relayed)
         peer:receive("F1:" .. id, "Mira", channel)
         expect(w.markers, first, channel .. " F1:" .. id)
+        expect(w.warnings, peerHold, peerDone)
         expect(w.chat)
         expectPeerFinish(peer)
         assert(w.blockedCalls == 0)
