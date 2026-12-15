@@ -3703,18 +3703,11 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
 
     test(channel .. " keeps ordinary chat when an addon send fails", function()
         for _, rejected in ipairs({ "D3", "F1" }) do
-            local attempts = {}
             local message = holdPrefix .. "Ready to pull."
-            local w = new({ message = message, doneMessage = message }, function(world)
-                world.group = channel
-                local send = world.api.C_ChatInfo.SendAddonMessage
-                world.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
-                    local kind = payload:sub(1, 2)
-                    attempts[#attempts + 1] = kind
-                    if kind == rejected then return world.api.Enum.SendAddonMessageResult.GeneralError end
-                    return send(prefix, payload, route)
-                end
-            end)
+            local w = new({ message = message, doneMessage = message, shareDone = rejected == "F1" },
+                function(world) world.group = channel end)
+            local failure = w.api.Enum.SendAddonMessageResult.GeneralError
+            local attempts = client.captureSends(w, rejected == "D3" and { failure } or { 0, failure })
 
             w:buffs(w:drink())
             w:nextFrame()
@@ -3722,56 +3715,56 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
             expect(w.warnings, ownBanner, miraDone)
             expect(w.sounds, 8959)
+            local id = assert(attempts[1]:match("^" .. channel .. " D3:(%x+):0$"))
             if rejected == "D3" then
-                expect(attempts, "D3")
+                expect(attempts, channel .. " D3:" .. id .. ":0")
                 expect(w.markers)
             else
-                expect(attempts, "D3", "F1")
-                assert(#w.markers == 1 and w.markers[1]:match("^" .. channel .. " D3:%x+:0$"))
+                expect(attempts, channel .. " D3:" .. id .. ":0", channel .. " F1:" .. id)
+                expect(w.markers, attempts[1])
             end
         end
     end)
 
     for _, code in ipairs({ 3, 8, 9, 11, 999 }) do
-        test(channel .. " preserves addon send result " .. code .. " on Hold and Done", function()
+        test(channel .. " handles addon send result " .. code .. " on Hold and Done", function()
             local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
             local comms = w.addon.comms
+            local expected = code ~= w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown and code or nil
             w.markerFailure = function() return code end
             local delivery, result = comms.hold(channel)
-            assert(result == code and (not delivery or not delivery.marker))
+            assert(result == expected and (not delivery or not delivery.marker))
             w.markerFailure = nil
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
             delivery, result = comms.hold(channel)
             assert(delivery.marker and result == 0)
             w.markerFailure = function() return code end
             local sent
             sent, result = comms.done(delivery, channel)
-            assert(not sent and result == code)
+            assert(not sent and result == expected)
             expect(w.chat)
         end)
 
-        test(channel .. " leaves no finish for a rejected Hold and never retries a rejected finish " .. code, function()
+        test(channel .. " retries throttled Holds and blocked banners for send result " .. code, function()
             for _, kind in ipairs({ "D3", "F1" }) do
-                local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
-                local attempts = {}
-                local send = w.api.C_ChatInfo.SendAddonMessage
-                w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
-                    attempts[#attempts + 1] = payload:sub(1, 2)
-                    if payload:sub(1, 2) == kind then return code end
-                    return send(prefix, payload, route)
-                end
+                local w = new({ partyChat = false, raidChat = false, ownDone = false, shareDone = kind == "F1" },
+                    function(world) world.group = channel end)
+                local attempts = client.captureSends(w, kind == "D3" and { code, code } or { 0, code, code })
                 w:buffs(w:drink())
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:nextFrame()
                 w:buffs()
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:advance(10)
+                local id = assert(attempts[1]:match("^" .. channel .. " D3:(%x+):0$"))
+                local start, finish = channel .. " D3:" .. id .. ":0", channel .. " F1:" .. id
                 if kind == "D3" then
-                    expect(attempts, "D3", (code == 3 or code == 8) and "D3" or nil)
+                    expect(attempts, start, (code == 3 or code == 8 or code == 11) and start or nil)
                 else
-                    expect(attempts, "D3", "F1")
+                    expect(attempts, start, finish, code == 11 and finish or nil)
                 end
                 expect(w.chat)
-                expect(w.warnings, ownBanner, miraDone)
+                expect(w.warnings, ownBanner)
             end
         end)
     end
@@ -3816,9 +3809,9 @@ test("a successful instance banner-only retry retains the same finish ID", funct
     expect(w.chat)
 end)
 
-test("a second throttle or any other failure gives up without an unmatched banner finish", function()
+test("a failed Hold stops after at most one throttle retry", function()
     for _, code in ipairs({ 3, 8, 2, 5, 9, 11, 999 }) do
-        local w = new({ partyChat = false })
+        local w = new({ partyChat = false, ownDone = false, shareDone = false })
         local attempts = client.captureSends(w, { code, code })
         w:buffs(w:drink())
         w:advance(4)
@@ -3828,7 +3821,7 @@ test("a second throttle or any other failure gives up without an unmatched banne
         assert(#attempts == ((code == 3 or code == 8) and 2 or 1))
         expect(w.markers)
         expect(w.chat)
-        expect(w.warnings, ownBanner, miraDone)
+        expect(w.warnings, ownBanner)
     end
 end)
 
