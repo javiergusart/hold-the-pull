@@ -394,7 +394,7 @@ local function stillRecent(record, now, route)
     return record and now < record.expires and (not record.restored or (savedPeers and savedPeers.route == route))
 end
 
-local function showPeerHold(route, sender, id, isBreakID, message)
+local function showPeerHold(route, sender, id, isBreakID, unit, fullName)
     local now = GetTime()
     local history = channelHistory(route)
     local audience = channelGroup(route)
@@ -410,11 +410,11 @@ local function showPeerHold(route, sender, id, isBreakID, message)
         if count >= maxRecentPeerHolds then return end
     end
     local previous = holds[route][sender]
-    local shown, banner = addon.banner.show(message, HoldThePullDB.otherBannerSound, true)
-    if not shown then
-        -- Combat can hide the next break. Its sender's previous Done is already stale.
-        if isBreakID and previous then finishPeerHold(route, sender) end
-        return
+    local banner
+    if HoldThePullDB.groupHold then
+        local shown
+        shown, banner = addon.banner.show("Hold", unit, fullName, true)
+        if not shown then return end
     end
     for key, prior in pairs(history) do
         if now >= prior.expires then history[key] = nil end
@@ -480,13 +480,16 @@ local function receive(tag, payload, channel, sender)
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
-        showPeerHold(channel, canonical, id, isBreakID, addon.banner.message(unit, fullName))
+        showPeerHold(channel, canonical, id, isBreakID, unit, fullName)
         return
     end
 
     local entry = holds[route][canonical]
     if kind == "I" then
         addon.banner.hide(entry.banner)
+        if addon.banner.enabled("group", "Interrupted", group.zone()) then
+            addon.banner.show("Interrupted", unit, fullName)
+        end
         finishPeerHold(route, canonical, channel)
         return
     elseif kind == "C" then
@@ -494,11 +497,11 @@ local function receive(tag, payload, channel, sender)
         return
     end
     local enabled = recipientBannersEnabled()
-    if enabled == nil or (enabled and addon.access.inCombat()) then
+    if enabled == nil then
         entry.showAfterCombat = true
         return
-    elseif enabled then
-        addon.banner.show(finishMessage)
+    elseif enabled and HoldThePullDB.groupDone then
+        addon.banner.show("Done", unit, fullName)
     end
     finishPeerHold(channel, canonical)
 end
@@ -533,9 +536,9 @@ local function refreshRecipients()
             elseif converted then
                 -- A live native slot can still be cleared after conversion. Done stays on its original route.
                 entry.clearOnly, entry.showAfterCombat = true, nil
-            elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience)
-                and not addon.access.inCombat() then
-                addon.banner.show(finishMessage)
+            elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience) then
+                local fullName, unit = group.rosterMember(sender, channel)
+                if fullName and HoldThePullDB.groupDone then addon.banner.show("Done", unit, fullName) end
                 finishPeerHold(channel, sender)
             end
         end

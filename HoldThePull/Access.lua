@@ -15,7 +15,7 @@ local commands = {
     end,
     test = function()
         if not (RaidWarningUtil and RaidWarningUtil.AddMessage) then return end
-        addon.banner.show(addon.banner.message("player"), HoldThePullDB.ownBannerSound)
+        addon.banner.show("Hold", "player")
     end,
     marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,

@@ -1225,9 +1225,8 @@ announce = function(candidate, channel, zone, now)
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
-    -- A local display needs no group send and must not create a finish message.
-    if channel and not candidate.ownShown and db.showOwnBanner and channels.bannersEnabled(zone) then
-        candidate.ownShown = addon.banner.show(addon.banner.message("player"), db.ownBannerSound)
+    if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
+        candidate.ownShown = addon.banner.show("Hold", "player")
     end
     local delivery, result = comms.hold(channel, candidate.markerAttempted)
     if not delivery then

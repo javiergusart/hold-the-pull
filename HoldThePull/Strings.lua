@@ -307,9 +307,15 @@ local function cleanMessage(key, text, source)
     return key == "message" and (savedPrefix or holdPrefix) .. text or text
 end
 
-local function warningMessage(name)
-    name = name:gsub("|", "")
-    return enUS.warning:format(name)
+local warnings = {
+    Hold = enUS.warning,
+    Done = "%s is done eating/drinking, ready.",
+    Interrupted = "%s's break was interrupted, back in the fight.",
+    Mana = "%s is out of mana.",
+}
+
+local function warningMessage(name, kind)
+    return warnings[kind]:format((name:gsub("|", "")))
 end
 
 local function visibleChatLine(message)

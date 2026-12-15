@@ -63,8 +63,9 @@ local function hideWarning(handle)
     end
 end
 
-local function showWarning(message, sound, dismissible)
-    if addon.access.inCombat() then return end
+local function showWarning(kind, unit, fullName, dismissible)
+    local name = addon.channels.displayName(unit, fullName) or addon.strings.enUS.fallbackPlayer
+    local message = addon.strings.warningMessage(name, kind)
     local color = warningColor()
     local handle
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
@@ -77,13 +78,15 @@ local function showWarning(message, sound, dismissible)
     else
         return
     end
-    if sound then playWarningSound() end
+    if addon.settings.bannerSound(kind, unit == "player") then playWarningSound() end
     return true, handle
 end
 
-local function message(unit, fullName)
-    local name = addon.channels.displayName(unit, fullName) or addon.strings.enUS.fallbackPlayer
-    return addon.strings.warningMessage(name)
+local switches = { own = "showOwnBanner", share = "sendBanner", group = "showBanners" }
+local function enabled(direction, kind, zone)
+    local db = HoldThePullDB
+    return db.enabled and db[switches[direction]] and db[direction .. kind]
+        and addon.channels.bannersEnabled(zone)
 end
 
-addon.banner = { show = showWarning, hide = hideWarning, message = message }
+addon.banner = { show = showWarning, hide = hideWarning, enabled = enabled }
