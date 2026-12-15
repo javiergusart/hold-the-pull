@@ -45,7 +45,7 @@ local enUS = {
     restoreMarksTooltip = "Outside combat, bring back hidden party icons wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
-        .. "\nBoth clicks take effect after the fight.",
+        .. "\nDuring a fight, both clicks wait until it ends.",
     options = {
         message = { "Break Chat Line",
             'Edit the words after "Hold the pull," or clear them to send "Hold the pull."' },
