@@ -958,7 +958,7 @@ end)
 
 test("an ineligible replacement after conversion defers the owed Done until the buff leaves", function()
     for _, kind in ipairs({ "food", "drink" }) do
-        local w = new({ partyChat = false, raidChat = false, foods = false })
+        local w = new({ raidChat = false, foods = false })
         w:buffs(w:drink(1))
         local first = w.markers[1]
         w.group = "RAID"
@@ -967,37 +967,37 @@ test("an ineligible replacement after conversion defers the owed Done until the 
         w:advance(4)
         if kind == "drink" then w:set("drinks", false) end
         w:buffs(w[kind](w, 2))
-        expect(w.chat)
+        expect(w.chat, partyHold)
         expect(w.markers, first)
 
-        w:set("raidChat", true)
+        w:set("dungeons", false)
         w:event("GROUP_ROSTER_UPDATE")
         w:advance(6)
-        expect(w.chat)
+        expect(w.chat, partyHold)
         expect(w.markers, first)
         w:buffs()
         w:event("GROUP_ROSTER_UPDATE")
-        expect(w.chat, "RAID " .. done)
+        expect(w.chat, partyHold, "RAID " .. done)
         expect(w.markers, first)
         assert(w.blockedCalls == 0)
     end
 end)
 
 test("conversion retains late text after aura loss and reload before a fresh break", function()
-    local w = new({ partyChat = false, raidChat = false })
+    local w = new({ raidChat = false })
     w:buffs(w:drink())
     w.group = "RAID"
     w:event("GROUP_ROSTER_UPDATE")
     clearAurasNextFrame(w)
     w:event("PLAYER_LOGOUT")
-    expect(w.chat)
+    expect(w.chat, partyHold)
     assert(#w.markers == 1)
 
     local reloaded = new(w.api.HoldThePullDB, function(world)
         world.group, world.reloading = "RAID", true
     end)
     expect(reloaded.chat)
-    reloaded:set("raidChat", true)
+    reloaded:set("dungeons", false)
     reloaded:event("GROUP_ROSTER_UPDATE")
     reloaded:advance(6)
     expect(reloaded.chat, "RAID " .. done)
@@ -4790,26 +4790,26 @@ for _, recover in ipairs({ false, true }) do
     end)
 end
 
-test("enabling raid chat during lockdown sends one queued Done in raid chat", function()
+test("clearing an old raid mute during a banner-only break sends only the banner finish", function()
     local w = new({ raidChat = false }, function(world)
         twoPlayers(world)
         world.group = "RAID"
     end)
     w:buffs(w:drink())
     local marker = assert(w.markers[1])
-    assert(marker:match("^RAID D3:%x+:0$"))
+    local id = assert(marker:match("^RAID D3:(%x+):0$"))
     w.locked = true
     w:power(100)
     clearAurasNextFrame(w)
-    w:set("raidChat", true)
+    w:set("dungeons", false)
     expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "RAID " .. done)
+    expect(w.chat)
     w:advance(5)
-    expect(w.chat, "RAID " .. done)
-    expect(w.markers, marker)
+    expect(w.chat)
+    expect(w.markers, marker, "RAID F1:" .. id)
 end)
 
 test("enabling raid chat during lockdown sends Hold when chat unlocks", function()

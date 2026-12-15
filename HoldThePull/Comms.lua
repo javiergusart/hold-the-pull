@@ -165,12 +165,9 @@ local function sameRetryAudience(retry)
         and rosterFingerprint(retry.route) == retry.roster
 end
 
-local function recordMarker(delivery, route, id, audience, text)
+local function recordMarker(delivery, route, id, audience)
     delivery.marker = id
-    if route ~= delivery.route then
-        delivery.markerRoute = route
-        delivery.bannerOnly = not text or nil
-    end
+    if route ~= delivery.route then delivery.markerRoute = route end
     if route == "INSTANCE_CHAT" then
         delivery.markerInstance = audience
         delivery.markerRoster = rosterFingerprint(route)
@@ -186,7 +183,7 @@ local function hold(channel, markerAttempted)
     if not restrictionAllows("InChatMessagingLockdown") then return end
     local home = group.senderHome(channel)
     if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
-    local delivery = { route = channel, home = home, bannerOnly = not group.breaksEnabled(zone) or nil }
+    local delivery = { route = channel, home = home, bannerOnly = not text or nil }
     local result
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
@@ -197,12 +194,12 @@ local function hold(channel, markerAttempted)
         local sent
         sent, result = sendMarker(banner, payload)
         if sent then
-            recordMarker(delivery, banner, id, audience, text)
+            recordMarker(delivery, banner, id, audience)
         elseif result == 3 or result == 8 then
             local roster = rosterFingerprint(banner)
             if roster then
                 pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
-                    audience = channelGroup(banner), text = text }
+                    audience = channelGroup(banner) }
                 delivery.retry, delivery.retryOnly = true, not text or nil
             end
         end
@@ -219,7 +216,7 @@ local function retryHold(delivery, active)
     if not active or not HoldThePullDB.sendBanner or not restrictionAllows("InChatMessagingLockdown")
         or not sameRetryAudience(retry) then return end
     if sendMarker(retry.route, retry.payload) then
-        recordMarker(delivery, retry.route, retry.id, retry.audience, retry.text)
+        recordMarker(delivery, retry.route, retry.id, retry.audience)
         return true
     end
 end
