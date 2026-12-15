@@ -62,7 +62,7 @@
 
 - Thank Buffers skips buffs that last less than 30 seconds.
 - It waits until you finish casting or channeling and spaces out thanks to different players.
-- Your done message posts when your food or drink runs out, even if you stay seated.
+- Your done message posts when your drink or food runs out, even if you stay seated.
 - Interrupted now posts whenever combat ends your break, never while you're still eating or drinking.
 
 ### Fixed
