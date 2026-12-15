@@ -4278,6 +4278,23 @@ test("party marks offer both healers and the tank a left click that replaces an 
     assert(not icons.party1.shown and icons.player.shown and icons.party2.shown)
 end)
 
+test("party markers use their own locations and can stay visible after a click", function()
+    local w, icons = markedParty()
+    w:set("breaksEnabled", false)
+    w:set("bannersEnabled", false)
+    w:set("markOpenWorld", false)
+    assert(not icons.player.shown and not icons.party1.shown)
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(icons.player.shown and icons.party1.shown)
+    w:set("markDungeons", false)
+    assert(not icons.player.shown and not icons.party1.shown)
+    w:set("markDungeons", true)
+    w:set("keepMarkIcons", true)
+    icons.party1:Click("LeftButton")
+    assert(icons.party1.shown)
+end)
+
 test("party marks stay hidden when a member leaves and return after leaving and rejoining", function()
     local w, icons = markedParty()
     icons.player:Click("RightButton")
@@ -4390,6 +4407,43 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
 end)
 
+test("raid frame markers follow the location even in an open world raid group", function()
+    local w = new({ tankHealerMarks = true, showMarksInRaids = false })
+    local function noop() end
+    local function visible() return true end
+    local member = { unit = "raid2", groupType = 1, IsVisible = visible }
+    local icon = { SetPoint = noop, SetSize = noop, Show = function(self) self.shown = true end,
+        SetTexture = function(self, texture) self.texture = texture end }
+    local layer = {
+        CreateTexture = function() return icon end,
+        SetAllPoints = noop, SetFrameStrata = noop, SetFrameLevel = noop,
+        SetShown = function(self, shown) self.shown = shown end,
+        IsShown = function(self) return self.shown end,
+        Hide = function(self) self.shown = false end,
+    }
+    w.api.CreateFrame = function(kind) assert(kind == "Frame") return layer end
+    w.api.hooksecurefunc = noop
+    w.api.CompactRaidGroupTypeEnum = { Raid = 1 }
+    w.api.UnitGroupRolesAssigned = function(unit) assert(unit == "raid2") return "TANK" end
+    w.api.CompactRaidFrameContainer = {
+        GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
+        IsVisible = visible, HookScript = noop,
+        ApplyToFrames = function(_, kind, apply) assert(kind == "normal") apply(member) end,
+    }
+    w.group, w.zone = "RAID", "raid"
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not layer.shown)
+    w:set("markRaids", true)
+    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    w:set("markOpenWorld", false)
+    assert(layer.shown)
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(not layer.shown)
+    w:set("markOpenWorld", true)
+    assert(layer.shown)
+end)
+
 test("party marks and raid icons wait until combat ends before accessing compact frames", function()
     local w = new({ tankHealerMarks = true, showMarksInRaids = true })
     local party, raid = false, false
@@ -4419,4 +4473,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 292)
+report("Settings and messaging scenarios", 294)
