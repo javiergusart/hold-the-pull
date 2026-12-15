@@ -1,6 +1,6 @@
 # Hold the Pull settings plan
 
-Starting point `4135d2e`. Keep one scrolling Settings category and the current slash and minimap entry points. The approved gallery illustrates the features. Fresh installs still start with mana alerts, thanks and markers off.
+Starting point `4135d2e`. Keep one scrolling Settings category and the current slash and minimap entry points. The gallery shows features turned on so you can see them. Fresh installs still start with mana alerts, thanks and markers off.
 
 ## Page and saved choices
 
@@ -12,15 +12,15 @@ Starting point `4135d2e`. Keep one scrolling Settings category and the current s
 | Extras | Give Thank Buffers and Tank & Healer Markers their own enable switch followed by Works In. Align the icon dropdowns close to Tank Marker and Healer Marker. Rename the keep and restore controls to Always Show Markers on Frames and Bring Back Hidden Markers on Frames with Show. |
 | Bottom | Separate Reset Hold the Pull to Default Settings from the features. Reset registered values, custom lines, pending edits, spell and old overrides outside combat. Keep the minimap position, update history and cooldowns. |
 
-Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Either start switch enables the shared editor. Each Play Sound follows its own display switch. Keep access and manual preview available.
+Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Either start switch enables the shared editor. Each Play Sound follows its own display switch. Keep access and manual preview available even while paused. Preview uses the saved sound for your own banner.
 
 Use the existing account table. Keep explicit false values, the old pause state, marker choices, message edits, sound choices and earlier upgrade conversions. New Breaks and Banners switches default on. Copy the old shared locations to Banners before changing Breaks. Keep the thanks locations. All four location lists default to all on. Carry the old raid marker choice to Markers Raids. Default Tank Marker to Square and Healer Marker to Triangle.
 
-An audience and a location can differ. Preserve old channel exclusions and individual mana exclusions for upgraded players until they change the corresponding Breaks controls or reset. Fresh profiles use the new controls alone. Retain the saved local display preference independently of sending. Do not add another set of visible switches.
+An audience and a location can differ. Keep muted chat channels until Enable Breaks or any Breaks location changes. Keep old mana exclusions if mana alerts were enabled. A location change clears its mana exclusion. Changing Enable Breaks or Announce When Out of Mana clears all mana exclusions. Reset clears both kinds of mute. Fresh profiles use the new controls alone. Retain the saved local display preference independently of sending. Do not add another set of visible switches.
 
 ## What the addon reads
 
-Paths below refer to the existing files under `HoldThePull/`.
+These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
 
 | Feature | Existing input and reader |
 | --- | --- |
@@ -40,18 +40,18 @@ Paths below refer to the existing files under `HoldThePull/`.
 | Dungeon, raid instance or open world | Check Dungeons, Raids or Open World respectively for each enabled feature. A disabled feature or unchecked location stops that feature. Unsupported locations start nothing. |
 | Breaks and Banners both off here | No new break chat, mana alert or automatic banner. Thanks and markers still use their own choices. |
 | Breaks only | An enabled meal sends its edited start line to the current party, raid or instance group when chat is allowed. No automatic banner. |
-| Banners only | Keep detecting meals. No group text. Apply the three banner switches below. |
-| Both on | Combine the allowed outputs once. A disabled meal announcement suppresses its chat. A banner alone must never create finish chat. |
-| Announced break ends or combat starts | Done posts the edited line on normal completion if enabled. Interrupted posts once at combat entry if enabled and allowed, with no later replay. Keep existing audience and cleanup checks. |
-| Mana alerts on in an allowed Breaks location | A living mana user gets one alert on a mana error. Any Spell accepts the error alone. A selected spell must also lack power. Recheck a blocked alert after combat. Drinking or another fight rearms it. |
-| Own off, Send off | No outgoing banner or local display. |
+| Banners only | Keep detecting the meals selected by Announce When Drinking and Announce When Eating. No group text. Apply the three banner switches below. |
+| Both on | Combine the allowed outputs once. A disabled meal type starts neither chat nor a banner. A banner alone must never create finish chat. |
+| Announced break ends or combat starts | Done posts the edited line when the meal ends or you move away outside combat if enabled. Interrupted posts once at combat entry if enabled and allowed, with no later replay. Keep existing audience and cleanup checks. |
+| Mana alerts on in an allowed Breaks location | A living mana user gets one alert on a mana error. Any Spell accepts the error alone. A selected spell must also lack power. Recheck a blocked alert for the same group and spell after combat. Death cancels it. Drinking or another fight rearms it. |
+| Own off, Send off | No outgoing banner or local display of your own break. Others' banners follow their own switch. |
 | Own on, Send off | Show the player's banner locally without needing chat or an addon send. |
-| Own off, Send on | Send the group packet only, subject to the existing channel and permission checks. |
+| Own off, Send on | Send the group banner when allowed, without displaying your own. Breaks controls chat separately. |
 | Own on, Send on | Show once locally and send independently. Keep automatic breaks grouped. |
 | Others on or off | Show eligible incoming group banners only when on, independently of Own and Send. Each sound affects only its corresponding display. |
-| Preview | Show a local sample with the own sound preference. Send no chat or packet. |
+| Preview | Show a local sample using Play Sound under Show My Own Banner, even when automatic banners are off. Send no chat or packet. |
 | Thanks on here | Try the existing targeted thank emote for a new eligible buff, even solo. Skip existing and excluded buffs. |
 | Markers on here | Show assigned tank and healer icons on supported frames. Party clicks request marks, raid icons only display. Keep or hide after a click according to the switch. Show restores hidden icons. Frame changes wait for combat to end. |
-| Reset | Restore the fresh-install switches, locations, messages, Any Spell and both marker choices. Refresh the controls without announcing a meal. |
+| Reset | Outside combat, resume the addon and restore the fresh-install switches, locations, messages, Any Spell and both marker choices. Keep the minimap position. Refresh the controls without announcing a meal. |
 
 Check the registered page and these paths in the existing simulator. Run the repository checks against the approved artwork without regenerating any images.

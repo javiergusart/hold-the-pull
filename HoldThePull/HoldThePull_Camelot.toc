@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: HoldThePull
-## Notes: Tell your group when you stop to eat or drink.
+## Notes: Tell your group when you eat, drink, run out of mana or finish a break. Choose chat messages, banners or both.
 ## Author: jeglr
 ## Version: 1.3.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon

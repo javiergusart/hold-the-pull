@@ -14,9 +14,9 @@ local enUS = {
     enabled = "Hold the Pull is on.",
     disabled = "Hold the Pull is off.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
-        .. "\n- /htp toggle turns alerts, banners, thanks and marks on or off."
+        .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
         .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-        .. "\n- /htp marks hides or brings back all party mark icons, outside combat."
+        .. "\n- /htp marks hides all party icons or brings them back if none are showing. Use it outside combat."
         .. "\n- /htp whatsnew opens What's New."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     anySpell = "Any Spell",
@@ -30,7 +30,7 @@ local enUS = {
     previewTooltip = "Show a sample banner only on your screen. It uses the sound setting for your own banner.",
     worksIn = "Works In",
     resetSettings = "Reset Hold the Pull to Default Settings",
-    resetSettingsTooltip = "Outside combat, restore all settings and chat lines. Your minimap button stays in place.",
+    resetSettingsTooltip = "Outside combat, restore defaults and resume the addon. Your minimap button stays in place.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group completely."
@@ -44,7 +44,7 @@ local enUS = {
     restoreMarksTooltip = "Outside combat, click Show to bring back party icons you hid"
         .. " or that hid after you clicked them. Type /htp marks to hide or show them all.",
     minimapOpen = "Left-click to open Settings.",
-    minimapToggle = "Right-click to turn alerts, banners, thanks and marks on or off.",
+    minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers.",
     options = {
         message = { "Break Chat Line",
             'Edit the words after "Hold the pull," or clear them to send "Hold the pull."' },
@@ -64,20 +64,21 @@ enUS.sections = {
                 .. " and not inside a dungeon, raid or battleground."
                 .. " Type /htp whatsnew to read them any time. Turning this off skips the current update." },
         { "minimap", true, "Show Minimap Button",
-            "Show a button beside the minimap to open Settings or toggle alerts." },
+            "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
         { "showCompartment", true, "Show in Addon Compartment",
             "List Hold the Pull in the numbered menu beside the minimap."
                 .. " Reload the game interface to hide it after turning this off." },
     },
     { name = "Breaks",
-        { "breaksEnabled", true, "Enable Breaks", "Send break and mana messages to your group." },
+        { "breaksEnabled", true, "Enable Breaks",
+            "Send break and mana messages where you choose below. Banners have their own switch." },
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
         { "drinks", true, "Announce When Drinking",
-            "Tell your group when you start a drink Hold the Pull recognizes." },
+            "Allow break messages and banners when you start a drink Hold the Pull recognizes." },
         { "foods", true, "Announce When Eating",
-            "Tell your group when you start eating a food Hold the Pull recognizes." },
+            "Allow break messages and banners when you start eating a food Hold the Pull recognizes." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
             "Tell your group when you finish eating or drinking, or start moving." },
@@ -88,7 +89,8 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "Tell your group once when a spell fails because you don't have enough mana."
-                .. " Works on mana-using classes only. It won't repeat until you drink or start a new fight." },
+                .. " Works on mana-using classes only. It won't repeat until you drink or start a new fight."
+                .. " Dying cancels a waiting alert." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell alerts on any "Not enough mana" error.'
@@ -98,7 +100,8 @@ enUS.sections = {
                 .. " For a chosen spell, you must still lack mana for it." },
     },
     { name = "Banners", preview = true,
-        { "bannersEnabled", true, "Enable Banners", "Show or send break banners in your group." },
+        { "bannersEnabled", true, "Enable Banners",
+            "Show or send banners for the food and drink announcements you chose under Breaks." },
         { "bannerDungeons", true, "Dungeons", "Use break banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use break banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use break banners outside instances." },
@@ -106,7 +109,7 @@ enUS.sections = {
             "Show your own break banner even when you don't send it to your group." },
         { "ownBannerSound", true, "Play Sound",
             "Play a sound for your own banner and the preview."
-                .. " You can still hear the preview when your banner is hidden." },
+                .. " The preview keeps this sound setting even when you hide your own banner." },
         { "sendBanner", true, "Send My Banner to Group",
             "Send your break banner to group members who use Hold the Pull."
                 .. " Inside an instance, your instance group gets it if you have one." },
@@ -131,7 +134,7 @@ enUS.sections = {
             return ("If you use raid frames for your party, tanks get %s and healers get %s."
                 .. " Left-click an icon to ask the game to mark that player, even in combat."
                 .. " If the game allows it, the new mark replaces a different one."
-                .. " In a raid group, icons only show roles."
+                .. " In a raid group, icons only show roles. Clicking them does nothing."
                 .. " Outside combat, right-click to hide one or all icons until you leave the group.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },

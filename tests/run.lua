@@ -1584,9 +1584,9 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(w.api.HoldThePullDB.enabled == true)
     expect(w.printed, "[HoldThePull] Hold the Pull is off.",
         "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
-            .. "\n- /htp toggle turns alerts, banners, thanks and marks on or off."
+            .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
             .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-            .. "\n- /htp marks hides or brings back all party mark icons, outside combat."
+            .. "\n- /htp marks hides all party icons or brings them back if none are showing. Use it outside combat."
             .. "\n- /htp whatsnew opens What's New."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] Hold the Pull is on.")

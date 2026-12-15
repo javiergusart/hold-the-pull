@@ -10,16 +10,17 @@ local changes = {
         "Turn on Announce When Out of Mana under Breaks to tell your group when a spell fails for lack of mana.",
         "Any Spell listens for the game's 'Not enough mana' message. Pick a spell and rank to warn only when you"
             .. " also lack mana for that spell.",
-        "Your spell choice is shared by all your characters. If a character hasn't learned it, mana alerts stay"
-            .. " quiet until you pick another spell.",
+        "Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or"
+            .. " pick another option to get mana alerts.",
         "Mana alerts start off and use the locations you choose under Breaks.",
         "In any group, you can see your own banner even when you send no banner or chat message.",
-        "Your banner and other players' banners each have a Play Sound switch. Both keep your old setting." },
+        "Play Sound With Banner is now two Play Sound switches, one for your banner and one for others'"
+            .. " banners. Both keep your old setting." },
     { "Improved",
         "Break messages now post right away without the one-second wait.",
         "Your group gets one mana alert until you drink or start a new fight.",
-        "If the game blocks chat during a fight, the mana alert waits until the fight ends. If you picked a spell,"
-            .. " you must still lack mana for it.",
+        "If the game blocks chat during a fight, the alert waits for your group chat to reopen after combat."
+            .. " Dying cancels it. If you picked a spell, you must still lack mana for it.",
         "Raid Warning When Lead or Assist is gone. Use Enable Breaks for chat and Send My Banner to Group for"
             .. " banners.",
         "Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.",
@@ -28,12 +29,14 @@ local changes = {
         "Only When Low on a Key Heal is gone. Drink announcements no longer check whether you can cast a spell.",
         "Mana Check Spell replaces Key Heal for mana alerts. Your saved spell carries over. None Selected becomes"
             .. " Any Spell.",
-        "Settings are grouped by feature, with plain explanations for each option.",
+        "Settings now fit on one scrolling page under General and Extras.",
         "Use /htp toggle or right-click the minimap button to pause or resume alerts, banners, thanks and marks.",
         "Breaks, Banners, Thank Buffers and Tank & Healer Markers each have their own Works In settings.",
         "Enable Breaks and Enable Banners work independently. Both start on in Dungeons, Raids and Open World.",
-        "Muted chat channels and excluded mana locations carry over until you change the relevant Breaks settings"
-            .. " or reset.",
+        "Party Chat Line and Raid Chat in Raids are gone. Enable Breaks sends messages to your group where you"
+            .. " allow them.",
+        "Old chat mutes carry over. If you had mana alerts on, your muted locations carry over too."
+            .. " Change them under Breaks or reset.",
         "Group Chat Line is now Break Chat Line.",
         "Show Banners From Others is now Show Others' Banners.",
         "Turn on an announcement to edit its chat line. Eating and drinking share the same line.",
@@ -52,8 +55,8 @@ local changes = {
     { "Extras",
         "Thank Buffers is now Enable Thank Buffers. It has its own section and location settings.",
         "Thank Buffers skips Battle Shout.",
-        "Tank & Healer Markers starts off. If you use raid frames for your party, turn it on to see an icon beside"
-            .. " each assigned tank and healer.",
+        "Under Extras, turn on Enable Tank & Healer Markers to see role icons if you use raid frames for your"
+            .. " party. It starts off.",
         "Left-click a party icon to mark that player, even in combat. If the game allows it, the new mark replaces"
             .. " any previous one.",
         "Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.",
