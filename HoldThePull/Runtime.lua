@@ -575,10 +575,6 @@ local function scanAuras(now, update, prefix)
 end
 
 local function trackDrink(breakState, aura, now)
-    if not HoldThePullDB.drinks then
-        breakState.qualifiedDrink, breakState.entryDrink = nil, nil
-        return
-    end
     local ids = aura and aura.ids
     local candidates = breakState.qualifiedDrink
     local entry = breakState.entryDrink
@@ -673,20 +669,19 @@ local function trackAuras(owner, kind, aura)
 end
 
 local function recovery(breakState, now)
-    local db = HoldThePullDB
     local samples = breakState.samples
     local continuing = false
     for _, kind in ipairs(auraKinds) do
         local aura = seen[kind]
         local obscured = kind == "drink" and (ambiguousRetirement or (unclear and breakState.qualifiedDrink))
         if kind == "drink" then trackDrink(breakState, aura, now) end
-        if aura and db[kind .. "s"] then
+        if aura then
             local sample, sameAura = trackAuras(breakState, kind, aura)
             continuing = continuing or sameAura
             samples[kind] = sample
         elseif kind == "drink" and breakState.qualifiedDrink and (aura or obscured)
             and not (breakState.pendingSamples and breakState.pendingSamples.drink)
-            and (breakState.phase == "holding" or (db.foods and seen.food)) then
+            and (breakState.phase == "holding" or seen.food) then
             -- This Drink can delay Done, but cannot start a Hold.
             samples.drink = unresolvedDrink
         else
@@ -901,7 +896,6 @@ local function queueSamples(owner, kind, ids, histories)
 end
 
 local function resumeSamples(owner, now, confirmedZone)
-    local db = HoldThePullDB
     local pendingUntil
     -- Keep the sample history across incomplete scans and additional loading screens.
     for kind, sample in pairs(owner.samples) do
@@ -918,50 +912,47 @@ local function resumeSamples(owner, now, confirmedZone)
         owner.holdUntil = nil
     end
     for kind, candidates in pairs(owner.pendingSamples) do
-        local enabled = db[kind .. "s"]
-        if enabled then
-            for id, sample in pairs(candidates) do
-                local continues = continuesAfterLoading(id, sample, seen[kind])
-                if type(sample.expiry) == "number" and now >= sample.expiry
-                    and (not sample.refreshOnMatch or (continues and not drinkDeadlines[id])) then
-                    continues = false
-                elseif continues and not confirmedZone and kind == "drink" then
-                    sample.expiry = drinkDeadlines[id] or sample.expiry
+        for id, sample in pairs(candidates) do
+            local continues = continuesAfterLoading(id, sample, seen[kind])
+            if type(sample.expiry) == "number" and now >= sample.expiry
+                and (not sample.refreshOnMatch or (continues and not drinkDeadlines[id])) then
+                continues = false
+            elseif continues and not confirmedZone and kind == "drink" then
+                sample.expiry = drinkDeadlines[id] or sample.expiry
+            end
+            if continues == nil or (continues and not confirmedZone) then
+                if owner.phase == "watching" then
+                    pendingUntil = math.min(pendingUntil or math.huge, sample.holdUntil)
                 end
-                if continues == nil or (continues and not confirmedZone) then
-                    if owner.phase == "watching" then
-                        pendingUntil = math.min(pendingUntil or math.huge, sample.holdUntil)
-                    end
-                else
-                    if continues then
-                        local active = owner.samples[kind] or { histories = {} }
-                        sample.savedFood = nil
-                        active.histories[id] = sample
-                        owner.samples[kind] = active
-                        if kind == "drink" then
-                            local matched = { [id] = true }
-                            local byID = seen.drink and seen.drink.byID
-                            owner.qualifiedDrink = includeDrinks(owner.qualifiedDrink, matched, false, byID)
-                            if owner.phase == "watching" then
-                                owner.entryDrink = includeDrinks(owner.entryDrink, matched, false, byID)
-                                if not owner.entryDrink.ids then
-                                    owner.entryDrink = includeDrinks(nil, matched, false, byID)
-                                end
-                                owner.entryDrink.ids[id] = drinkDeadlines[id] or true
-                            end
-                        end
+            else
+                if continues then
+                    local active = owner.samples[kind] or { histories = {} }
+                    sample.savedFood = nil
+                    active.histories[id] = sample
+                    owner.samples[kind] = active
+                    if kind == "drink" then
+                        local matched = { [id] = true }
+                        local byID = seen.drink and seen.drink.byID
+                        owner.qualifiedDrink = includeDrinks(owner.qualifiedDrink, matched, false, byID)
                         if owner.phase == "watching" then
-                            owner.holdUntil = math.min(owner.holdUntil or math.huge, sample.holdUntil)
+                            owner.entryDrink = includeDrinks(owner.entryDrink, matched, false, byID)
+                            if not owner.entryDrink.ids then
+                                owner.entryDrink = includeDrinks(nil, matched, false, byID)
+                            end
+                            owner.entryDrink.ids[id] = drinkDeadlines[id] or true
                         end
-                    elseif kind == "drink" then
-                        owner.entryDrink = forgetDrink(owner.entryDrink, id)
-                        owner.qualifiedDrink = forgetDrink(owner.qualifiedDrink, id)
                     end
-                    candidates[id] = nil
+                    if owner.phase == "watching" then
+                        owner.holdUntil = math.min(owner.holdUntil or math.huge, sample.holdUntil)
+                    end
+                elseif kind == "drink" then
+                    owner.entryDrink = forgetDrink(owner.entryDrink, id)
+                    owner.qualifiedDrink = forgetDrink(owner.qualifiedDrink, id)
                 end
+                candidates[id] = nil
             end
         end
-        if not enabled or next(candidates) == nil then owner.pendingSamples[kind] = nil end
+        if next(candidates) == nil then owner.pendingSamples[kind] = nil end
     end
     if not next(owner.pendingSamples) then owner.pendingSamples = nil end
     return pendingUntil

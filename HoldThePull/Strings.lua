@@ -78,10 +78,9 @@ enUS.sections = {
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
-        { "drinks", true, "Announce When Drinking",
-            "Tell your group in chat when you start drinking between fights." },
-        { "foods", true, "Announce When Eating",
-            "Tell your group in chat when you start eating between fights." },
+        { "meals", true, "Announce When Eating or Drinking",
+            "Tell your group in chat when you start eating or drinking between fights."
+                .. " Both use the same chat line. Banners have their own settings." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
             "If you announced a break in chat, tell your group when you finish or move away." },

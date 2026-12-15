@@ -136,7 +136,7 @@ local function sendMarker(channel, payload, recheck)
 end
 
 local function holdOutputs(channel, markerAttempted, zone)
-    local text = group.breaksEnabled(zone) and group.textEnabled(channel) and channel
+    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(channel) and channel
     local banner = group.bannersEnabled(zone) and HoldThePullDB.sendBanner
         and not markerAttempted and group.bannerRoute()
     if banner and not markerAllowed(banner) then banner = nil end

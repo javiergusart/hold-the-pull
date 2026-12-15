@@ -49,6 +49,8 @@ local function load()
     db.food, db.foodCounts = nil, nil
     db.chatTime, db.bannerCountdown = nil, nil
     if db.manaPercent == 0 then db.drinks = false end
+    if type(db.meals) ~= "boolean" then db.meals = db.foods ~= false or db.drinks ~= false end
+    db.foods, db.drinks = nil, nil
     db.manaPercent, db.needMana = nil, nil
     db.fortitude = nil
     if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
@@ -284,12 +286,9 @@ local function linkControls(rows)
     end
 
     link("breaksEnabled", { "dungeons", "raids", "openWorld" })
-    requireFeature("breaksEnabled", { "drinks", "foods", "message", "ready", "doneMessage", "announceInterrupted",
+    requireFeature("breaksEnabled", { "meals", "message", "ready", "doneMessage", "announceInterrupted",
         "interruptedMessage", "announceOutOfMana", "outOfManaMessage", "watchedSpell" })
-    rows.message:SetParentInitializer(rows.foods, function()
-        return registered.drinks:GetValue() or registered.foods:GetValue()
-    end)
-    rows.message:AddEvaluateStateCVar(registered.drinks:GetVariable())
+    link("meals", { "message" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
     rows.announceOutOfMana:AddModifyPredicate(addon.power.canWatch)
