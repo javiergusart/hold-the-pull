@@ -141,7 +141,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 - **Combat.** If a fight starts during a break you announced in chat, **Announce When Interrupted** sends one message if the game allows it. You can still send a mana alert in the same fight.
 - **Dungeon bosses.** In tests, the game allowed party chat against ordinary enemies and blocked it during seven boss fights. If the game blocks chat, Hold the Pull skips the interrupted message and saves an eligible mana alert for after the fight.
 - **Mana.** The game reports “Not enough mana” even in a fight. **Announce When Out of Mana** uses group chat only. The game hides your current mana and health, so the addon can't tell when either bar fills.
-- **After combat.** When chat reopens, **Any Spell** retries once if you're alive, still in the same group and still eligible for alerts. For a chosen spell, the game must still report too little mana.
+- **After combat.** When chat reopens, Hold the Pull tries your mana alert once more if you're alive, still in the same group and still eligible for alerts. If you picked a spell, you must still lack mana for it.
 - **Group chat.** Your group can read your messages without the addon. Hold the Pull can't confirm delivery or predict when the game will block chat in raids or the open world.
 - **Banners.** You can see your own break banner in a group even with break chat off. Other players need Hold the Pull to see it. During a fight, the addon skips new break banners and waits to show a matching finish banner.
 - **Tank & Healer Markers.** Icons show assigned roles. Left-click a party icon to ask for a mark, even in a fight. The addon can't tell whether it landed. Icons update after combat. Raid icons only show roles.
