@@ -30,7 +30,7 @@ local changes = {
             .. " the Pull see them. Everyone can read group chat.",
         "You can share and see banners during ordinary fights. Your own banners appear right away.",
         "During dungeon and raid boss fights, expect Forever to block the addon from sending chat and"
-            .. " banners. Your group may see them right after the fight.",
+            .. " banners. Shared banners may arrive right after the fight.",
         "Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.",
         "Include Time to Full is gone. Your break message no longer estimates how long you'll need.",
         "Announce When Eating or Drinking replaces two switches. If either was on, the new switch is on for"

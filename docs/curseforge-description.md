@@ -50,7 +50,7 @@ Click **Preview Banner** for a sample only you can see. It uses the **Hold the p
 
 ### During a fight
 
-You can share and see banners in ordinary fights. Your own banners appear right away. During dungeon and raid boss fights, plan for Forever to block the addon from sending chat and banners. Your group may see them right after the fight.
+You can share and see banners in ordinary fights. Your own banners appear right away. During dungeon and raid boss fights, plan for Forever to block the addon from sending chat and banners. Shared banners may arrive right after the fight.
 
 - The addon tries to share your banners again as soon as the game allows it, even if you're still fighting.
 - The addon skips blocked **Interrupted** chat. The **Out of Mana** message waits for chat to reopen. You must still be alive and in the same group. If you picked a spell, you must still lack mana for it.
@@ -81,7 +81,9 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 ## Shortcuts and extras
 
-![Settings preview with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/a0b49f4f5b7a4eab003bc6ca34f86569f98def3b/docs/images/hold-the-pull-settings.png)
+![Earlier settings layout with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/a0b49f4f5b7a4eab003bc6ca34f86569f98def3b/docs/images/hold-the-pull-settings.png)
+
+*This preview shows the earlier layout. In 1.3.0, eating and drinking share one switch, and you can choose each banner separately.*
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, requests to open Settings, preview a banner or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
@@ -137,7 +139,7 @@ Version 1.3.0 · **New**
 - If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Banners look like raid warnings. Only players with Hold the Pull see them. Everyone can read group chat.
 - You can share and see banners during ordinary fights. Your own banners appear right away.
-- During dungeon and raid boss fights, expect Forever to block the addon from sending chat and banners. Your group may see them right after the fight.
+- During dungeon and raid boss fights, expect Forever to block the addon from sending chat and banners. Shared banners may arrive right after the fight.
 - Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.
 - Include Time to Full is gone. Your break message no longer estimates how long you'll need.
 - Announce When Eating or Drinking replaces two switches. If either was on, the new switch is on for both.

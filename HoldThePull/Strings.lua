@@ -116,7 +116,7 @@ enUS.sections = {
         { "sendBanner", true, "Share my banners with my group",
             "Share banners with group members who use Hold the Pull. During dungeon and raid boss fights,"
                 .. " expect Forever to block addons from sending chat lines and banners."
-                .. " They may arrive right after the fight." },
+                .. " Shared banners may arrive right after the fight." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done", "Share a banner when your meal ends or you move away." },
         { "shareInterrupted", true, "Interrupted", "Share a banner when combat interrupts your break." },
