@@ -361,11 +361,11 @@ local function raidDelivery(sendBanner)
         for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
             for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
                 local atHold, atDone = unpack(chat)
-                local w = new({ raidChat = atHold, sendBanner = sendBanner }, function(world)
+                local w = new({ breaksEnabled = atHold, sendBanner = sendBanner }, function(world)
                     world.group, world[rank] = "RAID", true
                 end)
                 w:buffs(w:drink(81, 30))
-                check("W06", "only Raid Chat sends the Hold line",
+                check("W06", "only Breaks sends the Hold line",
                     #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
                         and w.chatSentAt[1] == w.now))
                 local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+):0$")
@@ -373,19 +373,19 @@ local function raidDelivery(sendBanner)
                     and (not sendBanner or id))
                 if reloadAt == "before Done" then w = reload(w) end
                 w:advance(0.125)
-                w.api.HoldThePullDB.raidChat = atDone
+                w:set("breaksEnabled", atDone)
                 local before = atHold and reloadAt ~= "before Done" and 1 or 0
                 local markers = sendBanner and reloadAt ~= "before Done" and 1 or 0
-                local text = atDone and (atHold or sendBanner)
+                local text = atHold and atDone
                 local endedAt = w.now
                 w:buffs()
                 local expected = before + (text and 1 or 0)
-                check("W06", "only Raid Chat sends the Done line", #w.chat == expected
+                check("W06", "Done chat requires a Hold line and Breaks still on", #w.chat == expected
                     and (not text or w.chat[expected] == "RAID " .. client.done))
                 check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
-                if sendBanner and not atDone then markers = markers + 1 end
+                if sendBanner and not text then markers = markers + 1 end
                 check("W06", "only a banner without Done chat needs its paired finish", #w.markers == markers
-                    and (not sendBanner or atDone or w.markers[markers] == "RAID F1:" .. id))
+                    and (not sendBanner or text or w.markers[markers] == "RAID F1:" .. id))
                 if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
                 w:event("GROUP_ROSTER_UPDATE")
                 w:buffs()
@@ -482,6 +482,7 @@ local function holdDelivery()
             local w = client.new()
             w.locked = replaced or gains > 0
             w:buffs(w:drink(1, 20))
+            local localHolds = replaced and 2 or 1
             if replaced then
                 w:advance(0.125)
                 w:power(30)
@@ -495,18 +496,20 @@ local function holdDelivery()
                     w:advance(gain == 1 and 0.25 or 0.5)
                     w:power(w.mana + 5)
                 end
-                check("W11", "chat lock blocks all outputs", #w.chat == 0 and #w.markers == 0 and #w.warnings == 0)
+                check("W11", "chat lock leaves local banners visible",
+                    #w.chat == 0 and #w.markers == 0 and #w.warnings == localHolds)
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
             check("W11", "first eligible event sends plain Hold",
                 #w.chat == 1 and w.chat[1] == hold and w.chatSentAt[1] == w.now)
-            check("W11", "local banner and group marker agree on that event",
-                #w.warnings == 1 and w.warnings[1] == "Hold the pull, Mira is eating/drinking."
+            check("W11", "group delivery does not replay local banners",
+                #w.warnings == localHolds and w.warnings[localHolds] == "Hold the pull, Mira is eating/drinking."
                     and #w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
             w:advance(1.125)
             w:power(w.mana + 5)
-            check("W11", "a late gain cannot revise Hold", #w.chat == 1 and #w.warnings == 1 and #w.markers == 1)
+            check("W11", "a late gain cannot revise Hold",
+                #w.chat == 1 and #w.warnings == localHolds and #w.markers == 1)
             w:power(100)
             endBreak(w)
             w:advance(5)
