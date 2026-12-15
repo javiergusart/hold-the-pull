@@ -5,6 +5,8 @@ local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 local holdPrefix = "Hold the pull, "
 local outOfMana = "Out of mana, need a drink."
+local resetLabel = "Reset Hold the Pull to Default Settings"
+local restoreLabel = "Bring Back Hidden Markers on Frames"
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -27,11 +29,15 @@ end)
 
 test("the README lists the registered controls in order with their displayed defaults", function()
     local option = new().option
-    local expected, section = {}, nil
+    local expected, section, locations = {}, nil, nil
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
-            section = label
+            if label == "Works In" then
+                locations = section .. " / Works In"
+            else
+                section = label == "" and "Reset" or label
+            end
         else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
@@ -47,7 +53,8 @@ test("the README lists the registered controls in order with their displayed def
             else
                 shown = "`" .. default .. "`"
             end
-            expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
+            expected[#expected + 1] = (locations or section) .. " | " .. label .. " | " .. assert(shown, label)
+            if label == "Open World" then locations = nil end
         end
     end
     local documented, inTable = {}, false
@@ -68,43 +75,46 @@ test("native settings are in their approved sections with their labels and defau
     local w = new()
     local approved = {
         "General",
-        { "enabled", "Enable Hold the Pull", true },
         { "showWhatsNew", "Show What's New", true },
-        "Group Chat",
-        { "partyChat", "Party Chat", true }, { "raidChat", "Raid Chat", true },
-        "Break Announcements",
+        { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
+        "Breaks",
+        { "breaksEnabled", "Enable Breaks", true },
+        "Works In",
+        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
-        { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
         { "message", "Break Chat Line", hold },
+        { "ready", "Announce When Done", true },
         { "doneMessage", "Done Chat Line", done },
+        { "announceInterrupted", "Announce When Interrupted", true },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
-        "Use In (Breaks and Banners)",
-        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "World", true },
-        "Out of Mana",
-        { "announceOutOfMana", "Enable Out of Mana Alerts", false },
-        { "watchedSpell", "Mana Check Spell", "" },
+        { "announceOutOfMana", "Announce When Out of Mana", false },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
-        "Use In (Out of Mana)",
-        { "manaDungeons", "Dungeons", true }, { "manaRaids", "Raids", false }, { "manaOpenWorld", "World", true },
+        { "watchedSpell", "Mana Check Spell", "" },
         "Banners",
-        { "sendBanner", "Send Banner to Group", true }, { "showOwnBanner", "Show My Own Banner", true },
-        { "ownBannerSound", "Play Sound for My Banner", true },
-        { "showBanners", "Show Others' Banners", true },
-        { "otherBannerSound", "Play Sound for Others' Banners", true },
-        { "Preview Banner", "Test" },
+        { "bannersEnabled", "Enable Banners", true },
+        "Works In",
+        { "bannerDungeons", "Dungeons", true }, { "bannerRaids", "Raids", true },
+        { "bannerOpenWorld", "Open World", true },
+        { "showOwnBanner", "Show My Own Banner", true }, { "ownBannerSound", "Play Sound", true },
+        { "sendBanner", "Send My Banner to Group", true },
+        { "showBanners", "Show Others' Banners", true }, { "otherBannerSound", "Play Sound", true },
+        { "Preview Banner", "Preview Banner" },
+        "Extras",
         "Thank Buffers",
         { "thankBuffers", "Enable Thank Buffers", false },
-        "Use In (Thank Buffers)",
+        "Works In",
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
-        { "thankOpenWorld", "World", true },
-        "Tank & Healer Marks",
-        { "tankHealerMarks", "Enable Tank & Healer Marks", false },
+        { "thankOpenWorld", "Open World", true },
+        "Tank & Healer Markers",
+        { "tankHealerMarks", "Enable Tank & Healer Markers", false },
+        "Works In",
+        { "markDungeons", "Dungeons", true }, { "markRaids", "Raids", true },
+        { "markOpenWorld", "Open World", true },
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
-        { "keepMarkIcons", "Keep Icons Showing", false },
-        { "showMarksInRaids", "Show Icons on Raid Frames", false },
-        { "Bring Back Hidden Icons", "Show" },
-        "Access",
-        { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
+        { "keepMarkIcons", "Always Show Markers on Frames", false },
+        { restoreLabel, "Show" },
+        "",
+        { resetLabel, resetLabel },
     }
     local option, controls = w.option, {}
     expect(w.registeredCategories, "HoldThePull")
@@ -149,95 +159,70 @@ test("native settings are in their approved sections with their labels and defau
     assert(controls.thankBuffers.tooltip:find("thank players", 1, true))
     assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
 
-    local announce, spell = controls.announceOutOfMana, controls.watchedSpell
-    assert(not announce.parent and announce.predicate())
-    assert(spell.parent == announce and not spell.predicate())
-    assert(not controls.manaDungeons.predicate() and not controls.manaRaids.predicate()
-        and not controls.manaOpenWorld.predicate())
-    w:set("drinks", false)
-    w:set("announceOutOfMana", true)
-    assert(announce.predicate() and spell.predicate())
-    assert(controls.manaDungeons.predicate() and controls.manaRaids.predicate() and controls.manaOpenWorld.predicate())
-    w:set("drinks", true)
-
     local ownSound, otherSound = controls.ownBannerSound, controls.otherBannerSound
-    assert(ownSound.parent == controls.showOwnBanner)
-    assert(otherSound.parent == controls.showBanners and otherSound.predicate())
-    w:set("showOwnBanner", false)
+    assert(ownSound.parent == controls.showOwnBanner and otherSound.parent == controls.showBanners)
     w:set("sendBanner", false)
-    assert(ownSound.predicate() and otherSound.predicate())
-    w:set("ownBannerSound", false)
-    w.api.SlashCmdList.HTP("test")
-    expect(w.sounds)
-    w:set("ownBannerSound", true)
-    settings.findRow(option, "Preview Banner").buttonClick()
-    expect(w.sounds, 8959)
-    w:set("sendBanner", true)
+    assert(controls.showOwnBanner.predicate() and ownSound.predicate() and otherSound.predicate())
+    w:set("showOwnBanner", false)
+    assert(not ownSound.predicate() and otherSound.predicate())
     w:set("showOwnBanner", true)
     w:set("showBanners", false)
-    assert(not otherSound.predicate())
+    assert(ownSound.predicate() and not otherSound.predicate())
     w:set("showBanners", true)
+    w:set("bannersEnabled", false)
+    assert(not ownSound.predicate() and not otherSound.predicate() and not controls.sendBanner.predicate())
+    assert(not controls.showOwnBanner.predicate() and not controls.showBanners.predicate())
 
-    local marks, tank, healer = controls.tankHealerMarks, controls.tankMarker, controls.healerMarker
-    local icons, raidIcons = controls.keepMarkIcons, controls.showMarksInRaids
-    local restore = settings.findRow(option, "Bring Back Hidden Icons")
-    local zone = controls.thankDungeons
+    controls.restoreMarks = settings.findRow(option, restoreLabel)
+    for feature, keys in pairs({
+        breaksEnabled = { "dungeons", "raids", "openWorld" },
+        bannersEnabled = { "bannerDungeons", "bannerRaids", "bannerOpenWorld" },
+        thankBuffers = { "thankDungeons", "thankRaids", "thankOpenWorld" },
+        tankHealerMarks = { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
+            "keepMarkIcons", "restoreMarks" },
+    }) do
+        for _, enabled in ipairs({ false, true }) do
+            w:set(feature, enabled)
+            for _, key in ipairs(keys) do
+                local child = controls[key]
+                assert(child.parent == controls[feature] and child.predicate() == enabled, key)
+            end
+        end
+    end
     w:set("tankMarker", 1)
     w:set("healerMarker", 8)
-    local tooltip = marks.tooltip()
+    local tooltip = controls.tankHealerMarks.tooltip()
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
-    assert(not marks.parent and marks.predicate())
-    assert(tank.parent == marks and not tank.predicate())
-    assert(healer.parent == marks and not healer.predicate())
-    assert(icons.parent == marks and not icons.predicate())
-    assert(raidIcons.parent == marks and not raidIcons.predicate())
-    assert(restore.parent == marks and not restore.predicate())
-    w:set("tankHealerMarks", true)
-    assert(tank.predicate() and healer.predicate())
-    assert(icons.predicate() and raidIcons.predicate() and restore.predicate())
-    assert(zone.parent == controls.thankBuffers and not zone.predicate())
-    w:set("thankBuffers", true)
-    assert(zone.predicate())
-    w:set("enabled", false)
-    assert(not ownSound.predicate())
-    assert(not announce.predicate() and not spell.predicate() and not zone.predicate())
-    assert(not tank.predicate() and not healer.predicate())
-    assert(not marks.predicate() and not icons.predicate() and not raidIcons.predicate())
-    w:set("enabled", true)
-    assert(marks.predicate() and icons.predicate() and raidIcons.predicate())
+end)
 
-    local combinations = { { true, true }, { false, true }, { false, false }, { true, false } }
-    for _, pair in ipairs(combinations) do
-        w:set("showOwnBanner", pair[1])
-        w:set("sendBanner", pair[2])
-        assert(ownSound.predicate(), "the preview has its own sound control")
-        w:set("enabled", false)
-        assert(not ownSound.predicate())
-        w:set("enabled", true)
-        w:set("sendBanner", true)
+test("each line and its Reset button follow Breaks and the matching announcement", function()
+    local w = new()
+    local function check(row, enabled)
+        row:EvaluateState()
+        assert(row.enabled == enabled and row.Editor.enabled == enabled and row.Reset.enabled == enabled)
+        if enabled then row.Editor:SetFocus() else assert(not row.Editor.focused) end
     end
-
-    for _, key in ipairs({ "drinks", "foods", "ready", "announceInterrupted", "announceOutOfMana" }) do
+    local line = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+    for _, pair in ipairs({ { true, true }, { false, true }, { true, false }, { false, false } }) do
+        w:set("drinks", pair[1])
+        w:set("foods", pair[2])
+        check(line, pair[1] or pair[2])
+        w:set("breaksEnabled", false)
+        check(line, false)
+        w:set("breaksEnabled", true)
+    end
+    for key, label in pairs({ ready = "Done Chat Line", announceInterrupted = "Interrupted Chat Line",
+        announceOutOfMana = "Out of Mana Chat Line" }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+        w:set(key, true)
+        check(row, true)
+        w:set("breaksEnabled", false)
+        check(row, false)
+        assert(not settings.findRow(w.option, "Mana Check Spell").predicate())
+        w:set("breaksEnabled", true)
+        check(row, true)
         w:set(key, false)
-    end
-    for _, key in ipairs({ "message", "doneMessage", "interruptedMessage", "outOfManaMessage" }) do
-        local row = settings.createMessageRow(w.api, controls[key])
-        for _, channels in ipairs(combinations) do
-            local party, raid = unpack(channels)
-            w:set("partyChat", party)
-            w:set("raidChat", raid)
-            row:EvaluateState()
-            local editable = party or raid
-            assert(row.enabled == editable and row.Editor.enabled == editable and row.Reset.enabled == editable, key)
-            if editable then row.Editor:SetFocus() else assert(not row.Editor.focused, key) end
-            w:set("enabled", false)
-            row:EvaluateState()
-            assert(not row.enabled and not row.Editor.enabled and not row.Reset.enabled, key)
-            assert(not row.Editor.focused, key)
-            w:set("enabled", true)
-            row:EvaluateState()
-            if editable then row.Editor:SetFocus() end
-        end
+        check(row, false)
     end
 end)
 
@@ -256,7 +241,7 @@ test("out of mana starts off with Any Spell for all nine classes", function()
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
         assert(first.id == "" and first.label == "Any Spell", class)
-        assert(spell.parent.predicate() == available and not spell.predicate() and line.predicate(), class)
+        assert(spell.parent.predicate() == available and not spell.predicate() and not line.predicate(), class)
         if available then
             w:set("announceOutOfMana", true)
             assert(spell.predicate() and line.predicate(), class)
@@ -771,6 +756,37 @@ local function reloadUpgrade(w)
         world.reloading = true
     end)
 end
+
+test("bottom Reset restores the page and discarded edits stay gone after reload", function()
+    local w = new({ enabled = false, bannersEnabled = false, partyChat = false, raidChat = false,
+        dungeons = false, bannerOpenWorld = false, announceOutOfMana = true, manaRaids = false, heal = 2061,
+        message = "Wait.", doneMessage = "Ready.", interruptedMessage = "Fight.", outOfManaMessage = "Mana.",
+        thankBuffers = true, thankOpenWorld = false, tankHealerMarks = true, tankMarker = 8, healerMarker = 1,
+        markRaids = false, keepMarkIcons = true, minimap = { hide = true, minimapPos = 90 } })
+    local reset = settings.findRow(w.option, resetLabel).buttonClick
+    setCombat(w, true)
+    reset()
+    assert(not w.api.HoldThePullDB.enabled and w.option.settings.tankMarker:GetValue() == 8)
+    setCombat(w, false)
+    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
+    editor:SetFocus()
+    editor:TypeText("Unsaved draft.")
+    reset()
+    assert(editor:GetText() == "eating/drinking.")
+    editor:ClearFocus()
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings)
+    for load = 1, 2 do
+        local db = w.api.HoldThePullDB
+        assert(db.enabled and db.partyChat ~= false and db.raidChat ~= false and db.manaRaids ~= false)
+        assert(db.minimap.minimapPos == 90 and db.heal == nil)
+        for key, option in pairs(w.option.settings) do
+            assert(option:GetValue() == option.default, key)
+        end
+        if load == 1 then w = reloadUpgrade(w) end
+    end
+end)
 
 test("upgrading clears both retired time settings", function()
     for _, enabled in ipairs({ false, true }) do
@@ -1500,7 +1516,7 @@ for _, sound in ipairs({ false, true }) do
     test("local previews follow raid-warning color and ownBannerSound=" .. tostring(sound), function()
         local random = generator()
         local r, g, b = random(255) / 255, random(255) / 255, random(255) / 255
-        local w = new({ ownBannerSound = sound, openWorld = false, showOwnBanner = false }, function(world)
+        local w = new({ ownBannerSound = sound, bannersEnabled = false, showOwnBanner = false }, function(world)
             world.group = nil
             world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
             world.api.RaidWarningUtil.AddMessage = function(message, color)
@@ -4240,7 +4256,7 @@ test("party marks toggle with /htp marks and return with Show in Settings", func
     icons.party2:Click("RightButton")
     w.menu["Hide all icons"]()
     assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
-    settings.findRow(w.option, "Bring Back Hidden Icons").buttonClick()
+    settings.findRow(w.option, restoreLabel).buttonClick()
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
     icons.player:Click("LeftButton")
     for _, icon in ipairs({ icons.party1, icons.party2 }) do
@@ -4255,11 +4271,11 @@ end)
 test("party marks tell players to enable the feature before using /htp marks", function()
     local w = new()
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, "[HoldThePull] Turn on Tank & Healer Marks in Settings first.")
+    expect(w.printed, "[HoldThePull] Turn on Tank & Healer Markers in Settings first.")
     local party, icons = markedParty()
     party:set("enabled", false)
     party.api.SlashCmdList.HTP("marks")
-    expect(party.printed, "[HoldThePull] Turn on Hold the Pull in Settings first.")
+    expect(party.printed, "[HoldThePull] Type /htp toggle to turn on Hold the Pull first.")
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")
@@ -4350,4 +4366,4 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
     expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 286)
+report("Settings and messaging scenarios", 288)
