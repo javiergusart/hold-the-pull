@@ -142,6 +142,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
         return
     end
     if not owner.endConfirmed then return end
+    if not delivery.interrupted and not HoldThePullDB.ready then delivery.bannerOnly = true end
     local recheck = not delivery.interrupted and canSendDone
     local kind = delivery.interrupted and "Interrupted" or "Done"
     if not delivery.ownFinished and addon.banner.enabled("own", kind, channels.zone())
@@ -2015,7 +2016,6 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
         if setting == "ready" and not HoldThePullDB.ready then
-            if state and state.delivery and state.endConfirmed then state.delivery.bannerOnly = true end
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
         if setting == "reset" then

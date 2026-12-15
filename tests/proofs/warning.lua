@@ -256,7 +256,7 @@ local function homes()
         end
     end
 
-    local w = new({ ownDone = false })
+    local w = new()
     w:event("GROUP_JOINED", 1, "Group-A")
     w:buffs(w:drink(1, 30))
     w.group = nil
@@ -482,7 +482,7 @@ local function holdDelivery()
     local cases = 0
     for gains = 0, 2 do
         for _, replaced in ipairs({ false, true }) do
-            local w = client.new({ ownDone = false })
+            local w = client.new()
             w.locked = replaced or gains > 0
             w:buffs(w:drink(1, 20))
             local localHolds = replaced and 2 or 1

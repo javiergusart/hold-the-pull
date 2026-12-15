@@ -35,7 +35,7 @@ local function step(s, action)
 end
 
 local function start()
-    local w = client.new({ sendBanner = false, ownDone = false })
+    local w = client.new({ sendBanner = false })
     w:event("GROUP_JOINED", 1, "A")
     w:buffs(w:drink(1))
     w:nextFrame()
