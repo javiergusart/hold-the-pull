@@ -1598,12 +1598,12 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     assert(w.api.HoldThePullDB.enabled == true)
-    expect(w.printed, "[HoldThePull] Hold the Pull is off.",
-        "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
+    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.",
+        "[HoldThePull] - /htp opens Settings.\n- /htp test previews a banner just for you."
             .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-            .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-            .. "\n- /htp marks hides all party icons or brings them back if none are showing. Use it outside combat."
-            .. "\n- /htp whatsnew opens What's New."
+            .. " Announced breaks can still finish.\n  Settings, preview and toggle wait until combat ends."
+            .. "\n- /htp marks hides or restores all party icons outside combat where markers are on."
+            .. "\n- /htp whatsnew opens What's New, even during a fight."
             .. "\n- /htp help lists these commands. You can also use /holdthepull.",
         "[HoldThePull] Hold the Pull is on.")
 end)
@@ -1667,7 +1667,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
+    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
 
     click(icon, "RightButton")
     assert(w.api.HoldThePullDB.enabled == true)
@@ -1743,7 +1743,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
+    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
 
     setCombat(w, true)
     setCombat(w, false)
@@ -1752,7 +1752,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] Hold the Pull is off.")
+    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
     expect(w.chat)
     expect(w.markers)
 end)
@@ -4377,7 +4377,7 @@ test("party marks tell players to enable the feature before using /htp marks", f
     local party, icons = markedParty()
     party:set("enabled", false)
     party.api.SlashCmdList.HTP("marks")
-    expect(party.printed, "[HoldThePull] Type /htp toggle to turn on Hold the Pull first.")
+    expect(party.printed, "[HoldThePull] Type /htp toggle to resume Hold the Pull first.")
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")

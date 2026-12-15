@@ -12,12 +12,12 @@ local enUS = {
     outOfManaMessage = "Out of mana, need a drink.",
     fallbackPlayer = "Player",
     enabled = "Hold the Pull is on.",
-    disabled = "Hold the Pull is off.",
-    slashHelp = "- /htp opens Settings.\n- /htp test previews a break banner on your screen."
+    disabled = "Paused. Breaks you already announced can still send a final message.",
+    slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-        .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-        .. "\n- /htp marks hides all party icons or brings them back if none are showing. Use it outside combat."
-        .. "\n- /htp whatsnew opens What's New."
+        .. " Announced breaks can still finish.\n  Settings, preview and toggle wait until combat ends."
+        .. "\n- /htp marks hides or restores all party icons outside combat where markers are on."
+        .. "\n- /htp whatsnew opens What's New, even during a fight."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     anySpell = "Any Spell",
     unavailableSpell = "Previous spell unavailable",
@@ -33,9 +33,9 @@ local enUS = {
     resetSettingsTooltip = "Outside combat, restore defaults and resume the addon. Your minimap button stays in place.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
-    marksHint = "Hidden until you leave the group completely."
+    marksHint = "Hidden until you leave the group or reload your interface."
         .. "\nTo bring back all icons, click Show under Tank & Healer Markers in Settings.",
-    addonDisabled = "Type /htp toggle to turn on Hold the Pull first.",
+    addonDisabled = "Type /htp toggle to resume Hold the Pull first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "Join a party to show or hide tank and healer icons.",
     marksCombat = "Wait until combat ends, then try again.",
@@ -44,7 +44,8 @@ local enUS = {
     restoreMarksTooltip = "Outside combat, click Show to bring back all hidden party icons."
         .. " Type /htp marks to hide them all or bring them back if none are showing.",
     minimapOpen = "Left-click to open Settings.",
-    minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers.",
+    minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
+        .. "\nBoth clicks take effect after the fight.",
     options = {
         message = { "Break Chat Line",
             'Edit the words after "Hold the pull," or clear them to send "Hold the pull."' },
