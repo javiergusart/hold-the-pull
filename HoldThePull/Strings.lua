@@ -34,15 +34,15 @@ local enUS = {
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group completely."
-        .. "\nBring them back with /htp marks or Show beside Bring Back Hidden Markers on Frames in Settings.",
+        .. "\nTo bring back all icons, click Show under Tank & Healer Markers in Settings.",
     addonDisabled = "Type /htp toggle to turn on Hold the Pull first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "Join a party to show or hide tank and healer icons.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Outside combat, click Show to bring back party icons you hid"
-        .. " or that hid after you clicked them. Type /htp marks to hide or show them all.",
+    restoreMarksTooltip = "Outside combat, click Show to bring back all hidden party icons."
+        .. " Type /htp marks to hide them all or bring them back if none are showing.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers.",
     options = {
