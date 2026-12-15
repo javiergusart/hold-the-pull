@@ -88,46 +88,46 @@ You click to mark a player because the game won't let addons do it automatically
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| General | **Show What's New** | On | Shows what changed after an update. |
-| General | **Show Minimap Button** | On | Shows the button on the minimap. |
-| General | **Show in Addon Compartment** | On | Adds a shortcut to the numbered menu beside the minimap. |
-| Breaks | **Enable Breaks** | On | Allows break messages and mana alerts in group chat. |
-| Breaks / Works In | **Dungeons** | On | Allows break messages and mana alerts in dungeons. |
-| Breaks / Works In | **Raids** | On | Allows break messages and mana alerts in raid instances. |
-| Breaks / Works In | **Open World** | On | Allows break messages and mana alerts outside instances. |
-| Breaks | **Announce When Drinking** | On | Announces when you start a drink Hold the Pull recognizes. |
-| Breaks | **Announce When Eating** | On | Announces food the addon recognizes. |
-| Breaks | **Break Chat Line** | `Hold the pull, eating/drinking.` | The message when you start a break. |
-| Breaks | **Announce When Done** | On | Announces a normal end to your break. |
-| Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | The message when you finish a break. |
-| Breaks | **Announce When Interrupted** | On | Tells your group once when a fight starts during your break, if the game allows chat. |
-| Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | The message when combat interrupts your break. |
-| Breaks | **Announce When Out of Mana** | Off | Announces a failed cast when you lack mana. |
-| Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | The message when you lack mana. |
-| Breaks | **Mana Check Spell** | Any Spell | Optionally checks a particular spell and rank too. |
-| Banners | **Enable Banners** | On | Shows or sends break banners independently of chat. |
-| Banners / Works In | **Dungeons** | On | Allows banners in dungeons. |
-| Banners / Works In | **Raids** | On | Allows banners in raid instances. |
-| Banners / Works In | **Open World** | On | Allows banners outside instances. |
-| Banners | **Show My Own Banner** | On | Shows your own break banner in any group, even if you send nothing. |
-| Banners | **Play Sound** | On | Plays a sound for your own banner and the preview. |
-| Banners | **Send My Banner to Group** | On | Shows your banner to groupmates who use the addon. |
-| Banners | **Show Others' Banners** | On | Shows banners from groupmates. |
-| Banners | **Play Sound** | On | Plays a sound when a banner announces the start of someone else's break. |
-| Banners | **Preview Banner** | Button | Shows a sample only to you with your own banner sound setting. |
-| Thank Buffers | **Enable Thank Buffers** | Off | Tries to thank players who buff you with `/thank`. |
-| Thank Buffers / Works In | **Dungeons** | On | Allows thanks in dungeons. |
-| Thank Buffers / Works In | **Raids** | On | Allows thanks in raid instances. |
-| Thank Buffers / Works In | **Open World** | On | Allows thanks outside instances. |
-| Tank & Healer Markers | **Enable Tank & Healer Markers** | Off | Shows tank and healer icons on group frames. Only party icons are clickable. |
-| Tank & Healer Markers / Works In | **Dungeons** | On | Allows tank and healer icons in dungeons. |
-| Tank & Healer Markers / Works In | **Raids** | On | Allows tank and healer icons in raid instances. |
-| Tank & Healer Markers / Works In | **Open World** | On | Allows tank and healer icons outside instances. |
-| Tank & Healer Markers | **Tank Marker** | Square | Chooses the tank icon. |
-| Tank & Healer Markers | **Healer Marker** | Triangle | Chooses the healer icon. |
-| Tank & Healer Markers | **Always Show Markers on Frames** | Off | Keeps party icons visible after you left-click them outside combat. |
-| Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Click **Show** outside combat to restore hidden party icons. |
-| Reset | **Reset Hold the Pull to Default Settings** | Button | Restores the defaults outside combat, including chat lines and spell choice. |
+| General | **Show What's New** | On | After an update, show the notes in the open world, between fights and with menus closed. Type /htp whatsnew to read them any time. Turning this off skips the current update. |
+| General | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
+| General | **Show in Addon Compartment** | On | List Hold the Pull in the numbered menu beside the minimap. Reload the game interface to hide it after turning this off. |
+| Breaks | **Enable Breaks** | On | Send break and mana messages to your group's chat where you choose below. When this is off, banners still use your Drinking, Eating and Done choices. |
+| Breaks / Works In | **Dungeons** | On | Send break and mana messages in dungeons. |
+| Breaks / Works In | **Raids** | On | Send break and mana messages in raid instances. |
+| Breaks / Works In | **Open World** | On | Send break and mana messages outside instances. |
+| Breaks | **Announce When Drinking** | On | Between fights, allow chat and banners when you start a drink the addon recognizes. |
+| Breaks | **Announce When Eating** | On | Between fights, allow chat and banners when you start eating food the addon recognizes. |
+| Breaks | **Break Chat Line** | `Hold the pull, eating/drinking.` | Edit the words after "Hold the pull," or clear them to send "Hold the pull." |
+| Breaks | **Announce When Done** | On | Between fights, tell your group when your meal ends or you move away. If you sent only a banner, this sends a silent finish banner. |
+| Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
+| Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, skip the message. |
+| Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
+| Breaks | **Announce When Out of Mana** | Off | On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight. If chat is blocked, try again after the fight with the same group. Dying cancels the alert. After a message, stay quiet until you drink or start a new fight. |
+| Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when you're out of mana. |
+| Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only if you also lack mana for it, even on a retry after combat. Highest Rank follows new ranks as you learn them. Your characters share this choice. |
+| Banners | **Enable Banners** | On | Show or send break banners between fights in a party or raid, even with break chat off. |
+| Banners / Works In | **Dungeons** | On | Use break banners in dungeons. |
+| Banners / Works In | **Raids** | On | Use break banners in raid instances. |
+| Banners / Works In | **Open World** | On | Use break banners outside instances. |
+| Banners | **Show My Own Banner** | On | Show your own break banner even when you don't send it to your group. |
+| Banners | **Play Sound** | On | Play a sound for your own banner. The preview uses this setting even when you hide your banner. |
+| Banners | **Send My Banner to Group** | On | Send your break banner to group members who use Hold the Pull. Inside an instance, send it to your instance group if you have one. |
+| Banners | **Show Others' Banners** | On | Show break banners from others in your group. Skip new breaks during a fight. |
+| Banners | **Play Sound** | On | Play a sound when another player's break starts. Finish banners are silent. |
+| Banners | **Preview Banner** | Button | Preview your banner and sound just for you, even solo. The preview waits until combat ends. |
+| Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
+| Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
+| Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
+| Thank Buffers / Works In | **Open World** | On | Thank players who buff you outside instances. |
+| Tank & Healer Markers | **Enable Tank & Healer Markers** | Off | If you use raid frames for your party, tanks get Square and healers get Triangle. Left-click to request a mark, even in a fight. If allowed, it replaces the old mark. Right-click between fights to hide icons. Raid group icons only show roles. |
+| Tank & Healer Markers / Works In | **Dungeons** | On | Show tank and healer markers in dungeons. |
+| Tank & Healer Markers / Works In | **Raids** | On | Show tank and healer markers in raid instances. |
+| Tank & Healer Markers / Works In | **Open World** | On | Show tank and healer markers outside instances. |
+| Tank & Healer Markers | **Tank Marker** | Square | Choose the icon for players assigned to tank. |
+| Tank & Healer Markers | **Healer Marker** | Triangle | Choose the icon for players assigned to heal. |
+| Tank & Healer Markers | **Always Show Markers on Frames** | Off | Keep party icons visible after a left-click outside combat. During a fight, a click requests a mark and leaves the icon in place. |
+| Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Outside combat, bring back hidden party icons wherever markers are on. |
+| Reset | **Reset Hold the Pull to Default Settings** | Button | Outside combat, restore all defaults, including chat lines and your spell choice. This resumes the addon and keeps your minimap button in place. |
 
 </details>
 

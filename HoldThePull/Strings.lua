@@ -27,10 +27,11 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but only the part below fits in chat.",
     preview = "Preview Banner",
-    previewTooltip = "Show a sample banner only on your screen. It uses the sound setting for your own banner.",
+    previewTooltip = "Preview your banner and sound just for you, even solo. The preview waits until combat ends.",
     worksIn = "Works In",
     resetSettings = "Reset Hold the Pull to Default Settings",
-    resetSettingsTooltip = "Outside combat, restore defaults and resume the addon. Your minimap button stays in place.",
+    resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
+        .. " This resumes the addon and keeps your minimap button in place.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group or reload your interface."
@@ -41,8 +42,7 @@ local enUS = {
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Outside combat, click Show to bring back all hidden party icons."
-        .. " Type /htp marks to hide them all or bring them back if none are showing.",
+    restoreMarksTooltip = "Outside combat, bring back hidden party icons wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
         .. "\nBoth clicks take effect after the fight.",
@@ -61,8 +61,7 @@ local enUS = {
 enUS.sections = {
     { name = "General", heading = true,
         { "showWhatsNew", true, "Show What's New",
-            "Show update notes after an update, when you're out of combat"
-                .. " and not inside a dungeon, raid or battleground."
+            "After an update, show the notes in the open world, between fights and with menus closed."
                 .. " Type /htp whatsnew to read them any time. Turning this off skips the current update." },
         { "minimap", true, "Show Minimap Button",
             "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
@@ -72,59 +71,58 @@ enUS.sections = {
     },
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
-            "Send break and mana messages where you choose below. Banners have their own switch." },
+            "Send break and mana messages to your group's chat where you choose below."
+                .. " When this is off, banners still use your Drinking, Eating and Done choices." },
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
         { "drinks", true, "Announce When Drinking",
-            "Allow break messages and banners when you start a drink Hold the Pull recognizes." },
+            "Between fights, allow chat and banners when you start a drink the addon recognizes." },
         { "foods", true, "Announce When Eating",
-            "Allow break messages and banners when you start eating a food Hold the Pull recognizes." },
+            "Between fights, allow chat and banners when you start eating food the addon recognizes." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
-            "Tell your group when you finish eating or drinking, or start moving." },
+            "Between fights, tell your group when your meal ends or you move away."
+                .. " If you sent only a banner, this sends a silent finish banner." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
-            "Send your interrupted message once if a fight starts during a break you've announced."
-                .. " If the game blocks chat then, skip the message." },
+            "Tell your group once if a fight starts during a break you announced in chat."
+                .. " If the game blocks chat, skip the message." },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
-            "Tell your group once when a spell fails because you don't have enough mana."
-                .. " Works on mana-using classes only. It won't repeat until you drink or start a new fight."
-                .. " Dying cancels a waiting alert." },
+            "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
+                .. " If chat is blocked, try again after the fight with the same group. Dying cancels the alert."
+                .. " After a message, stay quiet until you drink or start a new fight." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
-            'Any Spell alerts on any "Not enough mana" error.'
-                .. " Pick a spell to alert only when you also lack mana for it."
-                .. " Highest Rank follows new ranks as you learn them. Your choice is shared by all your characters."
-                .. " If the game blocks chat during a fight, Any Spell sends your message afterward."
-                .. " For a chosen spell, you must still lack mana for it." },
+            'Any Spell uses the game\'s "Not enough mana" message.'
+                .. " Pick a spell to warn only if you also lack mana for it, even on a retry after combat."
+                .. " Highest Rank follows new ranks as you learn them. Your characters share this choice." },
     },
     { name = "Banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
-            "Show or send break banners in your group, even when break chat is off." },
+            "Show or send break banners between fights in a party or raid, even with break chat off." },
         { "bannerDungeons", true, "Dungeons", "Use break banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use break banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use break banners outside instances." },
         { "showOwnBanner", true, "Show My Own Banner",
             "Show your own break banner even when you don't send it to your group." },
         { "ownBannerSound", true, "Play Sound",
-            "Play a sound for your own banner and the preview."
-                .. " The preview keeps this sound setting even when you hide your own banner." },
+            "Play a sound for your own banner. The preview uses this setting even when you hide your banner." },
         { "sendBanner", true, "Send My Banner to Group",
             "Send your break banner to group members who use Hold the Pull."
-                .. " Inside an instance, your instance group gets it if you have one." },
+                .. " Inside an instance, send it to your instance group if you have one." },
         { "showBanners", true, "Show Others' Banners",
-            "Show break banners from other group members who use Hold the Pull." },
+            "Show break banners from others in your group. Skip new breaks during a fight." },
         { "otherBannerSound", true, "Play Sound",
-            "Play a sound when a banner tells you another player has started a break." },
+            "Play a sound when another player's break starts. Finish banners are silent." },
     },
     { name = "Extras", heading = true },
     { name = "Thank Buffers",
         { "thankBuffers", false, "Enable Thank Buffers",
-            "Try to thank players who give you a new buff, even when you're solo."
-                .. " Skips buffs shorter than 30 seconds, Battle Shout and most nearby auras."
-                .. " Waits five minutes before thanking the same player again." },
+            "Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs."
+                .. " Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby."
+                .. " Wait five minutes before thanking the same player again." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
@@ -133,10 +131,8 @@ enUS.sections = {
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("If you use raid frames for your party, tanks get %s and healers get %s."
-                .. " Left-click an icon to ask the game to mark that player, even in combat."
-                .. " If the game allows it, the new mark replaces a different one."
-                .. " In a raid group, icons only show roles. Clicking them does nothing."
-                .. " Outside combat, right-click to hide one or all icons until you leave the group.")
+                .. " Left-click to request a mark, even in a fight. If allowed, it replaces the old mark."
+                .. " Right-click between fights to hide icons. Raid group icons only show roles.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
@@ -145,9 +141,8 @@ enUS.sections = {
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
-            "Keep party icons visible after you left-click them."
-                .. " When off, the icon hides after an out-of-combat click until the group changes"
-                .. " or you bring icons back. In combat, clicking only marks the player." },
+            "Keep party icons visible after a left-click outside combat."
+                .. " During a fight, a click requests a mark and leaves the icon in place." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
