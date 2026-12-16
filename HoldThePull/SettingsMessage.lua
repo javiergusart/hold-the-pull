@@ -87,7 +87,7 @@ function messageControl:Init(initializer)
     self.Reset:SetTooltipFunc(function()
         Settings.InitTooltip(L.resetMessage, L.resetMessageTooltip)
     end)
-    self:SetValue(self:GetSetting():GetValue())
+    self:SetValue(pendingDrafts[key] or self:GetSetting():GetValue())
     self:EvaluateState()
 end
 
@@ -103,13 +103,11 @@ end
 function messageControl:SetValue(value)
     local groupLine = self.data.messageKey == "message"
     layoutEditor(self.Editor, groupLine and value)
-    if inCombat() then
-        staleEditorText[self] = self.Editor:GetText() or ""
-    else
-        staleEditorText[self] = nil
+    if not inCombat() or activeEditor ~= self then
         if groupLine then value = value:sub(#strings.holdPrefix + 1) end
         self.Editor:SetText(value)
     end
+    staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
 end
 
 function messageControl:OnEditorFocus()
