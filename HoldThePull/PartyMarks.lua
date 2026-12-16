@@ -21,6 +21,7 @@ end
 local function sizeMarker(member, icon)
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     icon:SetSize(size, size)
+    return size
 end
 
 local function updateRaidIcon(member)
@@ -100,7 +101,6 @@ end
 
 local function createButton(member)
     local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    button:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
     button:SetFrameStrata(member:GetFrameStrata())
     button:SetFrameLevel(member:GetFrameLevel() + 5)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -140,7 +140,13 @@ function sync()
                 button = createButton(member)
                 buttons[member] = button
             end
-            sizeMarker(member, button)
+            local size = sizeMarker(member, button)
+            -- Leave room for the role badge, a large debuff and the power bar.
+            if member.roleIcon and member:GetHeight() >= 21 + size + 1.5 * size + 10 then
+                button:SetPoint("TOP", member.roleIcon, "BOTTOM", 0, -2)
+            else
+                button:SetPoint("TOP", member, "TOPRIGHT", -2 - size / 2, -2)
+            end
             button:SetAttribute("unit", unit)
             button:SetAttribute("marker", marker)
             button:SetNormalTexture(iconPath .. marker)
