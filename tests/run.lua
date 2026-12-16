@@ -2490,6 +2490,24 @@ local function instanceBreak(phase, groupID)
     return w
 end
 
+test("rejoining an instance group skips muted Done chat but keeps both banners", function()
+    local w = instanceBreak("active", "A")
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w.group = nil
+    w:event("GROUP_LEFT", 2, "A")
+    w:set("ready", false)
+    w:buffs()
+    w:set("ready", true)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+    expect(w.warnings, ownBanner)
+    instanceParty(w)
+    w:event("GROUP_JOINED", 2, "A")
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, "INSTANCE_CHAT " .. hold)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
+    expect(w.warnings, ownBanner, miraDone)
+end)
+
 for _, phase in ipairs({ "active", "pending" }) do
     for _, roster in ipairs({ "solo", "home", "home after unnamed Hold" }) do
         test(("instance party %s roster before named departure with %s Done"):format(roster, phase), function()
@@ -3664,6 +3682,31 @@ test("rejoining the same party respects the Done settings when the meal ended", 
     end
 end)
 
+test("rejoining the same party respects banners at the moment of interruption", function()
+    for _, enabled in ipairs({ true, false }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "A")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_LEFT", 1, "A")
+        w:set("bannersEnabled", enabled)
+        setCombat(w, true)
+        w:buffs()
+        setCombat(w, false)
+        w:set("bannersEnabled", true)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0", enabled and "PARTY I1:" .. id or nil)
+        expect(w.warnings, ownBanner, enabled and miraInterrupted or nil)
+    end
+end)
+
 test("Done expires when group text and banners are off after a mixed Hold", function()
     local w = new()
     w:buffs(w:drink())
@@ -4654,4 +4697,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 302)
+report("Settings and messaging scenarios", 304)
