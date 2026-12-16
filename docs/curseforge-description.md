@@ -81,7 +81,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 ## Shortcuts and extras
 
-![Settings with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/cd9e17e3107c6ffea5c1430c4849d859a0e20a14/docs/images/hold-the-pull-settings.png)
+![Settings with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/919f8579a26ef41985c9d83252a611276f93eda3/docs/images/hold-the-pull-settings.png)
 
 *These are the main settings in 1.3.0, shown with every feature turned on.*
 
