@@ -1142,9 +1142,11 @@ local function observe(event, update)
     end
     if state and state.phase == "holding" then
         if state.endConfirmed then
-            if homeChanged and not delivery.interrupted and zone then
-                if not addon.banner.enabled("own", "Done", zone) then delivery.ownFinished = true end
-                if not addon.banner.enabled("share", "Done", zone) then delivery.skipSharedDone = true end
+            if homeChanged and zone then
+                local kind = delivery.interrupted and "Interrupted" or "Done"
+                if not delivery.interrupted and not db.ready then delivery.bannerOnly = true end
+                if not addon.banner.enabled("own", kind, zone) then delivery.ownFinished = true end
+                if not addon.banner.enabled("share", kind, zone) then delivery.skipSharedDone = true end
             end
             stop(not state.auraCleared)
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
