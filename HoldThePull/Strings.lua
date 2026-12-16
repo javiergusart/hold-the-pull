@@ -114,9 +114,9 @@ enUS.sections = {
         { "ownMana", true, "Out of mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         { "sendBanner", true, "Share my banners with my group",
-            "Share banners with group members who use Hold the Pull. During dungeon and raid boss fights,"
-                .. " expect Forever to block addons from sending chat lines and banners."
-                .. " Shared banners may arrive right after the fight." },
+            "Share banners with group members who use Hold the Pull."
+                .. " During 5-player dungeon boss fights, Forever blocks addon chat."
+                .. " Shared banners may arrive right after the fight. Raid boss fights haven't been tested." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done", "Share a banner when your meal ends or you move away." },
         { "shareInterrupted", true, "Interrupted", "Share a banner when combat interrupts your break." },
