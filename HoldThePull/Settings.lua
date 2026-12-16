@@ -215,11 +215,16 @@ local function markerChoices()
     return container:GetData()
 end
 
-local function markerDropdown(category, setting, tooltip)
-    local initializer = Settings.CreateDropdown(category, setting, markerChoices, tooltip)
+-- Forever adds nine units between list elements.
+local function rowHeight() return 35 end
+
+local function dropdown(category, setting, choices, tooltip)
+    local initializer = Settings.CreateDropdown(category, setting, choices, tooltip)
+    initializer.GetExtent = rowHeight
     function initializer:InitFrame(row)
         row:Init(self)
-        row.Control:SetPoint("LEFT", row, "LEFT", row:GetIndent() + 150, 3)
+        row.Control:SetPoint("LEFT", row, "LEFT", 197, 3)
+        row.Text:SetPoint("LEFT", 20, 0)
         row.Text:SetPoint("RIGHT", row.Control, "LEFT", -6, 0)
         row.Tooltip:SetPoint("BOTTOMRIGHT", row.Control, "BOTTOMLEFT", -6, 0)
     end
@@ -229,6 +234,24 @@ local function markerDropdown(category, setting, tooltip)
         row:Release()
     end
     return initializer
+end
+
+local function checkbox(layout, initializer, first)
+    function initializer.GetExtent() return first and 40 or 35 end
+    function initializer:InitFrame(row)
+        row:Init(self)
+        local indent, offset = row:GetIndent(), first and -2 or 0
+        row.Checkbox:SetPoint("LEFT", indent + 2, offset)
+        row.Text:SetPoint("LEFT", indent + 37, offset)
+        row.Text:SetPoint("RIGHT", -6, offset)
+        row.Tooltip:SetPoint("BOTTOMRIGHT", -6, 0)
+    end
+    function initializer.Resetter(_, row)
+        row.Checkbox:SetPoint("LEFT", row, "CENTER", -80, 0)
+        row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
+        row:Release()
+    end
+    layout:AddInitializer(initializer)
 end
 
 local function registerControl(category, layout, key, default, label, tooltip)
@@ -259,10 +282,8 @@ local function registerControl(category, layout, key, default, label, tooltip)
         if not resetting then changed(key) end
     end)
 
-    if key == "watchedSpell" then
-        return Settings.CreateDropdown(category, setting, spellChoices, tooltip), setting
-    elseif markerSettings[key] then
-        return markerDropdown(category, setting, tooltip), setting
+    if key == "watchedSpell" or markerSettings[key] then
+        return dropdown(category, setting, markerSettings[key] and markerChoices or spellChoices, tooltip), setting
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
@@ -271,8 +292,18 @@ local function registerControl(category, layout, key, default, label, tooltip)
         layout:AddInitializer(initializer)
         return initializer, setting
     end
-    return Settings.CreateCheckbox(category, setting, tooltip), setting
+    return Settings.CreateCheckboxInitializer(setting, nil, tooltip), setting
 end
+
+local bannerColumns = {
+    { master = "showOwnBanner", left = 109, width = 116, center = 163,
+        "ownHold", "ownDone", "ownInterrupted", "ownMana" },
+    { master = "sendBanner", left = 228, width = 146, center = 297,
+        "shareHold", "shareDone", "shareInterrupted", "shareMana" },
+    { master = "showBanners", left = 377, width = 132, center = 441,
+        "groupHold", "groupDone", "groupInterrupted", "groupMana" },
+    { center = 557, "holdSound", "doneSound", "interruptedSound", "manaSound" },
+}
 
 local function linkControls(rows)
     local function link(parent, keys)
@@ -304,90 +335,156 @@ local function linkControls(rows)
     link("announceOutOfMana", { "outOfManaMessage", "watchedSpell" })
 
     link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
-    requireFeature("bannersEnabled", { "showOwnBanner", "sendBanner", "showBanners",
-        "holdSound", "doneSound", "interruptedSound", "manaSound" })
-    requireFeature("bannersEnabled", { "ownHold", "ownDone", "ownInterrupted", "ownMana" }, "showOwnBanner")
-    requireFeature("bannersEnabled", { "shareHold", "shareDone", "shareInterrupted", "shareMana" }, "sendBanner")
-    requireFeature("bannersEnabled", { "groupHold", "groupDone", "groupInterrupted", "groupMana" }, "showBanners")
+    for _, column in ipairs(bannerColumns) do
+        if column.master then requireFeature("bannersEnabled", { column.master }) end
+        requireFeature("bannersEnabled", column, column.master)
+    end
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("tankHealerMarks", { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
         "keepMarkIcons", "restoreMarks" })
 end
 
-local function heading(name)
-    local initializer = CreateSettingsListSectionHeaderInitializer(name)
-    local separator = name == ""
-    function initializer.GetExtent() return separator and 12 or 48 end
-    function initializer:InitFrame(row)
-        row:Init(self)
-        if not row.HoldThePullRule then
-            local rule = row:CreateTexture(nil, "ARTWORK")
-            rule:SetPoint("BOTTOMLEFT", 7, 0)
-            rule:SetPoint("BOTTOMRIGHT", -6, 0)
-            rule:SetHeight(1)
-            row.HoldThePullRule = rule
-        end
-        if separator then
-            row.HoldThePullRule:SetColorTexture(1, 1, 1, 0.4)
-        else
-            row.Title:SetScale(1.35)
-            row.Title:SetText("|cffFF5C33" .. name .. "|r")
-            row.HoldThePullRule:SetColorTexture(1, 0.36, 0.2)
-        end
-        row.HoldThePullRule:Show()
-    end
-    function initializer.Resetter(_, row)
-        row.HoldThePullRule:Hide()
-        row.Title:SetScale(1)
-    end
-    return initializer
+local function divider(frame, y, right)
+    local rule = frame:CreateTexture(nil, "ARTWORK")
+    rule:SetPoint("TOPLEFT", 4, y)
+    rule:SetPoint("TOPRIGHT", right, y)
+    rule:SetHeight(1)
+    rule:SetColorTexture(1, 1, 1, 0.25)
+    return rule
 end
 
-local function compactHeading(name, setting)
-    local initializer = CreateSettingsListSectionHeaderInitializer(name)
-    function initializer.GetExtent() return 24 end
-    function initializer:InitFrame(row)
-        row:Init(self)
-        row.Title:SetScale(0.82)
-        row.Title:SetPoint("TOPLEFT", 7, -4)
-        local function refresh()
-            row.Title:SetAlpha(setting:GetValue() and 1 or 0.5)
+-- The list pools the outer frame. Each group keeps its own native controls.
+local function checkGroup(name, feature, height)
+    local group = Settings.CreateElementInitializer("BackdropTemplate", { name = name })
+    local cells, labels = {}, {}
+    local panel, callback
+    group:AddSearchTags(name)
+    function group.GetExtent() return height end
+
+    function group.addBox(initializer, x, y, width, heading)
+        local cell = CreateFrame("Frame", nil, panel, "SettingsCheckboxControlTemplate")
+        function cell.GetElementData() return initializer end
+        cell:SetSize(width or 30, 35)
+        cell:SetPoint("TOPLEFT", x, -y)
+        cell.Checkbox:SetPoint("LEFT", 0, 0)
+        cell.Tooltip:SetPoint("BOTTOMRIGHT")
+        if not width then
+            cell.Text:Hide()
+        elseif heading then
+            cell.Text:SetWordWrap(true)
+            cell.Text:SetJustifyH("CENTER")
+        end
+        cells[#cells + 1] = cell
+    end
+
+    function group.addLabel(text, x, y, font, width)
+        local label = panel:CreateFontString(nil, "ARTWORK", font)
+        label:SetText(text)
+        if width then
+            label:SetWidth(width)
+            label:SetWordWrap(true)
+            label:SetJustifyH("CENTER")
+        end
+        label:SetPoint(width and "CENTER" or "LEFT", panel, "TOPLEFT", x, -y)
+        labels[#labels + 1] = label
+    end
+
+    local function refresh()
+        local color = feature:GetValue() and NORMAL_FONT_COLOR or GRAY_FONT_COLOR
+        for _, label in ipairs(labels) do label:SetTextColor(color:GetRGB()) end
+    end
+
+    function group:InitFrame(row)
+        if not panel then
+            panel = CreateFrame("Frame", nil, row)
+            self:populate(panel)
+        end
+        panel:SetParent(row)
+        panel:SetAllPoints(row)
+        for _, cell in ipairs(cells) do
+            cell:Init(cell:GetElementData())
+            if cell.Text:IsShown() then
+                cell.Text:SetPoint("LEFT", 34, 0)
+                cell.Text:SetPoint("RIGHT", 0, 0)
+            end
         end
         refresh()
-        self.callback = Settings.SetOnValueChangedCallback(setting:GetVariable(), refresh)
+        callback = Settings.SetOnValueChangedCallback(feature:GetVariable(), refresh)
+        panel:Show()
     end
-    function initializer:Resetter(row)
-        self.callback:Unregister()
-        self.callback = nil
-        row.Title:SetPoint("TOPLEFT", 7, -16)
-        row.Title:SetScale(1)
-        row.Title:SetAlpha(1)
+    function group.Resetter()
+        callback:Unregister()
+        for _, cell in ipairs(cells) do cell:Release() end
+        panel:Hide()
+        panel:ClearAllPoints()
     end
-    return initializer
+    return group
+end
+
+local function locations(rows, section)
+    local padding = section.preview and 16 or 0
+    local group = checkGroup(L.worksIn, registered[section[1][1]], 35 + 2 * padding)
+    for i = 2, 4 do group:AddSearchTags(section[i][3]) end
+    function group:populate()
+        self.addLabel(L.worksIn, 20, 17.5 + padding, "GameFontNormalSmall")
+        for i = 2, 4 do
+            self.addBox(rows[section[i][1]], 122 + (i - 2) * 160, padding, 160)
+        end
+    end
+    return group
+end
+
+local function bannerGrid(rows)
+    local group = checkGroup(L.bannerSounds, registered.bannersEnabled, 226)
+    for _, column in ipairs(bannerColumns) do
+        if column.master then group:AddSearchTags(registered[column.master]:GetName()) end
+    end
+    for _, key in ipairs(bannerColumns[1]) do group:AddSearchTags(registered[key]:GetName()) end
+    function group:populate(panel)
+        divider(panel, -40, 0)
+        self.addLabel(L.bannerSounds, 557, 18, "GameFontNormal", 70)
+        for i, key in ipairs(bannerColumns[1]) do
+            self.addLabel(registered[key]:GetName(), 37, 18 + i * 44, "GameFontNormal")
+        end
+        for _, column in ipairs(bannerColumns) do
+            if column.master then self.addBox(rows[column.master], column.left, 0, column.width, true) end
+            for i, key in ipairs(column) do self.addBox(rows[key], column.center - 15, i * 44) end
+        end
+    end
+    return group
 end
 
 local function actionButton(name, click, tooltip, label)
     local initializer = CreateSettingsButtonInitializer(label or name, name, click, tooltip, true)
+    initializer.GetExtent = rowHeight
     function initializer:InitFrame(row)
         row:Init(self)
-        row.Button:SetWidth(row.Button:GetFontString():GetUnboundedStringWidth() + 32)
+        local width = label and 65 or (name == L.resetSettings and 250 or 125)
+        row.Button:SetWidth(math.max(width, row.Button:GetFontString():GetUnboundedStringWidth() + 24))
+        row.Button:SetPoint("LEFT", row, "LEFT", label and 197 or 5, 0)
         if label then
-            row.Text:ClearAllPoints()
-            row.Text:SetPoint("LEFT", row, "LEFT", row:GetIndent() + 37, 0)
-            row.Button:SetPoint("LEFT", row.Text, "RIGHT", 12, 0)
+            row.Text:SetWordWrap(true)
+            row.Text:SetPoint("LEFT", 20, 0)
+            row.Text:SetPoint("RIGHT", row.Button, "LEFT", -60, 0)
+            row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
-                row.Text:SetAlpha(registered.tankHealerMarks:GetValue() and 1 or 0.5)
+                row:DisplayEnabled(registered.tankHealerMarks:GetValue())
             end
             refresh()
             row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh)
         else
             row.Text:SetText("")
             row.Tooltip:Hide()
-            row.Button:SetPoint("LEFT", row, "LEFT", 7, 0)
+            if name == L.resetSettings then
+                row.HoldThePullRule = row.HoldThePullRule or divider(row, 4.5, -20)
+                row.HoldThePullRule:Show()
+            end
         end
     end
     function initializer.Resetter(_, row)
-        row.Text:SetAlpha(1)
+        if row.HoldThePullRule then row.HoldThePullRule:Hide() end
+        row.Text:SetWordWrap(false)
+        row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
         row.Button:ClearAllPoints()
         row.Button:SetWidth(200)
         row:Release()
@@ -398,34 +495,41 @@ end
 local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
-    local category, layout = Settings.RegisterVerticalLayoutCategory(L.title)
-    local rows = {}
+    local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
+    local rows, extraTag = {}
     for _, section in ipairs(L.sections) do
-        layout:AddInitializer(section.heading and heading(section.name)
-            or CreateSettingsListSectionHeaderInitializer("|cffFF9C85" .. section.name .. "|r"))
+        local category, layout = parent, main
+        if not section.heading then
+            category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, section.name)
+        elseif not section[1] then
+            extraTag = section.name
+        end
         for index, option in ipairs(section) do
-            local key = option[1]
-            if key == "holdSound" then
-                layout:AddInitializer(compactHeading(L.bannerSounds, registered.bannersEnabled))
+            local key, default = unpack(option)
+            local initializer, setting = registerControl(category, layout, unpack(option))
+            rows[key], registered[key] = initializer, setting
+            if type(default) == "boolean" and (section.heading or index == 1 or index > 4 and not section.preview) then
+                checkbox(layout, initializer, index == 1)
             end
-            rows[key], registered[key] = registerControl(category, layout, unpack(option))
-            if index == 1 and not section.heading then
-                layout:AddInitializer(compactHeading(L.worksIn, registered[key]))
-            end
+            if not section.heading and index == 4 then layout:AddInitializer(locations(rows, section)) end
         end
         if section.preview then
+            layout:AddInitializer(bannerGrid(rows))
             layout:AddInitializer(actionButton(L.preview, access.preview, L.previewTooltip))
         elseif section.restoreMarks then
             rows.restoreMarks = actionButton(L.restoreMarksButton, addon.partyMarks.restore,
                 L.restoreMarksTooltip, L.restoreMarks)
             layout:AddInitializer(rows.restoreMarks)
+        elseif section.heading and section[1] then
+            layout:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
+        end
+        if extraTag and section[1] then
+            for _, initializer in layout:EnumerateInitializers() do initializer:AddSearchTags(extraTag) end
         end
     end
-    layout:AddInitializer(heading(""))
-    layout:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
     linkControls(rows)
-    Settings.RegisterAddOnCategory(category)
-    addon.settings.category = category
+    Settings.RegisterAddOnCategory(parent)
+    addon.settings.category = parent
 end
 
 addon.settings = { load = load, save = save, register = register, set = set, bannerSound = bannerSound }
