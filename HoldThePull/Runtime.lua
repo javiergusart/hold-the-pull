@@ -1142,6 +1142,10 @@ local function observe(event, update)
     end
     if state and state.phase == "holding" then
         if state.endConfirmed then
+            if homeChanged and not delivery.interrupted and zone then
+                if not addon.banner.enabled("own", "Done", zone) then delivery.ownFinished = true end
+                if not addon.banner.enabled("share", "Done", zone) then delivery.skipSharedDone = true end
+            end
             stop(not state.auraCleared)
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
             return
@@ -1360,6 +1364,7 @@ save = function(watchWindow)
         and previous.home == home and previous.away == away
         and previous.interrupted == interrupted
         and previous.ownFinished == (delivery and delivery.ownFinished)
+        and previous.skipSharedDone == (delivery and delivery.skipSharedDone)
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
@@ -1386,6 +1391,7 @@ save = function(watchWindow)
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, home = home, away = away,
         interrupted = interrupted, ownFinished = delivery and delivery.ownFinished,
+        skipSharedDone = delivery and delivery.skipSharedDone,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
         currentHome = currentHome, departedHome = departedHome,
@@ -1737,6 +1743,7 @@ local function restoreDelivery(resume)
     end
     delivery.interrupted = savedFlag(resume.interrupted)
     delivery.ownFinished = savedFlag(resume.ownFinished)
+    delivery.skipSharedDone = savedFlag(resume.skipSharedDone)
     delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
         and comms.validId(resume.markerRoster) then

@@ -3637,6 +3637,33 @@ test("turning sharing back on skips a Done that happened with banner sharing off
     expect(sender.warnings, ownBanner, miraDone)
 end)
 
+test("rejoining the same party respects the Done settings when the meal ended", function()
+    for _, enabledAtEnd in ipairs({ true, false }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "A")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_LEFT", 1, "A")
+        w:set("ready", enabledAtEnd)
+        w:set("bannersEnabled", enabledAtEnd)
+        w:buffs()
+        w:set("ready", true)
+        w:set("bannersEnabled", true)
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "PARTY " .. hold, enabledAtEnd and "PARTY " .. done or nil)
+        expect(w.markers, "PARTY D3:" .. id .. ":0", enabledAtEnd and "PARTY F1:" .. id or nil)
+        expect(w.warnings, ownBanner, enabledAtEnd and miraDone or nil)
+    end
+end)
+
 test("Done expires when group text and banners are off after a mixed Hold", function()
     local w = new()
     w:buffs(w:drink())
@@ -4627,4 +4654,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 301)
+report("Settings and messaging scenarios", 302)

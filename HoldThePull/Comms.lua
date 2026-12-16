@@ -296,6 +296,7 @@ local function pairedMarkerRoute(delivery, channel)
 end
 
 local function sharesFinish(delivery)
+    if delivery.skipSharedDone then return false end
     local kind = delivery.interrupted and "Interrupted" or "Done"
     return addon.banner.enabled("share", kind, group.zone())
 end
