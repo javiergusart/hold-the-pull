@@ -288,7 +288,7 @@ test("the upgrade notes match the published version, headings and items in order
     w:login()
     w:advance(5)
 
-    local expected = { "What's New in Hold the Pull " .. version }
+    local expected = { "What's New in HoldThePull " .. version }
     local inRelease = false
     for line in io.lines("CHANGELOG.md") do
         if line:match("^## ") then
