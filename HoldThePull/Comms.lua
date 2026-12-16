@@ -73,14 +73,15 @@ local function restrictionAllows(method)
     local check = C_ChatInfo and C_ChatInfo[method]
     if check then
         local ok, restricted = pcall(check)
-        if not ok or isSecret(restricted) or restricted ~= false then return false end
+        if not ok or isSecret(restricted) then return end
+        if restricted ~= false then return false end
     end
     local getState = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
     if not getState then return true end
     local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
-    if not chat then return false end
+    if not chat then return end
     local ok, state = pcall(getState, chat)
-    return ok and not isSecret(state) and state == 0
+    if ok and not isSecret(state) then return state == 0 end
 end
 
 local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
@@ -97,14 +98,20 @@ local function markerAllowed(channel)
 end
 
 local function sendMarker(channel, payload, recheck)
-    if sendBlocked or not restrictionAllows("InChatMessagingLockdown") then return end
-    if isSecret(payload) or not markerAllowed(channel) then return end
+    if isSecret(payload) then return end
+    local finish = payload:sub(1, 1) == "F"
+    local allowed = restrictionAllows("InChatMessagingLockdown") and markerAllowed(channel)
+    if sendBlocked or not allowed then
+        if finish and (sendBlocked or allowed == false) then return false, false end
+        return
+    end
     if recheck and not recheck() then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
-    -- The lock can start between the guard and the send. Wait for the next unlock signal.
+    -- A lock can start during the send. Done expires with the meal.
     if result == (Enum.SendAddonMessageResult.AddOnMessageLockdown or 11) then
         sendBlocked = true
+        if finish then return false, result end
         return
     end
     -- For a Hold, Success lets the addon pair the marker with Done.
@@ -752,6 +759,7 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
+    chatLocked = function() return restrictionAllows("InChatMessagingLockdown") == false end,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
     cancelPendingMana = function() pendingMana = nil end,
     finishSeparateBanner = finishSeparateBanner,

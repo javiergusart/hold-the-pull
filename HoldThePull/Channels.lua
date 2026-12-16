@@ -489,6 +489,10 @@ end
 addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
     route = route, bannerRoute = bannerRoute,
     textEnabled = textEnabled,
+    doneMuted = function(key, channel)
+        local db = HoldThePullDB
+        return not db.ready or not db.breaksEnabled or db[key] == false or textEnabled(channel) == false
+    end,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,

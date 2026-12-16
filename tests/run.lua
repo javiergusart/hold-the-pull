@@ -2307,13 +2307,18 @@ for _, row in ipairs(zoneCases) do
         expect(w.chat, channel .. " " .. hold)
         w:set(toggle, true)
         w:nextFrame()
-        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        local first = channel .. " " .. hold
+        expect(w.chat, first)
+        w:buffs(w:drink(12))
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, first, first, channel .. " " .. done)
         expect(w.markers)
         expect(w.warnings)
         expect(w.printed)
     end)
 
-    test("zone " .. bannerToggle .. " gates outgoing banners and keeps the matched Done", function()
+    test("zone " .. bannerToggle .. " drops a muted Done and pairs the next meal", function()
         local function location(world) world.zone, world.group = zone, channel end
         local sender = new({ [toggle] = false, [bannerToggle] = true }, location)
         local peer = new(nil, location)
@@ -2341,12 +2346,19 @@ for _, row in ipairs(zoneCases) do
 
         sender:set(bannerToggle, true)
         sender:nextFrame()
-        local finish = "F1:" .. id
-        expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
+        expect(sender.markers, channel .. " " .. start)
+        sender:buffs(sender:drink(13))
+        local nextID = assert(sender.markers[2]:match("^" .. channel .. " D3:(%x+):0$"))
+        local nextStart, finish = "D3:" .. nextID .. ":0", "F1:" .. nextID
+        peer:advance(11)
+        peer:receive(nextStart, "Lin")
+        sender:nextFrame()
+        sender:buffs()
+        expect(sender.markers, channel .. " " .. start, channel .. " " .. nextStart, channel .. " " .. finish)
         peer:receive(finish, "Lin")
         peer:receive(finish, "Lin")
-        expect(peer.warnings, warning, linDone)
-        expect(peer.sounds, 8959)
+        expect(peer.warnings, warning, warning, linDone)
+        expect(peer.sounds, 8959, 8959)
         expect(sender.chat)
         expect(sender.printed)
     end)
@@ -2366,7 +2378,7 @@ test("turning new alerts off by slash command still lets an announced break fini
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
 end)
 
-test("a queued raid Done waits through a disabled destination and reload", function()
+test("a blocked raid Done stays dropped across a location change and reload", function()
     local function raid(w)
         w.zone, w.group = "raid", "RAID"
     end
@@ -2400,12 +2412,12 @@ test("a queued raid Done waits through a disabled destination and reload", funct
     w.zone = "raid"
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(8)
-    expect(w.chat, "RAID " .. done)
+    expect(w.chat)
     expect(w.markers)
     expect(w.sounds)
 end)
 
-test("a suspended Done waits for an enabled zone and the party that heard Hold", function()
+test("a blocked Done stays dropped on return to the same zone and party", function()
     local w = new({ dungeons = false, partyChat = false })
     w:event("GROUP_JOINED", 1, "original")
     w:buffs(w:drink(11))
@@ -2436,9 +2448,9 @@ test("a suspended Done waits for an enabled zone and the party that heard Hold",
     expect(w.markers, start)
     w:event("GROUP_LEFT", 1, "visiting")
     w:event("GROUP_JOINED", 1, "original")
-    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.markers, start)
     w:advance(10)
-    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.markers, start)
     expect(w.chat)
 end)
 
@@ -2472,7 +2484,7 @@ local function instanceBreak(phase, groupID)
     expect(w.chat, "INSTANCE_CHAT " .. hold)
     w:nextFrame()
     if phase == "pending" then
-        w.locked = true
+        w.locked = secret
         w:buffs()
     end
     return w
@@ -2557,7 +2569,7 @@ for _, phase in ipairs({ "active", "pending" }) do
             w:buffs(w:drink(1, 30))
             expect(w.chat, "INSTANCE_CHAT " .. hold)
             if phase == "pending" then
-                w.locked = true
+                w.locked = secret
                 w:nextFrame()
                 w:buffs()
             end
@@ -2581,7 +2593,7 @@ for _, phase in ipairs({ "active", "pending" }) do
     end
 end
 
-test("instance party departure survives reload until its original party returns in an enabled zone", function()
+test("returning to the instance party in an excluded zone cannot revive Done", function()
     local w = new(nil, instanceParty)
     w:event("GROUP_JOINED", 2, "A")
     w:buffs(w:drink())
@@ -2607,7 +2619,7 @@ test("instance party departure survives reload until its original party returns 
     expect(w.chat)
     w:set("dungeons", true)
     w:advance(4)
-    expect(w.chat, "INSTANCE_CHAT " .. done)
+    expect(w.chat)
 end)
 
 for _, path in ipairs({ "live", "after reload" }) do
@@ -2621,7 +2633,7 @@ for _, path in ipairs({ "live", "after reload" }) do
         w:buffs(w:drink(auraID, 30))
         expect(w.chat, unpack(lines))
         w:nextFrame()
-        w.locked = true
+        w.locked = secret
         w:buffs()
         w.group = nil
         w:event("GROUP_LEFT", 2, instance)
@@ -2698,7 +2710,7 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             w:nextFrame()
 
             if startup == "late roster" then
-                w.locked = true
+                w.locked = secret
                 w:buffs()
                 expect(w.chat, unpack(expected))
             end
@@ -2937,7 +2949,7 @@ for _, first in ipairs({ "drink", "food" }) do
     end
 end
 
-test("a restricted instance banner finish stays pending after home Done", function()
+test("a blocked instance Done banner expires without affecting home chat", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
         "reload during next break", "roster becomes readable" }) do
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
@@ -2992,11 +3004,6 @@ test("a restricted instance banner finish stays pending after home Done", functi
         end
         w:advance(2)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if nextBreak then
-            markers[#markers + 1] = assert(w.markers[#markers + 1]:match("^INSTANCE_CHAT F2:%x+$"))
-        elseif path ~= "different instance" then
-            markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id
-        end
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
         assert(w.blockedCalls == 0)
@@ -3163,7 +3170,7 @@ local function expectRaidBanner(w)
     return assert(w.markers[1]:match("^RAID D3:(%x+):0$"))
 end
 
-test("the Chat restriction holds both raid outputs until chat opens", function()
+test("the Chat restriction delays an active Hold but drops Done", function()
     local w = new(nil, function(world) world.group = "RAID" end)
     setChatRestriction(w, 2)
     w:buffs(w:drink())
@@ -3177,8 +3184,8 @@ test("the Chat restriction holds both raid outputs until chat opens", function()
     w:buffs()
     expect(w.chat, "RAID " .. hold)
     setChatRestriction(w, 0)
-    expect(w.chat, "RAID " .. hold, "RAID " .. done)
-    expect(w.markers, "RAID D3:" .. id .. ":0", "RAID F1:" .. id)
+    expect(w.chat, "RAID " .. hold)
+    expect(w.markers, "RAID D3:" .. id .. ":0")
 end)
 
 test("raid Hold sends ordinary RAID chat and a banner regardless of the saved raid warning setting", function()
@@ -3438,13 +3445,13 @@ test("a blocked raid Hold retries when its route opens", function()
     expect(w.markers)
 end)
 
-test("reload retains a raid Done while chat is locked", function()
+test("reload cannot revive a raid Done blocked by a chat lock", function()
     local function raid(world)
         world.group = "RAID"
     end
     local w = new(nil, raid)
     w:buffs(w:drink())
-    local id = expectRaidBanner(w)
+    expectRaidBanner(w)
     w:nextFrame()
     w.locked = true
     w:buffs()
@@ -3460,11 +3467,11 @@ test("reload retains a raid Done while chat is locked", function()
     reloaded.locked = false
     reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
     reloaded:advance(1)
-    expect(reloaded.chat, "RAID " .. done)
+    expect(reloaded.chat)
     reloaded:buffs()
     reloaded:advance(6)
-    expect(reloaded.chat, "RAID " .. done)
-    expect(reloaded.markers, "RAID F1:" .. id)
+    expect(reloaded.chat)
+    expect(reloaded.markers)
     assert(w.blockedCalls == 0 and reloaded.blockedCalls == 0)
 end)
 
@@ -3630,7 +3637,7 @@ test("turning sharing back on skips a Done that happened with banner sharing off
     expect(sender.warnings, ownBanner, miraDone)
 end)
 
-test("Done waits while group text and banners are off after a mixed Hold", function()
+test("Done expires when group text and banners are off after a mixed Hold", function()
     local w = new()
     w:buffs(w:drink())
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
@@ -3642,16 +3649,16 @@ test("Done waits while group text and banners are off after a mixed Hold", funct
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "PARTY D3:" .. id .. ":0")
     w:set("sendBanner", true)
-    expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+    expect(w.markers, "PARTY D3:" .. id .. ":0")
     w:set("partyChat", true)
     w:advance(8)
     expect(w.chat, "PARTY " .. hold)
-    assert(#w.markers == 2)
+    assert(#w.markers == 1)
 end)
 
 for _, locked in ipairs({ true, secret }) do
     local state = locked == true and "locked" or "unreadable"
-    test("ordinary Done waits while the chat route is " .. state, function()
+    test("ordinary Done distinguishes a chat route that is " .. state, function()
         local w = new()
         w:buffs(w:drink())
         local first = w.markers[1]
@@ -3665,8 +3672,8 @@ for _, locked in ipairs({ true, secret }) do
 
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, "PARTY " .. hold, w.group .. " " .. done)
-        expect(w.markers, first, "PARTY F1:" .. id)
+        expect(w.chat, "PARTY " .. hold, locked == secret and w.group .. " " .. done or nil)
+        expect(w.markers, first, locked == secret and "PARTY F1:" .. id or nil)
         assert(w.blockedCalls == 0)
     end)
 end
@@ -3742,11 +3749,11 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w.markerFailure = function() return code end
             local sent
             sent, result = comms.done(delivery, channel)
-            assert(not sent and result == expected)
+            assert(not sent and result == code)
             expect(w.chat)
         end)
 
-        test(channel .. " retries throttled Holds and blocked banners for send result " .. code, function()
+        test(channel .. " retries eligible Holds but never Done for send result " .. code, function()
             for _, kind in ipairs({ "D3", "F1" }) do
                 local w = new({ partyChat = false, raidChat = false, ownDone = false, shareDone = kind == "F1" },
                     function(world) world.group = channel end)
@@ -3762,7 +3769,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
                 if kind == "D3" then
                     expect(attempts, start, (code == 3 or code == 8 or code == 11) and start or nil)
                 else
-                    expect(attempts, start, finish, code == 11 and finish or nil)
+                    expect(attempts, start, finish)
                 end
                 expect(w.chat)
                 expect(w.warnings, ownBanner)

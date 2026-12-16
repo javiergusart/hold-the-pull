@@ -235,7 +235,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         local w = client.new()
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
-        w.locked = true
+        w.locked = secret
         if finished then
             w:nextFrame()
             w:buffs()
@@ -446,7 +446,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         return w, markerOnly and w.markers or w.chat
     end
     local function deferFinish(w)
-        w.locked = true
+        w.locked = secret
         endBreak(w)
     end
     local function leaveHome(w, home)
@@ -546,7 +546,7 @@ prove("C4 pending Done stays with its observed home", function(check)
         if reload == "before solo" or reload == "during solo" then
             w:event("PLAYER_LOGOUT")
             w = client.new(w.api.HoldThePullDB, function(world)
-                world.locked, world.reloading = true, true
+                world.locked, world.reloading = secret, true
                 if reload == "during solo" then world.group = nil else world.group = home end
             end)
             delivered = markerOnly and w.markers or w.chat
@@ -846,7 +846,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             for _ = 1, reload == "two reloads" and 2 or 1 do
                 w:event("PLAYER_LOGOUT")
                 w = client.new(w.api.HoldThePullDB, function(world)
-                    world.group, world.reloading, world.locked = route, true, true
+                    world.group, world.reloading, world.locked = route, true, secret
                 end)
                 delivered = markerOnly and w.markers or w.chat
             end
@@ -870,7 +870,7 @@ prove("C4 pending Done stays with its observed home", function(check)
             w:event("GROUP_JOINED", 1, id)
         end
         local function leave(id)
-            w.group, w.locked = nil, true
+            w.group, w.locked = nil, secret
             w:event("GROUP_ROSTER_UPDATE")
             w:event("GROUP_LEFT", 1, id)
         end

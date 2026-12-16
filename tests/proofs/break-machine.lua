@@ -233,7 +233,7 @@ local function migration(row, reload, first, second)
         heal = " Flash Heal ", announceOutOfMana = true, food = 1, foodCounts = 2,
         minimap = { hide = true, minimapPos = 42, showInCompartment = false },
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
-    local locked, pending = true, reload and receipt
+    local locked, pending = secret, reload and receipt
     local w = boot(db, reload, locked)
     assert(#w.chat == 0 and #w.markers == 0)
     local trace = { label, reload and "reload" or "login" }

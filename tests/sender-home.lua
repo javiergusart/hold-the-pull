@@ -39,7 +39,7 @@ return function(test, property, client, immediate, namedHome)
     end
 
     local function finishLocked(w, draw)
-        w.locked = true
+        w.locked = client.secret
         local signal = draw(3)
         if signal == 1 then w:event("PLAYER_STARTED_MOVING")
         elseif signal == 2 then w:power(100) end
@@ -104,12 +104,13 @@ return function(test, property, client, immediate, namedHome)
             w:event("PLAYER_LOGOUT")
             local saved = client.copySave(w.api.HoldThePullDB)
             local fresh = player(healer, secondPartner or partner, saved, function(reloaded)
-                reloaded.serverNow, reloaded.reloading, reloaded.locked = w.serverNow, true, lockedOnLogin
+                reloaded.serverNow, reloaded.reloading = w.serverNow, true
+                reloaded.locked = lockedOnLogin and client.secret
                 reloaded.mana = w.mana
             end)
             expect(fresh.chat)
             expect(fresh.markers)
-            fresh.peer, fresh.locked = b, true
+            fresh.peer, fresh.locked = b, client.secret
             connect(fresh)
             return fresh
         end
@@ -280,7 +281,7 @@ return function(test, property, client, immediate, namedHome)
                 assert(#w.markers == 1)
                 expect(b.warnings)
                 w:advance(2.5)
-                if locked then w.locked, w.peer = true, a end
+                if locked then w.locked, w.peer = client.secret, a end
                 w:event(event, 1, "A")
                 expect(a.warnings, banner)
                 expect(b.warnings)
@@ -333,7 +334,7 @@ return function(test, property, client, immediate, namedHome)
                 expect(b.warnings, banner, doneBanner)
                 expect(b.sounds, 8959)
                 w:advance(1.125)
-                w.locked, w.peer = true, a
+                w.locked, w.peer = client.secret, a
                 w:event("GROUP_LEFT", 1, "B")
                 w:event("GROUP_JOINED", 1, "A")
                 w:event(event, 1, "B")

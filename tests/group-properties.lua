@@ -553,7 +553,7 @@ local function splitBreak(random, home, result, audience, order)
     sender:advance(gap)
     peer:advance(gap)
 
-    sender.addonRestricted = true
+    sender.addonRestricted = client.secret
     sender:event("PLAYER_STARTED_MOVING")
     senderWarnings[#senderWarnings + 1] = done
     expect(sender.warnings, unpack(senderWarnings))

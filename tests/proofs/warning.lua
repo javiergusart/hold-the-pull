@@ -170,9 +170,10 @@ local function deferred()
                 w:buffs()
                 if gate == "ready" then w:set("ready", true) end
                 w:advance(20)
-                local expected = before + (gate == "ready" and 0 or 1)
+                local dropped = gate == "ready" or (gate == "lock" and reason == "early loss")
+                local expected = before + (dropped and 0 or 1)
                 check("W04", label .. " terminal delivery", #w.chat == expected and w.blockedCalls == 0)
-                check("W03", label .. " Done is last", gate == "ready" or w.chat[expected] == done)
+                check("W03", label .. " Done is last", dropped or w.chat[expected] == done)
                 cases = cases + 1
             end
         end
@@ -285,7 +286,7 @@ local function finishAtExpiry()
     for _, order in ipairs({ "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
         local w = new()
         w:buffs(w:drink(1, 2))
-        w.locked = true
+        w.locked = client.secret
         w:advance(2)
         w:buffs()
         w:event("PLAYER_LOGOUT")

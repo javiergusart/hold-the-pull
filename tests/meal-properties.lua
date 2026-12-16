@@ -207,12 +207,12 @@ property("MEAL-EXPIRY", 96, function(i, draw)
     if deferred then
         w:buffs(w:drink(id, 60))
         w:nextFrame()
-        w.locked = true
+        w.locked = secret
         w:buffs()
         w:set("meals", false)
     end
     w:buffs(w:drink(id + 1, expires))
-    w.locked = natural and boundary == "reload"
+    w.locked = natural and boundary == "reload" and secret
     local expiry = w.serverNow - w.now + expires
     if not natural then
         w:advance(expires - w.now - 1)
@@ -296,14 +296,14 @@ property("MEAL-COMPANION", 64, function(i, draw)
     elseif kind ~= "unknown" then added = w[kind](w, id + 1, finish + 1) end
     w:buffs(original)
     w:advance(draw(12) / 8)
-    w.locked = true
+    w.locked = secret
     local moved = i % 32 < 16
     if moved then move(w) else w:power(100) end
     expect(w.chat, hold)
     if reload then
         w:event("PLAYER_LOGOUT")
         w = client.new(client.copySave(w.api.HoldThePullDB), function(fresh)
-            fresh.reloading, fresh.locked, fresh.secretIndex = true, true, kind ~= "unknown" and 2 or nil
+            fresh.reloading, fresh.locked, fresh.secretIndex = true, secret, kind ~= "unknown" and 2 or nil
             fresh.now, fresh.serverNow, fresh.mana, fresh.auras = w.now, w.serverNow, w.mana, { original, added }
         end)
     else
@@ -341,7 +341,7 @@ property("MEAL-REMOVAL", 96, function(i, draw)
     auras[count + 1] = shield
     w:buffs(unpack(auras))
     w:nextFrame()
-    w.locked = true
+    w.locked = secret
     w.auras, w.secretIndex = { shield }, 1
     if draw(2) == 1 then ids[1], ids[count] = ids[count], ids[1] end
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = ids })
@@ -385,7 +385,7 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     history[1] = "INSTANCE_CHAT " .. client.hold
     expect(w.chat, unpack(history))
     w:nextFrame()
-    w.locked = true
+    w.locked = secret
     w:buffs()
     leave(2, original)
     w.locked = false

@@ -642,7 +642,7 @@ test("natural expiry and early loss finish immediately, but remaining Food keeps
     expect(w.chatSentAt, 0, w.now)
 end)
 
-test("reload sends an owed natural finish immediately and never repeats a delivered one", function()
+test("reload sends Done only for a meal that expired during reload", function()
     for _, case in ipairs({ "blocked", "world transition", "expires during reload", "already sent" }) do
         local w = new()
         w:buffs(w:drink(1, 5))
@@ -660,7 +660,7 @@ test("reload sends an owed natural finish immediately and never repeats a delive
             world.now = case == "world transition" and 50000 or 5.5
             world.serverNow, world.reloading = 1000005.5, true
         end)
-        if case == "already sent" then
+        if case ~= "expires during reload" then
             expectQuiet(reloaded)
         else
             expect(reloaded.chat, partyDone)
@@ -669,7 +669,7 @@ test("reload sends an owed natural finish immediately and never repeats a delive
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         reloaded:event("PLAYER_STARTED_MOVING")
         reloaded:advance(1)
-        if case == "already sent" then expectQuiet(reloaded) else expect(reloaded.chat, partyDone) end
+        if case ~= "expires during reload" then expectQuiet(reloaded) else expect(reloaded.chat, partyDone) end
     end
 end)
 
@@ -978,7 +978,7 @@ test("reload retains the observed aura gap until the converted route is readable
     assert(reloaded.blockedCalls == 0)
 end)
 
-test("an ineligible replacement after conversion defers the owed Done until the buff leaves", function()
+test("a muted raid finish stays silent after conversion and a replacement", function()
     for _, kind in ipairs({ "food", "drink" }) do
         local w = new({ raidChat = false })
         w:buffs(w:drink(1))
@@ -1000,13 +1000,13 @@ test("an ineligible replacement after conversion defers the owed Done until the 
         expect(w.markers, first)
         w:buffs()
         w:event("GROUP_ROSTER_UPDATE")
-        expect(w.chat, partyHold, "RAID " .. done)
+        expect(w.chat, partyHold)
         expect(w.markers, first)
         assert(w.blockedCalls == 0)
     end
 end)
 
-test("conversion retains late text after aura loss and reload before a fresh break", function()
+test("clearing a raid mute after conversion and reload cannot revive Done", function()
     local w = new({ raidChat = false })
     w:buffs(w:drink())
     w.group = "RAID"
@@ -1023,7 +1023,7 @@ test("conversion retains late text after aura loss and reload before a fresh bre
     reloaded:set("dungeons", false)
     reloaded:event("GROUP_ROSTER_UPDATE")
     reloaded:advance(6)
-    expect(reloaded.chat, "RAID " .. done)
+    expect(reloaded.chat)
     expect(reloaded.markers)
     assert(reloaded.blockedCalls == 0)
 end)
@@ -1396,12 +1396,18 @@ test("changing announcement settings while drinking cannot finish an outstanding
         if setting[1] == "openWorld" then
             expect(w.chat, partyHold)
             w:set("openWorld", true)
+            expect(w.chat, partyHold)
+            w:buffs(w:drink(12))
+            w:nextFrame()
+            w:buffs()
+            expect(w.chat, partyHold, partyHold, partyDone)
+        else
+            expect(w.chat, partyHold, partyDone)
         end
-        expect(w.chat, partyHold, partyDone)
     end
 end)
 
-test("lockdown and PvP defer Done until permitted", function()
+test("lockdown and PvP drop Done while an unreadable restriction waits", function()
     for _, lockedOut in ipairs({ "lockdown", "pvp", "secret" }) do
         local w = new()
         w:buffs(w:drink())
@@ -1413,7 +1419,7 @@ test("lockdown and PvP defer Done until permitted", function()
         assert(#w.markers == 1 and w.blockedCalls == 0)
         w.locked, w.zone = false, "none"
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, partyHold, partyDone)
+        expect(w.chat, partyHold, lockedOut == "secret" and partyDone or nil)
     end
 end)
 
@@ -1554,7 +1560,7 @@ test("unlock announces the drink already underway and cancels the old Done", fun
     expect(w.chat, partyHold, partyHold, partyDone)
 end)
 
-test("a successor that ends before its Hold delivers the old Done on unlock", function()
+test("a second meal during lockdown cannot revive the first Done", function()
     local w = new()
     w:buffs(w:drink())
     local marker = w.markers[1]
@@ -1569,11 +1575,11 @@ test("a successor that ends before its Hold delivers the old Done on unlock", fu
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(4)
-    expect(w.chat, partyHold, partyDone)
+    expect(w.chat, partyHold)
     w:buffs()
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, partyHold, partyDone)
-    expect(w.markers, marker, "PARTY F1:" .. assert(marker:match("^PARTY D3:(%x+):0$")))
+    expect(w.chat, partyHold)
+    expect(w.markers, marker)
 end)
 
 test("reload retains the new drink after it supersedes a pending Done", function()
@@ -2501,7 +2507,7 @@ end)
 test("a restored natural finish sends Done as soon as the zone becomes readable", function()
     local w, zone = new(), secret
     w:buffs(w:drink(1, 5))
-    w.locked = true
+    w.locked = secret
     w:advance(5)
     w:buffs()
     expect(w.chat, partyHold)
@@ -3240,7 +3246,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             else
                 expect(peer.warnings)
                 expect(peer.sounds)
-                expect(w.chat, route .. " " .. hold, route .. " " .. done)
+                expect(w.chat, route .. " " .. hold)
             end
         end)
     end
@@ -3348,13 +3354,11 @@ local function checkDrinkDelivery(w, chat, owed, admitted)
     end
     w:set(chat, true)
     w:advance(6)
-    if owed and not admitted then
-        if #w.auras > 0 then
-            expect(w.chat, route .. " " .. hold, route .. " " .. done)
+    if owed then
+        if not admitted and #w.auras > 0 then
+            expect(w.chat, route .. " " .. hold)
             w:buffs()
         end
-        expect(w.chat, route .. " " .. hold, route .. " " .. done)
-    elseif owed then
         expect(w.chat, route .. " " .. hold)
     else
         expect(w.chat)
@@ -3974,7 +3978,7 @@ test("a text-only Done survives reload in another party and waits for its origin
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
     expect(w.chat, partyHold)
-    w.locked = true
+    w.locked = secret
     w:power(100)
     clearAurasNextFrame(w)
     moveHome(w, "PARTY", "Party-A", "Party-B")
@@ -4004,7 +4008,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_FORMED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
         expect(w.chat, channel .. " " .. hold)
-        w.locked = true
+        w.locked = secret
         w:power(100)
         clearAurasNextFrame(w)
         w:advance(7.75)
@@ -4016,7 +4020,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(w.chat, channel .. " " .. hold)
 
         w:advance(2.5)
-        w.locked = true
+        w.locked = secret
         moveHome(w, channel, "Party-B", "Party-A")
         w:event("GROUP_FORMED", 1, "Party-B")
         w.locked = false
@@ -4043,7 +4047,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         local relayed = relayMarkers(w, peer, 0, 0)
 
         w:advance(0.25)
-        w.addonRestricted = true
+        w.addonRestricted = secret
         moveHome(w, channel, "Party-A", "Party-B", true)
         w:buffs()
         w:event("GROUP_JOINED", 1, "Party-A")
@@ -4055,7 +4059,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(w.warnings, peerHold)
         expect(w.chat)
 
-        w.addonRestricted = true
+        w.addonRestricted = secret
         moveHome(w, channel, "Party-B", "Party-A", true)
         w:event("GROUP_FORMED", 1, "Party-B")
         w:event("GROUP_LEFT", secret, "Party-B")
@@ -4079,7 +4083,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs(w:drink())
         local first = assert(w.markers[1])
         local id = assert(first:match(" D3:(%x+):0$"))
-        w.addonRestricted = true
+        w.addonRestricted = secret
         w:power(100)
         clearAurasNextFrame(w)
         w:advance(8)
@@ -4110,7 +4114,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:buffs(w:drink(1, 30))
             local first = assert(w.markers[1])
             local id = assert(first:match(" D3:(%x+):0$"))
-            w.addonRestricted = true
+            w.addonRestricted = secret
             w:power(100)
             clearAurasNextFrame(w)
             w:advance(8)
@@ -4159,7 +4163,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
-        w.addonRestricted = true
+        w.addonRestricted = secret
         w:power(100)
         clearAurasNextFrame(w)
         moveHome(w, channel, "Party-A", "Party-B")
@@ -4191,7 +4195,7 @@ test("queued raid Done waits for its original group when banners are unavailable
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(1, 30))
     w:nextFrame()
-    w.locked = true
+    w.locked = secret
     w:power(100)
     w:buffs()
     moveHome(w, "RAID", "Party-A", "Party-B")
@@ -4499,7 +4503,7 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     w:buffs(w:drink(71), w:food(72))
     expect(w.chat, partyHold)
     w:nextFrame()
-    w.locked = true
+    w.locked = secret
     w.auras, w.secretIndex = { { name = "Shield", spellId = 17, auraInstanceID = 73 } }, 1
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
     expect(w.chat, partyHold)
@@ -4830,14 +4834,14 @@ for _, recover in ipairs({ false, true }) do
     end)
 end
 
-test("clearing an old raid mute during a banner-only break sends only the banner finish", function()
+test("clearing an old raid mute cannot replay a blocked banner finish", function()
     local w = new({ raidChat = false }, function(world)
         twoPlayers(world)
         world.group = "RAID"
     end)
     w:buffs(w:drink())
     local marker = assert(w.markers[1])
-    local id = assert(marker:match("^RAID D3:(%x+):0$"))
+    assert(marker:match("^RAID D3:(%x+):0$"))
     w.locked = true
     w:power(100)
     clearAurasNextFrame(w)
@@ -4849,7 +4853,7 @@ test("clearing an old raid mute during a banner-only break sends only the banner
     expect(w.chat)
     w:advance(5)
     expect(w.chat)
-    expect(w.markers, marker, "RAID F1:" .. id)
+    expect(w.markers, marker)
 end)
 
 test("enabling raid chat during lockdown sends Hold when chat unlocks", function()
