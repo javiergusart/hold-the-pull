@@ -4429,7 +4429,7 @@ test("party marks tell players to enable the feature before using /htp marks", f
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")
-    assert(party.printed[2] == "[HoldThePull] Join a party to show or hide tank and healer icons.")
+    assert(party.printed[2] == "[HoldThePull] /htp marks works only in a party. In raids, icons show roles.")
     party.group = "PARTY"
     party:event("GROUP_ROSTER_UPDATE")
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)

@@ -173,6 +173,7 @@ local function toggle()
     if not HoldThePullDB.enabled then return addon.strings.localMessage(L.addonDisabled) end
     if not HoldThePullDB.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
+    if not markersEnabled() then return end
     for _, button in pairs(buttons) do
         if button:IsShown() then return hideAllIcons() end
     end

@@ -40,7 +40,7 @@ local enUS = {
         .. "\nTo bring back all icons, click Show under Tank & Healer Markers in Settings.",
     addonDisabled = "Type /htp toggle to resume Hold the Pull first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
-    marksPartyOnly = "Join a party to show or hide tank and healer icons.",
+    marksPartyOnly = "/htp marks works only in a party. In raids, icons show roles.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
