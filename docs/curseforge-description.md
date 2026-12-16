@@ -44,7 +44,7 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 - **Share my banners with my group** sends your alerts to other players with Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
 - **See my group's banners** shows alerts other players share with you.
 
-Under **Banner sounds**, turn sound on or off for each type. This applies to your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners, that mute stays until you change the **Hold the pull** sound setting.
+Under **Banner sounds**, turn sound on or off for each type. This applies to your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
 
 Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** sound setting, even solo, paused or with banners off. The preview waits until combat ends.
 
