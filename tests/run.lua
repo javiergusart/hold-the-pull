@@ -37,6 +37,7 @@ test("the README lists the registered controls in order with their displayed def
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
+            label = label:match("^|cffFF9C85(.-)|r$") or label
             if label == "Works In" then
                 locations = section .. " / Works In"
             else
@@ -81,7 +82,7 @@ test("native settings are in their approved sections with their labels and defau
         "General",
         { "showWhatsNew", "Show What's New", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        "Breaks",
+        "|cffFF9C85Breaks|r",
         { "breaksEnabled", "Enable Breaks", true },
         "Works In",
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
@@ -94,7 +95,7 @@ test("native settings are in their approved sections with their labels and defau
         { "announceOutOfMana", "Announce When Out of Mana", false },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         { "watchedSpell", "Mana Check Spell", "" },
-        "Banners",
+        "|cffFF9C85Banners|r",
         { "bannersEnabled", "Enable Banners", true },
         "Works In",
         { "bannerDungeons", "Dungeons", true }, { "bannerRaids", "Raids", true },
@@ -113,12 +114,12 @@ test("native settings are in their approved sections with their labels and defau
         { "interruptedSound", "Interrupted", false }, { "manaSound", "Out of mana", false },
         { "Preview Banner", "Preview Banner" },
         "Extras",
-        "Thank Buffers",
+        "|cffFF9C85Thank Buffers|r",
         { "thankBuffers", "Enable Thank Buffers", false },
         "Works In",
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
         { "thankOpenWorld", "Open World", true },
-        "Tank & Healer Markers",
+        "|cffFF9C85Tank & Healer Markers|r",
         { "tankHealerMarks", "Enable Tank & Healer Markers", false },
         "Works In",
         { "markDungeons", "Dungeons", true }, { "markRaids", "Raids", true },

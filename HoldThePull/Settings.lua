@@ -322,7 +322,7 @@ local function heading(name)
             row.HoldThePullRule:SetColorTexture(1, 1, 1, 0.4)
         else
             row.Title:SetScale(1.35)
-            row.Title:SetTextColor(1, 0.36, 0.2)
+            row.Title:SetText("|cffFF5C33" .. name .. "|r")
             row.HoldThePullRule:SetColorTexture(1, 0.36, 0.2)
         end
         row.HoldThePullRule:Show()
@@ -330,7 +330,6 @@ local function heading(name)
     function initializer.Resetter(_, row)
         row.HoldThePullRule:Hide()
         row.Title:SetScale(1)
-        row.Title:SetTextColor(1, 1, 1)
     end
     return initializer
 end
@@ -394,7 +393,7 @@ local function register()
     local rows = {}
     for _, section in ipairs(L.sections) do
         layout:AddInitializer(section.heading and heading(section.name)
-            or CreateSettingsListSectionHeaderInitializer(section.name))
+            or CreateSettingsListSectionHeaderInitializer("|cffFF9C85" .. section.name .. "|r"))
         for index, option in ipairs(section) do
             local key = option[1]
             if key == "holdSound" then
