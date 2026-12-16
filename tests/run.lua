@@ -2490,14 +2490,14 @@ local function instanceBreak(phase, groupID)
     return w
 end
 
-test("rejoining an instance group skips muted Done chat but keeps both banners", function()
+local function rejoinWithDoneMuted(setting)
     local w = instanceBreak("active", "A")
     local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
     w.group = nil
     w:event("GROUP_LEFT", 2, "A")
-    w:set("ready", false)
+    w:set(setting, false)
     w:buffs()
-    w:set("ready", true)
+    w:set(setting, true)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
     expect(w.warnings, ownBanner)
     instanceParty(w)
@@ -2506,6 +2506,15 @@ test("rejoining an instance group skips muted Done chat but keeps both banners",
     expect(w.chat, "INSTANCE_CHAT " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
     expect(w.warnings, ownBanner, miraDone)
+end
+
+test("rejoining an instance group skips muted Done chat but keeps both banners", function()
+    rejoinWithDoneMuted("ready")
+end)
+
+test("rejoining an instance group skips Done chat muted by Breaks or its location", function()
+    rejoinWithDoneMuted("breaksEnabled")
+    rejoinWithDoneMuted("dungeons")
 end)
 
 for _, phase in ipairs({ "active", "pending" }) do
@@ -4697,4 +4706,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 304)
+report("Settings and messaging scenarios", 305)
