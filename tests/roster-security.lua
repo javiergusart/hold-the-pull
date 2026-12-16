@@ -39,9 +39,6 @@ end
 
 for _, output in ipairs({ "warnings", "printed" }) do
     local line = output == "printed" and "|cffFFD100HoldThePull:|r |cffFF9C85%s|r" or "%s"
-    local function startLine(name)
-        return line:format(output == "printed" and name .. " is eating/drinking." or holdText(name))
-    end
     for _, restricted in ipairs({ false, true }) do
         test("roster text peer " .. output .. (restricted and " in combat" or " out of combat"), function()
             for _, group in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT", "overlap" }) do
@@ -60,7 +57,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                         end
                         if group == "overlap" or group == "INSTANCE_CHAT" then world.zone = "party" end
                     end)
-                    local expected = startLine(display)
+                    local expected = line:format(holdText(display))
                     if sender ~= display then w:receive("D3:a1", display) end
                     expect(w[output])
                     w:receive("D3:a1", sender)
@@ -87,7 +84,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                     world.regionalNames = true
                     world.roster.player = { raw, "Suárez" }
                 end)
-                local expected = startLine(plain)
+                local expected = line:format(holdText(plain))
                 w.locked = restricted
                 w:buffs(w:drink())
                 if restricted then

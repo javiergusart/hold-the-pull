@@ -294,7 +294,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     local line = renderer and "%s" or noticePrefix .. "%s|r"
     local expected, sounds = {}, {}
     local function record(name, audible)
-        expected[#expected + 1] = line:format(renderer and banner(name) or name .. " is eating/drinking.")
+        expected[#expected + 1] = line:format(banner(name))
         if audible then sounds[#sounds + 1] = 8959 end
     end
     local id = ("ab%x"):format(random(4095))

@@ -74,7 +74,7 @@ local function showWarning(kind, unit, fullName, dismissible)
         RaidWarningUtil.AddMessage(message, color, warningSeconds)
         if before then handle = findWarning(frame, before) end
     elseif type(print) == "function" then
-        localMessage(kind == "Hold" and message:sub(#addon.strings.holdPrefix + 1) or message)
+        localMessage(message)
     else
         return
     end

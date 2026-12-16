@@ -4048,8 +4048,8 @@ end)
 for _, row in ipairs(zoneCases) do
     local zone, _, channel, _, toggle = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
+        local warning = "Hold the pull, Lin is eating/drinking."
         for _, renderer in ipairs({ true, false }) do
-            local warning = (renderer and "Hold the pull, " or "") .. "Lin is eating/drinking."
             local w = new(nil, function(world)
                 world.zone, world.group = zone, channel
                 if not renderer then world.api.RaidWarningUtil = nil end
@@ -4149,7 +4149,7 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     w:receive("D3:a1", "Lin")
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    expect(w.printed, noticePrefix .. "Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
+    expect(w.printed, noticePrefix .. "Hold the pull, Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
     expect(w.sounds, 8959)
 end)
 
