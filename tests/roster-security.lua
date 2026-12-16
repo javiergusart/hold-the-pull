@@ -38,7 +38,10 @@ local function rosterTextCases()
 end
 
 for _, output in ipairs({ "warnings", "printed" }) do
-    local prefix = output == "printed" and "[HoldThePull] " or ""
+    local line = output == "printed" and "|cffFFD100HoldThePull:|r |cffFF9C85%s|r" or "%s"
+    local function startLine(name)
+        return line:format(output == "printed" and name .. " is eating/drinking." or holdText(name))
+    end
     for _, restricted in ipairs({ false, true }) do
         test("roster text peer " .. output .. (restricted and " in combat" or " out of combat"), function()
             for _, group in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT", "overlap" }) do
@@ -57,7 +60,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                         end
                         if group == "overlap" or group == "INSTANCE_CHAT" then world.zone = "party" end
                     end)
-                    local expected = prefix .. holdText(display)
+                    local expected = startLine(display)
                     if sender ~= display then w:receive("D3:a1", display) end
                     expect(w[output])
                     w:receive("D3:a1", sender)
@@ -68,10 +71,10 @@ for _, output in ipairs({ "warnings", "printed" }) do
                     if restricted then client.setCombat(w, true) end
                     w:receive("F1:a1", sender)
                     if restricted then
-                        expect(w[output], expected, prefix .. doneText(display))
+                        expect(w[output], expected, line:format(doneText(display)))
                         client.setCombat(w, false)
                     end
-                    expect(w[output], expected, prefix .. doneText(display))
+                    expect(w[output], expected, line:format(doneText(display)))
                 end
             end
         end)
@@ -84,7 +87,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                     world.regionalNames = true
                     world.roster.player = { raw, "Suárez" }
                 end)
-                local expected = prefix .. holdText(plain)
+                local expected = startLine(plain)
                 w.locked = restricted
                 w:buffs(w:drink())
                 if restricted then
@@ -99,7 +102,7 @@ for _, output in ipairs({ "warnings", "printed" }) do
                 w:buffs()
                 expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
                 w:advance(1)
-                expect(w[output], expected, prefix .. doneText(plain))
+                expect(w[output], expected, line:format(doneText(plain)))
                 expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
             end
         end)

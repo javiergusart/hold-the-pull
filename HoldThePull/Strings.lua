@@ -7,11 +7,11 @@ local enUS = {
     defaultHold = holdPrefix .. "eating/drinking.",
     finishMessage = "Done eating/drinking, ready.",
     interruptedMessage = "Break interrupted, back in the fight.",
-    localPrefix = "[HoldThePull] ",
+    localPrefix = "HoldThePull:",
     warning = "Hold the pull, %s is eating/drinking.",
     outOfManaMessage = "Out of mana, need a drink.",
     fallbackPlayer = "Player",
-    enabled = "Hold the Pull is on.",
+    enabled = "Back on.",
     disabled = "Paused. Breaks you already announced can still send a final message.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
@@ -27,18 +27,20 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull sound setting"
+    previewTooltip = "See a sample banner just for you, even solo. It uses your HoldThePull sound setting"
         .. " and waits until combat ends.",
     worksIn = "Works In",
     bannerSounds = "Banner sounds",
-    resetSettings = "Reset Hold the Pull to Default Settings",
+    resetSettings = "Reset HoldThePull to Default Settings",
+    resetConfirm = "Are you sure you want to reset all HoldThePull settings?"
+        .. "\n\nYour chat lines and spell choice will return to their defaults. HoldThePull will resume.",
     resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
         .. " This resumes the addon and keeps your minimap button in place.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
     marksHint = "Hidden until you leave the group or reload your interface."
         .. "\nTo bring back all icons, click Show under Tank & Healer Markers in Settings.",
-    addonDisabled = "Type /htp toggle to resume Hold the Pull first.",
+    addonDisabled = "Type /htp toggle to resume first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "/htp marks works only in a party. In raids, icons show roles.",
     marksCombat = "Wait until combat ends, then try again.",
@@ -50,7 +52,8 @@ local enUS = {
         .. "\nDuring a fight, both clicks wait until it ends.",
     options = {
         message = { "Break Chat Line",
-            'Edit the words after "Hold the pull," or clear them to send "Hold the pull."' },
+            "Edit the words after the fixed opening."
+                .. " Clear them and HoldThePull sends just the opening with a period." },
         doneMessage = { "Done Chat Line",
             "Edit the message your group sees when you finish a break." },
         interruptedMessage = { "Interrupted Chat Line",
@@ -68,13 +71,13 @@ enUS.sections = {
         { "minimap", true, "Show Minimap Button",
             "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
         { "showCompartment", true, "Show in Addon Compartment",
-            "List Hold the Pull in the numbered menu beside the minimap."
+            "List HoldThePull in the numbered menu beside the minimap."
                 .. " Reload the game interface to hide it after turning this off." },
     },
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
             "Send break and mana messages in group chat. Everyone in your party or raid can read them,"
-                .. " even without Hold the Pull. Banners have their own settings." },
+                .. " even without HoldThePull. Banners have their own settings." },
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
@@ -102,7 +105,7 @@ enUS.sections = {
     },
     { name = "Banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
-            "A banner looks like a raid warning but isn't one. Only group members with Hold the Pull can see it."
+            "A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it."
                 .. " Choose each banner separately, even with chat off." },
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
@@ -115,7 +118,7 @@ enUS.sections = {
         { "ownMana", true, "Out of mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         { "sendBanner", true, "Share my banners with my group",
-            "Share banners with group members who use Hold the Pull."
+            "Share banners with group members who use HoldThePull."
                 .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
                 .. " Interrupted and Out of mana banners may arrive after the fight."
                 .. " Raid boss fights haven't been tested." },
@@ -127,7 +130,7 @@ enUS.sections = {
             "Share a banner when a spell fails for lack of mana."
                 .. " Your saved Mana Check Spell applies even with chat off." },
         { "showBanners", true, "See my group's banners",
-            "See the banners other players in your group share with Hold the Pull." },
+            "See the banners other players in your group share with HoldThePull." },
         { "groupHold", true, "Hold the pull", "See when a group member starts eating or drinking." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
@@ -135,11 +138,11 @@ enUS.sections = {
         { "holdSound", true, "Hold the pull", function()
             local muted = HoldThePullDB.mutedHoldSource
             if muted then
-                local source = muted == "own" and "Your own Hold the pull banners and the preview"
-                    or "Your group's Hold the pull banners"
-                return source .. " are still muted. Change this to set the sound for all Hold the pull banners."
+                local source = muted == "own" and "Your own HoldThePull banners and the preview"
+                    or "Your group's HoldThePull banners"
+                return source .. " are still muted. Change this to set the sound for all HoldThePull banners."
             end
-            return "Play a sound for every Hold the pull banner you see, including the preview."
+            return "Play a sound for every HoldThePull banner you see, including the preview."
         end },
         { "doneSound", false, "Done", "Play a sound whenever you see a Done banner." },
         { "interruptedSound", false, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
@@ -334,7 +337,8 @@ local function chatHold()
 end
 
 local function localMessage(message)
-    print(enUS.localPrefix .. message)
+    local body = message:gsub("[^\n]+", "|cffFF9C85%0|r")
+    print("|cffFFD100" .. enUS.localPrefix .. "|r " .. body)
 end
 
 addon.strings = {

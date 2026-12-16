@@ -5,8 +5,10 @@ local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 local holdPrefix = "Hold the pull, "
 local outOfMana = "Out of mana, need a drink."
-local resetLabel = "Reset Hold the Pull to Default Settings"
+local resetLabel = "Reset HoldThePull to Default Settings"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
+local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
+local pausedNotice = noticePrefix .. "Paused. Breaks you already announced can still send a final message.|r"
 local ownBanner = "Hold the pull, Mira is eating/drinking."
 local miraDone = "Mira is done eating/drinking, ready."
 local miraInterrupted = "Mira's break was interrupted, back in the fight."
@@ -1619,14 +1621,16 @@ test("local slash commands, minimap button, and one compartment entry", function
     slash("help")
     slash("toggle")
     assert(w.api.HoldThePullDB.enabled == true)
-    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.",
-        "[HoldThePull] - /htp opens Settings.\n- /htp test previews a banner just for you."
-            .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-            .. " Announced breaks can still finish.\n  Settings, preview and toggle wait until combat ends."
-            .. "\n- /htp marks hides or restores all party icons outside combat where markers are on."
-            .. "\n- /htp whatsnew opens What's New, even during a fight."
-            .. "\n- /htp help lists these commands. You can also use /holdthepull.",
-        "[HoldThePull] Hold the Pull is on.")
+    expect(w.printed, pausedNotice,
+        noticePrefix .. "- /htp opens Settings.|r"
+            .. "\n|cffFF9C85- /htp test previews a banner just for you.|r"
+            .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
+            .. " Announced breaks can still finish.|r"
+            .. "\n|cffFF9C85  Settings, preview and toggle wait until combat ends.|r"
+            .. "\n|cffFF9C85- /htp marks hides or restores all party icons outside combat where markers are on.|r"
+            .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
+            .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
+        noticePrefix .. "Back on.|r")
 end)
 
 test("compartment registration and the minimap button are independent of native visibility", function()
@@ -1688,7 +1692,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
+    expect(w.printed, pausedNotice)
 
     click(icon, "RightButton")
     assert(w.api.HoldThePullDB.enabled == true)
@@ -1765,7 +1769,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
+    expect(w.printed, pausedNotice)
 
     setCombat(w, true)
     setCombat(w, false)
@@ -1774,7 +1778,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] Paused. Breaks you already announced can still send a final message.")
+    expect(w.printed, pausedNotice)
     expect(w.chat)
     expect(w.markers)
 end)
@@ -4044,30 +4048,30 @@ end)
 for _, row in ipairs(zoneCases) do
     local zone, _, channel, _, toggle = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
-        local warning = "Hold the pull, Lin is eating/drinking."
         for _, renderer in ipairs({ true, false }) do
+            local warning = (renderer and "Hold the pull, " or "") .. "Lin is eating/drinking."
             local w = new(nil, function(world)
                 world.zone, world.group = zone, channel
                 if not renderer then world.api.RaidWarningUtil = nil end
             end)
             local messages = renderer and w.warnings or w.printed
             local unused = renderer and w.printed or w.warnings
-            local prefix = renderer and "" or "[HoldThePull] "
+            local line = renderer and "%s" or noticePrefix .. "%s|r"
             w:receive("D3:a1", "Lin")
             w:advance(10)
             w:receive("F1:a1", "Lin")
-            expect(messages, prefix .. warning, prefix .. linDone)
+            expect(messages, line:format(warning), line:format(linDone))
             expect(w.sounds, 8959)
 
             w:advance(10)
             w:receive("D3:a2", "Lin")
-            expect(messages, prefix .. warning, prefix .. linDone, prefix .. warning)
+            expect(messages, line:format(warning), line:format(linDone), line:format(warning))
             w:set(toggle, false)
             w:receive("F1:a2", "Lin")
             w:advance(10)
             w:receive("D3:a3", "Lin")
             w:receive("F1:a3", "Lin")
-            expect(messages, prefix .. warning, prefix .. linDone, prefix .. warning)
+            expect(messages, line:format(warning), line:format(linDone), line:format(warning))
             expect(unused)
             expect(w.sounds, 8959, 8959)
         end
@@ -4145,7 +4149,7 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     w:receive("D3:a1", "Lin")
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    expect(w.printed, "[HoldThePull] Hold the pull, Lin is eating/drinking.", "[HoldThePull] " .. linDone)
+    expect(w.printed, noticePrefix .. "Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
     expect(w.sounds, 8959)
 end)
 
@@ -4507,15 +4511,15 @@ end)
 test("party marks tell players to enable the feature before using /htp marks", function()
     local w = new()
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, "[HoldThePull] Turn on Tank & Healer Markers in Settings first.")
+    expect(w.printed, noticePrefix .. "Turn on Tank & Healer Markers in Settings first.|r")
     local party, icons = markedParty()
     party:set("enabled", false)
     party.api.SlashCmdList.HTP("marks")
-    expect(party.printed, "[HoldThePull] Type /htp toggle to resume Hold the Pull first.")
+    expect(party.printed, noticePrefix .. "Type /htp toggle to resume first.|r")
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")
-    assert(party.printed[2] == "[HoldThePull] /htp marks works only in a party. In raids, icons show roles.")
+    assert(party.printed[2] == noticePrefix .. "/htp marks works only in a party. In raids, icons show roles.|r")
     party.group = "PARTY"
     party:event("GROUP_ROSTER_UPDATE")
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
@@ -4527,7 +4531,7 @@ test("party marks ignore right clicks and /htp marks in combat but apply role ch
     icons.party1:Click("RightButton")
     assert(not w.menu)
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, "[HoldThePull] Wait until combat ends, then try again.")
+    expect(w.printed, noticePrefix .. "Wait until combat ends, then try again.|r")
     w.roles.party2 = "DAMAGER"
     w:event("PLAYER_ROLES_ASSIGNED")
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)

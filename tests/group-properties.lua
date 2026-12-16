@@ -3,6 +3,7 @@ local generator = dofile("tests/generator.lua")
 local settings = dofile("tests/settings-api.lua")
 local test, report = client.suite(arg and arg[1])
 local expect, check = client.expect, client.assert
+local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
 local seed = os.getenv("HTP_TEST_SEED") or "1729"
 local seeds = generator()
 
@@ -290,10 +291,10 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
         if not renderer then world.api.RaidWarningUtil = nil end
     end)
     local messages = renderer and w.warnings or w.printed
-    local prefix = renderer and "" or "[HoldThePull] "
+    local line = renderer and "%s" or noticePrefix .. "%s|r"
     local expected, sounds = {}, {}
     local function record(name, audible)
-        expected[#expected + 1] = prefix .. banner(name)
+        expected[#expected + 1] = line:format(renderer and banner(name) or name .. " is eating/drinking.")
         if audible then sounds[#sounds + 1] = 8959 end
     end
     local id = ("ab%x"):format(random(4095))
@@ -306,7 +307,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     end
     w:advance(10)
     w:receive("F1:" .. id, "Lin")
-    expected[#expected + 1] = prefix .. doneBanner("Lin")
+    expected[#expected + 1] = line:format(doneBanner("Lin"))
     w:advance(10)
     w:receive("D2:b2:21", "Lin")
     record("Lin", sound)
@@ -354,8 +355,8 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
             elseif action == 5 then entry.func(nil, { buttonName = "RightButton" })
             else w.api.SlashCmdList.HTP("  ToGgLe  ") end
             enabled = not enabled
-            printed[#printed + 1] = enabled and "[HoldThePull] Hold the Pull is on."
-                or "[HoldThePull] Paused. Breaks you already announced can still send a final message."
+            printed[#printed + 1] = enabled and noticePrefix .. "Back on.|r"
+                or noticePrefix .. "Paused. Breaks you already announced can still send a final message.|r"
         end
         check(w.api.HoldThePullDB.enabled == enabled)
         check(w.option.settings.showCompartment:GetValue() == showAfterReload)
