@@ -102,7 +102,7 @@ end
 local function createButton(member)
     local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
     button:SetFrameStrata(member:GetFrameStrata())
-    button:SetFrameLevel(member:GetFrameLevel() + 5)
+    button:SetFrameLevel(201)
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
