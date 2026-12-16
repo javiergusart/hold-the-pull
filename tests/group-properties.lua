@@ -440,7 +440,14 @@ property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     recycled:Release()
     fresh:Init(init)
     preview(fresh, draft)
+    for _, edit in ipairs({ changed, draft }) do
+        fresh.Editor:SetFocus()
+        fresh.Editor:TypeText(edit)
+        fresh.Editor:ClearFocus()
+        preview(fresh, edit)
+    end
     client.setCombat(w, false)
+    check(fresh:GetSetting():GetValue() == "Hold the pull, " .. draft)
     preview(fresh, draft)
 end)
 

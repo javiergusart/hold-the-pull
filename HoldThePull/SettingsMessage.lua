@@ -135,6 +135,7 @@ function messageControl:OnEditorBlur()
     local value = cleanEditorDraft(self, text)
     if inCombat() then
         pendingDrafts[key] = value
+        staleEditorText[self] = text
     else
         self:GetSetting():SetValue(value)
     end
