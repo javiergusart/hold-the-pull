@@ -45,7 +45,6 @@ local function createEditor(row)
     local reset = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
     row.Reset = reset
     reset:SetSize(65, 22)
-    reset:SetPoint("RIGHT", -6, 0)
     Mixin(reset, DefaultTooltipMixin)
     reset:OnLoad()
     reset:SetScript("OnClick", function() row:ResetMessage() end)
@@ -53,9 +52,18 @@ local function createEditor(row)
     local editor = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
     row.Editor = editor
     editor:SetAutoFocus(false)
-    editor:SetHeight(22)
-    editor:SetPoint("LEFT", row, "CENTER", -74, 0)
-    editor:SetPoint("RIGHT", reset, "LEFT", -6, 0)
+    editor:SetSize(336, 22)
+    editor:SetPoint("LEFT", row, "LEFT", 203, 0)
+    editor.Left:SetPoint("LEFT", -6, 0)
+    reset:SetPoint("LEFT", editor, "RIGHT", 10, 0)
+    editor:SetJustifyH("LEFT")
+    editor:HookScript("OnShow", function()
+        editor:SetJustifyH("LEFT")
+        local setting = row.data and row:GetSetting()
+        local key = setting and row.data.messageKey
+        local message = key == "message" and (addon.readPendingMessage(key) or setting:GetValue())
+        layoutEditor(editor, message)
+    end)
     editor:SetScript("OnEditFocusGained", function() row:OnEditorFocus() end)
     editor:SetScript("OnEditFocusLost", function() row:OnEditorBlur() end)
     editor:HookScript("OnTextChanged", function(_, userInput) row:OnEditorTextChanged(userInput) end)
@@ -64,7 +72,7 @@ end
 
 function addon.messageInitializer(data)
     local initializer = Settings.CreateSettingInitializer("SettingsListElementTemplate", data)
-    function initializer.GetExtent() return 26 end
+    function initializer.GetExtent() return 35 end
     function initializer:InitFrame(row)
         if not row.Editor then createEditor(row) end
         row:Init(self)
@@ -74,6 +82,10 @@ end
 
 function messageControl:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
+    self.Text:SetFontObject("GameFontNormalSmall")
+    self.Text:SetPoint("LEFT", self, "LEFT", 20, 0)
+    self.Text:SetPoint("RIGHT", self.Editor, "LEFT", -16, 0)
+    self.Tooltip:SetPoint("BOTTOMRIGHT", self, "BOTTOMLEFT", 197, 0)
     local key = self.data.messageKey
     self.Editor:SetMaxBytes(strings.chatVisibleBytes)
     self:SetTooltipFunc(function()
@@ -149,6 +161,7 @@ end
 
 function messageControl:Release()
     self.Editor:ClearFocus()
+    layoutEditor(self.Editor, nil)
     staleEditorText[self] = nil
     SettingsControlMixin.Release(self)
 end
