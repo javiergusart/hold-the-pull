@@ -162,6 +162,15 @@ local function resetSettings()
     addon.runtime.update("reset")
 end
 
+local function confirmReset()
+    if access.inCombat() then return end
+    StaticPopupDialogs.HOLDTHEPULL_RESET = {
+        text = L.resetConfirm, button1 = L.resetMessage, button2 = CANCEL,
+        OnAccept = resetSettings, hideOnEscape = true, whileDead = true, fullScreenCover = true,
+    }
+    StaticPopup_Show("HOLDTHEPULL_RESET")
+end
+
 local function set(key, value)
     if registered[key] then
         registered[key]:SetValue(value)
@@ -413,7 +422,7 @@ local function register()
         end
     end
     layout:AddInitializer(heading(""))
-    layout:AddInitializer(actionButton(L.resetSettings, resetSettings, L.resetSettingsTooltip))
+    layout:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
     linkControls(rows)
     Settings.RegisterAddOnCategory(category)
     addon.settings.category = category

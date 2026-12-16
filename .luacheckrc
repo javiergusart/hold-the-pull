@@ -75,8 +75,9 @@ files["HoldThePull/PartyMarks.lua"].read_globals = {
     "CompactRaidFrameContainer", "CompactRaidGroupTypeEnum.Raid",
     "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned", "UnitGUID", "MenuUtil.CreateContextMenu",
 }
-files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
+files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB", "StaticPopupDialogs.HOLDTHEPULL_RESET" }
 files["HoldThePull/Settings.lua"].read_globals = {
+    "StaticPopup_Show", "CANCEL",
     "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
 }
 files["HoldThePull/SettingsMessage.lua"].read_globals = {
