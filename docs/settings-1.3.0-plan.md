@@ -1,6 +1,6 @@
 # Hold the Pull settings plan
 
-Starting point `4135d2e`. Keep one scrolling Settings category and the current slash and minimap entry points. The gallery shows features turned on so you can see them. Fresh installs still start with mana chat, thanks and markers off.
+Starting point `4a194f8`. Keep one scrolling Settings category and the current slash and minimap entry points. The gallery shows features turned on so you can see them. Fresh installs still start with mana chat, thanks and markers off.
 
 ## Page and saved choices
 
@@ -22,7 +22,7 @@ Keep muted chat channels until Enable Breaks or any Breaks location changes. Kee
 
 ## What the addon reads
 
-These line numbers refer to `HoldThePull/` at the starting commit `4135d2e`.
+These line numbers refer to `HoldThePull/` at the starting commit `4a194f8`.
 
 | Feature | Existing input and reader |
 | --- | --- |

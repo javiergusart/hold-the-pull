@@ -25,7 +25,7 @@ If your class uses mana, turn on **Announce When Out of Mana** under **Breaks**.
 
 ## Chat and banners
 
-![Elowen's break banner and four party messages for starting, finishing or interrupting a break and running out of mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/a0b49f4f5b7a4eab003bc6ca34f86569f98def3b/docs/images/hold-the-pull-chat.png)
+![Elowen's break banner and four party messages for starting, finishing or interrupting a break and running out of mana.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/cd9e17e3107c6ffea5c1430c4849d859a0e20a14/docs/images/hold-the-pull-chat.png)
 
 Group chat goes to your regular group, or to instance chat if that's your only group. Old party and raid chat mutes stay in place until you change **Enable Breaks**, change a **Breaks** location or reset.
 
@@ -81,7 +81,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 ## Shortcuts and extras
 
-![Earlier settings layout with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/a0b49f4f5b7a4eab003bc6ca34f86569f98def3b/docs/images/hold-the-pull-settings.png)
+![Earlier settings layout with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/cd9e17e3107c6ffea5c1430c4849d859a0e20a14/docs/images/hold-the-pull-settings.png)
 
 *This preview shows the earlier layout. In 1.3.0, eating and drinking share one switch, and you can choose each banner separately.*
 
