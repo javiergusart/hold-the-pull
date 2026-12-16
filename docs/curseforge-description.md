@@ -6,7 +6,7 @@ Hold the Pull tells your WoW Forever group when you stop to eat or drink, finish
 
 Under **Breaks**, use **Enable Breaks** for group chat. Choose where to post under **Works In**. **Dungeons**, **Raids** and **Open World** start on. The addon stays quiet about breaks when you're solo or in a battleground.
 
-- **Announce When Eating or Drinking** tells your group when you start a meal the addon recognizes between fights. If you had either announcement on, the new switch stays on for both.
+- **Announce When Eating or Drinking** tells your group when you start a meal the addon recognizes between fights. If you set **Only Announce Below Mana %** to 0%, the new switch follows your old eating setting. Otherwise, it stays on if either announcement was on.
 - **Announce When Done** posts when your food or drink runs out or you move away.
 - **Announce When Interrupted** posts once when combat interrupts your break. If the game blocks chat, the addon skips this message.
 
@@ -66,7 +66,7 @@ Under **Breaks**, turn on an announcement to edit its chat line. Eating and drin
 
 Press Enter to save. Edits made during a fight take effect after combat. Outside combat, **Reset** restores just that line.
 
-When you update, chat lines that match an old default switch to the new wording.
+The addon updates the old defaults for **Break Chat Line** and **Done Chat Line** once. If you type the old wording back in, it stays.
 
 ## Tank & Healer Markers
 
