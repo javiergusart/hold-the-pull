@@ -138,7 +138,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 | Banners | **Done** | On | See a banner when your meal ends or you move away. |
 | Banners | **Interrupted** | On | See a banner when combat interrupts your break. |
 | Banners | **Out of mana** | On | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
-| Banners | **Share my banners with my group** | On | Share banners with group members who use Hold the Pull. During dungeon and raid boss fights, expect Forever to block addons from sending chat lines and banners. Shared banners may arrive right after the fight. |
+| Banners | **Share my banners with my group** | On | Share banners with group members who use Hold the Pull. During 5-player dungeon boss fights, Forever blocks addon chat. Shared banners may arrive right after the fight. Raid boss fights haven't been tested. |
 | Banners | **Hold the pull** | On | Share a banner when you start eating or drinking. |
 | Banners | **Done** | On | Share a banner when your meal ends or you move away. |
 | Banners | **Interrupted** | On | Share a banner when combat interrupts your break. |
