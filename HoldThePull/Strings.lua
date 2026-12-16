@@ -116,7 +116,7 @@ enUS.sections = {
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         { "sendBanner", true, "Share my banners with my group",
             "Share banners with group members who use Hold the Pull."
-                .. " Forever blocked addon chat on seven tested 5-player dungeon bosses."
+                .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
                 .. " Interrupted and Out of mana banners may arrive after the fight."
                 .. " Raid boss fights haven't been tested." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },

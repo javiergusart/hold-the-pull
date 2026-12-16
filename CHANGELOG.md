@@ -21,7 +21,7 @@
 - If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
 - Raid Warning When Lead or Assist is gone. Banners look like raid warnings. Only players with Hold the Pull see them. Everyone can read group chat.
 - You can share and see banners during ordinary fights. Your own banners appear right away.
-- Forever blocked addon chat on seven tested 5-player dungeon bosses. The addon skips blocked Done messages and shared Done banners. Raid boss fights haven't been tested.
+- Forever blocked automatic party messages in seven 5-player dungeon boss fights. The addon skips blocked Done messages and shared Done banners. Raid boss fights haven't been tested.
 - Banner Countdown is gone. Break banners now show who is eating or drinking without a timer.
 - Include Time to Full is gone. Your break message no longer estimates how long you'll need.
 - Announce When Eating or Drinking replaces two switches. If either was on, the new switch is on for both.

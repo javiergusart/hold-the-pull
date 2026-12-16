@@ -49,7 +49,7 @@ These line numbers refer to `HoldThePull/` at the starting commit `4a194f8`.
 | See my own banners | Show selected types right away, even in combat or with sharing off. |
 | Share my banners with my group | Send selected types to group members with Hold the Pull, even if you hide your own banners. |
 | See my group's banners | Show selected types from other group members, even in ordinary fights. |
-| Forever blocks sending | Forever blocked addon chat on seven tested 5-player dungeon bosses. Raid boss fights haven't been tested. Check the Chat restriction and lockdown result 11. Drop blocked Done banners. Retry Interrupted, Out of mana and any still-active Hold when `ADDON_RESTRICTION_STATE_CHANGED` reports that Chat is inactive, even in combat. |
+| Forever blocks sending | Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't been tested. Check the Chat restriction and lockdown result 11. Drop blocked Done banners. Retry Interrupted, Out of mana and any still-active Hold when `ADDON_RESTRICTION_STATE_CHANGED` reports that Chat is inactive, even in combat. |
 | Preview | Show a local sample with the Hold the pull sound setting, even solo or with automatic banners off. Send nothing to the group. Wait until combat ends. |
 | Thanks on here | Try the existing targeted thank emote for a new eligible buff, even solo. Skip existing and excluded buffs. |
 | Markers on here | Show assigned tank and healer icons on supported frames. Party clicks request marks, raid icons only display. Keep or hide after a click according to the switch. Show restores hidden icons. Frame changes wait for combat to end. |
