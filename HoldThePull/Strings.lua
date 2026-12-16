@@ -25,7 +25,7 @@ local enUS = {
     spellWithRank = "%s (%s)",
     resetMessage = "Reset",
     resetMessageTooltip = "Restore the default message while you're out of combat.",
-    longMessageHint = "Your full text stays in Settings, but only the part below fits in chat.",
+    longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
     previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull sound setting"
         .. " and waits until combat ends.",
@@ -83,7 +83,8 @@ enUS.sections = {
                 .. " Both use the same chat line. Banners have their own settings." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
-            "If you announced a break in chat, tell your group when you finish or move away." },
+            "If you announced a break in chat, tell your group when you finish or move away."
+                .. " Skip the message if chat is blocked." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group once if a fight starts during a break you announced in chat."
@@ -115,10 +116,12 @@ enUS.sections = {
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         { "sendBanner", true, "Share my banners with my group",
             "Share banners with group members who use Hold the Pull."
-                .. " During 5-player dungeon boss fights, Forever blocks addon chat."
-                .. " Shared banners may arrive right after the fight. Raid boss fights haven't been tested." },
+                .. " Forever blocked addon chat on seven tested 5-player dungeon bosses."
+                .. " Interrupted and Out of mana banners may arrive after the fight."
+                .. " Raid boss fights haven't been tested." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
-        { "shareDone", true, "Done", "Share a banner when your meal ends or you move away." },
+        { "shareDone", true, "Done",
+            "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
         { "shareInterrupted", true, "Interrupted", "Share a banner when combat interrupts your break." },
         { "shareMana", true, "Out of mana",
             "Share a banner when a spell fails for lack of mana."
