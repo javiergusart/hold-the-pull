@@ -97,9 +97,9 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 ## Shortcuts and extras
 
-![Earlier settings layout with all features turned on. Mana chat, thanks and markers start off.](docs/images/hold-the-pull-settings.png)
+![Settings with all features turned on. Mana chat, thanks and markers start off.](docs/images/hold-the-pull-settings.png)
 
-*This preview shows the earlier layout. In 1.3.0, eating and drinking share one switch, and you can choose each banner separately.*
+*These are the main settings in 1.3.0, shown with every feature turned on.*
 
 - Type `/htp` or `/holdthepull` to open Settings. `/htp help` lists the commands. `/htp test` previews the banner. During combat, requests to open Settings, preview a banner or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
