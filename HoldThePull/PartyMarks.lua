@@ -3,9 +3,9 @@ local L = addon.strings.enUS
 local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
 local markerZones = { dungeons = "markDungeons", raids = "markRaids", openWorld = "markOpenWorld" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
-local buttons, clicked = {}, {}
+local partyMarkers, clicked = {}, {}
 local hidden, hideAll = {}, false
-local watching, raidLayer
+local party, raidLayer
 local raidIcons = {}
 
 local function markerFor(unit, raid)
@@ -99,10 +99,8 @@ local function openMenu(button)
     end)
 end
 
-local function createButton()
-    local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    -- Compact party members and their aura overlays draw in LOW.
-    button:SetFrameStrata("MEDIUM")
+local function createButton(parent, icon)
+    local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
@@ -112,46 +110,75 @@ local function createButton()
         if addon.access.inCombat() then return end
         if mouseButton == "RightButton" then return openMenu(self) end
         clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
-        if not HoldThePullDB.keepMarkIcons then self:Hide() end
+        if not HoldThePullDB.keepMarkIcons then
+            self:Hide()
+            icon:Hide()
+        end
     end)
     return button
+end
+
+local function setupParty()
+    local clicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
+    clicks:SetAllPoints(UIParent)
+    clicks:SetFrameStrata("MEDIUM")
+    RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
+
+    -- Compact party members and their aura overlays draw in LOW.
+    local art = CreateFrame("Frame", nil, UIParent)
+    art:SetAllPoints(UIParent)
+    art:SetFrameStrata("MEDIUM")
+    for _, member in ipairs(party.memberUnitFrames) do
+        local icon = art:CreateTexture(nil, "OVERLAY")
+        partyMarkers[member] = { icon = icon, button = createButton(clicks, icon) }
+    end
+    party:HookScript("OnShow", sync)
+    party:HookScript("OnHide", sync)
+    hooksecurefunc(party, "RefreshMembers", sync)
+end
+
+local function placeMarker(member, region)
+    local size = sizeMarker(member, region)
+    if member.roleIcon then
+        region:SetPoint("TOP", member.roleIcon, "BOTTOM", 0, -2)
+    else
+        region:SetPoint("TOP", member, "TOPRIGHT", -2 - size / 2, -2)
+    end
 end
 
 function sync()
     local db = HoldThePullDB
     local enabled = markersEnabled()
-    if not enabled and not watching then return end
-    if addon.access.inCombat() then return end
-    local party = CompactPartyFrame
-    if not party then return end
-    if not watching then
-        watching = true
-        party:HookScript("OnShow", sync)
-        party:HookScript("OnHide", sync)
-        hooksecurefunc(party, "RefreshMembers", sync)
+    local combat = addon.access.inCombat()
+    if not party then
+        if not enabled or combat then return end
+        party = CompactPartyFrame
+        if not party then return end
+        setupParty()
     end
     local active = enabled and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
-    for _, member in ipairs(party.memberUnitFrames) do
-        local button, unit = buttons[member], member.unit
+    for member, row in pairs(partyMarkers) do
+        local icon, unit = row.icon, member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        if marker and not hidden[memberID(unit)] and (db.keepMarkIcons or clicked[unit] ~= marker) then
-            if not button then
-                button = createButton()
-                buttons[member] = button
-            end
-            local size = sizeMarker(member, button)
-            if member.roleIcon then
-                button:SetPoint("TOP", member.roleIcon, "BOTTOM", 0, -2)
+        local show = marker and not hidden[memberID(unit)] and (db.keepMarkIcons or clicked[unit] ~= marker)
+        if show then
+            icon:SetTexture(iconPath .. marker)
+            icon:Show()
+        else
+            icon:Hide()
+        end
+        if not combat then
+            local button = row.button
+            placeMarker(member, icon)
+            placeMarker(member, button)
+            if show then
+                button:SetAttribute("unit", unit)
+                button:SetAttribute("marker", marker)
+                button:Show()
             else
-                button:SetPoint("TOP", member, "TOPRIGHT", -2 - size / 2, -2)
+                button:Hide()
             end
-            button:SetAttribute("unit", unit)
-            button:SetAttribute("marker", marker)
-            button:SetNormalTexture(iconPath .. marker)
-            button:Show()
-        elseif button then
-            button:Hide()
         end
     end
 end
@@ -179,8 +206,8 @@ local function toggle()
     if not HoldThePullDB.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
     if not markersEnabled() then return end
-    for _, button in pairs(buttons) do
-        if button:IsShown() then return hideAllIcons() end
+    for _, row in pairs(partyMarkers) do
+        if row.button:IsShown() then return hideAllIcons() end
     end
     restore()
 end
