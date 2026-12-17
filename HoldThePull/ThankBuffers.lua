@@ -424,8 +424,9 @@ function rescan(deadline)
 end
 
 local function reset()
-    known, primed, retryTimer = {}, false, nil
-    queue, queued, deliveryTimer = {}, {}, nil
+    if next(known) then known = {} end
+    if queue[1] then queue, queued = {}, {} end
+    primed, retryTimer, deliveryTimer = false, nil, nil
 end
 
 local function onAura(info, inCombat)
