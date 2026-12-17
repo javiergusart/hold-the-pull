@@ -1658,19 +1658,22 @@ test("a blocked Hold gets one private notice only if the break ends before it go
     end
 end)
 
-test("a waiting Hold lost during reload reports the block only if the meal ended", function()
-    for _, eating in ipairs({ false, true }) do
+test("a blocked Hold reports once unless the same meal can announce after reload", function()
+    for _, outcome in ipairs({ "same", "ended", "combat", "replacement" }) do
         local w = party()
         w.locked = true
         w:buffs(w:drink(81, 30))
         w:event("PLAYER_LOGOUT")
         w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
             world.reloading, world.zone = true, w.zone
-            if eating then world.auras = { world:drink(81, 30) } end
+            world.combat = outcome == "combat"
+            if outcome ~= "ended" then
+                world.auras = { world:drink(outcome == "replacement" and 82 or 81, 30) }
+            end
         end)
         fullUpdate(w)
-        expect(w.chat, eating and hold or nil)
-        expect(w.printed, not eating and blockedNotice("Hold the pull message") or nil)
+        expect(w.chat, not w.combat and outcome ~= "ended" and hold or nil)
+        expect(w.printed, outcome ~= "same" and blockedNotice("Hold the pull message") or nil)
     end
 end)
 
