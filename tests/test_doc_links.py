@@ -17,9 +17,11 @@ class DocumentationLinks(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
         self.assertIn(f"# Hold the Pull {version}\n", readme)
+        notes = changelog.split("\n## v", 2)[1].split("\n- ", 1)[1].strip()
+        notes = re.sub(r"^### (.+)$", r"**\1**", notes, flags=re.M)
         for guide in (readme, draft):
-            self.assertIn(f"## What's new\n\nVersion {version} ", guide)
-            self.assertIn(changelog.split("\n- ", 1)[1].splitlines()[0], guide)
+            published = guide.split("## What's new\n\n", 1)[1].split("\nSee the [changelog]", 1)[0].strip()
+            self.assertEqual(published, f"Version {version} · {notes}")
         self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
 
     def test_break_instructions_match_in_both_guides(self):

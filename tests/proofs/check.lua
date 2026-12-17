@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 537, S2 = 5576, S3 = 180,
+    S1 = 1075, S2 = 5576, S3 = 180,
     E1 = 330,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -90,11 +90,25 @@ prove("S1 saved settings shape and defaults", function(check)
             check(db[key] == expected and db.food == nil and db.foodCounts == nil, key)
         end
     end
+    local legacy = { absent, false, true }
+    local current = { {}, { false }, { true }, { true, "own" }, { true, "group" } }
+    cases({ legacy, legacy, legacy, current }, function(sound, own, group, saved)
+        local db = { sound = value(sound), ownBannerSound = value(own), otherBannerSound = value(group),
+            holdSound = saved[1], mutedHoldSource = saved[2] }
+        api.HoldThePullDB = db
+        if saved[1] ~= nil then
+            own, group = saved[1] and saved[2] ~= "own", saved[1] and saved[2] ~= "group"
+        elseif sound ~= absent then
+            own, group = sound, sound
+        end
+        for _ = 1, 2 do
+            settings.load()
+            check(db.sound == nil and db.ownBannerSound == nil and db.otherBannerSound == nil, "retired sounds")
+            check(settings.bannerSound("Hold", true) == (own ~= false)
+                and settings.bannerSound("Hold", false) == (group ~= false), "Hold sound precedence across loads")
+        end
+    end)
     for _, sound in ipairs(booleans) do
-        api.HoldThePullDB = { sound = sound }
-        settings.load()
-        local db = api.HoldThePullDB
-        check(db.sound == nil and db.holdSound == sound, "Hold sound inherits the old preference")
         api.HoldThePullDB = { ownBannerSound = sound, otherBannerSound = not sound }
         settings.load()
         local loaded = client.new(client.copySave(api.HoldThePullDB))
