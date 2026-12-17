@@ -90,8 +90,9 @@ local changes = {
             .. " follows new ranks as you learn them. Pick a specific rank to keep checking it.",
         "Your characters share that choice. If you see Previous spell unavailable, learn the missing"
             .. " spell or rank, choose another or select Any Spell to get alerts again.",
-        "After an alert, you won't send another until you drink or start a new fight. You won't send"
-            .. " alerts while dead or a ghost." },
+        "Reloading your interface won't repeat a mana alert. You can send another after you drink,"
+            .. " start a new fight, reset your settings or log in again. You won't send one while dead"
+            .. " or a ghost." },
     { "Ordinary fights and boss fights",
         "In ordinary fights, group chat and shared banners go out right away. During dungeon and raid"
             .. " boss fights, WoW Forever can block them. Your own banners still appear"

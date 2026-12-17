@@ -45,7 +45,7 @@ On the **Breaks** page, **Mana Check Spell** applies to chat and banners. You ca
 - **Highest Rank** follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Your spell choice is shared by all your characters. **Previous spell unavailable** means this character can't use the saved spell or rank. Learn it, pick another spell or choose **Any Spell** to get alerts.
 
-After a mana alert, you won't send another until you drink or start a new fight. You won't send one while dead or a ghost.
+Reloading your interface won't repeat a mana alert. You can send another after you drink, start a new fight, reset your settings or log in again. You won't send one while dead or a ghost.
 
 ## Chat and banners
 
@@ -358,7 +358,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - On a class that uses mana, Mana Check Spell replaces Key Heal. It works for both chat and banners, even with chat off. The default, Any Spell, uses the game's 'Not enough mana' message.
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Your characters share that choice. If you see Previous spell unavailable, learn the missing spell or rank, choose another or select Any Spell to get alerts again.
-- After an alert, you won't send another until you drink or start a new fight. You won't send alerts while dead or a ghost.
+- Reloading your interface won't repeat a mana alert. You can send another after you drink, start a new fight, reset your settings or log in again. You won't send one while dead or a ghost.
 
 **Ordinary fights and boss fights**
 
