@@ -1737,7 +1737,9 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             fullUpdate(w)
             w:advance(3)
             expect(w.chat, hold)
-            expect(w.markers, start, gate ~= "lockdown" and "PARTY I1:" .. id or nil)
+            local shared = gate == "Interrupted toggle" or gate == "chat toggle"
+                or gate == "missing send" or gate == "throwing send"
+            expect(w.markers, start, shared and "PARTY I1:" .. id or nil)
             client.assert(w.blockedCalls == 0)
         end
     end)
@@ -2080,11 +2082,11 @@ for _, chatLocked in ipairs({ false, true }) do
     end)
 end
 
-test("older latched Interrupted saves send only the peer banner", function()
+test("older latched Interrupted saves never replay after reload", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(81, 30))
-    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
     local saved = client.copySave(w.api.HoldThePullDB)
     saved.resumeBreak.interrupted = true
     for _, legacyChatSent in ipairs({ false, true }) do
@@ -2096,7 +2098,8 @@ test("older latched Interrupted saves send only the peer banner", function()
             client.setCombat(reloaded, false)
             fullUpdate(reloaded)
             expect(reloaded.chat)
-            expect(reloaded.markers, "PARTY I1:" .. id)
+            expect(reloaded.markers)
+            expect(reloaded.warnings)
         end
     end
 end)

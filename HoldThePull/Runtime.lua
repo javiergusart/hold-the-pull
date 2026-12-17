@@ -133,6 +133,11 @@ end
 local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     local delivery = owner.delivery
     if not delivery then return end
+    if delivery.interrupted then
+        -- Only combat entry supplies a chat choice, including false for banners alone.
+        owner.delivery = nil
+        if interruptChat == nil then return end
+    end
     if not finishEnabled(delivery, interruptChat) then
         owner.delivery = nil
         return
@@ -1063,6 +1068,8 @@ local function observe(event, update)
                     or channels.senderHome(channel) == home)
                     and not (state and state.delivery and state.delivery.holdFrame) then
                     finishDelivery(pending, channel, zoneEnabled, pendingChat)
+                elseif delivery.interrupted then
+                    pending.delivery = nil
                 end
             else
                 pending.delivery = nil

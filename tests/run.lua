@@ -3701,7 +3701,7 @@ test("rejoining the same party respects the Done settings when the meal ended", 
     end
 end)
 
-test("rejoining the same party respects banners at the moment of interruption", function()
+test("rejoining the same party never replays an interruption", function()
     for _, enabled in ipairs({ true, false }) do
         local w = new()
         w:event("GROUP_JOINED", 1, "A")
@@ -3721,8 +3721,8 @@ test("rejoining the same party respects banners at the moment of interruption", 
         w:event("GROUP_JOINED", 1, "A")
         w:event("GROUP_ROSTER_UPDATE")
         expect(w.chat, "PARTY " .. hold)
-        expect(w.markers, "PARTY D3:" .. id .. ":0", enabled and "PARTY I1:" .. id or nil)
-        expect(w.warnings, ownBanner, enabled and miraInterrupted or nil)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
     end
 end)
 
