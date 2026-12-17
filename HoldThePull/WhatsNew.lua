@@ -46,7 +46,9 @@ local changes = {
         "After a mana alert, you won't send another until you drink or start a new fight.",
         "When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack"
             .. " mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about"
-            .. " 30% mana. Dying or leaving the group cancels the alert." },
+            .. " 30% mana. Dying or leaving the group cancels the alert.",
+        "If Forever blocks a group announcement and it never goes out, you get one private chat notice naming it."
+            .. " There's no notice if the chat line or shared banner goes out, even later." },
     { "Improved",
         "Show What's New, Show Minimap Button and Show in Addon Compartment now share the main HoldThePull page."
             .. " Between fights, click Reset HoldThePull to Default Settings for a full reset.",

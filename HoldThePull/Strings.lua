@@ -78,7 +78,9 @@ enUS.sections = {
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
             "Send break and mana messages in group chat. Everyone in your party or raid can read them,"
-                .. " even without HoldThePull. Banners have their own settings." },
+                .. " even without HoldThePull. Banners have their own settings."
+                .. " You get one private chat notice if Forever blocks an announcement and it never goes out"
+                .. " in chat or as a shared banner." },
         { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
         { "raids", true, "Raids", "Send break and mana messages in raid instances." },
         { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
@@ -127,7 +129,9 @@ enUS.sections = {
                 .. " dungeon or raid boss fight, you may have to wait until the boss dies. Blocked Done and"
                 .. " Interrupted banners are skipped. Hold the pull goes out only if you're still on break."
                 .. " Out of mana goes out only if you still lack mana for your chosen spell."
-                .. " With Any Spell, it goes out only if you're still under about 30% mana." },
+                .. " With Any Spell, it goes out only if you're still under about 30% mana."
+                .. " You get one private chat notice if Forever blocks an announcement and it never goes out"
+                .. " in chat or as a shared banner." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },

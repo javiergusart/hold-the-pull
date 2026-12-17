@@ -73,6 +73,10 @@ In ordinary fights, group chat messages and shared banners go out right away. Yo
 - The addon skips blocked **Interrupted** chat messages and shared banners.
 - **Out of mana** goes to the same group only if you still need mana. When chat reopens, the addon checks whether you still lack mana for your chosen spell. With **Any Spell**, it sends the alert only if you're still under about 30% mana. If it can't find a suitable spell to check, it skips the alert. Dying or leaving the group cancels the alert.
 
+If Forever blocks **Hold the pull**, **Done**, **Interrupted** or **Out of mana** and it never goes out, you get one chat notice. Only you see it. There's no notice if the chat line or shared banner goes out, even later.
+
+`HoldThePull: Your Out of mana warning was blocked and didn't go out.`
+
 ## Make the chat lines yours
 
 On the **Breaks** page, turn on an announcement to edit the chat line below it. Eating and drinking share one line. Your edits don't change banners.
@@ -136,7 +140,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | HoldThePull | **Show in Addon Compartment** | On | List HoldThePull in the numbered menu beside the minimap. Reload the game interface to hide it after turning this off. |
 | HoldThePull | **Reset HoldThePull to Default Settings** | Button | Outside combat, restore all defaults, including chat lines and your spell choice. This resumes the addon and keeps your minimap button in place. |
-| Breaks | **Enable Breaks** | On | Send break and mana messages in group chat. Everyone in your party or raid can read them, even without HoldThePull. Banners have their own settings. |
+| Breaks | **Enable Breaks** | On | Send break and mana messages in group chat. Everyone in your party or raid can read them, even without HoldThePull. Banners have their own settings. You get one private chat notice if Forever blocks an announcement and it never goes out in chat or as a shared banner. |
 | Breaks / Works In | **Dungeons** | On | Send break and mana messages in dungeons. |
 | Breaks / Works In | **Raids** | On | Send break and mana messages in raid instances. |
 | Breaks / Works In | **Open World** | On | Send break and mana messages outside instances. |
@@ -313,6 +317,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
 - After a mana alert, you won't send another until you drink or start a new fight.
 - When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana. Dying or leaving the group cancels the alert.
+- If Forever blocks a group announcement and it never goes out, you get one private chat notice naming it. There's no notice if the chat line or shared banner goes out, even later.
 
 **Improved**
 
