@@ -58,9 +58,9 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 
 Find the event on the left and check the boxes you want in its row. The first three boxes in each row start checked. If you turned off **Send Banner to Group** or **Show Banners From Others** in 1.2.2, those boxes stay unchecked until you pick a banner in that column.
 
-- **Show to me** displays your own banners right away, even in combat or with sharing off. Your **Hold the pull** banner disappears when you finish your break or a fight cuts it short.
+- **Show to me** displays your own banners right away, even in combat or with sharing off. Your **Hold the pull** banner disappears when you finish your break or a fight cuts it short. Leaving the group or dying clears it too. Pausing clears it if the addon hasn't sent it to your group yet.
 - **Send to group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
-- **Show from group** displays banners other players share with you.
+- **Show from group** displays banners other players share with you. When someone's **Done** arrives, their **Hold the pull** banner disappears.
 - **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
 
 Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. During a fight, you'll see a reminder to try again afterward.
@@ -157,7 +157,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Works In | **Dungeons** | On | Use banners in dungeons. |
 | Banners / Works In | **Raids** | On | Use banners in raid instances. |
 | Banners / Works In | **Open World** | On | Use banners outside instances. |
-| Banners / Show to me | **Hold the pull** | On | See a banner when you start eating or drinking. It disappears when you finish or a fight cuts your break short. |
+| Banners / Show to me | **Hold the pull** | On | See a banner when you start eating or drinking. It disappears when you finish or a fight cuts your break short. Leaving the group or dying clears it too. Pausing clears it if the addon hasn't sent it to your group yet. |
 | Banners / Show to me | **Done** | On | See a banner when your meal ends or you move away. |
 | Banners / Show to me | **Interrupted** | On | See a banner when combat interrupts your break. |
 | Banners / Show to me | **Out of mana** | On | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
@@ -165,7 +165,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Send to group | **Done** | On | Share a banner when your meal ends or you move away. Skip it if sharing is blocked. |
 | Banners / Send to group | **Interrupted** | On | Share a banner when combat interrupts your break. |
 | Banners / Send to group | **Out of mana** | On | Share a banner when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
-| Banners / Show from group | **Hold the pull** | On | See when a group member starts eating or drinking. |
+| Banners / Show from group | **Hold the pull** | On | See when a group member starts eating or drinking. Their banner disappears when their Done arrives. |
 | Banners / Show from group | **Done** | On | See when a group member finishes a break or moves away. |
 | Banners / Show from group | **Interrupted** | On | See when combat interrupts a group member's break. |
 | Banners / Show from group | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
@@ -308,7 +308,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - The first three boxes in each row start checked. If you turned off Send Banner to Group or Show Banners From Others, that column stays off until you pick a banner.
 - The Sound column replaces Play Sound With Banner. Check the events you want to hear. Each choice covers your banners and your group's. Only 'Hold the pull' starts with sound on. Your old mute carries over.
 - Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with names.
-- Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you finish your break or a fight cuts it short. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
+- Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you finish your break or a fight cuts it short. Leaving the group or dying clears it too. Pausing clears it if the addon hasn't sent it to your group yet. Done now names the player who finished and clears their Hold the pull banner. You can see Done alongside their chat line and share it without sharing Hold the pull.
 - When a fight cuts a break short, Interrupted now tells you whose break ended. Before, the start banner just disappeared.
 - If a spell fails for lack of mana, the new Out of mana banner shows who needs a drink, even during a fight. The banner starts on. Its chat line starts off and says 'Out of mana, need a drink.'
 - On a class that uses mana, turn on Announce When Out of Mana under Breaks to edit the new Out of Mana Chat Line. You can pick a Mana Check Spell for banners even with chat off.

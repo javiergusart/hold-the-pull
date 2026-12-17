@@ -30,8 +30,10 @@ local changes = {
         "Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with"
             .. " names.",
         "Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you"
-            .. " finish your break or a fight cuts it short. Done now names the player who finished. You can see Done"
-            .. " alongside their chat line and share it without sharing Hold the pull.",
+            .. " finish your break or a fight cuts it short. Leaving the group or dying clears it too. Pausing clears"
+            .. " it if the addon hasn't sent it to your group yet. Done now names the player who finished and clears"
+            .. " their Hold the pull banner. You can see Done alongside their chat line and share it without sharing"
+            .. " Hold the pull.",
         "When a fight cuts a break short, Interrupted now tells you whose break ended. Before, the start banner"
             .. " just disappeared.",
         "If a spell fails for lack of mana, the new Out of mana banner shows who needs a drink, even during a"

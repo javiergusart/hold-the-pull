@@ -118,7 +118,8 @@ enUS.sections = {
             "In a group, see your own banners right away, even in combat or with sharing off." },
         { "ownHold", true, "Hold the pull",
             "See a banner when you start eating or drinking. It disappears when you finish or a fight cuts"
-                .. " your break short." },
+                .. " your break short. Leaving the group or dying clears it too. Pausing clears it if the addon"
+                .. " hasn't sent it to your group yet." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of mana",
@@ -141,7 +142,8 @@ enUS.sections = {
                 .. " Your saved Mana Check Spell applies even with chat off." },
         { "showBanners", true, "Show from group",
             "See the banners other players in your group share with HoldThePull." },
-        { "groupHold", true, "Hold the pull", "See when a group member starts eating or drinking." },
+        { "groupHold", true, "Hold the pull",
+            "See when a group member starts eating or drinking. Their banner disappears when their Done arrives." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
         { "groupMana", true, "Out of mana", "See when a group member lacks the mana to cast a spell." },
