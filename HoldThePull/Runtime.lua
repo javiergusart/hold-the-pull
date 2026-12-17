@@ -1262,9 +1262,9 @@ local function observe(event, update)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if prior then
-        -- The new route can announce again while the same meal is still active.
-        state.ownHolds, state.ownMeal = prior.ownHolds, prior.ownMeal
+    if prior and prior.ownHolds then
+        -- Only the group announcement needs the new route.
+        state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
         pendingOwnHold = nil
     end
     if previousWatcher then state.blockedHold = previousWatcher.blockedHold end
@@ -1329,10 +1329,7 @@ announce = function(candidate, channel, zone, now)
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
         local handle
         candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
-        if handle then
-            candidate.ownHolds = candidate.ownHolds or {}
-            candidate.ownHolds[#candidate.ownHolds + 1] = handle
-        end
+        if candidate.ownShown then candidate.ownHolds = { handle } end
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
     if delivery and (not delivery.bannerOnly or delivery.marker) then
