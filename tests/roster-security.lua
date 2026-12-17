@@ -1163,6 +1163,37 @@ test("a waiting Hold clears when the break ends during or after a raid conversio
     end
 end)
 
+test("a new meal replaces the personal Hold during raid conversion", function()
+    local w = new(copySave(personalHold))
+    local frame = nativeWarnings(w)
+    w:buffs(w:drink())
+    w:nextFrame()
+    local original = frame.slots[1]
+    assert(not original.hidden)
+    w.group = "RAID"
+    w.auras = { w:food() }
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(original.hidden, "the previous meal's personal Hold is still visible")
+    local replacement = frame.slots[2]
+    assert(not replacement.hidden)
+    w:buffs()
+    assert(replacement.hidden, "the replacement Hold is still visible after the meal")
+end)
+
+test("a personal Hold clears after a return to party before the first raid roster update", function()
+    local w = new(copySave(personalHold))
+    local frame = nativeWarnings(w)
+    w.group = "RAID"
+    w:buffs(w:drink())
+    w:nextFrame()
+    local original = frame.slots[1]
+    w.group = "PARTY"
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not original.hidden)
+    w:buffs()
+    assert(original.hidden, "the personal Hold is still visible after drinking ends")
+end)
+
 test("a replacement meal clears only the previous local Hold", function()
     local w = new(copySave(personalHold))
     local frame = nativeWarnings(w)
@@ -1340,4 +1371,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 105)
+report("Roster security scenarios", 107)
