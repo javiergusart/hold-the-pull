@@ -97,7 +97,7 @@ enUS.sections = {
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
                 .. " If chat is blocked, send it when chat reopens only if you still lack mana for your chosen spell."
-                .. ' With Any Spell, wait for a new "Not enough mana" message.'
+                .. " With Any Spell, send it only if you're still under about 30% mana."
                 .. " Out of mana banners work even with this off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
@@ -125,7 +125,7 @@ enUS.sections = {
                 .. " dungeon or raid boss fight, you may have to wait until the boss dies. Blocked Done and"
                 .. " Interrupted banners are skipped. Hold the pull goes out only if you're still on break."
                 .. " Out of mana goes out only if you still lack mana for your chosen spell."
-                .. " Any Spell needs a new mana error." },
+                .. " With Any Spell, it goes out only if you're still under about 30% mana." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },

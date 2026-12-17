@@ -151,6 +151,7 @@ local function sendMana(pending)
         if channel ~= pending.channel or spell ~= pending.spell or manaAudience(channel) ~= pending.audience then
             return
         end
+        if spell == true and not addon.spellBook.lowMana() then return end
         text = text and pending.text
         if route ~= pending.route or (route and manaAudience(route) ~= pending.bannerAudience) then route = nil end
     end
@@ -177,25 +178,18 @@ local function sendMana(pending)
     end
 end
 
-local function retryMana()
-    local pending = pendingMana
-    pendingMana = nil
-    sendMana(pending)
-end
-
 local function manaPress()
-    if pendingMana then
-        -- Any Spell has no spell ID to recheck. Only a fresh mana error confirms the shortage.
-        if pendingMana.spell == true and restrictionAllows("InChatMessagingLockdown") then retryMana() end
-    elseif not manaSent then
-        sendMana()
-    end
+    if not pendingMana and not manaSent then sendMana() end
 end
 
 local function chatChanged()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     sendBlocked = nil
-    if pendingMana and pendingMana.spell ~= true then retryMana() end
+    if pendingMana then
+        local pending = pendingMana
+        pendingMana = nil
+        sendMana(pending)
+    end
 end
 
 local function holdOutputs(channel, markerAttempted, zone)

@@ -55,7 +55,7 @@ In ordinary fights, group chat messages and shared banners go out right away. Yo
 
 - When chat reopens, the addon retries **Hold the pull** only if you're still on break. It skips any **Done** message or shared **Done** banner it couldn't send when the break ended.
 - The addon skips blocked **Interrupted** chat messages and shared banners.
-- **Out of mana** goes to the same group only if you still need mana. When chat reopens, the addon checks whether you still lack mana for your chosen spell. With **Any Spell**, it waits for a new “Not enough mana” message. Dying or leaving the group cancels the alert.
+- **Out of mana** goes to the same group only if you still need mana. When chat reopens, the addon checks whether you still lack mana for your chosen spell. With **Any Spell**, it sends the alert only if you're still under about 30% mana. If it can't find a suitable spell to check, it skips the alert. Dying or leaving the group cancels the alert.
 
 ## Make the chat lines yours
 
@@ -131,7 +131,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Combat.** In ordinary fights, chat messages and shared banners go out right away. You see your own banners right away, even when the game blocks sending.
 - **Dungeon and raid bosses.** Forever blocked automatic party messages in seven 5-player dungeon boss fights. The addon skips blocked Done and Interrupted chat messages and shared banners. Raid boss fights haven't been tested.
 - **Mana.** The game reports "Not enough mana" even in a fight. It hides your current mana and health, so the addon can't tell when either bar fills.
-- **When chat reopens.** The addon retries Hold the pull only if you're still eating or drinking. It sends Out of mana only if you still lack mana for your chosen spell. With Any Spell, it waits for a new “Not enough mana” message.
+- **When chat reopens.** The addon retries Hold the pull only if you're still eating or drinking. It sends Out of mana only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana.
 - **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. After a fight it checks the buffs you still have.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
@@ -160,7 +160,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking just that one.
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
 - After a mana alert, you won't send another until you drink or start a new fight.
-- When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack mana for your chosen spell. With Any Spell, the addon waits for a new 'Not enough mana' message. Dying or leaving the group cancels the alert.
+- When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana. Dying or leaving the group cancels the alert.
 
 **Improved**
 

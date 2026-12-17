@@ -45,8 +45,8 @@ local changes = {
             .. " another option to get mana alerts.",
         "After a mana alert, you won't send another until you drink or start a new fight.",
         "When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack"
-            .. " mana for your chosen spell. With Any Spell, the addon waits for a new 'Not enough mana' message."
-            .. " Dying or leaving the group cancels the alert." },
+            .. " mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about"
+            .. " 30% mana. Dying or leaving the group cancels the alert." },
     { "Improved",
         "Show What's New, Show Minimap Button and Show in Addon Compartment now share the main HoldThePull page."
             .. " Between fights, click Reset HoldThePull to Default Settings for a full reset.",

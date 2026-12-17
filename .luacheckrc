@@ -33,7 +33,8 @@ files["HoldThePull/Auras.lua"].read_globals = {
     "C_UnitAuras.GetAuraDuration",
 }
 files["HoldThePull/SpellBook.lua"].read_globals = {
-    "HoldThePullDB.heal", "C_SpellBook", "C_Spell.GetSpellPowerCost", "C_Timer.After",
+    "HoldThePullDB.heal", "C_SpellBook", "C_Spell.GetSpellPowerCost", "C_Spell.IsSpellUsable",
+    "UnitPowerMax", "C_Timer.After",
     "Enum.PowerType.Mana", "Enum.SpellBookSpellBank.Player", "Enum.SpellBookItemType.Spell",
 }
 files["HoldThePull/Power.lua"].read_globals = {

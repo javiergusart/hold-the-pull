@@ -2866,7 +2866,7 @@ for _, stillShort in ipairs({ true, false }) do
     end
 end
 
-test("Any Spell needs a fresh mana error after chat opens and shows the personal alert once", function()
+test("Any Spell skips a blocked group alert without a suitable spell and keeps the personal alert", function()
     local w = party({ announceOutOfMana = true, watchedSpell = "" })
     w.mana, w.locked = client.secret, true
     client.setCombat(w, true)
@@ -2877,10 +2877,6 @@ test("Any Spell needs a fresh mana error after chat opens and shows the personal
     fullUpdate(w)
     expect(w.chat)
     expect(w.markers)
-    manaError(w)
-    manaError(w)
-    expect(w.chat, outOfMana)
-    client.assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
     expect(w.warnings, "Mira is out of mana.")
     client.assert(w.blockedCalls == 0)
 end)

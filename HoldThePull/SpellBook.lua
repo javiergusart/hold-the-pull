@@ -5,13 +5,13 @@ local watchedName, watchedID, sortedChoices
 local deferred, retryPending
 local loginRetries = 3
 
-local function costsMana(id)
+local function manaCost(id)
     local costs = C_Spell.GetSpellPowerCost(id)
     if isSecret(costs) or type(costs) ~= "table" then return false end
     for _, entry in ipairs(costs) do
         if not isSecret(entry) and not isSecret(entry.type) and entry.type == Enum.PowerType.Mana
             and not isSecret(entry.cost) and type(entry.cost) == "number" and entry.cost > 0 then
-            return true
+            return entry.cost
         end
     end
     return false
@@ -37,10 +37,10 @@ local function readBook(legacyID)
                     if item.spellID == legacyID then legacyName = item.name end
                     if not found[item.spellID] then
                         checkedCosts = true
-                        local ok, mana = pcall(costsMana, item.spellID)
+                        local ok, mana = pcall(manaCost, item.spellID)
                         if ok and mana then
                             found[item.spellID] = {
-                                name = item.name, rank = rankText(item), slot = slot,
+                                name = item.name, rank = rankText(item), slot = slot, cost = mana,
                                 highest = book.IsSpellBookItemLowRank(slot, bank) == false,
                             }
                         end
@@ -101,6 +101,23 @@ local function resolve(choice)
     end
 end
 
+local function lowMana()
+    local maximum = UnitPowerMax("player", Enum.PowerType.Mana)
+    if not addon.isPositiveInteger(maximum) then return false end
+    local best, low
+    for id, spell in pairs(spells) do
+        local distance = math.abs(spell.cost - maximum * 0.30)
+        -- Full Mana Forever uses 10% to 36% when looking for a spell near 30%.
+        if spell.cost >= maximum * 0.10 and spell.cost <= maximum * 0.36 and (not best or distance < best) then
+            local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, id)
+            if ok and not isSecret(usable) and not isSecret(insufficient) and (usable or insufficient) then
+                best, low = distance, insufficient
+            end
+        end
+    end
+    return low == true
+end
+
 local function choices()
     if sortedChoices then return sortedChoices end
     local result = {}
@@ -128,5 +145,6 @@ addon.spellBook = {
     afterCombat = function() if deferred then scan() end end,
     textUpdated = textUpdated,
     choices = choices,
+    lowMana = lowMana,
     id = resolve,
 }

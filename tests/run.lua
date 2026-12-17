@@ -2156,20 +2156,35 @@ test("out of mana waits for the boss fight to end and posts once if still short"
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
-test("Any Spell posts once on a fresh mana error after Chat opens during a fight", function()
-    local w = manaWorld({ announceOutOfMana = true })
-    setCombat(w, true)
-    setChatRestriction(w, 2)
-    w:manaError(affordable)
-    expect(w.chat)
-    setChatRestriction(w, 0)
-    expect(w.chat)
-    w:manaError(affordable)
-    expect(w.chat, "PARTY " .. outOfMana)
-    setCombat(w, false)
-    expect(w.chat, "PARTY " .. outOfMana)
-    w:manaError(affordable)
-    expect(w.chat, "PARTY " .. outOfMana)
+test("Any Spell rechecks the rank closest to 30% when chat opens without another cast", function()
+    local book = {
+        { spellID = 2050, name = "Lesser Heal", cost = 40, lowRank = true },
+        { spellID = 2052, name = "Lesser Heal", cost = 58, lowRank = true },
+        { spellID = 2053, name = "Lesser Heal", cost = 70 },
+    }
+    for _, mana in ipairs({ 55, 60 }) do
+        local w = manaWorld({ announceOutOfMana = true }, book)
+        w.mana, w.manaMax = secret, 200
+        setCombat(w, true)
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings, "Mira is out of mana.")
+        w.api.C_Spell.IsSpellUsable = function(id)
+            for _, spell in ipairs(book) do
+                if id == spell.spellID then return mana >= spell.cost, mana < spell.cost end
+            end
+        end
+        setChatRestriction(w, 0)
+        expect(w.chat, mana == 55 and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (mana == 55 and 1 or 0))
+        if mana == 55 then assert(w.markers[1]:match("^PARTY M1:%x+$")) end
+        setCombat(w, false)
+        expect(w.chat, mana == 55 and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (mana == 55 and 1 or 0))
+        expect(w.warnings, "Mira is out of mana.")
+    end
 end)
 
 test("blocked mana sharing rechecks the picked spell without repeating chat or the local banner", function()
@@ -2191,7 +2206,7 @@ test("out of mana drops a held alert when the player dies before chat opens", fu
         local w = manaWorld({ announceOutOfMana = true })
         setCombat(w, true)
         w.locked = true
-        w:manaError(affordable)
+        w:manaError(insufficientMana)
         expect(w.chat)
         w.dead = true
         w:event("PLAYER_DEAD")
