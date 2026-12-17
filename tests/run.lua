@@ -4422,7 +4422,10 @@ local function markedParty()
             return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
                 CreateTexture = function(layer)
                     return { parent = layer, SetSize = noop, SetTexture = setTexture, Show = show, Hide = hide,
-                        SetPoint = function(self, _, member) member.picture = self end }
+                        SetPoint = function(self, point, roleIcon, ...)
+                            roleIcon.picture = self
+                            self.anchor = { point, ... }
+                        end }
                 end }
         end
         assert(kind == "Button" and template == "SecureActionButtonTemplate")
@@ -4552,11 +4555,15 @@ end)
 
 test("party marks show a healer who joins during combat", function()
     local w = markedParty()
+    local slot = w.api.CompactPartyFrame.memberUnitFrames[4]
+    local picture = slot.roleIcon.picture
+    assert(not slot:IsVisible() and picture and not picture.shown)
+    expect(picture.anchor, "TOP", "BOTTOM", 0, -2)
     setCombat(w, true)
     assert(not w:marker(4))
     w.roster.party3, w.roles.party3 = { "Kai" }, "HEALER"
     w.api.CompactPartyFrame:RefreshMembers()
-    assert(w:marker(4) == 4)
+    assert(picture.shown and w:marker(4) == 4)
 end)
 
 test("party marks follow the new rows after a reshuffle during combat", function()
