@@ -2,11 +2,16 @@ local function setEnabled(control, enabled)
     control.enabled = enabled
 end
 
+local function noop() end
+
 local function install(env, world)
     world.registeredCategories, world.openedCategories = {}, {}
     local markers = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
     for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
+    env.StaticPopupDialogs, env.CANCEL = {}, "Cancel"
+    -- Existing reset scenarios choose Reset in the confirmation dialog.
+    env.StaticPopup_Show = function(name) env.StaticPopupDialogs[name].OnAccept() end
     env.SettingsControlMixin = {
         OnLoad = function() end,
         Init = function(self, initializer)
@@ -27,6 +32,7 @@ local function install(env, world)
     local function makeSetting(variable, key, label, default, get, set)
         local setting = { label = label, default = default, GetValue = get, controls = {} }
         function setting.GetVariable() return variable end
+        function setting.GetName() return label end
         function setting:SetValue(value)
             assert(type(value) == type(self.default))
             if value ~= self:GetValue() then set(value) end
@@ -43,6 +49,9 @@ local function install(env, world)
     end
 
     local function makeInitializer(row)
+        row.AddSearchTags = noop
+        function row:GetName() return self.label or self.name end
+        function row:GetTooltip() return self.tooltip end
         function row:AddModifyPredicate(predicate)
             local previous = self.predicate
             self.predicate = function() return (not previous or previous()) and predicate() end
@@ -55,25 +64,51 @@ local function install(env, world)
         return row
     end
 
-    local function addControl(setting, kind, tooltip, choices)
-        local option = world.option
-        local row = makeInitializer({
+    local function control(setting, kind, tooltip, choices)
+        return makeInitializer({
             setting = setting, label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
         })
-        option.rows[#option.rows + 1] = row
-        return row
+    end
+
+    local function page(name)
+        local rows, layout = world.option.rows, {}
+        rows[#rows + 1] = { kind = "header", name = name }
+        function layout:EnumerateInitializers() return ipairs(self) end
+        function layout:AddInitializer(row)
+            self[#self + 1] = row
+            if not row.populate then
+                rows[#rows + 1] = row
+                return
+            end
+            -- Record the controls the group places on the page without drawing frames.
+            local group
+            row.populate({
+                addLabel = function(text, _, _, _, tooltip)
+                    if tooltip or text == row.data.name then
+                        group = text
+                        rows[#rows + 1] = { kind = "header", name = text, group = group, tooltip = tooltip }
+                    end
+                end,
+                addBox = function(box)
+                    box.group = group
+                    rows[#rows + 1] = box
+                end,
+            }, { CreateTexture = function() return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop } end })
+        end
+        return { name = name, layout = layout }, layout
     end
 
     env.Settings = {
         VarType = { Boolean = "boolean", String = "string" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, id = 41 }
-            category = { name = name, GetID = function() return world.option.id end }
-            local layout = { AddInitializer = function(_, initializer)
-                local rows = world.option.rows
-                rows[#rows + 1] = initializer
-            end }
-            return category, layout
+            category = page(name)
+            function category.GetID() return world.option.id end
+            return category, category.layout
+        end,
+        RegisterVerticalLayoutSubcategory = function(parent, name)
+            assert(parent == category)
+            return page(name)
         end,
         RegisterAddOnSetting = function(_, variable, key, db, varType, label, default)
             assert(type(default) == varType)
@@ -86,11 +121,13 @@ local function install(env, world)
             assert(keys[variable] and varType == type(default))
             return makeSetting(variable, keys[variable], label, default, get, set)
         end,
-        CreateCheckbox = function(_, setting, tooltip)
-            return addControl(setting, "checkbox", tooltip)
+        CreateCheckboxInitializer = function(setting, _, tooltip)
+            return control(setting, "checkbox", tooltip)
         end,
-        CreateDropdown = function(_, setting, options, tooltip)
-            return addControl(setting, "dropdown", tooltip, options)
+        CreateDropdown = function(parent, setting, options, tooltip)
+            local row = control(setting, "dropdown", tooltip, options)
+            parent.layout:AddInitializer(row)
+            return row
         end,
         CreateControlTextContainer = function()
             local entries = {}
@@ -102,8 +139,8 @@ local function install(env, world)
         CreateSettingInitializerData = function(setting, _, tooltip)
             return { name = setting.label, setting = setting, tooltip = tooltip }
         end,
-        CreateSettingInitializer = function(template, data)
-            return makeInitializer({ template = template, data = data, AddSearchTags = function() end })
+        CreateElementInitializer = function(template, data)
+            return makeInitializer({ template = template, data = data })
         end,
         -- luacheck: push ignore 631
         -- https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L134-L138
@@ -116,11 +153,9 @@ local function install(env, world)
             world.openedCategories[#world.openedCategories + 1] = categoryID
         end,
     }
+    env.Settings.CreateSettingInitializer = env.Settings.CreateElementInitializer
     env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
         return makeInitializer({ name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip })
-    end
-    env.CreateSettingsListSectionHeaderInitializer = function(name)
-        return makeInitializer({ kind = "header", name = name })
     end
 end
 
@@ -137,12 +172,11 @@ end
 
 local function createMessageRow(env, initializer)
     assert(initializer.template == "SettingsListElementTemplate" and initializer:GetExtent() > 0)
-    local row = {}
-    local function noop() end
+    local row = { Text = { SetFontObject = noop, SetPoint = noop }, Tooltip = { SetPoint = noop } }
     local function setScript(self, name, handler) self[name] = handler end
     local editor = {
         SetEnabled = setEnabled,
-        SetPoint = noop, SetHeight = noop, SetAutoFocus = noop,
+        SetPoint = noop, SetSize = noop, SetAutoFocus = noop, SetJustifyH = noop, Left = { SetPoint = noop },
         SetScript = setScript, HookScript = setScript,
         fontStrings = {},
         glyphWidth = 6,

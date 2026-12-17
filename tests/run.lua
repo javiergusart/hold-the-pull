@@ -35,16 +35,11 @@ end)
 
 test("the README lists the registered controls in order with their displayed defaults", function()
     local option = new().option
-    local expected, section, locations = {}, nil, nil
+    local expected, section = {}
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
-            label = label:match("^|cffFF9C85(.-)|r$") or label
-            if label == "Works In" then
-                locations = section .. " / Works In"
-            else
-                section = label == "" and "Reset" or label
-            end
+            if not row.group then section = label end
         else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
@@ -60,8 +55,8 @@ test("the README lists the registered controls in order with their displayed def
             else
                 shown = "`" .. default .. "`"
             end
-            expected[#expected + 1] = (locations or section) .. " | " .. label .. " | " .. assert(shown, label)
-            if label == "Open World" then locations = nil end
+            local group = row.group and section .. " / " .. row.group or section
+            expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
         end
     end
     local documented, inTable = {}, false
@@ -81,10 +76,11 @@ end)
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
-        "General",
+        "HoldThePull",
         { "showWhatsNew", "Show What's New", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        "|cffFF9C85Breaks|r",
+        { resetLabel, resetLabel },
+        "Breaks",
         { "breaksEnabled", "Enable Breaks", true },
         "Works In",
         { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
@@ -97,31 +93,30 @@ test("native settings are in their approved sections with their labels and defau
         { "announceOutOfMana", "Announce When Out of Mana", false },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         { "watchedSpell", "Mana Check Spell", "" },
-        "|cffFF9C85Banners|r",
+        "Banners",
         { "bannersEnabled", "Enable Banners", true },
         "Works In",
         { "bannerDungeons", "Dungeons", true }, { "bannerRaids", "Raids", true },
         { "bannerOpenWorld", "Open World", true },
-        { "showOwnBanner", "See my own banners", true },
+        "Show to me",
         { "ownHold", "Hold the pull", true }, { "ownDone", "Done", true },
         { "ownInterrupted", "Interrupted", true }, { "ownMana", "Out of mana", true },
-        { "sendBanner", "Share my banners with my group", true },
+        "Send to group",
         { "shareHold", "Hold the pull", true }, { "shareDone", "Done", true },
         { "shareInterrupted", "Interrupted", true }, { "shareMana", "Out of mana", true },
-        { "showBanners", "See my group's banners", true },
+        "Show from group",
         { "groupHold", "Hold the pull", true }, { "groupDone", "Done", true },
         { "groupInterrupted", "Interrupted", true }, { "groupMana", "Out of mana", true },
-        "Banner sounds",
+        "Sound",
         { "holdSound", "Hold the pull", true }, { "doneSound", "Done", false },
         { "interruptedSound", "Interrupted", false }, { "manaSound", "Out of mana", false },
         { "Preview Banner", "Preview Banner" },
-        "Extras",
-        "|cffFF9C85Thank Buffers|r",
+        "Thank Buffers",
         { "thankBuffers", "Enable Thank Buffers", false },
         "Works In",
         { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
         { "thankOpenWorld", "Open World", true },
-        "|cffFF9C85Tank & Healer Markers|r",
+        "Tank & Healer Markers",
         { "tankHealerMarks", "Enable Tank & Healer Markers", false },
         "Works In",
         { "markDungeons", "Dungeons", true }, { "markRaids", "Raids", true },
@@ -129,8 +124,6 @@ test("native settings are in their approved sections with their labels and defau
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
         { "keepMarkIcons", "Always Show Markers on Frames", false },
         { restoreLabel, "Show" },
-        "",
-        { resetLabel, resetLabel },
     }
     local option, controls = w.option, {}
     expect(w.registeredCategories, "HoldThePull")
@@ -150,7 +143,7 @@ test("native settings are in their approved sections with their labels and defau
         end
     end
     for key, setting in pairs(option.settings) do
-        local control = assert(controls[key], key)
+        local control = controls[key] or settings.findRow(option, setting.label)
         local tooltip = control.tooltip or control.data.tooltip
         if type(tooltip) == "function" then tooltip = tooltip() end
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
@@ -165,6 +158,8 @@ test("native settings are in their approved sections with their labels and defau
                 local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
                 assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
             end
+        elseif control.kind == "header" then
+            assert(setting.default == true and setting:GetValue() == true, key)
         elseif type(setting.default) == "string" then
             assert(control.template == "SettingsListElementTemplate")
         else
@@ -175,22 +170,17 @@ test("native settings are in their approved sections with their labels and defau
     assert(controls.thankBuffers.tooltip:find("thank players", 1, true))
     assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
 
-    local banners = { showOwnBanner = "own", sendBanner = "share", showBanners = "group" }
-    for _, toggle in ipairs({ "showOwnBanner", "sendBanner", "showBanners", "bannersEnabled" }) do
-        w:set(toggle, false)
-        local enabled = toggle ~= "bannersEnabled"
-        for parent, prefix in pairs(banners) do
-            assert(controls[parent].predicate() == enabled, parent)
+    for _, enabled in ipairs({ false, true }) do
+        w:set("bannersEnabled", enabled)
+        for _, prefix in ipairs({ "own", "share", "group" }) do
             for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
                 local child = controls[prefix .. kind]
-                assert(child.parent == controls[parent], prefix .. kind)
-                assert(child.predicate() == (enabled and parent ~= toggle), prefix .. kind)
+                assert(not child.parent and child.predicate() == enabled, prefix .. kind)
             end
         end
         for _, key in ipairs({ "holdSound", "doneSound", "interruptedSound", "manaSound" }) do
             assert(controls[key].predicate() == enabled, key)
         end
-        w:set(toggle, true)
     end
 
     controls.restoreMarks = settings.findRow(option, restoreLabel)
