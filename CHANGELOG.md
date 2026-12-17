@@ -10,8 +10,8 @@
 - On each feature page, check the places you want in the Works In row. Dungeons, Raids and Open World sit side by side. Breaks and Banners start on in all three places.
 - In a party or raid, you can use chat, banners or both. Everyone can read group chat. Only players with HoldThePull see banners.
 - The Banners page lists four events on the left. Read across each row to choose which banners you see for yourself, share with your group or see from others.
-- Use the switches above the first three columns to turn a whole column on or off. All three switches and their boxes start on.
-- In the Banner sounds column, turn sound on or off for each event. Only the 'Hold the pull' row starts with sound on. Your old mutes carry over.
+- In each row, the boxes under Show to me, Send to group and Show from group start checked.
+- Check the Sound box for each event you want to hear. Only the 'Hold the pull' row starts with sound on. Your old mutes carry over.
 - Hold the pull shows who starts eating or drinking. Done tells you who's ready. Interrupted means a fight cut the break short.
 - Out of mana shows whose spell failed for lack of mana. To post in chat too, turn on Announce When Out of Mana under Breaks. It starts off and uses the Breaks locations.
 - Any Spell listens for the game's 'Not enough mana' message. Choose a Mana Check Spell and rank to get alerts only when you also lack mana for that spell.

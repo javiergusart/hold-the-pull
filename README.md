@@ -56,13 +56,12 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 
 **Enable Banners** works only in a party or raid, even with group chat off. The **Banners** page has its own **Works In** row.
 
-Find the event on the left and read across its row. The first three columns each have a switch at the top. Use it to turn the whole column on or off. All three switches and the boxes beneath them start on.
+Find the event on the left and check the boxes you want in its row. The first three boxes in each row start checked.
 
-- **See my own banners** shows your alerts on your screen, even if you share nothing.
-- **Share my banners with my group** sends your alerts to other players with Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
-- **See my group's banners** shows alerts other players share with you.
-
-The last column, **Banner sounds**, has one box per event. Sound applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
+- **Show to me** displays your own banners, even if you share nothing.
+- **Send to group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
+- **Show from group** displays banners other players share with you.
+- **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
 
 Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** sound setting, even solo, paused or with banners off. The preview waits until combat ends.
 
@@ -153,25 +152,22 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Works In | **Dungeons** | On | Use banners in dungeons. |
 | Banners / Works In | **Raids** | On | Use banners in raid instances. |
 | Banners / Works In | **Open World** | On | Use banners outside instances. |
-| Banners | **See my own banners** | On | In a group, see your own banners right away, even in combat or with sharing off. |
-| Banners | **Hold the pull** | On | See a banner when you start eating or drinking. |
-| Banners | **Done** | On | See a banner when your meal ends or you move away. |
-| Banners | **Interrupted** | On | See a banner when combat interrupts your break. |
-| Banners | **Out of mana** | On | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
-| Banners | **Share my banners with my group** | On | Share banners with group members who use HoldThePull. Forever blocked automatic party messages in seven 5-player dungeon boss fights. Interrupted and Out of mana banners may arrive after the fight. Raid boss fights haven't been tested. |
-| Banners | **Hold the pull** | On | Share a banner when you start eating or drinking. |
-| Banners | **Done** | On | Share a banner when your meal ends or you move away. Skip it if sharing is blocked. |
-| Banners | **Interrupted** | On | Share a banner when combat interrupts your break. |
-| Banners | **Out of mana** | On | Share a banner when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
-| Banners | **See my group's banners** | On | See the banners other players in your group share with HoldThePull. |
-| Banners | **Hold the pull** | On | See when a group member starts eating or drinking. |
-| Banners | **Done** | On | See when a group member finishes a break or moves away. |
-| Banners | **Interrupted** | On | See when combat interrupts a group member's break. |
-| Banners | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
-| Banner sounds | **Hold the pull** | On | Play a sound for every HoldThePull banner you see, including the preview. |
-| Banner sounds | **Done** | Off | Play a sound whenever you see a Done banner. |
-| Banner sounds | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
-| Banner sounds | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
+| Banners / Show to me | **Hold the pull** | On | See a banner when you start eating or drinking. |
+| Banners / Show to me | **Done** | On | See a banner when your meal ends or you move away. |
+| Banners / Show to me | **Interrupted** | On | See a banner when combat interrupts your break. |
+| Banners / Show to me | **Out of mana** | On | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
+| Banners / Send to group | **Hold the pull** | On | Share a banner when you start eating or drinking. |
+| Banners / Send to group | **Done** | On | Share a banner when your meal ends or you move away. Skip it if sharing is blocked. |
+| Banners / Send to group | **Interrupted** | On | Share a banner when combat interrupts your break. |
+| Banners / Send to group | **Out of mana** | On | Share a banner when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
+| Banners / Show from group | **Hold the pull** | On | See when a group member starts eating or drinking. |
+| Banners / Show from group | **Done** | On | See when a group member finishes a break or moves away. |
+| Banners / Show from group | **Interrupted** | On | See when combat interrupts a group member's break. |
+| Banners / Show from group | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
+| Banners / Sound | **Hold the pull** | On | Play a sound for every HoldThePull banner you see, including the preview. |
+| Banners / Sound | **Done** | Off | Play a sound whenever you see a Done banner. |
+| Banners / Sound | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
+| Banners / Sound | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
 | Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your HoldThePull sound setting and waits until combat ends. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
@@ -302,8 +298,8 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - On each feature page, check the places you want in the Works In row. Dungeons, Raids and Open World sit side by side. Breaks and Banners start on in all three places.
 - In a party or raid, you can use chat, banners or both. Everyone can read group chat. Only players with HoldThePull see banners.
 - The Banners page lists four events on the left. Read across each row to choose which banners you see for yourself, share with your group or see from others.
-- Use the switches above the first three columns to turn a whole column on or off. All three switches and their boxes start on.
-- In the Banner sounds column, turn sound on or off for each event. Only the 'Hold the pull' row starts with sound on. Your old mutes carry over.
+- In each row, the boxes under Show to me, Send to group and Show from group start checked.
+- Check the Sound box for each event you want to hear. Only the 'Hold the pull' row starts with sound on. Your old mutes carry over.
 - Hold the pull shows who starts eating or drinking. Done tells you who's ready. Interrupted means a fight cut the break short.
 - Out of mana shows whose spell failed for lack of mana. To post in chat too, turn on Announce When Out of Mana under Breaks. It starts off and uses the Breaks locations.
 - Any Spell listens for the game's 'Not enough mana' message. Choose a Mana Check Spell and rank to get alerts only when you also lack mana for that spell.
