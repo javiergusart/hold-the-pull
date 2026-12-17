@@ -1097,6 +1097,43 @@ test("only the player's native Hold clears when their break ends", function()
     end
 end)
 
+test("a waiting Hold clears when the break ends during or after a raid conversion", function()
+    for _, drinking in ipairs({ false, true }) do
+        local w = new()
+        local frame = nativeWarnings(w)
+        w.locked = true
+        w:buffs(w:drink())
+        w:nextFrame()
+        local original = frame.slots[1]
+        w.group = "RAID"
+        if not drinking then w.auras = {} end
+        w:event("GROUP_ROSTER_UPDATE")
+        if drinking then
+            assert(not original.hidden)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            w:nextFrame()
+            expect(w.chat, "RAID " .. client.hold)
+            client.setCombat(w, true)
+            assert(frame.slots[2].hidden)
+        end
+        assert(original.hidden, "the pre-conversion Hold is still visible")
+    end
+end)
+
+test("a replacement meal clears only the previous local Hold", function()
+    local w = new({ breaksEnabled = false, sendBanner = false, ownDone = false, ownInterrupted = false })
+    local frame = nativeWarnings(w)
+    w:buffs(w:drink(1), w:food(3))
+    w:buffs(w:drink(2), w:food(3))
+    assert(not frame.slots[1].hidden)
+    w:buffs(w:drink(4))
+    assert(frame.slots[1].hidden, "the replaced meal's Hold is still visible")
+    assert(not frame.slots[2].hidden)
+    w:buffs()
+    assert(frame.slots[2].hidden)
+end)
+
 for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
     local origin, destination = unpack(transition)
     local startLine = origin .. " " .. client.hold
@@ -1260,4 +1297,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 94)
+report("Roster security scenarios", 96)

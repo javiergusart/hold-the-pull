@@ -692,6 +692,11 @@ local function trackAuras(owner, kind, aura)
     return sample, continuing
 end
 
+local function hideOwnHolds(owner)
+    for _, handle in ipairs(owner.ownHolds) do addon.banner.hide(handle) end
+    owner.ownHolds, owner.ownMeal = nil, nil
+end
+
 local function recovery(breakState, now)
     local samples = breakState.samples
     local continuing = false
@@ -715,6 +720,7 @@ local function recovery(breakState, now)
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous and not continuing then
+        if breakState.ownMeal then hideOwnHolds(breakState) end
         breakState.holdUntil, breakState.ownShown = nil, nil
     end
 end
@@ -1052,10 +1058,10 @@ local function observe(event, update)
     local now, combat = GetTime(), playerCombat()
     local zone, zoneReadable = channels.zone()
     local zoneEnabled = channels.breaksEnabled(zone) or channels.bannersEnabled(zone)
+    local previousWatcher
     if state and state.phase == "watching" and not state.watchWindow and channel and not boundary then
         if not state.route then state.route, unchangedRoster = channel, false end
-        state = state.route == channel and state or nil
-        if not state then scan = true end
+        if state.route ~= channel then previousWatcher, state, scan = state, nil, true end
     end
     local scanned = scan or boundary or (state and manaEvents[event])
     if zone then
@@ -1116,10 +1122,10 @@ local function observe(event, update)
                 interruptChat = checkEnd(state, event, now, combat)
             end
         end
-        if state and state.ownHold and (state.endConfirmed
-            or (state.phase == "watching" and watchedHoldEnded(state.ownMeal, event, combat))) then
-            addon.banner.hide(state.ownHold)
-            state.ownHold, state.ownMeal = nil, nil
+        local owner = state or previousWatcher
+        if owner and owner.ownHolds and (owner.endConfirmed
+            or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat))) then
+            hideOwnHolds(owner)
         end
     end
     if not state and not next(seen) then return end
@@ -1220,6 +1226,10 @@ local function observe(event, update)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
+    if previousWatcher then
+        -- The new route can announce again while the same meal is still active.
+        state.ownHolds, state.ownMeal = previousWatcher.ownHolds, previousWatcher.ownMeal
+    end
     state.resumeKinds = nil
     if state.phase == "holding" then return end
     if not next(state.samples) then
@@ -1279,10 +1289,15 @@ announce = function(candidate, channel, zone, now)
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
-        candidate.ownShown, candidate.ownHold = addon.banner.show("Hold", "player", nil, true)
+        local handle
+        candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
+        if handle then
+            candidate.ownHolds = candidate.ownHolds or {}
+            candidate.ownHolds[#candidate.ownHolds + 1] = handle
+        end
     end
     local delivery, result = comms.hold(channel, candidate.markerAttempted)
-    if (not delivery or delivery.retryOnly) and candidate.ownHold and not candidate.ownMeal then
+    if (not delivery or delivery.retryOnly) and candidate.ownHolds and not candidate.ownMeal then
         -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
         candidate.ownMeal = { ids = {} }
         auras.observeEnd(candidate.ownMeal, observation, false)
