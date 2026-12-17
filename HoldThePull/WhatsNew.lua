@@ -10,7 +10,7 @@ local changes = {
         "This is a big update! Thanks for your patience while I worked on it. You can now see who needs"
             .. " mana, choose exactly which alerts to share and spot your tank and healer during a fight." },
     { "A fresh start for everyone",
-        "Before you update, copy any custom chat lines you want to keep. The first time you load 1.3.0,"
+        "The first time you load 1.3.0,"
             .. " all your settings reset to the defaults for the new layout. This happens once per account.",
         "This includes chat lines, spell choice, sounds and minimap button position. If you paused the"
             .. " addon, it resumes. Break chat and banners start on. Mana chat, automatic thanks and markers"
