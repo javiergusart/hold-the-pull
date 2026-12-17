@@ -36,6 +36,7 @@ local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 local refresh, announce, save
 local rosterRoute, rosterMembers
+local pendingOwnHold
 
 local function refreshRoster(channel)
     if not channel then return end
@@ -898,11 +899,24 @@ local function checkEnd(owner, event, now, combat)
         or (ended and owner.auraCleared) or (expired and owner.mealEnded)
 end
 
-local function watchedHoldEnded(tracked, event, combat)
+local function mealReplaced(tracked)
+    if tracked.anonymous or not observation.complete or observation.missingIdentity then return end
+    for _, ids in pairs(observation.mealIDs) do
+        for id in pairs(ids) do
+            local before, current = tracked.ids[id], observation.ids[id]
+            if before and (current == before or current == 0 or before == 0) then return false end
+        end
+    end
+    return observation.live
+end
+
+local function watchedHoldEnded(tracked, event, combat, changingRoute)
     if event == "PLAYER_REGEN_DISABLED" then return true end
     if unsafe(combat) then return end
+    -- observeEnd updates the tracked IDs to the current meal.
+    local replaced = changingRoute and mealReplaced(tracked)
     local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
-    return readable and (ended or auras.mealExpired(tracked, observation)
+    return readable and (ended or replaced or auras.mealExpired(tracked, observation)
         or (event == "PLAYER_STARTED_MOVING" and observation.live and auras.allVisible(tracked.ids, observation.ids)))
 end
 
@@ -1048,6 +1062,10 @@ local function observe(event, update)
     local boundary = boundaries[event]
     local db = HoldThePullDB
     local currentDelivery = state and state.delivery
+    if pendingOwnHold and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" or not db.enabled) then
+        hideOwnHolds(pendingOwnHold)
+        pendingOwnHold = nil
+    end
     if not groupEvents[event] and (next(suspendedFinishes)
         or (currentDelivery and (currentDelivery.markerRoute or currentDelivery.route) == "INSTANCE_CHAT")) then
         channels.observeInstanceRoster(currentDelivery, channels.instanceMembership(), suspendedFinishes)
@@ -1070,6 +1088,7 @@ local function observe(event, update)
         if not state.route then state.route, unchangedRoster = channel, false end
         if state.route ~= channel then previousWatcher, state, scan = state, nil, true end
     end
+    local prior = previousWatcher or pendingOwnHold
     local scanned = scan or boundary or (state and manaEvents[event])
     if zone then
         drinkSpellObservations = zone == drinkSpellZone and drinkSpellObservations or nil
@@ -1129,12 +1148,13 @@ local function observe(event, update)
                 interruptChat = checkEnd(state, event, now, combat)
             end
         end
-        local owner = state or previousWatcher
+        local owner = state or prior
         if owner and owner.ownHolds then
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
             if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not db.enabled and not announced)
-                or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat)) then
+                or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat, owner == prior)) then
                 hideOwnHolds(owner)
+                pendingOwnHold = nil
             end
         end
     end
@@ -1220,7 +1240,11 @@ local function observe(event, update)
         state = nil
         return
     end
-    if unchangedRoster and not (state and state.phase == "holding") then return end
+    if unchangedRoster and not (state and state.phase == "holding") then
+        -- A route change can precede its first roster update. Keep only the local warning alive.
+        if previousWatcher and previousWatcher.ownHolds then pendingOwnHold = previousWatcher end
+        return
+    end
     if not zoneEnabled then return end
     if not next(seen) and not state then return end
 
@@ -1238,11 +1262,12 @@ local function observe(event, update)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if previousWatcher then
+    if prior then
         -- The new route can announce again while the same meal is still active.
-        state.ownHolds, state.ownMeal = previousWatcher.ownHolds, previousWatcher.ownMeal
-        state.blockedHold = previousWatcher.blockedHold
+        state.ownHolds, state.ownMeal = prior.ownHolds, prior.ownMeal
+        pendingOwnHold = nil
     end
+    if previousWatcher then state.blockedHold = previousWatcher.blockedHold end
     state.resumeKinds = nil
     if state.phase == "holding" then return end
     if not next(state.samples) then
