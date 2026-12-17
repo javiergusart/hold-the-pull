@@ -145,7 +145,7 @@ local function setSpell(value)
 end
 
 local function resetSettings()
-    if access.inCombat() then return end
+    if access.inCombat() then return true end
     resetting = true
     addon.discardMessageDrafts()
     local db = HoldThePullDB
