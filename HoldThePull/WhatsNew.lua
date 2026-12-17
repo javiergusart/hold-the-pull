@@ -44,8 +44,9 @@ local changes = {
         "Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick"
             .. " another option to get mana alerts.",
         "After a mana alert, you won't send another until you drink or start a new fight.",
-        "If the game blocks your Out of mana chat message or shared banner, the addon skips it. Your own banner"
-            .. " still appears right away." },
+        "When chat reopens, your group gets the blocked Out of mana message or banner only if you still lack"
+            .. " mana for your chosen spell. With Any Spell, the addon waits for a new 'Not enough mana' message."
+            .. " Dying or leaving the group cancels the alert." },
     { "Improved",
         "Show What's New, Show Minimap Button and Show in Addon Compartment now share the main HoldThePull page."
             .. " Between fights, click Reset HoldThePull to Default Settings for a full reset.",
@@ -87,12 +88,12 @@ local changes = {
             .. " lines doesn't change banners.",
         "Banner Countdown and Include Time to Full are gone. Break banners show who's eating or drinking without"
             .. " a timer. Chat no longer estimates how long you'll need.",
-        "You can share and see banners during ordinary fights. Your own banners appear right away, even when the"
-            .. " game blocks sending.",
-        "Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't"
-            .. " been tested.",
-        "The addon retries Hold the pull only while you're still on break. It skips blocked Done, Interrupted"
-            .. " and Out of mana messages and their shared banners.",
+        "In ordinary fights, chat messages and shared banners go out right away. Your own banners appear"
+            .. " right away, even when the game blocks sending.",
+        "If Forever blocks sending during a dungeon or raid boss fight, your group may have to wait until the"
+            .. " boss dies.",
+        "The addon retries Hold the pull only while you're still on break. It skips blocked Done and"
+            .. " Interrupted messages and their shared banners.",
         "The AddOns list now mentions mana alerts, chat and banners. The README and CurseForge page show all four"
             .. " alerts and explain when the game can block them." },
     { "Fixed",

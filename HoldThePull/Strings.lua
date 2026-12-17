@@ -96,7 +96,8 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
-                .. " If chat is blocked, skip the message."
+                .. " If chat is blocked, send it when chat reopens only if you still lack mana for your chosen spell."
+                .. ' With Any Spell, wait for a new "Not enough mana" message.'
                 .. " Out of mana banners work even with this off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
@@ -120,9 +121,11 @@ enUS.sections = {
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         { "sendBanner", true, "Send to group",
             "Share your banners with groupmates who use HoldThePull."
-                .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
-                .. " The addon skips blocked Done, Interrupted and Out of mana banners."
-                .. " Raid boss fights haven't been tested." },
+                .. " In ordinary fights, chat and banners go out right away. If Forever blocks sharing during a"
+                .. " dungeon or raid boss fight, you may have to wait until the boss dies. Blocked Done and"
+                .. " Interrupted banners are skipped. Hold the pull goes out only if you're still on break."
+                .. " Out of mana goes out only if you still lack mana for your chosen spell."
+                .. " Any Spell needs a new mana error." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
