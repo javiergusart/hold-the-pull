@@ -4,6 +4,7 @@ local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
 local markerZones = { dungeons = "markDungeons", raids = "markRaids", openWorld = "markOpenWorld" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local partyMarkers, clicked = {}, {}
+local resetPending = false
 local hidden, hideAll = {}, false
 local party, raidLayer
 local raidIcons = {}
@@ -184,7 +185,10 @@ function sync()
 end
 
 local function update(reset)
-    if reset and next(clicked) then clicked = {} end
+    if resetPending or (reset and next(clicked)) then
+        resetPending = addon.access.inCombat()
+        if not resetPending then clicked = {} end
+    end
     sync()
     syncRaid()
 end

@@ -4541,6 +4541,21 @@ test("party marks tell players to enable the feature before using /htp marks", f
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
+test("a clicked party marker stays hidden through role and roster updates until combat ends", function()
+    local w, icons = markedParty()
+    assert(icons.party1:Click("LeftButton"))
+    assert(not w:marker(2))
+    setCombat(w, true)
+    w.roles.party2 = "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not w:marker(2))
+    assert(not w:marker(3))
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not w:marker(2))
+    setCombat(w, false)
+    assert(w:marker(2) == 6 and icons.party1.shown)
+end)
+
 test("party marks update when roles change during combat", function()
     local w, icons = markedParty()
     setCombat(w, true)
@@ -4764,4 +4779,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 308)
+report("Settings and messaging scenarios", 309)
