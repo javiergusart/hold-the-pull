@@ -65,7 +65,9 @@ In ordinary fights, group chat messages and shared banners go out right away. Du
 - When the block ends, the addon retries **Hold the pull** only if you're still eating or drinking.
 - **Out of mana** goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon uses a spell from your spellbook to check whether you're still under about 30% mana. If it can't find a suitable spell, it skips the alert. Drinking, dying, leaving the group or starting another fight cancels it.
 
-If a blocked alert never goes out in chat or as a shared banner, you get one private chat notice. It starts with `HoldThePull:` in gold and can appear even while Forever blocks group messages. There's no notice if either goes out later.
+While alerts are on, you get one private chat notice if a blocked alert never goes out in chat or as a shared banner. It starts with `HoldThePull:` in gold and can appear even while Forever blocks group messages. There's no notice if either goes out later.
+
+You won't get a notice if you mute or turn off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice for a waiting mana alert.
 
 `HoldThePull: Your Out of mana warning was blocked and didn't go out.`
 
@@ -143,7 +145,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Group chat.** Everyone in your group can read your messages, even without Hold the Pull. The addon can't confirm delivery.
 - **Banners.** Only players with Hold the Pull see these alerts. They look like raid warnings. Each player chooses which banners to see, share and hear.
 - **Combat.** In ordinary fights, chat messages and shared banners go out right away. You see your own banners right away, even when the game blocks sending.
-- **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** alerts. If a blocked alert never goes out, only you see a line in chat naming it.
+- **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** alerts. If a blocked alert is still on but never goes out, you get a private chat notice.
 - **Mana.** A spell has to fail for lack of mana to trigger an alert. Picking a **Mana Check Spell** adds a second check. You must also lack mana for that spell.
 - **When chat reopens.** The addon retries Hold the pull only if you're still eating or drinking. It sends Out of mana only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana.
 - **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
@@ -214,7 +216,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - When the block ends, Hold the pull goes out only if you're still on break. The addon skips blocked Done and Interrupted messages and shared banners.
 - A blocked Out of mana alert goes to the same group only if you still lack mana for your chosen spell. With Any Spell, the addon uses your spellbook to check whether you're still under about 30% mana. It skips the alert if it can't find a suitable spell.
 - Drinking, dying, leaving the group or starting a new fight cancels a waiting mana alert.
-- If Forever blocks an alert and it never goes out, only you see a line in chat naming it. It can appear even during the block. There's no notice if the chat line or shared banner goes out, even later.
+- While alerts are on, you get one private chat notice if Forever blocks an alert and neither the chat line nor the shared banner goes out. The notice can appear even during the block. You won't get a notice if you mute or turn off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice for a waiting mana alert.
 - Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana warning was blocked and didn't go out.'
 
 **Tank & Healer Markers**
