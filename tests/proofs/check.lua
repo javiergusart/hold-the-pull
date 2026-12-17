@@ -1215,7 +1215,9 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
             loaded.reloading = true
             if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end
         end)
-        check(#world.printed == 0 and #world.chat == ((route == "PARTY" or route == "RAID") and 1 or 0))
+        local banner = route == "PARTY" or route == "RAID"
+        check(#world.printed == 0 and #world.chat == 0 and #world.markers == (banner and 1 or 0)
+            and (not banner or world.markers[1] == route .. " F1:ab"))
     end
 end)
 
