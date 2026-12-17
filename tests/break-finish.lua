@@ -319,8 +319,8 @@ test("a confirmed removal finishes even without a usable mana reading", function
     end
 end)
 
-test("migrating disabled food alerts with unreadable health cannot strand a drink", function()
-    local w = party({ foods = false, drinks = true })
+test("unreadable health during a combined meal cannot strand a drink", function()
+    local w = party()
     w.health = client.secret
     w:buffs(w:drink(81, 30), w:food(82, 30))
     expect(w.chat, hold)
@@ -1658,24 +1658,6 @@ test("a blocked Hold gets one private notice only if the break ends before it go
     end
 end)
 
-test("a blocked party Hold survives a muted raid conversion until it goes out or ends", function()
-    for _, share in ipairs({ false, true }) do
-        local w = party({ raidChat = false, shareHold = share })
-        w.locked = true
-        w:buffs(w:drink(81, 30))
-        w.group = "RAID"
-        w:event("GROUP_ROSTER_UPDATE")
-        unlock(w)
-        w:nextFrame()
-        expect(w.printed)
-        w:buffs()
-        fullUpdate(w)
-        expect(w.chat)
-        client.assert((w.markers[1]:match("^RAID D3:") ~= nil) == share)
-        expect(w.printed, not share and blockedNotice("Hold the pull message") or nil)
-    end
-end)
-
 test("a waiting Hold lost during reload reports the block only if the meal ended", function()
     for _, eating in ipairs({ false, true }) do
         local w = party()
@@ -1695,7 +1677,7 @@ end)
 test("a throttled Hold reports a block on retry only if neither output goes out", function()
     for _, outcome in ipairs({ "blocked", "chat", "late banner", "throttled", "chat locked" }) do
         local chat, late = outcome == "chat", outcome == "late banner"
-        local w = party({ meals = chat, shareDone = false, shareInterrupted = false, showOwnBanner = late })
+        local w = party({ meals = chat, shareDone = false, shareInterrupted = false, ownHold = late, ownDone = late })
         local attempts = client.captureSends(w, { 3, outcome == "throttled" and 8 or 11 })
         w:buffs(w:drink(81, 30))
         local start = assert(attempts[1])
@@ -1770,7 +1752,7 @@ end)
 
 test("chat locked at combat entry drops Interrupted chat and the shared banner", function()
     for _, banner in ipairs({ false, true }) do
-        local w = party({ sendBanner = banner })
+        local w = party({ shareHold = banner, shareDone = banner, shareInterrupted = banner })
         w.api.Enum.AddOnRestrictionType = { Chat = 5 }
         local function chatChanged(locked)
             w.locked = locked
@@ -1845,7 +1827,7 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
                 w.locked = true
             end
             if gate == "Interrupted toggle" then w:set("announceInterrupted", false) end
-            if gate == "chat toggle" then w:set("partyChat", false) end
+            if gate == "chat toggle" then w:set("breaksEnabled", false) end
             if gate == "missing send" then api.C_ChatInfo.SendChatMessage = nil end
             if gate == "throwing send" then api.C_ChatInfo.SendChatMessage = function() error("send refused") end end
             client.setCombat(w, true)
@@ -1859,7 +1841,7 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             api.IsInGroup, w.zone, w.locked = group, zone, false
             api.C_ChatInfo.InChatMessagingLockdown, api.C_ChatInfo.SendChatMessage = lockdown, send
             w:set("announceInterrupted", true)
-            w:set("partyChat", true)
+            w:set("breaksEnabled", true)
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             if recoverInCombat then
                 w:buffs()
@@ -2053,7 +2035,8 @@ end
 for _, route in ipairs({ "RAID", "INSTANCE_CHAT" }) do
     test("an interruption uses the allowed " .. route .. " chat route", function()
         for _, chatEnabled in ipairs(route == "RAID" and { false, true } or { true }) do
-            local settings = { partyChat = chatEnabled, raidChat = chatEnabled, sendBanner = false }
+            local settings = { breaksEnabled = chatEnabled, shareHold = false, shareDone = false,
+                shareInterrupted = false }
             local w = client.new(settings, function(world)
                 world.group, world.zone = route, route == "RAID" and "raid" or "party"
             end)
@@ -2089,7 +2072,7 @@ for _, delivery in ipairs(combatRoutes) do
     local bannerRoute = delivery.banner or route
     test(("COMBAT-ROUTE interruption on %s with %s banners and group chat %s")
         :format(route, bannerRoute, tostring(text)), function()
-        local w = client.new({ partyChat = text, raidChat = text }, function(world)
+        local w = client.new({ breaksEnabled = text }, function(world)
             world.group, world.zone = route, route == "RAID" and "raid" or "party"
             if delivery.banner then
                 local member = world.api.IsInGroup
@@ -2129,7 +2112,7 @@ end
 
 test("only the first matching finish shows a peer banner in combat", function()
     for _, matches in ipairs({ false, true }) do
-        local sender = party({ partyChat = false })
+        local sender = party({ breaksEnabled = false })
         local peer = client.new(nil, function(w)
             w.zone = "party"
             w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
@@ -2752,7 +2735,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                     test(("INTERRUPT-ORDER %gs / %s / %s / %s / %s")
                         :format(lossAt, order, evidence, delivery, blocked), function()
                         local chatEnabled = delivery == "chat and marker"
-                        local w = party({ partyChat = chatEnabled })
+                        local w = party({ breaksEnabled = chatEnabled })
                         w:event("GROUP_JOINED", 1, "Party-A")
                         w:buffs(w:drink(81, 30))
                         local start = assert(w.markers[1])
@@ -3036,4 +3019,4 @@ test("Any Spell rearms on a drink or a new fight, never on elapsed time", functi
     expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
 end)
 
-report("Break finish scenarios", 253 + interruptionCases)
+report("Break finish scenarios", 252 + interruptionCases)

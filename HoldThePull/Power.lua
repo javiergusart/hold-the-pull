@@ -13,8 +13,7 @@ end
 local function shortSpell()
     local db = HoldThePullDB
     if not eligible or not db.enabled then return end
-    -- The mana error alone qualifies for Any Spell. A legacy choice still needs its book entry.
-    if db.watchedSpell == "" and not db.heal then return true end
+    if db.watchedSpell == "" then return true end
     local watched = addon.spellBook.id(db.watchedSpell)
     if not watched then return end
     local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, watched)

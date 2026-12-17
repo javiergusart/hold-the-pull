@@ -116,8 +116,8 @@ test("MEAL-NAME unrelated auras stay quiet with localized meal names", function(
 end)
 
 for _, first in ipairs({ "food", "drink" }) do
-    test("a biscuit still announces after migrating disabled " .. first .. " alerts and losing other buffs", function()
-        local w = client.new({ foods = first ~= "food", drinks = first ~= "drink" })
+    test("a biscuit announces with " .. first .. " first after losing other buffs", function()
+        local w = client.new()
         w:buffs({ spellId = 1243, name = "Fortitude", auraInstanceID = 1 },
             { spellId = 17, name = "Shield", auraInstanceID = 2 })
         expect(w.chat)

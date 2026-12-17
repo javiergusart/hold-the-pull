@@ -114,7 +114,7 @@ enUS.sections = {
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
-        { "showOwnBanner", true, "Show to me",
+        own = { "Show to me",
             "In a group, see your own banners right away, even in combat or with sharing off." },
         { "ownHold", true, "Hold the pull",
             "See a banner when you start eating or drinking. It disappears when you finish or a fight cuts"
@@ -124,7 +124,7 @@ enUS.sections = {
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
-        { "sendBanner", true, "Send to group",
+        share = { "Send to group",
             "Share your banners with groupmates who use HoldThePull."
                 .. " In ordinary fights, chat and banners go out right away. If Forever blocks sharing during a"
                 .. " dungeon or raid boss fight, you may have to wait until the boss dies. Blocked Done and"
@@ -140,22 +140,15 @@ enUS.sections = {
         { "shareMana", true, "Out of mana",
             "Share a banner when a spell fails for lack of mana."
                 .. " Your saved Mana Check Spell applies even with chat off." },
-        { "showBanners", true, "Show from group",
+        group = { "Show from group",
             "See the banners other players in your group share with HoldThePull." },
         { "groupHold", true, "Hold the pull",
             "See when a group member starts eating or drinking. Their banner disappears when their Done arrives." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
         { "groupMana", true, "Out of mana", "See when a group member lacks the mana to cast a spell." },
-        { "holdSound", true, "Hold the pull", function()
-            local muted = HoldThePullDB.mutedHoldSource
-            if muted then
-                local source = muted == "own" and "Your own Hold the pull banners and the preview"
-                    or "Your group's Hold the pull banners"
-                return source .. " are still muted. Change this to set the sound for all Hold the pull banners."
-            end
-            return "Play a sound for every Hold the pull banner you see, including the preview."
-        end },
+        { "holdSound", true, "Hold the pull",
+            "Play a sound for every Hold the pull banner you see, including the preview." },
         { "doneSound", false, "Done", "Play a sound whenever you see a Done banner." },
         { "interruptedSound", false, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
         { "manaSound", false, "Out of mana", "Play a sound whenever you see an Out of mana banner." },
@@ -217,68 +210,13 @@ local function cleanUTF8(bytes)
     return table.concat(result)
 end
 
-local legacySeparators = {
-    ["—"] = true, ["–"] = true, ["…"] = true,
-    ["．"] = true, ["，"] = true, ["！"] = true, ["？"] = true, ["："] = true, ["；"] = true,
-    ["。"] = true, ["、"] = true,
-    ["\194\160"] = true, ["\225\154\128"] = true, ["\226\128\168"] = true, ["\226\128\169"] = true,
-    ["\226\128\175"] = true, ["\226\129\159"] = true, ["\227\128\128"] = true,
-}
-
--- Apostrophes and hyphens can continue the player's word directly after "pull".
-local legacyWordJoiners = {
-    ["‘"] = true, ["’"] = true, ["ʼ"] = true, ["＇"] = true,
-    ["‐"] = true, ["‑"] = true,
-}
-
-local function legacySeparatorEnd(suffix, pos)
-    local char, after = suffix:match("^([\194-\244][\128-\191]+)()", pos)
-    if char and (legacySeparators[char] or char:match("^\226\128[\128-\138]$")) then return after end
-end
-
-local function legacySuffixStart(suffix, lastLetter)
-    if suffix:lower():match("^hold the pull") then return 1 end
-    local pos = 1
-    while true do
-        local nextPos = suffix:match("^[%s.,!?:;]+()", pos)
-        if nextPos then
-            pos = nextPos
-        elseif suffix:sub(pos, pos) == "-" then
-            local nextByte = suffix:sub(pos + 1, pos + 1)
-            -- Preserve negative numbers and word-internal hyphens, such as "pull-up".
-            if nextByte:match("%d") then break end
-            if pos == 1 and nextByte:match("[%a\194-\244]") and not legacySeparatorEnd(suffix, pos + 1) then return end
-            pos = pos + 1
-        else
-            local afterChar = legacySeparatorEnd(suffix, pos)
-            if not afterChar then break end
-            pos = afterChar
-        end
-    end
-    if pos > 1 then return pos end
-
-    local joinedWord = lastLetter == "l" and "^[A-Z]" or "^[A-Z][a-z]"
-    -- AFK can run into an all-caps opening. Other all-caps words may be continuations, as in PULLEY.
-    if suffix:match(joinedWord) or suffix:match("^AFK%f[%A]") then return 1 end
-    -- Keep a joined UTF-8 suffix byte-for-byte, except apostrophes and hyphens inside a word.
-    local firstChar = suffix:match("^([\194-\244][\128-\191]+)")
-    if firstChar and not legacyWordJoiners[firstChar] then return 1 end
-    if suffix:match("^[-'_][A-Za-z]") then return end
-    if suffix:match("^[%d%p]") then return 1 end
-end
-
-local function holdSuffix(text, upgradingLegacy, allowBareOpening)
+local function holdSuffix(text, allowBareOpening)
     local openingEnd = text:lower():match("^hold the pull()")
     if not openingEnd then return end
     local suffix = text:sub(openingEnd)
     if suffix:match("^%s*$") then return "" end
 
-    local suffixStart
-    if upgradingLegacy then
-        suffixStart = legacySuffixStart(suffix, text:sub(openingEnd - 1, openingEnd - 1))
-    else
-        suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
-    end
+    local suffixStart = suffix:match("^%s*[.,!?:;]+%s*()")
     if not suffixStart and allowBareOpening then suffixStart = suffix:match("^%s+()") end
     return suffixStart and suffix:sub(suffixStart)
 end
@@ -311,14 +249,12 @@ local function cleanMessage(key, text, source)
         text = text:sub(#savedPrefix + 1)
         if text == "" then return "Hold the pull." end
     elseif key == "message" then
-        local upgradingLegacy = source == "legacy"
-        local trimmed = text:gsub("^%s+", "")
-        local suffix = holdSuffix(trimmed, upgradingLegacy, not editingSuffix)
-        if not upgradingLegacy then text = trimmed end
+        text = text:gsub("^%s+", "")
+        local suffix = holdSuffix(text, not editingSuffix)
         while suffix do
             if suffix == "" then return "Hold the pull." end
             text = suffix
-            suffix = holdSuffix(text, upgradingLegacy)
+            suffix = holdSuffix(text)
         end
     end
     text = text:sub(1, chatVisibleBytes):gsub("[\128-\255]+", cleanUTF8)
@@ -362,7 +298,6 @@ addon.strings = {
     enUS = enUS,
     messageDefaults = messageDefaults,
     holdPrefix = holdPrefix,
-    previousHold = previousHold,
     chatVisibleBytes = chatVisibleBytes,
     visibleChatLine = visibleChatLine,
     cleanMessage = cleanMessage,

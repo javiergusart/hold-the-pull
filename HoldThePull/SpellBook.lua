@@ -22,9 +22,9 @@ local function rankText(item)
     if not isSecret(text) and type(text) == "string" and text ~= "" then return text end
 end
 
-local function readBook(legacyID)
+local function readBook()
     local book, bank = C_SpellBook, Enum.SpellBookSpellBank.Player
-    local found, legacyName, checkedCosts = {}
+    local found, checkedCosts = {}
     for index = 1, book.GetNumSpellBookSkillLines() or 0 do
         local line = book.GetSpellBookSkillLineInfo(index)
         if line and type(line.itemIndexOffset) == "number" and type(line.numSpellBookItems) == "number" then
@@ -33,8 +33,6 @@ local function readBook(legacyID)
                 if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive
                     and addon.isPositiveInteger(item.spellID) and not isSecret(item.name)
                     and type(item.name) == "string" and item.name ~= "" then
-                    -- An old Key Heal ID always migrates to the spell's Highest Rank choice.
-                    if item.spellID == legacyID then legacyName = item.name end
                     if not found[item.spellID] then
                         checkedCosts = true
                         local ok, mana = pcall(manaCost, item.spellID)
@@ -49,7 +47,7 @@ local function readBook(legacyID)
             end
         end
     end
-    return found, legacyName, checkedCosts
+    return found, checkedCosts
 end
 
 local function scan()
@@ -57,10 +55,9 @@ local function scan()
     deferred = addon.access.inCombat()
     if deferred then return end
 
-    local legacyName, checkedCosts
-    spells, legacyName, checkedCosts = readBook(HoldThePullDB.heal)
+    local checkedCosts
+    spells, checkedCosts = readBook()
     watchedName, watchedID, sortedChoices = nil, nil, nil
-    if legacyName then addon.settings.set("watchedSpell", legacyName) end
 
     if next(spells) then
         loginRetries = 0

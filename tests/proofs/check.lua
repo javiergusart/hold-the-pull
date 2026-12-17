@@ -4,9 +4,9 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1075, S2 = 5576, S3 = 666,
+    S1 = 488, S2 = 5576, S3 = 18,
     E1 = 330,
-    C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
+    C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
     R1 = 76, R2 = 36,
     T1 = 1857,
@@ -49,8 +49,7 @@ end
 
 local booleanDefaults = {
     enabled = true, breaksEnabled = true, meals = true, ready = true, showWhatsNew = true,
-    announceInterrupted = true, announceOutOfMana = false, bannersEnabled = true, sendBanner = true,
-    showOwnBanner = true, showBanners = true,
+    announceInterrupted = true, announceOutOfMana = false, bannersEnabled = true,
     ownHold = true, ownDone = true, ownInterrupted = true, ownMana = true,
     shareHold = true, shareDone = true, shareInterrupted = true, shareMana = true,
     groupHold = true, groupDone = true, groupInterrupted = true, groupMana = true,
@@ -64,19 +63,31 @@ local booleanDefaults = {
 }
 
 prove("S1 saved settings shape and defaults", function(check)
-    local w = client.new({ needMana = true, heal = "", raidWarning = true, keepMarkIcons = true })
+    local lookedUpName = false
+    local function recordLookup(spell)
+        if type(spell) == "string" then lookedUpName = true end
+    end
+    local w = client.new({ keepMarkIcons = true, watchedSpell = "Renew", announceOutOfMana = true,
+        outOfManaMessage = "Need mana.", minimap = { hide = true, minimapPos = 42 } }, function(world)
+        world.api.C_Spell.GetSpellInfo = recordLookup
+        world.api.C_Spell.GetSpellName = recordLookup
+    end)
     local settings, api = w.addon.settings, w.api
+    local saved = api.HoldThePullDB
     check(not w.option.settings.raidWarning, "the old raid warning switch stays hidden")
     check(w.option.settings.keepMarkIcons:GetValue() == true, "keep the saved mark icon preference")
-    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil,
-        "an empty legacy selection uses Any Spell")
+    check(not lookedUpName, "loading a saved spell never looks it up by name")
+    check(saved.watchedSpell == "Renew" and saved.announceOutOfMana == true,
+        "loading a saved name preserves Highest Rank and the opt-in")
+    check(saved.outOfManaMessage == "Need mana.")
+    check(saved.minimap.hide and saved.minimap.minimapPos == 42)
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
         local db = api.HoldThePullDB
         for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
-        check(db.onlyGrouped == nil)
-        check(db.watchedSpell == "" and db.heal == nil and db.message == client.hold)
+        check(db.settingsVersion == 130)
+        check(db.watchedSpell == "" and db.message == client.hold)
         check(db.outOfManaMessage == "Out of mana, need a drink.")
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
@@ -84,78 +95,31 @@ prove("S1 saved settings shape and defaults", function(check)
         for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
             local expected = default
             if type(input) == "boolean" then expected = input end
-            api.HoldThePullDB = { [key] = value(input), food = true, foodCounts = true }
+            api.HoldThePullDB = { settingsVersion = 130, [key] = value(input) }
             settings.load()
-            local db = api.HoldThePullDB
-            check(db[key] == expected and db.food == nil and db.foodCounts == nil, key)
+            check(api.HoldThePullDB[key] == expected, key)
         end
     end
-    local legacy = { absent, false, true }
-    local current = { {}, { false }, { true }, { true, "own" }, { true, "group" } }
-    cases({ legacy, legacy, legacy, current }, function(sound, own, group, saved)
-        local db = { sound = value(sound), ownBannerSound = value(own), otherBannerSound = value(group),
-            holdSound = saved[1], mutedHoldSource = saved[2] }
-        api.HoldThePullDB = db
-        if saved[1] ~= nil then
-            own, group = saved[1] and saved[2] ~= "own", saved[1] and saved[2] ~= "group"
-        elseif sound ~= absent then
-            own, group = sound, sound
-        end
-        for _ = 1, 2 do
-            settings.load()
-            check(db.sound == nil and db.ownBannerSound == nil and db.otherBannerSound == nil, "retired sounds")
-            check(settings.bannerSound("Hold", true) == (own ~= false)
-                and settings.bannerSound("Hold", false) == (group ~= false), "Hold sound precedence across loads")
-        end
-    end)
     for _, sound in ipairs(booleans) do
-        api.HoldThePullDB = { ownBannerSound = sound, otherBannerSound = not sound }
-        settings.load()
-        local loaded = client.new(client.copySave(api.HoldThePullDB))
+        local loaded = client.new({ holdSound = sound })
         loaded:receive("D3:ab:0", "Lin")
         local groupSounds = #loaded.sounds
         loaded:buffs(loaded:drink())
-        check(#loaded.warnings == 2 and groupSounds == (sound and 0 or 1) and #loaded.sounds == 1,
-            "the next load preserves the muted Hold source")
-    end
-    for _, input in ipairs({ absent, false, true, 0, "true", {} }) do
-        api.HoldThePullDB = { onlyGrouped = value(input), needMana = value(input) }
-        settings.load()
-        check(api.HoldThePullDB.onlyGrouped == nil)
-        check(api.HoldThePullDB.needMana == nil and api.HoldThePullDB.announceOutOfMana == false)
+        check(#loaded.warnings == 2 and groupSounds == (sound and 1 or 0) and #loaded.sounds == (sound and 2 or 0),
+            "Hold sound applies to both group and personal banners")
     end
     local bad = { absent, 0 / 0, -math.huge, math.huge, -1, 101, "60", false, {} }
     for _, input in ipairs(bad) do
-        api.HoldThePullDB = { minimap = { hide = 0, minimapPos = value(input), showInCompartment = false } }
+        api.HoldThePullDB = { settingsVersion = 130, minimap = { hide = 0, minimapPos = value(input) } }
         settings.load()
         local db = api.HoldThePullDB
         check(db.minimap.hide == false)
-        check(db.minimap.showInCompartment == nil and db.minimap.minimapPos ==
-            ((input == -1 or input == 101) and input or nil))
+        check(db.minimap.minimapPos == ((input == -1 or input == 101) and input or nil))
     end
-    api.HoldThePullDB = { heal = 0 }
+    api.HoldThePullDB = { settingsVersion = 130, watchedSpell = 2061 }
     settings.load()
-    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == nil, "legacy zero selects Any Spell")
-    api.HoldThePullDB = { announceOutOfMana = true, heal = 2061, outOfManaMessage = "Need mana." }
-    settings.load()
-    local db = api.HoldThePullDB
-    check(db.watchedSpell == "" and db.heal == 2061, "the spell ID waits for a login spellbook match")
-    check(db.announceOutOfMana == true and db.outOfManaMessage == "Need mana.")
-    api.HoldThePullDB = { heal = "2061" }
-    settings.load()
-    check(api.HoldThePullDB.watchedSpell == "" and api.HoldThePullDB.heal == 2061,
-        "a numeric string becomes a pending spell ID")
-    api.HoldThePullDB = { heal = " Flash Heal ", announceOutOfMana = false }
-    settings.load()
-    db = api.HoldThePullDB
-    check(db.watchedSpell == "Flash Heal" and db.heal == nil and db.announceOutOfMana == false,
-        "migrating a legacy name preserves the opt-out")
-    api.HoldThePullDB = { watchedSpell = "Renew", announceOutOfMana = true }
-    settings.load()
-    db = api.HoldThePullDB
-    check(db.watchedSpell == "Renew" and db.heal == nil and db.announceOutOfMana == true,
-        "loading a saved name preserves Highest Rank and the opt-in")
-    api.HoldThePullDB = { watchedSpell = "2061" }
+    check(api.HoldThePullDB.watchedSpell == "", "a non-string selection uses Any Spell")
+    api.HoldThePullDB = { settingsVersion = 130, watchedSpell = "2061" }
     settings.load()
     check(api.HoldThePullDB.watchedSpell == "2061", "an exact rank keeps its spell ID as a string")
 end)
@@ -208,48 +172,13 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("S3 upgrades preserve meal chat, raid markers, banner locations and active mana exclusions", function(check)
-    local w = client.new()
-    local choice = { absent, false, true }
-    local function reloadTwice(db, verify)
-        w.api.HoldThePullDB = db
-        for _ = 1, 2 do
-            w.addon.settings.load()
-            verify(w.api.HoldThePullDB)
-        end
-    end
-    cases({ choice, choice, choice, { absent, 0, 75 } }, function(meals, foods, drinks, percent)
-        local expected = meals
-        if meals == absent then expected = foods ~= false or (drinks ~= false and percent ~= 0) end
-        reloadTwice({ meals = value(meals), foods = value(foods), drinks = value(drinks),
-            manaPercent = value(percent) }, function(db)
-            check(db.manaPercent == nil and db.drinks == nil and db.foods == nil
-                and db.meals == expected, "meal choice after removing the drink threshold")
-        end)
-    end)
-    cases({ choice, choice }, function(current, old)
-        local expected = current == true or (current == absent and old ~= false)
-        reloadTwice({ markRaids = value(current), showMarksInRaids = value(old) }, function(db)
-            check(db.markRaids == expected and db.showMarksInRaids == nil, "raid marker choice")
-        end)
-    end)
-    local zones = {
-        dungeons = { "bannerDungeons", "manaDungeons" },
-        openWorld = { "bannerOpenWorld", "manaOpenWorld" },
-        raids = { "bannerRaids", "manaRaids" },
-    }
-    for zone, keys in pairs(zones) do
-        local banner, mana = unpack(keys)
-        cases({ choice, choice, choice, choice }, function(enabled, shared, saved, override)
-            local expectedMana
-            if enabled == true and saved == false then expectedMana = false end
-            local expectedBanner = override == true or (override == absent and shared ~= false)
-            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared),
-                [mana] = value(saved), [banner] = value(override) },
-                function(db)
-                    check(db[mana] == expectedMana and db[zone] == (shared ~= false)
-                        and db[banner] == expectedBanner, zone)
-                end)
+prove("S3 saved chat and banner locations are independent", function(check)
+    local zones = { dungeons = "bannerDungeons", openWorld = "bannerOpenWorld", raids = "bannerRaids" }
+    for zone, banner in pairs(zones) do
+        cases({ booleans, { absent, false, true } }, function(chat, show)
+            local w = client.new({ [zone] = chat, [banner] = value(show) })
+            local channels = w.addon.channels
+            check(channels.breaksEnabled(zone) == chat and channels.bannersEnabled(zone) == (show ~= false), zone)
         end)
     end
 end)
@@ -343,7 +272,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
     check(#drink.chat == 2 and drink.chat[1] == hold and drink.chat[2] == done, "player MANA rechecks for Drink")
 end)
 
-prove("C1 group routes and chat policy", function(check)
+prove("C1 group routes and zone detection", function(check)
     local w = client.new()
     local channels, api = w.addon.channels, w.api
     local function onlyRoute(route, ...)
@@ -381,17 +310,12 @@ prove("C1 group routes and chat policy", function(check)
         check(onlyRoute(channels.route()) == nil,
             defaultRaid and "default RAID, HOME PARTY" or "default PARTY, HOME RAID")
     end
-    cases({ { "PARTY", "RAID", "INSTANCE_CHAT", "LOCAL" }, booleans, booleans, unreadable },
-        function(channel, partyChat, raidChat, instanceRaid)
-            api.HoldThePullDB.partyChat, api.HoldThePullDB.raidChat = partyChat, raidChat
-            api.IsInRaid = function() return value(instanceRaid) end
-            local expected
-            if channel == "PARTY" or (channel == "INSTANCE_CHAT" and instanceRaid == false) then
-                expected = partyChat
-            end
-            if channel == "RAID" or (channel == "INSTANCE_CHAT" and instanceRaid == true) then expected = raidChat end
-            check(channels.textEnabled(channel) == expected)
-        end)
+    cases({ { "PARTY", "RAID", "INSTANCE_CHAT", "LOCAL" }, unreadable }, function(channel, instanceRaid)
+        api.IsInRaid = function() return value(instanceRaid) end
+        local expected = channel == "PARTY" or channel == "RAID"
+            or (channel == "INSTANCE_CHAT" and type(instanceRaid) == "boolean")
+        check((channels.chatRoute(channel) == true) == expected)
+    end)
     for _, zone in ipairs({ absent, secret, "party", "raid", "none", "pvp", "arena", "unknown" }) do
         api.IsInInstance = function() return true, value(zone) end
         local key, readable = channels.zone()
@@ -466,7 +390,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w:buffs()
     end
     local function sender(route, markerOnly)
-        local w = client.new({ partyChat = not markerOnly, raidChat = not markerOnly, sendBanner = markerOnly },
+        local w = client.new({ breaksEnabled = not markerOnly, shareHold = markerOnly, shareDone = markerOnly },
             function(world) world.group = route end)
         return w, markerOnly and w.markers or w.chat
     end
@@ -519,7 +443,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         check(#w.chat == 0)
     end
     cases({ routes, booleans, booleans }, function(origin, named, reload)
-        local w = client.new({ sendBanner = false }, function(world) world.group = origin end)
+        local w = client.new({ shareHold = false, shareDone = false }, function(world) world.group = origin end)
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
         check(#w.chat == 1 and w.chat[1] == origin .. " " .. client.hold)
@@ -1003,7 +927,8 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
     cases(domains, function(chat, banner, mana)
         local trace = table.concat({ chat, banner and "sharing on" or "sharing off", mana }, " / ")
         local spell = mana == "Any Spell" and "" or "Lesser Heal"
-        local w = client.new({ announceOutOfMana = true, watchedSpell = spell, sendBanner = banner }, function(world)
+        local w = client.new({ announceOutOfMana = true, watchedSpell = spell,
+            shareHold = banner, shareInterrupted = banner, shareMana = banner }, function(world)
             world.zone, world.mana = "party", secret
             client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
             world.api.C_Spell.IsSpellUsable = function() return not world.insufficient, world.insufficient end
@@ -1210,7 +1135,7 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
             and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
     for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do
-        local world = client.new({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
+        local world = client.fromSave({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
             midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab" }, function(loaded)
             loaded.reloading = true
             if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end

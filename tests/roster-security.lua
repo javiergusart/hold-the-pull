@@ -529,7 +529,7 @@ test("receiver reload waits for a readable roster and still matches a sender who
 end)
 
 test("receiver reload retires a queued Done when the zone or settings block banners", function()
-    for _, gate in ipairs({ "pvp", "bannerOpenWorld", "bannersEnabled", "showBanners", "enabled" }) do
+    for _, gate in ipairs({ "pvp", "bannerOpenWorld", "bannersEnabled", "enabled" }) do
         local db, finish = savedHold("PARTY", "Party-A")
         local peer = new(db, function(w) w.reloading = true end)
         peer.combat = true
@@ -774,7 +774,7 @@ end)
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " preserves the tagged marker when a saved finish resumes", function()
         local _, id = taggedBreak(channel, "Party-B")
-        local w = new({ partyChat = false, raidChat = false,
+        local w = new({ breaksEnabled = false,
             resumeBreak = { route = channel, marker = id, finished = true } }, function(reloaded)
             reloaded.group, reloaded.reloading = channel, true
         end)
@@ -986,7 +986,7 @@ for _, scenario in ipairs({
     local name, canStart, canEnd, probe = unpack(scenario)
     test("two clients recover after loading with " .. name, function()
         local function create(player, member)
-            return new({ partyChat = false }, function(w)
+            return new({ breaksEnabled = false }, function(w)
                 w.roster.player, w.roster.party1 = { player }, { member }
                 w.roster.party2 = nil
                 w.api.GetNumGroupMembers = function() return 2 end
@@ -1097,12 +1097,13 @@ test("only the player's native Hold clears when their break ends", function()
     end
 end)
 
-local personalHold = { breaksEnabled = false, sendBanner = false, ownDone = false, ownInterrupted = false }
+local personalHold = { breaksEnabled = false, shareHold = false, shareDone = false, shareInterrupted = false,
+    ownDone = false, ownInterrupted = false }
 for _, case in ipairs({
     { "pause while waiting", locked = true },
     { "pause with only a personal Hold", settings = personalHold },
-    { "pause with personal finish banners", settings = { breaksEnabled = false, sendBanner = false } },
-    { "pause after a chat Hold", settings = { sendBanner = false }, keep = true },
+    { "pause with personal finish banners", settings = { breaksEnabled = false, shareHold = false } },
+    { "pause after a chat Hold", settings = { shareHold = false }, keep = true },
     { "pause after a shared banner", settings = { breaksEnabled = false }, keep = true },
     { "going solo with a personal Hold", settings = personalHold, solo = true },
     { "going solo with a shared Hold", solo = true },
@@ -1163,7 +1164,7 @@ test("a waiting Hold clears when the break ends during or after a raid conversio
 end)
 
 test("a replacement meal clears only the previous local Hold", function()
-    local w = new({ breaksEnabled = false, sendBanner = false, ownDone = false, ownInterrupted = false })
+    local w = new(copySave(personalHold))
     local frame = nativeWarnings(w)
     w:buffs(w:drink(1), w:food(3))
     w:buffs(w:drink(2), w:food(3))

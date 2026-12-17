@@ -2,7 +2,7 @@ local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
 local bannerZones = { dungeons = "bannerDungeons", raids = "bannerRaids", openWorld = "bannerOpenWorld" }
-local chatSettings = { PARTY = "partyChat", RAID = "raidChat" }
+local homeRoutes = { PARTY = true, RAID = true }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
@@ -74,7 +74,7 @@ local function bannerRoute()
         if inside then return "INSTANCE_CHAT" end
     end
     local home = homeRosterRoute()
-    if chatSettings[home] then return home end
+    if homeRoutes[home] then return home end
 end
 
 local function validHomeID(id)
@@ -244,7 +244,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
 end
 
 local function matchesHomeRoute(channel)
-    return chatSettings[channel] and homeRosterRoute() == channel
+    return homeRoutes[channel] and homeRosterRoute() == channel
 end
 
 local function senderHome(channel)
@@ -316,14 +316,9 @@ local function inDeliveryHome(delivery)
     return not delivery.away
 end
 
-local function textEnabled(channel)
-    if channel == "INSTANCE_CHAT" then
-        local raid = readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE))
-        if raid == nil then return end
-        channel = raid and "RAID" or "PARTY"
-    end
-    local key = chatSettings[channel]
-    return key and HoldThePullDB[key] ~= false
+local function chatRoute(channel)
+    if channel == "INSTANCE_CHAT" then return readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE)) ~= nil end
+    return homeRoutes[channel]
 end
 
 local space, hyphen = string.byte(" "), string.byte("-")
@@ -431,7 +426,7 @@ local function bannerSlot(channel, prefix, index, names)
 end
 
 local function observeRoster(channel, previous, viewer)
-    if not chatSettings[channel] and channel ~= "INSTANCE_CHAT" then return end
+    if not homeRoutes[channel] and channel ~= "INSTANCE_CHAT" then return end
     local count, prefix, slots, names
     if viewer then count, prefix, slots, names = bannerRoster(channel)
     else count, prefix, slots = rosterSlots(channel) end
@@ -488,10 +483,10 @@ end
 
 addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
     route = route, bannerRoute = bannerRoute,
-    textEnabled = textEnabled,
-    doneMuted = function(key, channel)
+    chatRoute = chatRoute,
+    doneMuted = function(key)
         local db = HoldThePullDB
-        return not db.ready or not db.breaksEnabled or db[key] == false or textEnabled(channel) == false
+        return not db.ready or not db.breaksEnabled or db[key] == false
     end,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,

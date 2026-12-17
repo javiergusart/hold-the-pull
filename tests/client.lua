@@ -114,10 +114,7 @@ local function client(db, change, startup)
         self:advance(frameTime)
     end
     function w:set(key, value)
-        -- Regression cases still exercise the shortcut pause and legacy channel preferences.
-        if key == "enabled" or key == "partyChat" or key == "raidChat" then
-            return self.addon.settings.set(key, value)
-        end
+        if key == "enabled" then return self.addon.settings.set(key, value) end
         self.option.settings[key]:SetValue(value)
     end
     function w:receive(payload, sender, channel, prefix)
@@ -371,8 +368,15 @@ local function suite(selection)
     end
 end
 
+-- Nonempty scenario fixtures describe current preferences. Raw upgrade saves use fromSave.
+local function current(db, change, startup)
+    if type(db) == "table" and next(db) then db.settingsVersion = 130 end
+    return client(db, change, startup)
+end
+
 return {
-    new = client, setSpellBook = setSpellBook, assert = scenarioAssert, expect = expect, suite = suite,
+    new = current, fromSave = client, setSpellBook = setSpellBook,
+    assert = scenarioAssert, expect = expect, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }

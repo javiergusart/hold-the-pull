@@ -84,13 +84,10 @@ local function restrictionAllows(method)
     if ok and not isSecret(state) then return state == 0, state == 1 or state == 2 end
 end
 
-local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
 local manaSent, pendingMana
 
 local function manaTextEnabled(channel, zone)
-    local db = HoldThePullDB
-    return db.announceOutOfMana and group.breaksEnabled(zone) and db[manaZones[zone]] ~= false
-        and group.textEnabled(channel)
+    return HoldThePullDB.announceOutOfMana and group.breaksEnabled(zone) and group.chatRoute(channel)
 end
 
 local function markerAvailable(channel)
@@ -228,7 +225,7 @@ local function chatChanged()
 end
 
 local function holdOutputs(channel, markerAttempted, zone)
-    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(channel) and channel
+    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.chatRoute(channel) and channel
     local banner = addon.banner.enabled("share", "Hold", zone)
         and not markerAttempted and group.bannerRoute()
     return text, banner
@@ -238,7 +235,7 @@ local function holdBlocked(owner)
     local blocked = owner.blockedHold
     if not blocked then return end
     local zone = owner.zone
-    local text = blocked.text and HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(blocked.text)
+    local text = blocked.text and HoldThePullDB.meals and group.breaksEnabled(zone) and group.chatRoute(blocked.text)
     return HoldThePullDB.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone)))
 end
 
@@ -374,7 +371,7 @@ local function sharesFinish(delivery)
 end
 
 local function finishText(delivery, channel, interruptChat)
-    local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.textEnabled(channel)
+    local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.chatRoute(channel)
     return text and (interruptChat or (not delivery.interrupted and HoldThePullDB.ready)), text
 end
 
@@ -440,8 +437,7 @@ local function done(delivery, channel, recheck, interruptChat)
 end
 
 local function recipientBannersEnabled()
-    local db = HoldThePullDB
-    if not db.enabled or not db.showBanners then return false end
+    if not HoldThePullDB.enabled then return false end
     local zone, readable = group.zone()
     if readable then return group.bannersEnabled(zone) == true end
 end

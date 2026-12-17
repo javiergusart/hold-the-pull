@@ -63,6 +63,8 @@ local function hideWarning(handle)
     end
 end
 
+local soundKeys = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
+
 local function showWarning(kind, unit, fullName, dismissible)
     local name = addon.channels.displayName(unit, fullName) or addon.strings.enUS.fallbackPlayer
     local message = addon.strings.warningMessage(name, kind)
@@ -78,15 +80,13 @@ local function showWarning(kind, unit, fullName, dismissible)
     else
         return
     end
-    if addon.settings.bannerSound(kind, unit == "player") then playWarningSound() end
+    if HoldThePullDB[soundKeys[kind]] then playWarningSound() end
     return true, handle
 end
 
-local switches = { own = "showOwnBanner", share = "sendBanner", group = "showBanners" }
 local function enabled(direction, kind, zone)
     local db = HoldThePullDB
-    return db.enabled and db[switches[direction]] and db[direction .. kind]
-        and addon.channels.bannersEnabled(zone)
+    return db.enabled and db[direction .. kind] and addon.channels.bannersEnabled(zone)
 end
 
 addon.banner = { show = showWarning, hide = hideWarning, enabled = enabled }

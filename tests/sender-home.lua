@@ -48,7 +48,7 @@ return function(test, property, client, immediate, namedHome)
 
     local function visit(channel, draw, secondPartner, text)
         local function player(name, other, db, configure)
-            return immediate(db or { partyChat = text == true, raidChat = text == true }, function(w)
+            return immediate(db or { breaksEnabled = text == true }, function(w)
                 w.group = channel
                 namedHome(w)
                 w.roster.player = { name }
@@ -207,9 +207,11 @@ return function(test, property, client, immediate, namedHome)
             property("MEAL-HOME " .. channel .. " drops each departed finish with " .. mode, function(draw)
                 local text = mode == "ordinary"
                 local w, a, b, idA, reload = visit(channel, draw, nil, text)
-                local db = w.api.HoldThePullDB
                 local raidHold = mode == "raid chat disabled before Done"
-                if raidHold then db.raidChat, w.leader = true, true end
+                if raidHold then
+                    w.leader = true
+                    w:set("breaksEnabled", true)
+                end
                 afterSolo(w, channel, client.secret)
                 local holdB = assert(w.markers[2], "B missed its Hold banner")
                 local idB = assert(holdB:match("^" .. channel .. " D3:(%x+):0$"))
@@ -222,7 +224,7 @@ return function(test, property, client, immediate, namedHome)
                     w:event("GROUP_FORMED", 1, "B")
                 end
                 w:advance(0.625)
-                if raidHold then db.raidChat = false end
+                if raidHold then w:set("breaksEnabled", false) end
                 finishLocked(w, draw)
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)

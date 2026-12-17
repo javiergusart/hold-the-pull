@@ -189,8 +189,8 @@ local function installWindowAPI(w, version)
     end
 end
 
-local function session(db, version)
-    local w = client.new(db, function(world) installWindowAPI(world, version) end,
+local function session(db, version, create)
+    local w = (create or client.new)(db, function(world) installWindowAPI(world, version) end,
         function(world, loaded) world.load = loaded end)
     w.db = db
     function w:login(reload)
@@ -257,15 +257,16 @@ test("a missing save records the installed version without opening a window", fu
     expectLogins(db, { "1.1.0", "1.1.1", "1.1.0" }, { 0, 1, 0 })
 end)
 
-test("a 1.0.0 save without version fields sees the upgrade and keeps its settings", function()
-    local w = upgrade({ enabled = true, heal = 2061, minimap = { hide = true } })
-    assert(w.db.heal == 2061 and w.db.minimap.hide)
-    assertUnseen(w, "1.1.0", nil)
+test("an older save without version fields sees the upgrade and gets fresh defaults", function()
+    local w = session({ enabled = false, minimap = { hide = true } }, "1.3.0", client.fromSave)
+    w.load()
+    assert(w.db.enabled and not w.db.minimap.hide)
+    assertUnseen(w, "1.3.0", nil)
     assert(w.api.SlashCmdList.HTP)
     w:login()
     w:advance(5)
     assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0", nil)
+    assertUnseen(w, "1.3.0", nil)
 end)
 
 local function visibleNotes(w)
@@ -958,10 +959,10 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
         { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
         { width = -400, height = -50, x = 0, y = 0 } }) do
-        local w = upgrade({ lastSeenVersion = "1.0.0", heal = 2061, whatsNewWindow = geometry })
+        local w = upgrade({ lastSeenVersion = "1.0.0", watchedSpell = "Flash Heal", whatsNewWindow = geometry })
         w:login()
         w:manual()
-        assert(w:visible() and w.db.heal == 2061)
+        assert(w:visible() and w.db.watchedSpell == "Flash Heal")
         assertOnScreen(w)
     end
 end)

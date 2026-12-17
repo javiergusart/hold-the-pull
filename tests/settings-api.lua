@@ -116,8 +116,7 @@ local function install(env, world)
                 function(value) db[key] = value end)
         end,
         RegisterProxySetting = function(_, variable, varType, label, default, get, set)
-            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana",
-                HoldThePullWatchedSpell = "watchedSpell" }
+            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
             assert(keys[variable] and varType == type(default))
             return makeSetting(variable, keys[variable], label, default, get, set)
         end,

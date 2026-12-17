@@ -38,7 +38,7 @@ local function step(s, action)
 end
 
 local function start()
-    local w = client.new({ sendBanner = false })
+    local w = client.new({ shareHold = false, shareDone = false })
     w:event("GROUP_JOINED", 1, "A")
     w:buffs(w:drink(1))
     w:nextFrame()
@@ -200,7 +200,7 @@ print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 historie
     #states, transitions, histories, pathCount, replayed, depth))
 
 -- Which persisted receipts authorize one finish after a UI reload? A fresh login
--- expires even a valid receipt. Ordinary chat is disabled in the marker-only cases.
+-- expires even a valid receipt. A banner-only Hold never authorizes chat.
 local formats = {
     { "legacy active", { phase = "active", channel = "PARTY" }, "text", done },
     { "legacy route change", { phase = "route-changed", channel = "PARTY" }, "text", done },
@@ -209,23 +209,14 @@ local formats = {
     { "legacy marker", { phase = "observing", channel = "PARTY", markerOnly = "ab" }, "marker", "PARTY F1:ab" },
     { "unmatched marker", { phase = "observing", channel = "PARTY", markerOnly = "cd" }, "marker" },
     { "current", nil, "text", done, { route = "PARTY", finished = false } },
-    { "current marker", nil, "marker", "PARTY F1:cd", { route = "PARTY", marker = "cd", finished = false } },
+    { "current marker", nil, "marker", "PARTY F1:cd",
+        { route = "PARTY", marker = "cd", bannerOnly = true, finished = false } },
     { "corrupt current before valid legacy", { phase = "active", channel = "PARTY" }, "text", nil, false },
 }
 local function boot(db, reload, locked)
-    local lookedUpName = false
-    local function recordLookup(spell)
-        if type(spell) == "string" then lookedUpName = true end
-    end
     local w = client.new(db, function(world)
         world.reloading, world.locked = reload, locked
-        world.api.C_Spell.GetSpellInfo = recordLookup
-        world.api.C_Spell.GetSpellName = recordLookup
     end)
-    assert(not lookedUpName, "B5 looked up a saved spell by name")
-    assert(db.watchedSpell == "Flash Heal" and db.heal == nil and db.announceOutOfMana == true)
-    assert(db.food == nil and db.foodCounts == nil)
-    assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
     assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
         and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
     return w
@@ -236,9 +227,7 @@ local function migration(row, reload, first, second)
     local markerOnly = mode == "marker"
     local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
         midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
-        midDrinkBannerChannels = { PARTY = markerOnly }, partyChat = not markerOnly, shareDone = markerOnly,
-        heal = " Flash Heal ", announceOutOfMana = true, food = 1, foodCounts = 2,
-        minimap = { hide = true, minimapPos = 42, showInCompartment = false },
+        midDrinkBannerChannels = { PARTY = markerOnly }, shareDone = markerOnly,
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
     local locked, pending = secret, reload and receipt
     local w = boot(db, reload, locked)
@@ -282,7 +271,7 @@ print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths;
     #formats, migrated))
 
 for _, interrupted in ipairs({ false, true }) do
-    local w = client.new({ partyChat = true, midBreak = { phase = "observing", channel = "PARTY", markerOnly = "ab" },
+    local w = client.fromSave({ midBreak = { phase = "observing", channel = "PARTY", markerOnly = "ab" },
         midDrinkWarning = "ab", midDrinkBannerChannels = { PARTY = true } }, function(world)
         world.reloading, world.auras = true, { world:drink() }
     end)
@@ -290,12 +279,12 @@ for _, interrupted in ipairs({ false, true }) do
     client.expect(w.chat)
     client.expect(w.markers, interrupted and "PARTY I1:ab" or "PARTY F1:ab")
 end
-print("B5: 2 legacy banner-only finishes with party chat enabled")
+print("B5: 2 legacy banner-only finishes after the settings reset")
 
 -- Only a loss on the Hold frame waits for a recheck. A replacement during that
 -- frame continues the Hold. After Done it starts a fresh Hold.
 local function deadline(natural, history)
-    local w = client.new({ sendBanner = false })
+    local w = client.new({ shareHold = false, shareDone = false })
     local expected, phase = { hold }, "guarded"
     local function matches(prefix)
         assert(table.concat(w.chat, "\n") == table.concat(expected, "\n"),
@@ -354,7 +343,7 @@ print(("B6: %d timer paths, all depth-3 histories for frame loss and natural exp
 
 -- A Done consumes the open receipt. After ten seconds a replayed Hold can open
 -- it again. Use the sender's actual marker ID and keep both players in home A.
-local sender = client.new({ partyChat = false })
+local sender = client.new({ breaksEnabled = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
 sender:nextFrame()

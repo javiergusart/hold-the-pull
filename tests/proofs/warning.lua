@@ -2,9 +2,7 @@ local client = dofile("tests/client.lua")
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 
 local function new(db, configure, startup)
-    db = db or {}
-    if db.sendBanner == nil then db.sendBanner = false end
-    return client.new(db, configure, startup)
+    return client.new(db or { shareHold = false, shareDone = false }, configure, startup)
 end
 
 local checksByRule = {}
@@ -354,13 +352,13 @@ local function finishAtExpiry()
     return cases
 end
 
-local function raidDelivery(sendBanner)
+local function raidDelivery(share)
     local cases = 0
     for _, rank in ipairs({ "leader", "assist" }) do
         for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
             for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
                 local atHold, atDone = unpack(chat)
-                local w = new({ breaksEnabled = atHold, sendBanner = sendBanner }, function(world)
+                local w = new({ breaksEnabled = atHold, shareHold = share, shareDone = share }, function(world)
                     world.group, world[rank] = "RAID", true
                 end)
                 w:buffs(w:drink(81, 30))
@@ -368,13 +366,13 @@ local function raidDelivery(sendBanner)
                     #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
                         and w.chatSentAt[1] == w.now))
                 local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+):0$")
-                check("W06", "only Send Banner adds a raid D3", #w.markers == (sendBanner and 1 or 0)
-                    and (not sendBanner or id))
+                check("W06", "only sharing Hold adds a raid D3", #w.markers == (share and 1 or 0)
+                    and (not share or id))
                 if reloadAt == "before Done" then w = reload(w) end
                 w:advance(0.125)
                 w:set("breaksEnabled", atDone)
                 local before = atHold and reloadAt ~= "before Done" and 1 or 0
-                local markers = sendBanner and reloadAt ~= "before Done" and 1 or 0
+                local markers = share and reloadAt ~= "before Done" and 1 or 0
                 local text = atHold and atDone
                 local endedAt = w.now
                 w:buffs()
@@ -382,9 +380,9 @@ local function raidDelivery(sendBanner)
                 check("W06", "Done chat requires a Hold line and Breaks still on", #w.chat == expected
                     and (not text or w.chat[expected] == "RAID " .. client.done))
                 check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
-                if sendBanner then markers = markers + 1 end
+                if share then markers = markers + 1 end
                 check("W06", "a shared Hold gets its paired finish with or without Done chat", #w.markers == markers
-                    and (not sendBanner or w.markers[markers] == "RAID F1:" .. id))
+                    and (not share or w.markers[markers] == "RAID F1:" .. id))
                 if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
                 w:event("GROUP_ROSTER_UPDATE")
                 w:buffs()
@@ -402,7 +400,7 @@ local function markers()
     local cases = 0
     for _, result in ipairs({ 3, 8 }) do
         for _, reject in ipairs({ "Hold", "Done" }) do
-            local w = new({ partyChat = false, sendBanner = true })
+            local w = client.new({ breaksEnabled = false })
             local rejectedHold = reject == "Hold"
             local attempts = client.captureSends(w, rejectedHold and { result, result } or { 0, result })
             w:buffs(w:drink(1))
@@ -435,7 +433,7 @@ local function banners()
     local doneBanner = "Mira is done eating/drinking, ready."
     for _, mode in ipairs({ "live", "combat", "disabled" }) do
         for _, textFinish in ipairs({ false, true }) do
-            local w = new({ partyChat = textFinish, sendBanner = true, doneMessage = client.hold })
+            local w = client.new({ breaksEnabled = textFinish, doneMessage = client.hold })
             local durations = {}
             local peer = new(nil, function(world)
                 world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
@@ -453,7 +451,7 @@ local function banners()
                 peer.combat = true
                 peer:event("PLAYER_REGEN_DISABLED")
             elseif mode == "disabled" then
-                peer:set("showBanners", false)
+                peer:set("groupDone", false)
             end
             endBreak(w)
             local finish = assert(w.markers[2]:match("^PARTY (.*)$"))
@@ -467,7 +465,7 @@ local function banners()
             peer.combat = false
             peer:event("PLAYER_REGEN_ENABLED")
             peer:event("PLAYER_REGEN_ENABLED")
-            peer:set("showBanners", true)
+            peer:set("groupDone", true)
             peer:receive(finish, "Mira")
             check("W08", mode .. " final silent Done", #peer.warnings == expected and #peer.sounds == 1
                 and (expected == 1 or (peer.warnings[2] == doneBanner and durations[2] == 5)))

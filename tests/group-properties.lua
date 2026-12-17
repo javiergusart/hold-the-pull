@@ -28,8 +28,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     local chat = math.floor((index - 1) / 2) % 2 == 0
     local long = math.floor((index - 1) / 4) % 2 == 0
     local home = "Party-" .. random(9999)
-    local sender = client.new({ partyChat = chat, raidChat = chat },
-        function(w) w.group = route end)
+    local sender = client.new({ breaksEnabled = chat }, function(w) w.group = route end)
     local peer = client.new(nil, function(w)
         w.group = route
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
@@ -70,7 +69,7 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     local gap = random(24) / 8
     sender:advance(gap)
     peer:advance(gap)
-    sender:set(route == "PARTY" and "partyChat" or "raidChat", false)
+    sender:set("breaksEnabled", false)
     sender:buffs(sender:drink(2))
     local second = marker(3)
     local secondID = check(second:match("^D3:(%x+):0$"))
@@ -96,7 +95,7 @@ property("rank leaves chat and banner settings unchanged in parties and raids", 
     local send = math.floor((index - 1) / 3) % 2 == 0
     local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
     local text = index <= 12
-    local w = client.new({ breaksEnabled = text, sendBanner = send }, function(world)
+    local w = client.new({ breaksEnabled = text, shareHold = send, shareDone = send }, function(world)
         world.group, world[rank] = route, true
     end)
     w:buffs(w:drink(random(100000)))
@@ -201,8 +200,8 @@ property("regular party senders can hide their own banner without changing deliv
     local showOwn = index <= 24
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
-    local w = client.new({ sendBanner = send, showBanners = showOthers, showOwnBanner = showOwn,
-        breaksEnabled = text }, function(world)
+    local w = client.new({ shareHold = send, shareDone = send, groupHold = showOthers, groupDone = showOthers,
+        ownHold = showOwn, ownDone = showOwn, breaksEnabled = text }, function(world)
         world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
@@ -254,27 +253,6 @@ property("regular party senders can hide their own banner without changing deliv
     check(w.blockedCalls == 0)
 end)
 
-for _, own in ipairs({ false, true }) do
-    for _, other in ipairs({ false, true }) do
-        test(("legacy Hold sounds own=%s other=%s"):format(tostring(own), tostring(other)), function()
-            local w = client.new({ ownBannerSound = own, otherBannerSound = other })
-            local warnings, sounds = {}, {}
-            local function expectBanner(name, audible)
-                warnings[#warnings + 1] = banner(name)
-                if audible then sounds[#sounds + 1] = 8959 end
-                expect(w.warnings, unpack(warnings))
-                expect(w.sounds, unpack(sounds))
-            end
-            w.api.SlashCmdList.HTP("test")
-            expectBanner("Mira", own)
-            w:buffs(w:drink())
-            expectBanner("Mira", own)
-            w:receive("D3:ab", "Lin")
-            expectBanner("Lin", other)
-        end)
-    end
-end
-
 local zones = {
     { "none", "bannerOpenWorld", "PARTY" },
     { "party", "bannerDungeons", "PARTY" },
@@ -312,7 +290,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     w:receive("D2:b2:21", "Lin")
     record("Lin", sound)
     w:advance(10)
-    for _, gate in ipairs({ toggle, "bannersEnabled", "showBanners" }) do
+    for _, gate in ipairs({ toggle, "bannersEnabled" }) do
         w:set(gate, false)
         w:receive("D3:c3:8", "Lin")
         w:receive("F1:c3", "Lin")
@@ -454,7 +432,7 @@ end)
 
 local function breakClient(home, homeID, count, name, other, previous)
     local w = client.new(previous and client.copySave(previous.api.HoldThePullDB) or {
-        breaksEnabled = false, showBanners = false,
+        breaksEnabled = false, groupHold = false, groupDone = false,
     }, function(world)
         world.group = home
         world.roster.player, world.roster.party1 = { name }, { other }
@@ -490,7 +468,8 @@ local function splitBreak(random, home, result, audience, order)
     local count, senderName, peerName = 2 + random(3), "Mira" .. random(999), "Lin" .. random(999)
     local sender = breakClient(home, homeID, count, senderName, peerName)
     local peer = breakClient(home, homeID, count, peerName, senderName)
-    peer:set("showBanners", true)
+    peer:set("groupHold", true)
+    peer:set("groupDone", true)
     local warning, done = banner(senderName), doneBanner(senderName)
     local peerWarnings, peerSounds = {}, {}
     local senderWarnings, senderSounds = {}, {}
@@ -551,7 +530,8 @@ local function splitBreak(random, home, result, audience, order)
     expect(sender.chat, home .. " " .. client.hold)
     expect(sender.markers, attempt)
     local instanceHold, instanceDone = breakPackets(sender, "INSTANCE_CHAT")
-    sender:set("showBanners", true)
+    sender:set("groupHold", true)
+    sender:set("groupDone", true)
     sender:receive(instanceHold, senderName, "INSTANCE_CHAT")
     expect(sender.warnings, unpack(senderWarnings))
     expect(sender.sounds, unpack(senderSounds))
@@ -650,4 +630,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 280)
+report("Group properties (seed " .. seed .. ")", 276)

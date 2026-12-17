@@ -5,60 +5,25 @@ local L = strings.enUS
 local registered = {}
 local resetting = false
 local markerSettings = { tankMarker = true, healerMarker = true }
-local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
-local soundKeys = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
 
-local function migrateBannerSounds(db)
-    if type(db.holdSound) ~= "boolean" then
-        local own, group = db.ownBannerSound ~= false, db.otherBannerSound ~= false
-        if type(db.sound) == "boolean" then own, group = db.sound, db.sound end
-        db.holdSound = own or group
-        if own ~= group then db.mutedHoldSource = own and "group" or "own" end
-    end
-    db.sound, db.ownBannerSound, db.otherBannerSound = nil, nil, nil
-end
-
-local function bannerSound(kind, own)
-    local db = HoldThePullDB
-    if kind == "Hold" and db.mutedHoldSource == (own and "own" or "group") then return false end
-    return db[soundKeys[kind]]
-end
-
-local function migrateLocations(db)
-    if db.bannerDungeons == nil then db.bannerDungeons = db.dungeons end
-    if db.bannerRaids == nil then db.bannerRaids = db.raids end
-    if db.bannerOpenWorld == nil then db.bannerOpenWorld = db.openWorld end
-    if db.markRaids == nil then db.markRaids = db.showMarksInRaids end
-    db.showMarksInRaids = nil
-
-    -- Only explicit exclusions from the old controls still affect routing.
-    if db.partyChat ~= false then db.partyChat = nil end
-    if db.raidChat ~= false then db.raidChat = nil end
-    for _, key in pairs(manaZones) do
-        if db.announceOutOfMana ~= true or db[key] ~= false then db[key] = nil end
-    end
-end
+-- The first 1.3.0 load resets preferences, but a reload can still owe a group a finish.
+local runtimeKeys = {
+    resumeBreak = true, midBreak = true, midDrinkChannels = true,
+    midDrinkWarning = true, midDrinkBannerChannels = true,
+    peerHolds = true, blockedMana = true, thankBufferServerCooldowns = true,
+    lastSeenVersion = true, seenVersions = true,
+}
 
 local function load()
     if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
     local db = HoldThePullDB
     local freshInstall = next(db) == nil
-    local messageSource = db.announceInterrupted == nil and "legacy" or nil
-    db.onlyGrouped = nil
-    db.lastRaidWarningServerAt, db.lastRaidWarningAt, db.alertDedup = nil, nil, nil
-    db.food, db.foodCounts = nil, nil
-    db.chatTime, db.bannerCountdown = nil, nil
-    if db.manaPercent == 0 then db.drinks = false end
-    if type(db.meals) ~= "boolean" then db.meals = db.foods ~= false or db.drinks ~= false end
-    db.foods, db.drinks = nil, nil
-    db.manaPercent, db.needMana = nil, nil
-    db.fortitude = nil
-    if type(db.announceInterrupted) ~= "boolean" and type(db.ready) == "boolean" then
-        db.announceInterrupted = db.ready
+    if db.settingsVersion ~= 130 then
+        for key in pairs(db) do
+            if not runtimeKeys[key] then db[key] = nil end
+        end
     end
     db.enabled = db.enabled ~= false
-    migrateLocations(db)
-    migrateBannerSounds(db)
     for _, section in ipairs(L.sections) do
         for _, option in ipairs(section) do
             local key, default = unpack(option)
@@ -69,50 +34,23 @@ local function load()
             end
         end
     end
-    if not db.upgradedChatDefaults then
-        if db.message == strings.previousHold or db.message == "Eating or drinking."
-            or db.message == "Hold the pull, eating/drinking (food/mana break)." then
-            db.message = L.defaultHold
-        end
-        if db.doneMessage == "Done eating/drinking." then db.doneMessage = L.finishMessage end
-        db.upgradedChatDefaults = true
-    end
     for key in pairs(strings.messageDefaults) do
-        db[key] = strings.cleanMessage(key, db[key], messageSource)
+        db[key] = strings.cleanMessage(key, db[key])
     end
-
-    local legacy = db.heal
-    if type(legacy) == "string" then
-        legacy = tonumber(legacy) or legacy:match("^%s*(.-)%s*$")
-    end
-    if type(db.watchedSpell) ~= "string" then
-        db.watchedSpell = type(legacy) == "string" and legacy or ""
-    end
-    -- Keep an old ID until the corresponding spell appears in the player's book.
-    db.heal = db.watchedSpell == "" and addon.isPositiveInteger(legacy) and legacy or nil
+    if type(db.watchedSpell) ~= "string" then db.watchedSpell = "" end
 
     if type(db.minimap) ~= "table" then db.minimap = {} end
     local minimap = db.minimap
-    minimap.showInCompartment = nil
     if type(minimap.hide) ~= "boolean" then minimap.hide = false end
     local position = minimap.minimapPos
     if type(position) ~= "number" or position ~= position or math.abs(position) == math.huge then
         minimap.minimapPos = nil
     end
+    db.settingsVersion = 130
     return freshInstall
 end
 
 local function changed(key)
-    local db = HoldThePullDB
-    if key == "holdSound" then db.mutedHoldSource = nil end
-    if key == "breaksEnabled" or manaZones[key] then
-        db.partyChat, db.raidChat = nil, nil
-    end
-    if key == "breaksEnabled" or key == "announceOutOfMana" then
-        db.manaDungeons, db.manaRaids, db.manaOpenWorld = nil, nil, nil
-    elseif manaZones[key] then
-        db[manaZones[key]] = nil
-    end
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
     if markerSettings[key] or key == "keepMarkIcons"
         or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
@@ -140,19 +78,12 @@ local function changed(key)
     end
 end
 
-local function setSpell(value)
-    HoldThePullDB.watchedSpell, HoldThePullDB.heal = value, nil
-end
-
 local function resetSettings()
     if access.inCombat() then return true end
     resetting = true
     addon.discardMessageDrafts()
     local db = HoldThePullDB
     db.enabled = true
-    db.mutedHoldSource = nil
-    db.partyChat, db.raidChat = nil, nil
-    db.manaDungeons, db.manaRaids, db.manaOpenWorld = nil, nil, nil
     -- On a non-mana class the proxy already reads false, even for a saved true.
     db.announceOutOfMana = false
     for _, setting in pairs(registered) do setting:SetValueToDefault() end
@@ -174,8 +105,6 @@ end
 local function set(key, value)
     if registered[key] then
         registered[key]:SetValue(value)
-    elseif key == "watchedSpell" then
-        setSpell(value)
     else
         HoldThePullDB[key] = value
         changed(key)
@@ -188,15 +117,10 @@ local function save()
     end
 end
 
-local function selectedSpell()
-    local db = HoldThePullDB
-    return db.heal and tostring(db.heal) or db.watchedSpell
-end
-
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
     container:Add("", L.anySpell)
-    local selected = selectedSpell()
+    local selected = HoldThePullDB.watchedSpell
     if selected ~= "" and not addon.spellBook.id(selected) then
         container:Add(selected, L.unavailableSpell)
     end
@@ -261,9 +185,6 @@ local function registerControl(category, layout, key, default, label, tooltip)
         setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
             function() return not HoldThePullDB.minimap.hide end,
             function(show) HoldThePullDB.minimap.hide = not show end)
-    elseif key == "watchedSpell" then
-        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.String, label, default,
-            selectedSpell, setSpell)
     elseif key == "announceOutOfMana" then
         -- The saved preference is shared. Other classes show it as off without changing it.
         setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
@@ -275,7 +196,8 @@ local function registerControl(category, layout, key, default, label, tooltip)
     local previous = HoldThePullDB[key]
     setting:SetValueChangedCallback(function()
         -- Settings also sends notifications when reverting an unchanged value.
-        if key == "breaksEnabled" or manaZones[key] or key == "announceOutOfMana" or key == "holdSound" then
+        if key == "breaksEnabled" or key == "dungeons" or key == "raids" or key == "openWorld"
+            or key == "holdSound" then
             if previous == HoldThePullDB[key] then return end
             previous = HoldThePullDB[key]
         end
@@ -295,9 +217,9 @@ local function registerControl(category, layout, key, default, label, tooltip)
 end
 
 local bannerColumns = {
-    { master = "showOwnBanner", "ownHold", "ownDone", "ownInterrupted", "ownMana" },
-    { master = "sendBanner", "shareHold", "shareDone", "shareInterrupted", "shareMana" },
-    { master = "showBanners", "groupHold", "groupDone", "groupInterrupted", "groupMana" },
+    { heading = "own", "ownHold", "ownDone", "ownInterrupted", "ownMana" },
+    { heading = "share", "shareHold", "shareDone", "shareInterrupted", "shareMana" },
+    { heading = "group", "groupHold", "groupDone", "groupInterrupted", "groupMana" },
     { "holdSound", "doneSound", "interruptedSound", "manaSound" },
 }
 
@@ -356,7 +278,7 @@ local function checkGroup(name, feature, height)
     group:AddSearchTags(name)
     function group.GetExtent() return height end
 
-    function group.addBox(initializer, x, y, width, column)
+    function group.addBox(initializer, x, y, width)
         local cell = CreateFrame("Frame", nil, panel, "SettingsCheckboxControlTemplate")
         function cell.GetElementData() return initializer end
         cell:SetSize(width or 30, 35)
@@ -364,18 +286,6 @@ local function checkGroup(name, feature, height)
         cell.Checkbox:SetPoint("LEFT", 0, 0)
         cell.Tooltip:SetPoint("BOTTOMRIGHT")
         if not width then cell.Text:Hide() end
-        if column and column.master and not HoldThePullDB[column.master] then
-            -- Keep a saved column mute until the player picks an individual event.
-            cell.mutedBy = column.master
-            local change = cell.OnCheckboxValueChanged
-            function cell:OnCheckboxValueChanged(value)
-                if not HoldThePullDB[self.mutedBy] then
-                    for _, key in ipairs(column) do HoldThePullDB[key] = false end
-                    HoldThePullDB[self.mutedBy] = true
-                end
-                change(self, value)
-            end
-        end
         cells[#cells + 1] = cell
     end
 
@@ -407,7 +317,6 @@ local function checkGroup(name, feature, height)
         panel:SetAllPoints(row)
         for _, cell in ipairs(cells) do
             cell:Init(cell:GetElementData())
-            if cell.mutedBy and not HoldThePullDB[cell.mutedBy] then cell.Checkbox:SetChecked(false) end
             if cell.Text:IsShown() then
                 cell.Text:SetPoint("LEFT", 34, 0)
                 cell.Text:SetPoint("RIGHT", 0, 0)
@@ -444,7 +353,7 @@ local function bannerGrid(rows, section)
     local group = checkGroup(L.bannerSounds, registered.bannersEnabled, 226)
     group:AddSearchTags(section.name)
     for _, column in ipairs(bannerColumns) do
-        if column.master then group:AddSearchTags(registered[column.master]:GetName()) end
+        if column.heading then group:AddSearchTags(section[column.heading][1]) end
     end
     for _, key in ipairs(bannerColumns[1]) do group:AddSearchTags(registered[key]:GetName()) end
     function group:populate(panel)
@@ -454,10 +363,10 @@ local function bannerGrid(rows, section)
         end
         for index, column in ipairs(bannerColumns) do
             local x = 182 + (index - 1) * 128
-            local heading = rows[column.master]
-            self.addLabel(heading and heading:GetName() or L.bannerSounds, x, 18, "GameFontNormal",
-                heading and heading:GetTooltip() or L.bannerSoundsTooltip)
-            for i, key in ipairs(column) do self.addBox(rows[key], x - 15, i * 44, nil, column) end
+            local heading = section[column.heading]
+            self.addLabel(heading and heading[1] or L.bannerSounds, x, 18, "GameFontNormal",
+                heading and heading[2] or L.bannerSoundsTooltip)
+            for i, key in ipairs(column) do self.addBox(rows[key], x - 15, i * 44) end
         end
     end
     return group
@@ -541,4 +450,4 @@ local function register()
     addon.settings.category = parent
 end
 
-addon.settings = { load = load, save = save, register = register, set = set, bannerSound = bannerSound }
+addon.settings = { load = load, save = save, register = register, set = set }

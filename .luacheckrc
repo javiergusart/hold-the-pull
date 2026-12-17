@@ -33,16 +33,14 @@ files["HoldThePull/Auras.lua"].read_globals = {
     "C_UnitAuras.GetAuraDuration",
 }
 files["HoldThePull/SpellBook.lua"].read_globals = {
-    "HoldThePullDB.heal", "C_SpellBook", "C_Spell.GetSpellPowerCost", "C_Spell.IsSpellUsable",
+    "C_SpellBook", "C_Spell.GetSpellPowerCost", "C_Spell.IsSpellUsable",
     "UnitPowerMax", "C_Timer.After",
     "Enum.PowerType.Mana", "Enum.SpellBookSpellBank.Player", "Enum.SpellBookItemType.Spell",
 }
 files["HoldThePull/Power.lua"].read_globals = {
     "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
 }
-files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana",
-    "HoldThePullDB.lastRaidWarningServerAt",
-    "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }
+files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana" }
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_RestrictedActions.GetAddOnRestrictionState", "UnitIsDeadOrGhost",

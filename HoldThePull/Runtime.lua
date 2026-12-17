@@ -146,7 +146,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     end
     if not owner.endConfirmed then return end
     local zone, readable = channels.zone()
-    if not delivery.interrupted and channels.doneMuted(zone or owner.zone, channel) then delivery.bannerOnly = true end
+    if not delivery.interrupted and channels.doneMuted(zone or owner.zone) then delivery.bannerOnly = true end
     local recheck = not delivery.interrupted and canSendDone
     local kind = delivery.interrupted and "Interrupted" or "Done"
     local canFinish = finishChannel(delivery, channel, zoneEnabled)
