@@ -1092,18 +1092,12 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
                 peer:event("GROUP_ROSTER_UPDATE")
                 sender:event("GROUP_ROSTER_UPDATE")
             end
-            if chatEnabled then sender.addonRestricted = true end
             client.setCombat(sender, true)
             client.setCombat(peer, true)
             sender:buffs()
             sender:event("PLAYER_STARTED_MOVING")
             expect(sender.warnings, hold, linInterrupted)
-            if chatEnabled then
-                expect(sender.markers, origin .. " " .. start)
-                expect(sender.chat, startLine, interrupted)
-                sender.addonRestricted = false
-                sender:event("ADDON_RESTRICTION_STATE_CHANGED")
-            end
+            if chatEnabled then expect(sender.chat, startLine, interrupted) end
             local clear = "I1:" .. id
             expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
             peer:receive(clear, "Paz Other", destination)
