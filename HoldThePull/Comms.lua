@@ -109,8 +109,8 @@ local function cancelPendingMana(notify)
     pendingMana = nil
 end
 
-local function rearmMana()
-    cancelPendingMana(true)
+local function rearmMana(notify)
+    cancelPendingMana(notify)
     manaSent = nil
 end
 
@@ -760,6 +760,9 @@ end
 
 local function restoreEntry(entry)
     local reload = not isSecret(entry.reload) and entry.reload == true
+    local sent = HoldThePullDB.manaSent
+    HoldThePullDB.manaSent = nil
+    if reload and not isSecret(sent) and sent == true then manaSent = true end
     local mana = HoldThePullDB.blockedMana
     HoldThePullDB.blockedMana = nil
     if reload and not isSecret(mana) and mana == true then strings.blockedMessage("Mana") end
@@ -808,6 +811,7 @@ local function savePeerHistory(recent, route, now, serverNow)
 end
 
 local function save(enteringWorld)
+    HoldThePullDB.manaSent = manaSent
     HoldThePullDB.blockedMana = blockedMana()
     HoldThePullDB.peerHolds = nil
     if enteringWorld then return end

@@ -10,7 +10,7 @@ local markerSettings = { tankMarker = true, healerMarker = true }
 local runtimeKeys = {
     resumeBreak = true, midBreak = true, midDrinkChannels = true,
     midDrinkWarning = true, midDrinkBannerChannels = true,
-    peerHolds = true, blockedMana = true, thankBufferServerCooldowns = true,
+    peerHolds = true, blockedMana = true, manaSent = true, thankBufferServerCooldowns = true,
     lastSeenVersion = true, seenVersions = true,
 }
 

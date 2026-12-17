@@ -40,7 +40,9 @@ files["HoldThePull/SpellBook.lua"].read_globals = {
 files["HoldThePull/Power.lua"].read_globals = {
     "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
 }
-files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana" }
+files["HoldThePull/Comms.lua"].globals = {
+    "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana", "HoldThePullDB.manaSent",
+}
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_RestrictedActions.GetAddOnRestrictionState", "UnitIsDeadOrGhost",

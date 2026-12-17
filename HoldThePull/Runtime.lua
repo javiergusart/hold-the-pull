@@ -502,7 +502,7 @@ local function scanAuras(now, update, prefix)
     local observedSlots, expiredDrinks, occupiedIDs, replacedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, replacedIDs, observation =
         auras.scan(now, drinkSpellObservations, update, prefix)
-    if observation.mealIDs.drink and not wasDrinking then comms.rearmMana() end
+    if observation.mealIDs.drink and not wasDrinking then comms.rearmMana(true) end
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
     local owner = state
@@ -2113,7 +2113,7 @@ local function onEvent(event, unit, detail)
         comms.cancelPendingMana(true)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
-        if inCombat then comms.rearmMana() end
+        if inCombat then comms.rearmMana(true) end
     end
     if event == "PLAYER_REGEN_ENABLED" or event == restriction then
         comms.chatChanged()
@@ -2139,7 +2139,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
         if setting == "reset" then
-            comms.cancelPendingMana()
+            comms.rearmMana(false)
             if state then state.blockedHold = nil end
             if next(seen) and (not state or state.phase == "watching") then
                 state = state or {}
