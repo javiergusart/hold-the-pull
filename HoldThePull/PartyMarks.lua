@@ -99,10 +99,10 @@ local function openMenu(button)
     end)
 end
 
-local function createButton(member)
+local function createButton()
     local button = CreateFrame("Button", nil, UIParent, "SecureActionButtonTemplate")
-    button:SetFrameStrata(member:GetFrameStrata())
-    button:SetFrameLevel(201)
+    -- Compact party members and their aura overlays draw in LOW.
+    button:SetFrameStrata("MEDIUM")
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
@@ -137,7 +137,7 @@ function sync()
         local marker = active and member:IsVisible() and unit and markerFor(unit)
         if marker and not hidden[memberID(unit)] and (db.keepMarkIcons or clicked[unit] ~= marker) then
             if not button then
-                button = createButton(member)
+                button = createButton()
                 buttons[member] = button
             end
             local size = sizeMarker(member, button)
