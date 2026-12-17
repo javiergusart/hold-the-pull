@@ -300,7 +300,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Enable Breaks controls group chat. Enable Banners works separately, even with chat off. Both start on. Break and mana alerts stay quiet when you're solo or in a battleground.
 - Everyone in your party or raid can read group chat. Only players with HoldThePull see banners. You can now see your own banners in both parties and raids without sharing them.
 - The Banners page lists four events on the left. Read across each row to choose which banners you see for yourself, share with your group or see from others.
-- Show to me, Send to group and Show from group start checked. If you turned off Send Banner to Group or Show Banners From Others, that column stays off until you pick a banner.
+- The first three boxes in each row start checked. If you turned off Send Banner to Group or Show Banners From Others, that column stays off until you pick a banner.
 - The Sound column replaces Play Sound With Banner. Check the events you want to hear. Each choice covers your banners and your group's. Only 'Hold the pull' starts with sound on. Your old mute carries over.
 - Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with names.
 - Hold the pull still shows who starts eating or drinking. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
