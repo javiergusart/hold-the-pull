@@ -24,13 +24,6 @@
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
 - After a mana alert, you won't send another until you drink or start a new fight.
 - If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
-- If you use raid frames for your party, turn on Enable Tank & Healer Markers. Tanks get a square and healers get a triangle. You can change both icons. Markers start off.
-- The party marker now sits just below the role icon on every frame size. It stays visible when you get close to a party member. It shows their role even if they have a different mark.
-- Party markers used to update only after a fight. Now they follow tanks and healers during the fight, even when someone joins, changes roles or moves in the party list. Click to mark between fights.
-- Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one. Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.
-- Between fights, right-click to hide one or all party icons until you leave the group or reload your interface.
-- Between fights, /htp marks hides all party icons or brings them back if none are showing. It leaves hidden icons alone where markers are off. Click Show on the Tank & Healer Markers page to restore them all.
-- In a raid group, icons for assigned tanks and healers are for display only.
 
 ### Improved
 
@@ -56,7 +49,6 @@
 - You can share and see banners during ordinary fights. Your own banners appear right away, even when the game blocks sending.
 - Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't been tested.
 - Shared Interrupted and Out of mana banners can arrive when chat reopens. The addon retries Hold the pull only while you're still on break. It skips blocked Done messages and shared Done banners.
-- Thank Buffers is now Enable Thank Buffers. It still starts off. You can now choose where to use /thank, solo or grouped. It skips Battle Shout and still checks for buffs after a fight.
 - The AddOns list now mentions mana alerts, chat and banners. The README and CurseForge page show all four alerts and explain when the game can block them.
 
 ### Fixed
@@ -64,12 +56,23 @@
 - You can read the full Announce When Eating or Drinking label. Checkboxes sit to the left of their labels, with chat lines and spell choices underneath.
 - When you reopen Settings, the chat fields reset their alignment to the left. Break Chat Line reserves space for the fixed opening.
 - If you scroll through chat lines during a fight, each box shows its own text or draft. Your edits still take effect after combat.
-- Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon. It waits until it can tell who gave you a new buff.
 - Announce When Done tells your group when your meal ends or you move away, even if your mana isn't full. It still works if you stay seated, without the extra one-second wait.
 - Done and Interrupted only post in chat for breaks you announced there. You can still see and share banners without sending a chat line.
 - If combat cuts your break short, the addon tries to post Interrupted once when the fight starts, without waiting for the food or drink buff to disappear. It skips blocked chat and won't also send Done.
 - When you rejoin the same group, you can still get a late Done if your break ended while you were away. Done chat and the Done and Interrupted banners stay quiet if you had them off when the break ended.
 - Preview Banner replaces the Test button. It shows a sample only to you, even solo, paused or with banners off. It uses the Hold the pull banner sound setting even when you hide your own banners.
+
+### Extras
+
+- If you use raid frames for your party, turn on Enable Tank & Healer Markers. Tanks get a square and healers get a triangle. You can change both icons. Markers start off.
+- The party marker now sits just below the role icon on every frame size. It stays visible when you get close to a party member. It shows their role even if they have a different mark.
+- Party markers used to update only after a fight. Now they follow tanks and healers during the fight, even when someone joins, changes roles or moves in the party list. Click to mark between fights.
+- Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one. Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.
+- Between fights, right-click to hide one or all party icons until you leave the group or reload your interface.
+- Between fights, /htp marks hides all party icons or brings them back if none are showing. It leaves hidden icons alone where markers are off. Click Show on the Tank & Healer Markers page to restore them all.
+- In a raid group, icons for assigned tanks and healers are for display only.
+- Thank Buffers is now Enable Thank Buffers. It still starts off. You can now choose where to use /thank, solo or grouped. It skips Battle Shout and still checks for buffs after a fight.
+- Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon. It waits until it can tell who gave you a new buff.
 
 ## v1.2.2
 
