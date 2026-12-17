@@ -322,12 +322,13 @@ local function linkControls(rows)
 
     link("breaksEnabled", { "dungeons", "raids", "openWorld" })
     requireFeature("breaksEnabled", { "meals", "message", "ready", "doneMessage", "announceInterrupted",
-        "interruptedMessage", "announceOutOfMana", "outOfManaMessage", "watchedSpell" })
+        "interruptedMessage", "announceOutOfMana", "outOfManaMessage" })
     link("meals", { "message" })
     link("ready", { "doneMessage" })
     link("announceInterrupted", { "interruptedMessage" })
     rows.announceOutOfMana:AddModifyPredicate(addon.power.canWatch)
-    link("announceOutOfMana", { "outOfManaMessage", "watchedSpell" })
+    link("announceOutOfMana", { "outOfManaMessage" })
+    rows.watchedSpell:AddModifyPredicate(addon.power.canWatch)
 
     link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
     for _, column in ipairs(bannerColumns) do

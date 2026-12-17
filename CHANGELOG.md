@@ -18,7 +18,7 @@
 - Hold the pull still shows who starts eating or drinking. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
 - When a fight cuts a break short, Interrupted now tells you whose break ended. Before, the start banner just disappeared.
 - If a spell fails for lack of mana, the new Out of mana banner shows who needs a drink, even during a fight. The banner starts on. Its chat line starts off and says 'Out of mana, need a drink.'
-- On a class that uses mana, turn on Announce When Out of Mana under Breaks to edit the new Out of Mana Chat Line or pick a Mana Check Spell. Your spell choice still applies to banners if you turn chat back off.
+- On a class that uses mana, turn on Announce When Out of Mana under Breaks to edit the new Out of Mana Chat Line. You can pick a Mana Check Spell for banners even with chat off.
 - Any Spell listens for the game's 'Not enough mana' message. Choose a Mana Check Spell and rank to get alerts only when you also lack mana for that spell.
 - Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking just that one.
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.

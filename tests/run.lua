@@ -219,7 +219,7 @@ test("each line and its Reset button follow Breaks and the matching announcement
         check(row, true)
         w:set("breaksEnabled", false)
         check(row, false)
-        assert(not settings.findRow(w.option, "Mana Check Spell").predicate())
+        assert(settings.findRow(w.option, "Mana Check Spell").predicate())
         w:set("breaksEnabled", true)
         check(row, true)
         w:set(key, false)
@@ -242,7 +242,8 @@ test("out of mana starts off with Any Spell for all nine classes", function()
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
         assert(first.id == "" and first.label == "Any Spell", class)
-        assert(spell.parent.predicate() == available and not spell.predicate() and not line.predicate(), class)
+        assert(line.parent.predicate() == available and not line.predicate(), class)
+        assert(spell.predicate() == available, class)
         if available then
             w:set("announceOutOfMana", true)
             assert(spell.predicate() and line.predicate(), class)
