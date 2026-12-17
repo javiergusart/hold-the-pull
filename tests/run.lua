@@ -4388,35 +4388,59 @@ local function markedParty()
     local w = new()
     local function noop() end
     local function visible() return true end
-    local members, buttons = {}, {}
+    local members, buttons, driver = {}, {}
     w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
-    for _, unit in ipairs({ "player", "party1", "party2" }) do
-        members[#members + 1] = { unit = unit, IsVisible = visible }
+    local function occupied(self) return w.roster[self.unit] ~= nil end
+    for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        members[i] = { unit = unit, IsVisible = occupied }
+        members[i].roleIcon = members[i]
     end
     w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = noop, IsVisible = visible }
     w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
-    w.api.hooksecurefunc = noop
+    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
+    w.api.RegisterStateDriver = function(frame, state, condition)
+        assert(not driver and frame.template == "SecureFrameTemplate")
+        assert(state == "visibility" and condition == "[combat] hide; show")
+        driver = frame
+    end
     w.api.UnitGroupRolesAssigned = function(unit) return w.roles[unit] end
     w.api.MenuUtil = { CreateContextMenu = function(owner, build)
         w.menu = {}
         build(owner, { CreateTitle = noop, CreateButton = function(_, label, choose) w.menu[label] = choose end })
     end }
-    w.api.CreateFrame = function(kind, _, _, template)
+    local function show(self) self.shown = true end
+    local function hide(self) self.shown = false end
+    local function isVisible(self) return self.shown and not (driver and self.parent == driver and w.combat) end
+    local function setTexture(self, texture) self.texture = texture end
+    function w:marker(row)
+        local member = self.api.CompactPartyFrame.memberUnitFrames[row]
+        local icon = member.picture or member.button
+        return icon and isVisible(icon) and tonumber(icon.texture:match("UI%-RaidTargetingIcon_(%d+)$"))
+    end
+    w.api.CreateFrame = function(kind, _, parent, template)
+        if kind == "Frame" then
+            return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
+                CreateTexture = function(layer)
+                    return { parent = layer, SetSize = noop, SetTexture = setTexture, Show = show, Hide = hide,
+                        SetPoint = function(self, _, member) member.picture = self end }
+                end }
+        end
         assert(kind == "Button" and template == "SecureActionButtonTemplate")
         local attributes, clicks = {}, {}
         return {
-            SetPoint = function(self, _, member) buttons[member.unit] = self end,
-            SetFrameStrata = noop, SetSize = noop, SetNormalTexture = noop,
+            SetPoint = function(self, _, member) buttons[member.unit], member.button = self, self end,
+            parent = parent, SetFrameStrata = noop, SetSize = noop, SetNormalTexture = setTexture,
             RegisterForClicks = function(_, ...)
                 for _, click in ipairs({ ... }) do clicks[click] = true end
             end,
             SetScript = function(self, name, fn) self[name] = fn end,
             Click = function(self, mouseButton)
-                assert(self.shown and (clicks[mouseButton .. "Up"] or clicks.AnyUp))
+                if not isVisible(self) then return false end
+                assert(clicks[mouseButton .. "Up"] or clicks.AnyUp)
                 self:PostClick(mouseButton)
+                return true
             end,
-            Show = function(self) self.shown = true end,
-            Hide = function(self) self.shown = false end,
+            Show = show, Hide = hide,
             IsShown = function(self) return self.shown end,
             SetAttribute = function(_, key, value) attributes[key] = value end,
             GetAttribute = function(_, key) return attributes[key] end,
@@ -4450,8 +4474,8 @@ test("party markers use their own locations and can stay visible after a click",
     assert(not icons.player.shown and not icons.party1.shown)
     w:set("markDungeons", true)
     w:set("keepMarkIcons", true)
-    icons.party1:Click("LeftButton")
-    assert(icons.party1.shown)
+    assert(icons.party1:Click("LeftButton"))
+    assert(icons.party1.shown and w:marker(2) == 6)
 end)
 
 test("party marks stay hidden when a member leaves and return after leaving and rejoining", function()
@@ -4459,7 +4483,7 @@ test("party marks stay hidden when a member leaves and return after leaving and 
     icons.player:Click("RightButton")
     assert(icons.player.shown)
     w.menu["Hide this icon"]()
-    assert(not icons.player.shown and icons.party1.shown and icons.party2.shown)
+    assert(not icons.player.shown and not w:marker(1) and icons.party1.shown and icons.party2.shown)
     local healer = w.roster.party2
     w.roster.party2, w.roles.party2 = nil, nil
     w:event("GROUP_ROSTER_UPDATE")
@@ -4514,18 +4538,52 @@ test("party marks tell players to enable the feature before using /htp marks", f
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
-test("party marks ignore right clicks and /htp marks in combat but apply role changes afterward", function()
+test("party marks update when roles change during combat", function()
     local w, icons = markedParty()
     setCombat(w, true)
-    icons.party1:Click("RightButton")
+    w.roles.party1, w.roles.party2 = "HEALER", "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(w:marker(2) == 4 and not w:marker(3))
+    assert(not icons.party1:Click("LeftButton"))
+    setCombat(w, false)
+    assert(icons.player.shown and icons.party1.shown and not icons.party2.shown)
+    assert(icons.party1:GetAttribute("marker") == 4 and w:marker(2) == 4 and not w:marker(3))
+end)
+
+test("party marks show a healer who joins during combat", function()
+    local w = markedParty()
+    setCombat(w, true)
+    assert(not w:marker(4))
+    w.roster.party3, w.roles.party3 = { "Kai" }, "HEALER"
+    w.api.CompactPartyFrame:RefreshMembers()
+    assert(w:marker(4) == 4)
+end)
+
+test("party marks follow the new rows after a reshuffle during combat", function()
+    local w = markedParty()
+    local party = w.api.CompactPartyFrame
+    local rows = party.memberUnitFrames
+    setCombat(w, true)
+    w:event("GROUP_ROSTER_UPDATE")
+    rows[2].unit, rows[3].unit = "party2", "party1"
+    party:RefreshMembers()
+    assert(w:marker(2) == 4 and w:marker(3) == 6)
+    setCombat(w, false)
+    assert(rows[2].button:GetAttribute("unit") == "party2" and rows[2].button:GetAttribute("marker") == 4)
+end)
+
+test("party marks pause clicks and /htp marks during combat and accept clicks again afterward", function()
+    local w, icons = markedParty()
+    setCombat(w, true)
+    assert(w:marker(2) == 6)
+    assert(not icons.party1:Click("LeftButton"))
+    assert(not icons.party1:Click("RightButton"))
     assert(not w.menu)
     w.api.SlashCmdList.HTP("marks")
     expect(w.printed, noticePrefix .. "Wait until combat ends, then try again.|r")
-    w.roles.party2 = "DAMAGER"
-    w:event("PLAYER_ROLES_ASSIGNED")
-    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
     setCombat(w, false)
-    assert(icons.player.shown and icons.party1.shown and not icons.party2.shown)
+    assert(w:marker(2) == 6 and icons.party1:Click("LeftButton"))
+    assert(not w:marker(2) and not icons.party1.shown)
 end)
 
 test("party marks use the assigned role of each party token", function()
@@ -4699,4 +4757,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 305)
+report("Settings and messaging scenarios", 308)
