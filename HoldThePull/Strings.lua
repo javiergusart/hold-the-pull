@@ -30,7 +30,8 @@ local enUS = {
     previewTooltip = "See a sample banner just for you, even solo. It uses your HoldThePull sound setting"
         .. " and waits until combat ends.",
     worksIn = "Works In",
-    bannerSounds = "Banner sounds",
+    bannerSounds = "Sound",
+    bannerSoundsTooltip = "Play a sound when you see this banner.",
     resetSettings = "Reset HoldThePull to Default Settings",
     resetConfirm = "Are you sure you want to reset all HoldThePull settings?"
         .. "\n\nYour chat lines and spell choice will return to their defaults. HoldThePull will resume.",
@@ -110,18 +111,13 @@ enUS.sections = {
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
-        { "showOwnBanner", true, "See my own banners",
-            "In a group, see your own banners right away, even in combat or with sharing off." },
+        { "showOwnBanner", true, "Show to me", "See your own banners on your screen." },
         { "ownHold", true, "Hold the pull", "See a banner when you start eating or drinking." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
-        { "sendBanner", true, "Share my banners with my group",
-            "Share banners with group members who use HoldThePull."
-                .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
-                .. " Interrupted and Out of mana banners may arrive after the fight."
-                .. " Raid boss fights haven't been tested." },
+        { "sendBanner", true, "Send to group", "Share your banners with groupmates who use HoldThePull." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
@@ -129,8 +125,7 @@ enUS.sections = {
         { "shareMana", true, "Out of mana",
             "Share a banner when a spell fails for lack of mana."
                 .. " Your saved Mana Check Spell applies even with chat off." },
-        { "showBanners", true, "See my group's banners",
-            "See the banners other players in your group share with HoldThePull." },
+        { "showBanners", true, "Show from group", "See banners your groupmates share with you." },
         { "groupHold", true, "Hold the pull", "See when a group member starts eating or drinking." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },

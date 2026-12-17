@@ -77,7 +77,7 @@ files["HoldThePull/PartyMarks.lua"].read_globals = {
 }
 files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB", "StaticPopupDialogs.HOLDTHEPULL_RESET" }
 files["HoldThePull/Settings.lua"].read_globals = {
-    "StaticPopup_Show", "CANCEL",
+    "StaticPopup_Show", "CANCEL", "Mixin", "DefaultTooltipMixin",
     "Settings", "CreateSettingsButtonInitializer", "CreateFrame", "NORMAL_FONT_COLOR", "GRAY_FONT_COLOR",
 }
 files["HoldThePull/SettingsMessage.lua"].read_globals = {

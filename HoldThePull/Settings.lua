@@ -296,13 +296,10 @@ local function registerControl(category, layout, key, default, label, tooltip)
 end
 
 local bannerColumns = {
-    { master = "showOwnBanner", left = 109, width = 116, center = 163,
-        "ownHold", "ownDone", "ownInterrupted", "ownMana" },
-    { master = "sendBanner", left = 228, width = 146, center = 297,
-        "shareHold", "shareDone", "shareInterrupted", "shareMana" },
-    { master = "showBanners", left = 377, width = 132, center = 441,
-        "groupHold", "groupDone", "groupInterrupted", "groupMana" },
-    { center = 557, "holdSound", "doneSound", "interruptedSound", "manaSound" },
+    { master = "showOwnBanner", "ownHold", "ownDone", "ownInterrupted", "ownMana" },
+    { master = "sendBanner", "shareHold", "shareDone", "shareInterrupted", "shareMana" },
+    { master = "showBanners", "groupHold", "groupDone", "groupInterrupted", "groupMana" },
+    { "holdSound", "doneSound", "interruptedSound", "manaSound" },
 }
 
 local function linkControls(rows)
@@ -315,8 +312,7 @@ local function linkControls(rows)
         end
     end
 
-    local function requireFeature(feature, keys, parent)
-        if parent then link(parent, keys) end
+    local function requireFeature(feature, keys)
         local setting = registered[feature]
         local function enabled() return setting:GetValue() end
         for _, key in ipairs(keys) do
@@ -336,8 +332,7 @@ local function linkControls(rows)
 
     link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
     for _, column in ipairs(bannerColumns) do
-        if column.master then requireFeature("bannersEnabled", { column.master }) end
-        requireFeature("bannersEnabled", column, column.master)
+        requireFeature("bannersEnabled", column)
     end
     link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
     link("tankHealerMarks", { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
@@ -361,31 +356,40 @@ local function checkGroup(name, feature, height)
     group:AddSearchTags(name)
     function group.GetExtent() return height end
 
-    function group.addBox(initializer, x, y, width, heading)
+    function group.addBox(initializer, x, y, width, column)
         local cell = CreateFrame("Frame", nil, panel, "SettingsCheckboxControlTemplate")
         function cell.GetElementData() return initializer end
         cell:SetSize(width or 30, 35)
         cell:SetPoint("TOPLEFT", x, -y)
         cell.Checkbox:SetPoint("LEFT", 0, 0)
         cell.Tooltip:SetPoint("BOTTOMRIGHT")
-        if not width then
-            cell.Text:Hide()
-        elseif heading then
-            cell.Text:SetWordWrap(true)
-            cell.Text:SetJustifyH("CENTER")
+        if not width then cell.Text:Hide() end
+        if column and column.master and not HoldThePullDB[column.master] then
+            -- Keep a saved column mute until the player picks an individual event.
+            cell.mutedBy = column.master
+            local change = cell.OnCheckboxValueChanged
+            function cell:OnCheckboxValueChanged(value)
+                if not HoldThePullDB[self.mutedBy] then
+                    for _, key in ipairs(column) do HoldThePullDB[key] = false end
+                    HoldThePullDB[self.mutedBy] = true
+                end
+                change(self, value)
+            end
         end
         cells[#cells + 1] = cell
     end
 
-    function group.addLabel(text, x, y, font, width)
+    function group.addLabel(text, x, y, font, tooltip)
         local label = panel:CreateFontString(nil, "ARTWORK", font)
         label:SetText(text)
-        if width then
-            label:SetWidth(width)
-            label:SetWordWrap(true)
-            label:SetJustifyH("CENTER")
+        label:SetPoint(tooltip and "CENTER" or "LEFT", panel, "TOPLEFT", x, -y)
+        if tooltip then
+            local hover = CreateFrame("Frame", nil, panel)
+            hover:SetAllPoints(label)
+            Mixin(hover, DefaultTooltipMixin)
+            hover:OnLoad()
+            hover:SetTooltipFunc(function() Settings.InitTooltip(text, tooltip) end)
         end
-        label:SetPoint(width and "CENTER" or "LEFT", panel, "TOPLEFT", x, -y)
         labels[#labels + 1] = label
     end
 
@@ -403,6 +407,7 @@ local function checkGroup(name, feature, height)
         panel:SetAllPoints(row)
         for _, cell in ipairs(cells) do
             cell:Init(cell:GetElementData())
+            if cell.mutedBy and not HoldThePullDB[cell.mutedBy] then cell.Checkbox:SetChecked(false) end
             if cell.Text:IsShown() then
                 cell.Text:SetPoint("LEFT", 34, 0)
                 cell.Text:SetPoint("RIGHT", 0, 0)
@@ -442,13 +447,15 @@ local function bannerGrid(rows)
     for _, key in ipairs(bannerColumns[1]) do group:AddSearchTags(registered[key]:GetName()) end
     function group:populate(panel)
         divider(panel, -40, 0)
-        self.addLabel(L.bannerSounds, 557, 18, "GameFontNormal", 70)
         for i, key in ipairs(bannerColumns[1]) do
             self.addLabel(registered[key]:GetName(), 37, 18 + i * 44, "GameFontNormal")
         end
-        for _, column in ipairs(bannerColumns) do
-            if column.master then self.addBox(rows[column.master], column.left, 0, column.width, true) end
-            for i, key in ipairs(column) do self.addBox(rows[key], column.center - 15, i * 44) end
+        for index, column in ipairs(bannerColumns) do
+            local x = 182 + (index - 1) * 128
+            local heading = rows[column.master]
+            self.addLabel(heading and heading:GetName() or L.bannerSounds, x, 18, "GameFontNormal",
+                heading and heading:GetTooltip() or L.bannerSoundsTooltip)
+            for i, key in ipairs(column) do self.addBox(rows[key], x - 15, i * 44, nil, column) end
         end
     end
     return group
