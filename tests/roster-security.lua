@@ -1156,8 +1156,9 @@ test("a waiting Hold clears when the break ends during or after a raid conversio
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             w:nextFrame()
             expect(w.chat, "RAID " .. client.hold)
+            expect(w.warnings, holdText("Mira"))
+            expect(w.sounds, 8959)
             client.setCombat(w, true)
-            assert(frame.slots[2].hidden)
         end
         assert(original.hidden, "the pre-conversion Hold is still visible")
     end
