@@ -55,7 +55,7 @@ if not only or only == "cold-load-start" then
             retained = heap() - start
         end
         assert(w.frame.events.UNIT_AURA and w.frame.events.CHAT_MSG_ADDON and w.frame.events.GROUP_ROSTER_UPDATE)
-        assert(w.option.settings.enabled:GetValue() and w.api.SlashCmdList.HTP and #w.registeredCategories == 1)
+        assert(w.option.settings.breaksEnabled:GetValue() and w.api.SlashCmdList.HTP and #w.registeredCategories == 1)
         return elapsed, retained
     end
     local seconds = cold(false)
@@ -144,12 +144,13 @@ bench("aura-biscuit", function()
 end)
 
 local function packets(accepted)
-    local w = client.new({ sound = false })
+    local w = client.new({ holdSound = false })
     local prefix = accepted and "HoldPull" or "Other"
-    local startMessage = w.addon.strings.warningMessage("Lin")
+    local startMessage = w.addon.strings.warningMessage("Lin", "Hold")
+    local finishMessage = w.addon.strings.warningMessage("Lin", "Done")
     local banners = 0
     function w.api.RaidWarningUtil.AddMessage(message)
-        assert(message == (banners % 2 == 0 and startMessage or client.done))
+        assert(message == (banners % 2 == 0 and startMessage or finishMessage))
         banners = banners + 1
     end
     return function(i)
@@ -182,7 +183,7 @@ bench("packet-duplicate-raid", function()
         assert(#w.warnings == 1 and #w.sounds == 1)
         if finished then
             w:receive("F1:a1", "Member40")
-            assert(w.warnings[2] == client.done and #w.sounds == 1)
+            assert(w.warnings[2] == w.addon.strings.warningMessage("Member40", "Done") and #w.sounds == 1)
         end
         return n .. " repeats, 1 paired Hold"
     end
@@ -209,7 +210,9 @@ local function roster(raid, changing, busy)
         if finished then
             for i = first, slots do w:receive("F1:a1", "Member" .. i) end
             assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
-            for i = peers + 1, #w.warnings do assert(w.warnings[i] == client.done) end
+            for i = 1, #w.warnings - peers do
+                assert(w.warnings[peers + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
+            end
         end
         return peers .. " Holds, " .. lastSlotReads .. " last-slot reads total"
     end
