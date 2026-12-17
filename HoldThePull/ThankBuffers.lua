@@ -252,6 +252,7 @@ local function thank(key, name, now)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
 end
 
+local known = {}
 local queue, queued = {}, {}
 local nextAttempt, deliveryTimer = 0
 local fighting, loading, leaving
@@ -259,6 +260,14 @@ local fighting, loading, leaving
 local function available()
     return not loading and not leaving and enabled()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
+end
+
+local function hasActiveBuff(entry, now)
+    for id in pairs(entry.ids) do
+        local buff = known[id]
+        if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then return true end
+    end
+    return false
 end
 
 local function drain()
@@ -279,22 +288,22 @@ local function drain()
         local entry = table.remove(queue, 1)
         queued[entry.key] = nil
         local name = fullCasterName(entry.name)
-        if name and (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
+        if name and hasActiveBuff(entry, now) and ready(entry.key, now) then
             nextAttempt = now + 1
             thank(entry.key, name, now)
         end
     end
 end
 
-local function enqueue(name, expires, now)
+local function enqueue(name, id, now)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
-        entry = { key = key, name = name, expires = expires }
+        entry = { key = key, name = name, ids = {} }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.expires = math.max(entry.expires, expires)
+    entry.ids[id] = true
 end
 
 local function auraField(aura, field)
@@ -309,7 +318,7 @@ end
 
 -- Buffs in the initial or full scan stay silent until their instance disappears.
 local existing = {}
-local known, primed = {}, false
+local primed = false
 local retrySeconds = 5
 local retryTimer
 local rescan
@@ -367,7 +376,7 @@ local function inspect(aura, id, snapshot, now, recheck)
         buff.deadline = buff.deadline or now + retrySeconds
         return now >= buff.deadline
     end
-    if name and buff.name ~= name then enqueue(name, expires, now) end
+    if name and buff.name ~= name then enqueue(name, id, now) end
     buff.name, buff.source, buff.deadline = name, nil, nil
     return true
 end

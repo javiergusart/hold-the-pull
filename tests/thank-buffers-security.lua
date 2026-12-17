@@ -1003,6 +1003,25 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     expect(w.emotes, "THANK target", "THANK focus", "THANK party1", "THANK target")
 end)
 
+test("a delayed thank requires a surviving buff from that caster", function()
+    for _, index in ipairs({ 2, 3 }) do
+        local w = world()
+        w.casting = "Heal"
+        added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20), timedBuff(w, "focus", 416863, 21))
+        w:advance(1)
+        local removed = table.remove(w.auras, index)
+        table.remove(w.auras, 1)
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10, removed.auraInstanceID } })
+        w:advance(1)
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK focus")
+        applyBuff(w, "target", 11)
+        w:advance(1)
+        expect(w.emotes, "THANK focus", "THANK target")
+    end
+end)
+
 test("separate aura events share one queue while casting or channeling", function()
     for _, activity in ipairs({ "casting", "channeling" }) do
         local w = world()
@@ -1556,4 +1575,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 80)
+report("Thank Buffers security scenarios", 81)

@@ -155,7 +155,7 @@ enUS.sections = {
     { name = "Extras", heading = true },
     { name = "Thank Buffers",
         { "thankBuffers", false, "Enable Thank Buffers",
-            "Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs."
+            "Try to thank players for new buffs with /thank, even solo. Skip the thank if their new buffs are gone."
                 .. " Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby."
                 .. " Wait five minutes before thanking the same player again." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },

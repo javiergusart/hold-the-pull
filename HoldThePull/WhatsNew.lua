@@ -131,7 +131,7 @@ local changes = {
             .. " all.",
         "In a raid group, icons for assigned tanks and healers are for display only.",
         "Thank Buffers is now Enable Thank Buffers. It still starts off. You can now choose where to use /thank,"
-            .. " solo or grouped. It skips Battle Shout and still checks for buffs after a fight.",
+            .. " solo or grouped. It skips Battle Shout and only thanks players whose new buffs are still active.",
         "Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon. It waits"
             .. " until it can tell who gave you a new buff." },
 }

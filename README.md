@@ -88,7 +88,7 @@ The addon updates the old defaults for **Break Chat Line** and **Done Chat Line*
 
 ## Thank Buffers
 
-**Enable Thank Buffers** starts off. On the **Thank Buffers** page, turn it on and choose where it works. Solo or grouped, the addon tries to `/thank` players who give you new buffs. It waits until you finish fighting or casting. After a fight, it checks the buffs you still have.
+**Enable Thank Buffers** starts off. On the **Thank Buffers** page, turn it on and choose where it works. Solo or grouped, the addon tries to `/thank` players who give you new buffs. It waits until you finish fighting or casting. It skips the thank if none of that player's new buffs are left.
 
 The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just by standing nearby. It waits five minutes before thanking the same player again.
 
@@ -170,7 +170,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Sound | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
 | Banners / Sound | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
 | Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting and waits until combat ends. |
-| Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
+| Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. Skip the thank if their new buffs are gone. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
 | Thank Buffers / Works In | **Open World** | On | Thank players who buff you outside instances. |
@@ -199,7 +199,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 - **Mana.** The game reports "Not enough mana" even in a fight. It hides your current mana and health, so the addon can't tell when either bar fills.
 - **When chat reopens.** The addon retries Hold the pull only if you're still eating or drinking. It sends Out of mana only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana.
 - **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
-- **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. After a fight it checks the buffs you still have.
+- **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. It skips the thank if none of that player's new buffs are left.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
 - **Settings.** Updates keep your saved choices, including muted chat. Between fights, you can confirm a full reset on the main **HoldThePull** page. This restores the defaults and resumes the addon. Your minimap button stays in place.
 
@@ -360,7 +360,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Between fights, right-click to hide one or all party icons until you leave the group or reload your interface.
 - Between fights, /htp marks hides all party icons or brings them back if none are showing. It leaves hidden icons alone where markers are off. Click Show on the Tank & Healer Markers page to restore them all.
 - In a raid group, icons for assigned tanks and healers are for display only.
-- Thank Buffers is now Enable Thank Buffers. It still starts off. You can now choose where to use /thank, solo or grouped. It skips Battle Shout and still checks for buffs after a fight.
+- Thank Buffers is now Enable Thank Buffers. It still starts off. You can now choose where to use /thank, solo or grouped. It skips Battle Shout and only thanks players whose new buffs are still active.
 - Thank Buffers no longer thanks everyone around you when you log in, reload or leave a dungeon. It waits until it can tell who gave you a new buff.
 
 See the [changelog](CHANGELOG.md) for all changes.
