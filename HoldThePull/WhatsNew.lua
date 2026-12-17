@@ -10,10 +10,14 @@ local changes = {
         "This is a big update! I've spent a lot of time ironing out the details. To everyone who's downloaded"
             .. " HoldThePull so far, thank you so much for your support. Feedback is always appreciated." },
     { "New",
+        "When you first load 1.3.0, HoldThePull resets all your settings for the new layout. This happens once"
+            .. " per account. Your edited chat lines, spell choice, banner sounds and minimap button position return"
+            .. " to their defaults. Break chat and banners turn back on. If you paused the addon, it resumes."
+            .. " HoldThePull saves changes you make in 1.3.0.",
         "Type /htp to open HoldThePull. Choose Breaks, Banners, Thank Buffers or Tank & Healer Markers in the"
             .. " list on the left. Each has its own page.",
         "Each feature now has a Works In row with Dungeons, Raids and Open World side by side. All three start"
-            .. " checked. If you used Where It's Active, Breaks and Banners each keep your choices.",
+            .. " checked.",
         "Search Settings for a feature to find its Works In row. Searching for Banners also brings up the whole"
             .. " table.",
         "Enable Breaks controls group chat. Enable Banners works separately, even with chat off. Both start on."
@@ -22,11 +26,9 @@ local changes = {
             .. " see your own banners in both parties and raids without sharing them.",
         "The Banners page lists four events on the left. Read across each row to choose which banners you see"
             .. " for yourself, share with your group or see from others.",
-        "The first three boxes in each row start checked. If you turned off Send Banner to Group or"
-            .. " Show Banners From Others, that column stays off until you pick a banner.",
+        "The first three boxes in each row start checked.",
         "The Sound column replaces Play Sound With Banner. Check the events you want to hear. Each choice covers"
-            .. " your banners and your group's. Only 'Hold the pull' starts with sound on. Your old mute carries"
-            .. " over.",
+            .. " your banners and your group's. Only 'Hold the pull' starts with sound on.",
         "Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with"
             .. " names.",
         "Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you"
@@ -54,14 +56,13 @@ local changes = {
     { "Improved",
         "Show What's New, Show Minimap Button and Show in Addon Compartment now share the main HoldThePull page."
             .. " Between fights, click Reset HoldThePull to Default Settings for a full reset.",
-        "The full reset now asks you to confirm. Reset restores all defaults, including chat lines and your spell"
-            .. " choice, and resumes the addon. It keeps your minimap button in place. Click Cancel or press Escape"
-            .. " to keep your settings.",
+        "HoldThePull now asks you to confirm a manual reset of all settings. Reset restores all defaults,"
+            .. " including chat lines and your spell choice, and resumes the addon. It keeps your minimap button in"
+            .. " place. Click Cancel or press Escape to keep your settings.",
         "Chat notices only you can see now start with 'HoldThePull:' in gold. The message is salmon. When you"
             .. " resume, you'll see 'HoldThePull: Back on.'",
         "The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click the minimap button or addon"
-            .. " compartment shortcut to pause or resume breaks, banners, thanks and markers. If the addon was off,"
-            .. " it stays paused.",
+            .. " compartment shortcut to pause or resume breaks, banners, thanks and markers.",
         "Pausing now tells you that breaks you already announced can still send a final message. The minimap and"
             .. " addon compartment tooltips explain what a right-click turns on or off.",
         "The /htp help list now includes /htp marks. It explains that /htp and /htp toggle wait until combat"
@@ -69,24 +70,19 @@ local changes = {
             .. " afterward. You can still use /htp whatsnew during a fight.",
         "When you start eating or drinking between fights, chat and banners no longer wait up to a second for a"
             .. " time estimate.",
-        "Announce When Eating or Drinking replaces two switches. If you set Only Announce Below Mana % to 0%, the"
-            .. " new switch follows your old eating setting. Otherwise, it stays on if either switch was on.",
-        "All three break announcements start on. Your saved Done and Interrupted choices carry over. You can still"
-            .. " switch off either final message without muting the other.",
+        "Announce When Eating or Drinking replaces two switches.",
+        "All three break announcements start on. You can turn off Done and Interrupted separately.",
         "Only Announce Below Mana % and Only When Low on a Key Heal are gone. Drink announcements no longer"
             .. " depend on how much mana you have or whether you can cast a spell.",
         "Group Chat Line is now Break Chat Line. Eating and drinking still share one line. The opening words 'Hold"
-            .. " the pull' stay fixed. Your edits carry over and the three default break messages haven't changed.",
+            .. " the pull' stay fixed. The three default break messages haven't changed.",
         "Each chat line now sits under its announcement. Turn the announcement on to edit the line. Reset beside it"
             .. " still restores just that line between fights.",
         "Party Chat Line and Raid Chat in Raids are gone. Enable Breaks sends messages to your group in the"
             .. " places you choose.",
-        "Old party and raid chat mutes carry over until you change Enable Breaks, change a Breaks location or reset"
-            .. " the addon. Changing a location also clears its old mana mute.",
         "Your messages still go to your regular party or raid, or to instance chat if that's your only group."
             .. " Inside an instance, shared banners go to your instance group if you have one.",
-        "Mana Check Spell replaces Key Heal. Your saved spell carries over at its highest rank. None Selected"
-            .. " becomes Any Spell.",
+        "Mana Check Spell replaces Key Heal and defaults to Any Spell.",
         "Raid Warning When Lead or Assist is gone. Leaders and assistants now use raid chat like everyone else."
             .. " Banners look like raid warnings, but the addon never sends a raid warning.",
         "Banners follow your game's surname setting. The addon doesn't add your name to chat, and editing your chat"
