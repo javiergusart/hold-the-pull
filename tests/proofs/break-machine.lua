@@ -281,6 +281,17 @@ assert(migrated == 162, "B5 migration coverage changed")
 print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
     #formats, migrated))
 
+for _, interrupted in ipairs({ false, true }) do
+    local w = client.new({ partyChat = true, midBreak = { phase = "observing", channel = "PARTY", markerOnly = "ab" },
+        midDrinkWarning = "ab", midDrinkBannerChannels = { PARTY = true } }, function(world)
+        world.reloading, world.auras = true, { world:drink() }
+    end)
+    if interrupted then client.setCombat(w, true) else w:buffs() end
+    client.expect(w.chat)
+    client.expect(w.markers, interrupted and "PARTY I1:ab" or "PARTY F1:ab")
+end
+print("B5: 2 legacy banner-only finishes with party chat enabled")
+
 -- Only a loss on the Hold frame waits for a recheck. A replacement during that
 -- frame continues the Hold. After Done it starts a fresh Hold.
 local function deadline(natural, history)

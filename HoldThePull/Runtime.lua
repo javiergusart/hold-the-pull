@@ -1457,7 +1457,7 @@ local function importBreak(db)
     local text = phase ~= "observing" and hasSavedRoute(db.midDrinkChannels, route)
     local markerOnly = marker and not isSecret(old.markerOnly) and marker == old.markerOnly
     if text or markerOnly then
-        return { route = route, marker = marker, finished = phase == "route-changed" }
+        return { route = route, marker = marker, bannerOnly = not text, finished = phase == "route-changed" }
     end
 end
 
