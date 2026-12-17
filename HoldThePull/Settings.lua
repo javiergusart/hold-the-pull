@@ -288,7 +288,6 @@ local function registerControl(category, layout, key, default, label, tooltip)
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
         local initializer = addon.messageInitializer(data)
-        initializer:AddSearchTags(label)
         layout:AddInitializer(initializer)
         return initializer, setting
     end
@@ -429,6 +428,7 @@ end
 local function locations(rows, section)
     local padding = section.preview and 16 or 0
     local group = checkGroup(L.worksIn, registered[section[1][1]], 35 + 2 * padding)
+    group:AddSearchTags(section.name)
     for i = 2, 4 do group:AddSearchTags(section[i][3]) end
     function group:populate()
         self.addLabel(L.worksIn, 20, 17.5 + padding, "GameFontNormalSmall")
@@ -439,8 +439,9 @@ local function locations(rows, section)
     return group
 end
 
-local function bannerGrid(rows)
+local function bannerGrid(rows, section)
     local group = checkGroup(L.bannerSounds, registered.bannersEnabled, 226)
+    group:AddSearchTags(section.name)
     for _, column in ipairs(bannerColumns) do
         if column.master then group:AddSearchTags(registered[column.master]:GetName()) end
     end
@@ -521,7 +522,7 @@ local function register()
             if not section.heading and index == 4 then layout:AddInitializer(locations(rows, section)) end
         end
         if section.preview then
-            layout:AddInitializer(bannerGrid(rows))
+            layout:AddInitializer(bannerGrid(rows, section))
             layout:AddInitializer(actionButton(L.preview, access.preview, L.previewTooltip))
         elseif section.restoreMarks then
             rows.restoreMarks = actionButton(L.restoreMarksButton, addon.partyMarks.restore,
