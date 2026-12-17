@@ -422,6 +422,9 @@ end
 
 local function rememberPeerHold(sender, id, home, route, now)
     local history = channelHistory(route)
+    for key, prior in pairs(history) do
+        if now >= prior.expires then history[key] = nil end
+    end
     local recent = history[sender] or { ids = {} }
     recent.expires = now + peerBannerGap
     recent.ids[id] = { expires = recent.expires, home = home, route = route }
@@ -471,9 +474,6 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         local shown
         shown, banner = addon.banner.show("Hold", unit, fullName, true)
         if not shown then return end
-    end
-    for key, prior in pairs(history) do
-        if now >= prior.expires then history[key] = nil end
     end
     recent = rememberPeerHold(sender, id, audience, route, now)
     recent.ready = recent.ids[id]
