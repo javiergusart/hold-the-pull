@@ -315,18 +315,22 @@ local function hold(channel, markerAttempted)
     return nil, result, missed
 end
 
-local function retryHold(delivery, active)
+local function retryHold(owner, delivery, active)
     delivery.retry = nil
     local retry = pendingRetry
     if not retry or retry.delivery ~= delivery then return end
     if delivery.waitForChat and not restrictionAllows("InChatMessagingLockdown") then return end
     pendingRetry = nil
-    if not active or not addon.banner.enabled("share", "Hold", group.zone())
-        or not restrictionAllows("InChatMessagingLockdown") or not sameRetryAudience(retry) then return end
-    local sent = sendMarker(retry.route, retry.payload)
-    if sent == nil then
+    if not active or not addon.banner.enabled("share", "Hold", group.zone()) then return end
+    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if not sameRetryAudience(retry) then return end
+    local sent, _
+    if allowed then sent, _, blocked = sendMarker(retry.route, retry.payload) end
+    if blocked and delivery.bannerOnly then owner.blockedHold = { banner = retry.route } end
+    if allowed and sent == nil then
         pendingRetry, delivery.waitForChat = retry, true
     elseif sent then
+        owner.blockedHold = nil
         delivery.waitForChat = nil
         recordMarker(delivery, retry.route, retry.id, retry.audience)
         return true

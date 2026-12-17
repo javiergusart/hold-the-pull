@@ -1658,6 +1658,26 @@ test("a blocked Hold gets one private notice only if the break ends before it go
     end
 end)
 
+test("a throttled Hold reports a block on retry only if neither output goes out", function()
+    for _, outcome in ipairs({ "blocked", "chat", "late banner", "throttled", "chat locked" }) do
+        local chat, late = outcome == "chat", outcome == "late banner"
+        local w = party({ meals = chat, shareDone = false, shareInterrupted = false, showOwnBanner = late })
+        local attempts = client.captureSends(w, { 3, outcome == "throttled" and 8 or 11 })
+        w:buffs(w:drink(81, 30))
+        local start = assert(attempts[1])
+        w.locked = outcome == "chat locked"
+        w:nextFrame()
+        fullUpdate(w)
+        expect(w.printed)
+        if late then unlock(w) end
+        w:buffs()
+        expect(attempts, start, not w.locked and start or nil, late and start or nil)
+        expect(w.chat, chat and hold or nil, chat and done or nil)
+        expect(w.markers, late and start or nil)
+        expect(w.printed, (outcome == "blocked" or w.locked) and blockedNotice("Hold the pull message") or nil)
+    end
+end)
+
 test("reload reports a lost Hold banner retry once unless chat went out", function()
     for _, chat in ipairs({ false, true }) do
         local w = party({ meals = chat })
@@ -1673,6 +1693,30 @@ test("reload reports a lost Hold banner retry once unless chat went out", functi
             end)
             expect(w.printed, n == 1 and not chat and blockedNotice("Hold the pull message") or nil)
         end
+    end
+end)
+
+test("a blocked dungeon Done after reload stays quiet if home chat already went out", function()
+    local function dungeon(w)
+        w.zone = "party"
+        w.api.IsInGroup = function() return true end
+    end
+    for _, ready in ipairs({ true, false }) do
+        local w = client.new({ ready = ready }, dungeon)
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        w.roster.party1 = nil
+        w:buffs()
+        expect(w.chat, hold, ready and done or nil)
+        client.assert(#w.markers == 1 and w.markers[1]:match("^INSTANCE_CHAT D3:"))
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+            dungeon(world)
+            world.reloading, world.locked = true, true
+        end)
+        expect(w.printed, not ready and blockedNotice("Done message") or nil)
+        expect(w.chat)
+        expect(w.markers)
     end
 end)
 
@@ -2958,4 +3002,4 @@ test("Any Spell rearms on a drink or a new fight, never on elapsed time", functi
     expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
 end)
 
-report("Break finish scenarios", 249 + interruptionCases)
+report("Break finish scenarios", 251 + interruptionCases)

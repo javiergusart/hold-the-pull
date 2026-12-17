@@ -1196,7 +1196,7 @@ local function observe(event, update)
         else
             state.resuming = nil
             if delivery.waitForChat and (event == restriction or event == "PLAYER_REGEN_ENABLED") then
-                if comms.retryHold(delivery, observation.live) then state.blockedHold = nil end
+                comms.retryHold(state, delivery, observation.live)
             end
         end
     elseif state and state.phase == "watching" and (boundary or (interrupted and state.ownShown)) then
@@ -1307,7 +1307,7 @@ announce = function(candidate, channel, zone, now)
         end
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
-    candidate.blockedHold = blocked
+    if delivery or blocked or not candidate.markerAttempted then candidate.blockedHold = blocked end
     if (not delivery or delivery.retryOnly) and candidate.ownHolds and not candidate.ownMeal then
         -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
         candidate.ownMeal = { ids = {} }
@@ -1332,8 +1332,7 @@ announce = function(candidate, channel, zone, now)
                 and not (saved or leaving or loading or candidate.signalEnd or candidate.endConfirmed
                     or candidate.mealEnded or delivery.interrupted or unsafe(playerCombat()))
                 and db.enabled and currentZone == zone and channels.bannersEnabled(zone) and observation.live
-            if comms.retryHold(delivery, active) then
-                candidate.blockedHold = nil
+            if comms.retryHold(candidate, delivery, active) then
                 if delivery.retryOnly then
                     commitHold(candidate, delivery, zone, GetTime())
                 end
@@ -1429,6 +1428,7 @@ save = function(watchWindow)
         and previous.home == home and previous.away == away
         and previous.interrupted == interrupted
         and previous.ownFinished == (delivery and delivery.ownFinished)
+        and previous.finishSent == (delivery and delivery.finishSent)
         and previous.skipSharedDone == (delivery and delivery.skipSharedDone)
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
@@ -1456,6 +1456,7 @@ save = function(watchWindow)
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, home = home, away = away,
         interrupted = interrupted, ownFinished = delivery and delivery.ownFinished,
+        finishSent = delivery and delivery.finishSent,
         skipSharedDone = delivery and delivery.skipSharedDone,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
@@ -1810,6 +1811,7 @@ local function restoreDelivery(resume)
     end
     delivery.interrupted = savedFlag(resume.interrupted)
     delivery.ownFinished = savedFlag(resume.ownFinished)
+    delivery.finishSent = savedFlag(resume.finishSent)
     delivery.skipSharedDone = savedFlag(resume.skipSharedDone)
     delivery.away = savedFlag(resume.away)
     if (delivery.markerRoute == "INSTANCE_CHAT" or (route == "INSTANCE_CHAT" and not delivery.away))
