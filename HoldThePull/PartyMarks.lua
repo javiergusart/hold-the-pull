@@ -149,15 +149,14 @@ end
 
 function sync()
     local db = HoldThePullDB
-    local enabled = markersEnabled()
     local combat = addon.access.inCombat()
     if not party then
-        if not enabled or combat then return end
+        if combat then return end
         party = CompactPartyFrame
         if not party then return end
         setupParty()
     end
-    local active = enabled and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
+    local active = markersEnabled() and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
     for member, row in pairs(partyMarkers) do
         local icon, unit = row.icon, member.unit
@@ -218,5 +217,5 @@ end
 
 addon.partyMarks = {
     update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath,
-    restore = restore, toggle = toggle,
+    syncParty = sync, restore = restore, toggle = toggle,
 }

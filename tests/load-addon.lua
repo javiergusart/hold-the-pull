@@ -18,6 +18,7 @@ return function(env)
     local addon = {}
     local onLoaded
     env.EventUtil = { ContinueOnAddOnLoaded = function(name, callback)
+        if name == "Blizzard_CompactRaidFrames" then return callback() end
         assert(name == "HoldThePull" and not onLoaded)
         onLoaded = callback
     end }

@@ -4384,8 +4384,7 @@ test("default alerts send Hold and both banners immediately and announce the fin
     end
 end)
 
-local function markedParty()
-    local w = new()
+local function installPartyFrames(w)
     local function noop() end
     local function visible() return true end
     local members, buttons, driver = {}, {}
@@ -4421,7 +4420,8 @@ local function markedParty()
         if kind == "Frame" then
             return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
                 CreateTexture = function(layer)
-                    return { parent = layer, SetSize = noop, SetTexture = setTexture, Show = show, Hide = hide,
+                    return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
+                        SetSize = function(self, width, height) self.width, self.height = width, height end,
                         SetPoint = function(self, point, roleIcon, ...)
                             roleIcon.picture = self
                             self.anchor = { point, ... }
@@ -4449,6 +4449,12 @@ local function markedParty()
             GetAttribute = function(_, key) return attributes[key] end,
         }
     end
+    return buttons
+end
+
+local function markedParty()
+    local w = new()
+    local buttons = installPartyFrames(w)
     w:set("tankHealerMarks", true)
     return w, buttons
 end
@@ -4566,6 +4572,27 @@ test("party marks update when roles change during combat", function()
     setCombat(w, false)
     assert(icons.player.shown and icons.party1.shown and not icons.party2.shown)
     assert(icons.party1:GetAttribute("marker") == 4 and w:marker(2) == 4 and not w:marker(3))
+end)
+
+test("party marks are ready for the first dungeon fight with open world markers off", function()
+    local w = new({ tankHealerMarks = true, markOpenWorld = false }, nil, function(world, loaded)
+        installPartyFrames(world)
+        loaded()
+    end)
+    local members = w.api.CompactPartyFrame.memberUnitFrames
+    for _, member in ipairs(members) do
+        local picture = member.picture
+        assert(picture and not picture.shown and picture.width > 0 and picture.height == picture.width)
+        expect(picture.anchor, "TOP", "BOTTOM", 0, -2)
+    end
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    w.zone = "party"
+    setCombat(w, true)
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(w:marker(2) == 6 and w:marker(3) == 4)
+    setCombat(w, false)
+    assert(members[2].button:Click("LeftButton"))
 end)
 
 test("party marks show a healer who joins during combat", function()
@@ -4779,4 +4806,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 309)
+report("Settings and messaging scenarios", 310)
