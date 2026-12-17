@@ -60,8 +60,9 @@ local changes = {
             .. " it stays paused.",
         "Pausing now tells you that breaks you already announced can still send a final message. The minimap and"
             .. " addon compartment tooltips explain what a right-click turns on or off.",
-        "The /htp help list now includes /htp marks. It explains that /htp, /htp test and /htp toggle wait until"
-            .. " combat ends. You can still use /htp whatsnew during a fight.",
+        "The /htp help list now includes /htp marks. It explains that /htp and /htp toggle wait until combat"
+            .. " ends. If you use /htp test or Preview Banner in combat, you'll see a reminder to try again"
+            .. " afterward. You can still use /htp whatsnew during a fight.",
         "When you start eating or drinking between fights, chat and banners no longer wait up to a second for a"
             .. " time estimate.",
         "Announce When Eating or Drinking replaces two switches. If you set Only Announce Below Mana % to 0%, the"

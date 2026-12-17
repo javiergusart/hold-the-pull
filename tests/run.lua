@@ -1613,10 +1613,10 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(w.api.HoldThePullDB.enabled == true)
     expect(w.printed, pausedNotice,
         noticePrefix .. "- /htp opens Settings.|r"
-            .. "\n|cffFF9C85- /htp test previews a banner just for you.|r"
+            .. "\n|cffFF9C85- /htp test previews a banner just for you. Use it between fights.|r"
             .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
             .. " Announced breaks can still finish.|r"
-            .. "\n|cffFF9C85  Settings, preview and toggle wait until combat ends.|r"
+            .. "\n|cffFF9C85  Settings and toggle wait until combat ends.|r"
             .. "\n|cffFF9C85- /htp marks hides or restores all party icons outside combat where markers are on.|r"
             .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
             .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
@@ -1740,6 +1740,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     local w = new(nil, function(world) world.combat = true end)
     local slash = w.api.SlashCmdList.HTP
     local db = w.api.HoldThePullDB
+    local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
     slash("")
     slash("")
     slash("test")
@@ -1750,25 +1751,31 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed)
+    expect(w.printed, retryNotice, retryNotice)
 
     setCombat(w, false)
     local option = w.option
     assert(db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-    expect(w.sounds, 8959)
-    expect(w.printed, pausedNotice)
+    expect(w.warnings)
+    expect(w.sounds)
+    expect(w.printed, retryNotice, retryNotice, pausedNotice)
 
     setCombat(w, true)
+    local preview = settings.findRow(option, "Preview Banner").buttonClick
+    preview()
+    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
     setCombat(w, false)
     assert(w.option == option and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+    expect(w.warnings)
+    expect(w.sounds)
+    preview()
+    expect(w.warnings, ownBanner)
     expect(w.sounds, 8959)
-    expect(w.printed, pausedNotice)
+    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
     expect(w.chat)
     expect(w.markers)
 end)

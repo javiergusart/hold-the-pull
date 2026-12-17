@@ -47,7 +47,7 @@ Find the event on the left and check the boxes you want in its row. The first th
 - **Show from group** displays banners other players share with you.
 - **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
 
-Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. The preview waits until combat ends.
+Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. During a fight, you'll see a reminder to try again afterward.
 
 ### During a fight
 
@@ -95,7 +95,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 Type `/htp` or `/holdthepull` to open the main **HoldThePull** page. Choose **Breaks**, **Banners**, **Thank Buffers** or **Tank & Healer Markers** from the list on the left. Each page has its own **Works In** row with **Dungeons**, **Raids** and **Open World** side by side.
 
-- `/htp help` lists the commands. `/htp test` previews the banner. During combat, requests to open Settings, preview a banner or use `/htp toggle` wait until the fight ends.
+- `/htp help` lists the commands. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward. Requests to open Settings or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` replaces the **Enable HoldThePull** checkbox. It pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle alerts, banners, thanks and marks. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Read the notes any time with `/htp whatsnew`.
@@ -169,7 +169,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Chat notices only you can see now start with 'HoldThePull:' in gold. The message is salmon. When you resume, you'll see 'HoldThePull: Back on.'
 - The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click the minimap button or addon compartment shortcut to pause or resume breaks, banners, thanks and markers. If the addon was off, it stays paused.
 - Pausing now tells you that breaks you already announced can still send a final message. The minimap and addon compartment tooltips explain what a right-click turns on or off.
-- The /htp help list now includes /htp marks. It explains that /htp, /htp test and /htp toggle wait until combat ends. You can still use /htp whatsnew during a fight.
+- The /htp help list now includes /htp marks. It explains that /htp and /htp toggle wait until combat ends. If you use /htp test or Preview Banner in combat, you'll see a reminder to try again afterward. You can still use /htp whatsnew during a fight.
 - When you start eating or drinking between fights, chat and banners no longer wait up to a second for a time estimate.
 - Announce When Eating or Drinking replaces two switches. If you set Only Announce Below Mana % to 0%, the new switch follows your old eating setting. Otherwise, it stays on if either switch was on.
 - All three break announcements start on. Your saved Done and Interrupted choices carry over. You can still switch off either final message without muting the other.

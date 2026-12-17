@@ -1464,11 +1464,12 @@ prove("U1 combat queues coalesce and toggle by parity", function(check)
                 for _ = 1, opens do slash("  ") end
                 for _ = 1, previews do slash(" TEST ") end
                 for _ = 1, toggles do slash(" Toggle ") end
-                check(#w.openedCategories == 0 and #w.warnings == 0 and w.api.HoldThePullDB.enabled)
+                check(#w.openedCategories == 0 and #w.warnings == 0 and #w.printed == previews
+                    and w.api.HoldThePullDB.enabled)
                 w.combat = false
                 w:event("PLAYER_REGEN_ENABLED")
                 w:event("PLAYER_REGEN_ENABLED")
-                check(#w.openedCategories == math.min(opens, 1) and #w.warnings == math.min(previews, 1))
+                check(#w.openedCategories == math.min(opens, 1) and #w.warnings == 0)
                 check(w.api.HoldThePullDB.enabled == (toggles % 2 == 0) and #w.chat == 0 and #w.markers == 0)
             end
         end

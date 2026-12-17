@@ -13,9 +13,9 @@ local enUS = {
     fallbackPlayer = "Player",
     enabled = "Back on.",
     disabled = "Paused. Breaks you already announced can still send a final message.",
-    slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you."
+    slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-        .. " Announced breaks can still finish.\n  Settings, preview and toggle wait until combat ends."
+        .. " Announced breaks can still finish.\n  Settings and toggle wait until combat ends."
         .. "\n- /htp marks hides or restores all party icons outside combat where markers are on."
         .. "\n- /htp whatsnew opens What's New, even during a fight."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
@@ -27,8 +27,8 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting"
-        .. " and waits until combat ends.",
+    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting."
+        .. " If you're in combat, try again after the fight.",
     worksIn = "Works In",
     bannerSounds = "Sound",
     bannerSoundsTooltip = "Play a sound when you see this banner.",

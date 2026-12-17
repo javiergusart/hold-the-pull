@@ -31,6 +31,7 @@ local function run(command)
     if not action then
         strings.localMessage(L.slashHelp)
     elseif command ~= "whatsnew" and command ~= "marks" and inCombat() then
+        if command == "test" then return strings.localMessage(L.marksCombat) end
         pending = pending or {}
         pending[command] = command ~= "toggle" or not pending[command]
     else
@@ -38,7 +39,7 @@ local function run(command)
     end
 end
 
-local replayOrder = { "toggle", "", "test" }
+local replayOrder = { "toggle", "" }
 local function afterCombat()
     local queued = pending
     pending = nil

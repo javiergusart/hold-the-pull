@@ -63,7 +63,7 @@ Find the event on the left and check the boxes you want in its row. The first th
 - **Show from group** displays banners other players share with you.
 - **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
 
-Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. The preview waits until combat ends.
+Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. During a fight, you'll see a reminder to try again afterward.
 
 ### During a fight
 
@@ -111,7 +111,7 @@ The icons show assigned roles. They can't tell you which marks are already on pl
 
 Type `/htp` or `/holdthepull` to open the main **HoldThePull** page. Choose **Breaks**, **Banners**, **Thank Buffers** or **Tank & Healer Markers** from the list on the left. Each page has its own **Works In** row with **Dungeons**, **Raids** and **Open World** side by side.
 
-- `/htp help` lists the commands. `/htp test` previews the banner. During combat, requests to open Settings, preview a banner or use `/htp toggle` wait until the fight ends.
+- `/htp help` lists the commands. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward. Requests to open Settings or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` replaces the **Enable HoldThePull** checkbox. It pauses or resumes alerts, banners, thanks and marks together. **Announce When Done** and **Announce When Interrupted** still apply to breaks you've already announced.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click for Settings or right-click to toggle alerts, banners, thanks and marks. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. After an update, the notes appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Read the notes any time with `/htp whatsnew`.
@@ -169,7 +169,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Sound | **Done** | Off | Play a sound whenever you see a Done banner. |
 | Banners / Sound | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
 | Banners / Sound | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
-| Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting and waits until combat ends. |
+| Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting. If you're in combat, try again after the fight. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. Skip the thank if their new buffs are gone. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
@@ -265,7 +265,7 @@ The links point to [Forever UI 1.60.1.71309](https://github.com/Ketho/wow-ui-sou
 - **Mana.** The addon [checks the error type](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Runtime.lua#L1961-L1967) and allows another alert after a [drink](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Runtime.lua#L477-L483) or [new fight](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Runtime.lua#L2000-L2009). For blocked chat and shared banners, it rechecks your chosen spell when chat reopens. With Any Spell, it sends the alert only if you're still under about 30% mana. The Out of mana banner has its own display and sharing choices.
 - **Thanks.** The addon [skips existing and excluded buffs](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/ThankBuffers.lua#L330-L347) and [waits until combat and casting end](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/ThankBuffers.lua#L245-L298). It counts a thank attempt toward the five-minute wait even if it can't confirm receipt.
 - **Editing.** [Chat edits](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/SettingsMessage.lua#L128-L149) made during combat wait until the fight ends. Resetting one line works outside combat. Hold the Pull limits outgoing lines to 255 bytes, including the fixed opening.
-- **Controls.** [Settings, preview and pause](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Access.lua#L11-L49) wait until combat ends. [Manual notes](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/WhatsNew.lua#L273-L341) can open during a fight. The addon [migrates saved choices](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Settings.lua#L10-L104) on load. The [full reset](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Settings.lua#L147-L163) also [cancels pending mana alerts](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Runtime.lua#L2017-L2030).
+- **Controls.** [Settings and pause](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Access.lua#L11-L49) wait until combat ends. If you try to preview a banner during a fight, you'll see a reminder to try again afterward. [Manual notes](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/WhatsNew.lua#L273-L341) can open during a fight. The addon [migrates saved choices](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Settings.lua#L10-L104) on load. The [full reset](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Settings.lua#L147-L163) also [cancels pending mana alerts](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Runtime.lua#L2017-L2030).
 
 #### UNCONFIRMED in WoW Forever
 
@@ -321,7 +321,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Chat notices only you can see now start with 'HoldThePull:' in gold. The message is salmon. When you resume, you'll see 'HoldThePull: Back on.'
 - The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click the minimap button or addon compartment shortcut to pause or resume breaks, banners, thanks and markers. If the addon was off, it stays paused.
 - Pausing now tells you that breaks you already announced can still send a final message. The minimap and addon compartment tooltips explain what a right-click turns on or off.
-- The /htp help list now includes /htp marks. It explains that /htp, /htp test and /htp toggle wait until combat ends. You can still use /htp whatsnew during a fight.
+- The /htp help list now includes /htp marks. It explains that /htp and /htp toggle wait until combat ends. If you use /htp test or Preview Banner in combat, you'll see a reminder to try again afterward. You can still use /htp whatsnew during a fight.
 - When you start eating or drinking between fights, chat and banners no longer wait up to a second for a time estimate.
 - Announce When Eating or Drinking replaces two switches. If you set Only Announce Below Mana % to 0%, the new switch follows your old eating setting. Otherwise, it stays on if either switch was on.
 - All three break announcements start on. Your saved Done and Interrupted choices carry over. You can still switch off either final message without muting the other.
