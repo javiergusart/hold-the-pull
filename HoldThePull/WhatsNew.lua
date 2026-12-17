@@ -91,8 +91,8 @@ local changes = {
             .. " game blocks sending.",
         "Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't"
             .. " been tested.",
-        "Shared Interrupted and Out of mana banners can arrive when chat reopens. The addon retries Hold the pull"
-            .. " only while you're still on break. It skips blocked Done messages and shared Done banners.",
+        "Shared Out of mana banners can arrive when chat reopens. The addon retries Hold the pull only while"
+            .. " you're still on break. It skips blocked Done and Interrupted messages and their shared banners.",
         "The AddOns list now mentions mana alerts, chat and banners. The README and CurseForge page show all four"
             .. " alerts and explain when the game can block them." },
     { "Fixed",

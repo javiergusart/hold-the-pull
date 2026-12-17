@@ -121,7 +121,7 @@ enUS.sections = {
         { "sendBanner", true, "Send to group",
             "Share your banners with groupmates who use HoldThePull."
                 .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
-                .. " Interrupted and Out of mana banners may arrive after the fight."
+                .. " Out of mana banners may arrive after the fight."
                 .. " Raid boss fights haven't been tested." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
