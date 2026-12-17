@@ -2892,8 +2892,8 @@ test("instance banner finishes after a reload with the same instance audience", 
                 w:nextFrame()
                 if not interrupted then w:event("PLAYER_STARTED_MOVING") end
                 w:advance(2)
-                if audience == "same roster" or audience == "no join" then
-                    expect(w.markers, "INSTANCE_CHAT " .. (interrupted and "I1:" or "F1:") .. id)
+                if not interrupted and (audience == "same roster" or audience == "no join") then
+                    expect(w.markers, "INSTANCE_CHAT F1:" .. id)
                 else
                     expect(w.markers)
                 end
@@ -3031,7 +3031,7 @@ test("a blocked instance Done banner expires without affecting home chat", funct
     end
 end)
 
-test("a locked interruption never posts to home chat while the instance banner waits to clear", function()
+test("a locked interruption skips both home chat and the instance banner", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 1, "Home")
@@ -3052,7 +3052,7 @@ test("a locked interruption never posts to home chat while the instance banner w
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. hold)
-    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
 end)
 
 test("a banner-only instance break never announces an interruption to the home party", function()
@@ -4789,7 +4789,13 @@ test("combat banners can share an interruption without sharing the start", funct
     setChatRestriction(w, 2)
     setCombat(w, true)
     expect(w.markers)
+    w:buffs()
+    setCombat(w, false)
     setChatRestriction(w, 0)
+    expect(w.markers)
+    w:buffs(w:drink(2))
+    w:nextFrame()
+    setCombat(w, true)
     local payload = assert(w.markers[1]:match("^PARTY (I2:%x+)$"))
     local peer = new()
     setCombat(peer, true)
@@ -4802,7 +4808,7 @@ test("combat banners can share an interruption without sharing the start", funct
     assert(w.blockedCalls == 0)
 end)
 
-test("combat banners retry a lockdown result without repeating chat or the local banner", function()
+test("only Out of mana retries a lockdown result without repeating chat or the local banner", function()
     for _, mana in ipairs({ false, true }) do
         local w = new({ announceOutOfMana = true })
         local blocked = w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
@@ -4813,11 +4819,10 @@ test("combat banners retry a lockdown result without repeating chat or the local
         local sent = mana and 0 or 1
         assert(#w.markers == sent and #attempts == sent + 1)
         setChatRestriction(w, 0)
-        local payload = assert(w.markers[sent + 1])
-        assert(payload:match(mana and "^PARTY M1:%x+$" or "^PARTY I1:%x+$"))
         setCombat(w, false)
-        assert(#w.markers == sent + 1 and #attempts == sent + 2)
+        assert(#w.markers == 1 and #attempts == 2)
         if mana then
+            assert(w.markers[1]:match("^PARTY M1:%x+$"))
             expect(w.chat, "PARTY " .. outOfMana)
             expect(w.warnings, "Mira is out of mana.")
         else

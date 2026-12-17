@@ -1638,7 +1638,7 @@ test("standing while only teammates fight sends Done", function()
     expect(w.chat, hold, done)
 end)
 
-test("chat locked at combat entry drops Interrupted chat and delays the shared banner", function()
+test("chat locked at combat entry drops Interrupted chat and the shared banner", function()
     for _, banner in ipairs({ false, true }) do
         local w = party({ sendBanner = banner })
         w.api.Enum.AddOnRestrictionType = { Chat = 5 }
@@ -1648,7 +1648,7 @@ test("chat locked at combat entry drops Interrupted chat and delays the shared b
         end
         w:buffs(w:drink(81, 30))
         local start = w.markers[1]
-        local id = banner and assert(start:match("^PARTY D3:(%x+):0$"))
+        if banner then assert(start:match("^PARTY D3:%x+:0$")) end
         w:nextFrame()
         chatChanged(true)
         client.setCombat(w, true)
@@ -1665,7 +1665,7 @@ test("chat locked at combat entry drops Interrupted chat and delays the shared b
         chatChanged(false)
         fullUpdate(w)
         expect(w.chat, hold)
-        if banner then expect(w.markers, start, "PARTY I1:" .. id) else expect(w.markers) end
+        expect(w.markers, start)
         client.assert(w.blockedCalls == 0)
     end
 end)
@@ -1737,7 +1737,7 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
             fullUpdate(w)
             w:advance(3)
             expect(w.chat, hold)
-            expect(w.markers, start, "PARTY I1:" .. id)
+            expect(w.markers, start, gate ~= "lockdown" and "PARTY I1:" .. id or nil)
             client.assert(w.blockedCalls == 0)
         end
     end)
@@ -2045,11 +2045,11 @@ end
 
 for _, chatLocked in ipairs({ false, true }) do
     local chat = chatLocked and "blocked" or "sent"
-    test("reload retries only the banner after Interrupted chat was " .. chat, function()
+    test("reload skips the blocked banner after Interrupted chat was " .. chat, function()
         local w = party({ ready = false, announceInterrupted = true })
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
-        local start, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
+        local start = w.markers[1]:match("^PARTY (D3:%x+:0)$")
         assert(start)
         w:nextFrame()
         w.locked, w.addonRestricted = chatLocked, true
@@ -2070,11 +2070,11 @@ for _, chatLocked in ipairs({ false, true }) do
         expect(reloaded.markers)
         reloaded.locked, reloaded.addonRestricted = false, false
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(reloaded.markers, "PARTY I1:" .. id)
+        expect(reloaded.markers)
         expect(reloaded.chat)
         client.setCombat(reloaded, false)
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(reloaded.markers, "PARTY I1:" .. id)
+        expect(reloaded.markers)
         expect(reloaded.chat)
         assert(reloaded.blockedCalls == 0)
     end)
@@ -2659,7 +2659,6 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         client.setCombat(w, false)
                         fullUpdate(w)
                         w:advance(1)
-                        if combatLoss then markers[2] = finish end
                         expect(w.chat, unpack(chat))
                         expect(w.markers, unpack(markers))
                         assert(w.blockedCalls == 0)
@@ -2780,8 +2779,11 @@ local function manaError(w)
 end
 
 local function expectFightMarkers(w, start, id, mana)
+    if not id then
+        if not mana then return expect(w.markers, start) end
+        return client.assert(#w.markers == 2 and w.markers[1] == start and w.markers[2]:match("^PARTY M1:%x+$"))
+    end
     local interruptedMarker = "PARTY I1:" .. id
-    if not mana then return expect(w.markers, start, interruptedMarker) end
     client.assert(#w.markers == 3 and w.markers[1] == start)
     local first, second = w.markers[2], w.markers[3]
     if second == interruptedMarker then first, second = second, first end
@@ -2830,7 +2832,7 @@ for _, stillShort in ipairs({ true, false }) do
         test("a locked interruption and mana error send " .. result .. " when chat opens " .. timing, function()
             local w = watchedBreak(true)
             local start = assert(w.markers[1])
-            local id = assert(start:match("^PARTY D3:(%x+):0$"))
+            assert(start:match("^PARTY D3:%x+:0$"))
             w.spell = { false, true }
             manaError(w)
             w:buffs()
@@ -2851,11 +2853,11 @@ for _, stillShort in ipairs({ true, false }) do
             end
             expect(w.chat, hold, stillShort and outOfMana or nil)
             expect(w.chatSentAt, 0, stillShort and w.now or nil)
-            expectFightMarkers(w, start, id, stillShort)
+            expectFightMarkers(w, start, nil, stillShort)
             unlock(w)
             fullUpdate(w)
             expect(w.chat, hold, stillShort and outOfMana or nil)
-            expectFightMarkers(w, start, id, stillShort)
+            expectFightMarkers(w, start, nil, stillShort)
             client.assert(w.blockedCalls == 0)
         end)
     end

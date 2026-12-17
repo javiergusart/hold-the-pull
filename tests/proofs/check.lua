@@ -960,7 +960,8 @@ prove("C6 combat ends the break immediately and never retries Interrupted chat",
         w:advance(30)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
         check(table.concat(w.chat, "|") == expected and #w.warnings == 2, trace .. " after combat and expiry")
-        check(id and #w.markers == 2 and w.markers[2] == "PARTY I1:" .. id, trace)
+        local shared = not chatLocked and not markerLocked
+        check(id and #w.markers == (shared and 2 or 1) and (not shared or w.markers[2] == "PARTY I1:" .. id), trace)
         check(w.blockedCalls == 0, trace)
     end)
 end)

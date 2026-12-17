@@ -99,7 +99,8 @@ end
 
 local function sendMarker(channel, payload, recheck)
     if isSecret(payload) then return end
-    local finish = payload:sub(1, 1) == "F"
+    local kind = payload:sub(1, 1)
+    local finish = kind == "F" or kind == "I"
     local allowed = restrictionAllows("InChatMessagingLockdown") and markerAllowed(channel)
     if sendBlocked or not allowed then
         if finish and (sendBlocked or allowed == false) then return false, false end
@@ -108,7 +109,7 @@ local function sendMarker(channel, payload, recheck)
     if recheck and not recheck() then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
-    -- A lock can start during the send. Done expires with the meal.
+    -- A lock can start during the send. Done and Interrupted expire with the meal.
     if result == (Enum.SendAddonMessageResult.AddOnMessageLockdown or 11) then
         sendBlocked = true
         if finish then return false, result end

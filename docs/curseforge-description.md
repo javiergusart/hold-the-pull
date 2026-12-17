@@ -51,7 +51,7 @@ Click **Preview Banner** for a sample only you can see. It uses the **Hold the p
 
 ### During a fight
 
-You can share and see banners in ordinary fights. Your own banners appear right away. Forever blocked automatic party messages in seven 5-player dungeon boss fights. Interrupted and Out of mana banners may arrive after the fight. Raid boss fights haven't been tested.
+You can share and see banners in ordinary fights. Your own banners appear right away. Forever blocked automatic party messages in seven 5-player dungeon boss fights. Out of mana banners may arrive after the fight. Raid boss fights haven't been tested.
 
 - When chat reopens, the addon retries **Hold the pull** only if you're still on break. It skips any **Done** message or shared **Done** banner it couldn't send when the break ended.
 - The addon skips blocked **Interrupted** chat. The **Out of Mana** message waits for chat to reopen. You must still be alive and in the same group. If you picked a spell, you must still lack mana for it.
@@ -128,7 +128,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Group chat.** Everyone in your group can read your messages, even without Hold the Pull. The addon can't confirm delivery.
 - **Banners.** Only players with Hold the Pull see these alerts. They look like raid warnings. Each player chooses which banners to see, share and hear.
 - **Combat.** You can send and receive banners during ordinary fights. You see your own banners right away, even when the game blocks sending.
-- **Dungeon and raid bosses.** Forever blocked automatic party messages in seven 5-player dungeon boss fights. The addon skips blocked Done messages, shared Done banners and Interrupted chat. Raid boss fights haven't been tested.
+- **Dungeon and raid bosses.** Forever blocked automatic party messages in seven 5-player dungeon boss fights. The addon skips blocked Done and Interrupted chat messages and shared banners. Raid boss fights haven't been tested.
 - **Mana.** The game reports "Not enough mana" even in a fight. It hides your current mana and health, so the addon can't tell when either bar fills.
 - **When chat reopens.** The addon retries blocked mana chat if you're alive, still in the same group and still eligible. If you picked a spell, you must still lack mana for it.
 - **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
@@ -184,7 +184,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Banner Countdown and Include Time to Full are gone. Break banners show who's eating or drinking without a timer. Chat no longer estimates how long you'll need.
 - You can share and see banners during ordinary fights. Your own banners appear right away, even when the game blocks sending.
 - Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't been tested.
-- Shared Interrupted and Out of mana banners can arrive when chat reopens. The addon retries Hold the pull only while you're still on break. It skips blocked Done messages and shared Done banners.
+- Shared Out of mana banners can arrive when chat reopens. The addon retries Hold the pull only while you're still on break. It skips blocked Done and Interrupted messages and their shared banners.
 - The AddOns list now mentions mana alerts, chat and banners. The README and CurseForge page show all four alerts and explain when the game can block them.
 
 **Fixed**

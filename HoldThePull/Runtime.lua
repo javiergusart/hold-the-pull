@@ -150,7 +150,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
         delivery.ownFinished = addon.banner.show(kind, "player")
     end
-    if not delivery.interrupted and ((readable and not zoneEnabled) or comms.chatLocked()) then
+    if (not delivery.interrupted and readable and not zoneEnabled) or comms.chatLocked() then
         owner.delivery = nil
         return
     end
