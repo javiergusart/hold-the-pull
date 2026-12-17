@@ -141,8 +141,7 @@ function sync()
                 buttons[member] = button
             end
             local size = sizeMarker(member, button)
-            -- Leave room for the role badge, a large debuff and the power bar.
-            if member.roleIcon and member:GetHeight() >= 21 + size + 1.5 * size + 10 then
+            if member.roleIcon then
                 button:SetPoint("TOP", member.roleIcon, "BOTTOM", 0, -2)
             else
                 button:SetPoint("TOP", member, "TOPRIGHT", -2 - size / 2, -2)

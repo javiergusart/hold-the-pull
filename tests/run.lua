@@ -4391,8 +4391,7 @@ local function markedParty()
     local members, buttons = {}, {}
     w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
     for _, unit in ipairs({ "player", "party1", "party2" }) do
-        members[#members + 1] = { unit = unit, IsVisible = visible, GetFrameStrata = function() return "MEDIUM" end,
-            GetFrameLevel = function() return 1 end }
+        members[#members + 1] = { unit = unit, IsVisible = visible }
     end
     w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = noop, IsVisible = visible }
     w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
@@ -4407,7 +4406,7 @@ local function markedParty()
         local attributes, clicks = {}, {}
         return {
             SetPoint = function(self, _, member) buttons[member.unit] = self end,
-            SetFrameStrata = noop, SetFrameLevel = noop, SetSize = noop, SetNormalTexture = noop,
+            SetFrameStrata = noop, SetSize = noop, SetNormalTexture = noop,
             RegisterForClicks = function(_, ...)
                 for _, click in ipairs({ ... }) do clicks[click] = true end
             end,
