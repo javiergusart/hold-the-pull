@@ -8,13 +8,13 @@ Starting point `4a194f8`. Keep one scrolling Settings category and the current s
 | --- | --- |
 | General | Put Show What's New, Show Minimap Button and Show in Addon Compartment first. Keep the existing quick pause and resume through right-click and `/htp toggle`. Remove the master checkbox. |
 | Breaks | Use Enable Breaks and Works In for group chat. Announce When Eating or Drinking has one Break Chat Line. Follow it with Done, Interrupted and Out of Mana, each with its own line. Keep Mana Check Spell, the fixed opening, editable suffix, individual resets and editor anchors. |
-| Banners | Keep Enable Banners and Works In. Give See my own banners, Share my banners with my group and See my group's banners four choices each. Follow them with Banner sounds and Preview Banner. |
+| Banners | Keep Enable Banners and Works In. Give Hold the pull, Done, Interrupted and Out of mana one row each. Use Show to me, Send to group, Show from group and Sound as column headings without master checkboxes. Put Preview Banner below the table. |
 | Extras | Give Thank Buffers and Tank & Healer Markers their own enable switch followed by Works In. Align the icon dropdowns close to Tank Marker and Healer Marker. Rename the keep and restore controls to Always Show Markers on Frames and Bring Back Hidden Markers on Frames with Show. |
 | Bottom | Separate Reset Hold the Pull to Default Settings from the features. Reset registered values, custom lines, pending edits, spell and old overrides outside combat. Keep the minimap position, update history and cooldowns. |
 
-Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Each chat switch enables its own editor. Each banner switch has Hold the pull, Done, Interrupted and Out of mana, all on by default. Under Banner sounds only Hold the pull starts on. Each sound covers your banners and your group's. Keep access and manual preview available even while paused. Preview uses the Hold the pull sound setting.
+Use one level of indentation. Disable child controls with their feature or parent, including Reset on each line. Each chat switch enables its own editor. In each banner row, the first three boxes start checked. Only Hold the pull starts with Sound checked. Each sound covers your banners and your group's. Keep access and manual preview available even while paused. Preview uses the Hold the pull sound setting.
 
-Use the existing account table. Keep explicit false values, the old pause state, marker choices, message edits, sound choices and earlier upgrade conversions. New Breaks and Banners switches default on. Copy the old shared locations to Banners before changing Breaks. Keep the thanks locations. All four location lists default to all on. Carry the old raid marker choice to Markers Raids. Default Tank Marker to Square and Healer Marker to Triangle.
+Use the existing account table. Keep explicit false values, the old pause state, marker choices, message edits, sound choices and earlier upgrade conversions. Enable Breaks and Enable Banners default on. Keep the existing banner keys and honor saved column mutes until the player checks a box in that column. Copy the old shared locations to Banners before changing Breaks. Keep the thanks locations. All four location lists default to all on. Carry the old raid marker choice to Markers Raids. Default Tank Marker to Square and Healer Marker to Triangle.
 
 When `meals` is missing, turn it on if either old meal switch was on. Count a saved mana cutoff of 0% as drinking off before combining them. Keep the old Hold the pull sound choice. If only your own or your group's banners were muted, keep that mute until the sound setting changes or you reset.
 
@@ -46,9 +46,9 @@ These line numbers refer to `HoldThePull/` at the starting commit `4a194f8`.
 | Both on | Check each chat and banner choice separately. A banner alone never starts finish chat. |
 | Announced break ends or combat starts | Done posts when the meal ends or you move away between fights. Interrupted posts once at combat entry. Both need a break announced in chat and the matching chat switch. Skip blocked Done and Interrupted chat. |
 | A spell fails for lack of mana | Check the saved Mana Check Spell for both chat and banners. Any Spell accepts the mana error alone. A selected spell must also lack power. When chat reopens, recheck the group and chosen spell before sending the mana message. Death cancels it. Drinking or another fight allows another alert. |
-| See my own banners | Show selected types right away, even in combat or with sharing off. |
-| Share my banners with my group | Send selected types to group members with Hold the Pull, even if you hide your own banners. |
-| See my group's banners | Show selected types from other group members, even in ordinary fights. |
+| Show to me | Show selected types right away, even in combat or with sharing off. |
+| Send to group | Send selected types to group members with Hold the Pull, even if you hide your own banners. |
+| Show from group | Show selected types from other group members, even in ordinary fights. |
 | Forever blocks sending | Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't been tested. Check the Chat restriction and lockdown result 11. Drop blocked Done banners. Retry Interrupted, Out of mana and any still-active Hold when `ADDON_RESTRICTION_STATE_CHANGED` reports that Chat is inactive, even in combat. |
 | Preview | Show a local sample with the Hold the pull sound setting, even solo or with automatic banners off. Send nothing to the group. Wait until combat ends. |
 | Thanks on here | Try the existing targeted thank emote for a new eligible buff, even solo. Skip existing and excluded buffs. |
