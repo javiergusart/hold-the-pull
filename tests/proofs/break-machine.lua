@@ -30,7 +30,10 @@ local function step(s, action)
         if phase ~= "gone" or gate ~= "chat" then return end
         phase = "expired"
     end
-    if observe and phase == "gone" and home == "A" and canFinish(gate) then phase = "done" end
+    if observe and phase == "gone" then
+        if home ~= "A" and gate ~= "aura" then phase = "expired"
+        elseif home == "A" and canFinish(gate) then phase = "done" end
+    end
     return { phase = phase, home = home, gate = gate }
 end
 
@@ -160,7 +163,8 @@ for _, s in ipairs(states) do
         if cursor.home == "solo" then take("join A") end
         if cursor.gate ~= "open" then take("open") end
         take("scan")
-        assert(cursor.phase == "done", "B4 fair continuation from " .. key(s))
+        local expected = s.home == "B" and s.gate ~= "aura" and "expired" or "done"
+        assert(cursor.phase == expected, "B4 fair continuation from " .. key(s))
         take("scan")
         replay(path)
     end
@@ -179,7 +183,10 @@ for _, s in ipairs(states) do
 end
 assert(opportunities > 0 and byKey["expired/A/open"] and byKey["done/B/open"])
 
-for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open", "gone/A/open" }) do
+local away = assert(byKey["gone/B/open"])
+assert(away.edges.scan.phase == "expired")
+replay(extend(extend(away.path, "scan"), "scan"))
+for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/A/open" }) do
     local s, loop = assert(byKey[id]), id == "gone/A/open" and "other unit" or "scan"
     assert(s.edges[loop] == s)
     replay(extend(extend(s.path, loop), loop))
@@ -187,7 +194,7 @@ for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open", "gone/A/open"
         table.concat(s.path, " > "), loop))
 end
 assert(#states == 72 and transitions == 621 and histories == 731, "B1-B4 search coverage changed")
-assert(pathCount == 1272 and replayed == 4752 and depth == 9, "B1-B4 concrete replay coverage changed")
+assert(pathCount == 1261 and replayed == 4501 and depth == 9, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))

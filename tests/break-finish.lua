@@ -652,7 +652,7 @@ test("plain water finishes on confirmed loss even without a mana reading", funct
     expect(w.chat, hold, done)
 end)
 
-test("an ineligible replacement keeps Done for the party that heard Hold", function()
+test("an ineligible replacement never revives Done for a party you left", function()
     local w = party({ bannersEnabled = false })
     w:event("GROUP_JOINED", 1, "original")
     w:buffs(w:drink(81, 30))
@@ -673,10 +673,10 @@ test("an ineligible replacement keeps Done for the party that heard Hold", funct
     w:event("GROUP_LEFT", 1, "visiting")
     w:event("GROUP_JOINED", 1, "original")
     fullUpdate(w)
-    expect(w.chat, hold, done)
+    expect(w.chat, hold)
     w:nextFrame()
     fullUpdate(w)
-    expect(w.chat, hold, done)
+    expect(w.chat, hold)
 end)
 
 test("MEAL-NAME a replacement with a missing name keeps the previous Done out of chat", function()
@@ -1307,7 +1307,7 @@ for _, hidden in ipairs({ "food", "drink" }) do
     end
 end
 
-test("movement with a hidden meal finishes for the original group after a route change", function()
+test("movement with a hidden meal skips the departed group after a route change", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "original")
     w:buffs(w:drink(137, 30))
@@ -1323,7 +1323,7 @@ test("movement with a hidden meal finishes for the original group after a route 
     w:event("GROUP_JOINED", 1, "original")
     w:event("GROUP_ROSTER_UPDATE")
     fullUpdate(w)
-    expect(w.chat, hold, "RAID " .. client.done)
+    expect(w.chat, hold)
 end)
 
 test("MEAL-UPDATED-RELOAD a queued finish earned after a meal update survives its first readable expiry", function()

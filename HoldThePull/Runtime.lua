@@ -33,6 +33,7 @@ local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
 local wakeAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
+local departedBreak
 local refresh, announce, save
 local rosterRoute, rosterMembers
 
@@ -142,16 +143,21 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
         owner.delivery = nil
         return
     end
-    if delivery.route == "INSTANCE_CHAT" and delivery.away then
-        if not delivery.instance then owner.delivery = nil end
-        return
-    end
     if not owner.endConfirmed then return end
     local zone, readable = channels.zone()
     if not delivery.interrupted and channels.doneMuted(zone or owner.zone, channel) then delivery.bannerOnly = true end
     local recheck = not delivery.interrupted and canSendDone
     local kind = delivery.interrupted and "Interrupted" or "Done"
     local canFinish = finishChannel(delivery, channel, zoneEnabled)
+    if delivery.away and not delivery.needsName then
+        if owner == state and delivery.route ~= "INSTANCE_CHAT" then departedBreak = true end
+        if not delivery.markerRoute then
+            owner.delivery = nil
+            return
+        end
+        -- A separate dungeon group can still receive its own finish.
+        delivery.homeDone, delivery.ownFinished = true, true
+    end
     if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
         delivery.ownFinished = addon.banner.show(kind, "player")
     end
@@ -1064,7 +1070,7 @@ local function observe(event, update)
             if not stale and (not dead or delivery.interrupted) and finishEnabled(delivery) then
                 local pendingChat = observeDeferred(pending, event, now, combat)
                 local home = pending.delivery.home
-                if pending.endConfirmed and (pending.delivery.markerRoute or not home
+                if pending.endConfirmed and (delivery.markerRoute or not home or not channels.inDeliveryHome(delivery)
                     or channels.senderHome(channel) == home)
                     and not (state and state.delivery and state.delivery.holdFrame) then
                     finishDelivery(pending, channel, zoneEnabled, pendingChat)
@@ -1230,7 +1236,11 @@ local function commitHold(candidate, delivery, zone, now)
     channels.admitDelivery(delivery)
     local key = audienceKey(delivery)
     suspendedFinishes[key], savedHomeFinishes[key] = nil, nil
-    if candidate.previousHome ~= delivery.home then delivery.previousHome = candidate.previousHome end
+    -- Keep the previous group's identity for out-of-order joins after its Done expires.
+    local _, departed = channels.homeHistory()
+    local previousHome = candidate.previousHome or (departedBreak and departed)
+    departedBreak = nil
+    if previousHome ~= delivery.home then delivery.previousHome = previousHome end
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
     state = candidate

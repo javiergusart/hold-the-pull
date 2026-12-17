@@ -1028,7 +1028,7 @@ test("clearing a raid mute after conversion and reload cannot revive Done", func
     assert(reloaded.blockedCalls == 0)
 end)
 
-property("MEAL-DUE leaving group retains Done across reload until the departed home is known", function(draw)
+property("MEAL-DUE leaving group drops Done across reload", function(draw)
     local w = new()
     w:buffs(w:drink())
     w.group = nil
@@ -1054,7 +1054,7 @@ property("MEAL-DUE leaving group retains Done across reload until the departed h
     reloaded:event("GROUP_LEFT", 1, other)
     reloaded.group = "RAID"
     reloaded:event("GROUP_JOINED", 1, original)
-    expect(reloaded.chat, "RAID " .. done)
+    expect(reloaded.chat)
 end)
 
 for _, order in ipairs({ "loading before logout", "logout before loading", "no logout" }) do
@@ -1200,7 +1200,7 @@ test("reload retires active, finished, deferred and imported solo deliveries", f
     end
 end)
 
-test("removing a saved solo delivery keeps the original party's pending finish", function()
+test("removing a saved solo delivery drops the original party's pending finish", function()
     local db = { onlyGrouped = false, partyChat = false, resumeBreak = {
         route = "LOCAL", finished = false, zone = "openWorld", currentHome = "original",
         deferredFinishes = { ["home:original"] = {
@@ -1215,12 +1215,12 @@ test("removing a saved solo delivery keeps the original party's pending finish",
     expect(w.markers)
     w:event("GROUP_LEFT", 1, "visiting")
     w:event("GROUP_JOINED", 1, "original")
-    expect(w.markers, "PARTY F1:abcd")
+    expect(w.markers)
     expect(w.chat)
     expect(w.printed)
 end)
 
-test("at most forty pending group finishes survive repeated reloads", function()
+test("deferred finishes for departed groups expire across reloads", function()
     for _, groups in ipairs({ 1, 39, 40, 41, 64 }) do
         local deferred = {}
         for n = 1, groups do
@@ -1233,12 +1233,7 @@ test("at most forty pending group finishes survive repeated reloads", function()
             local w = new(db, function(world) world.group, world.reloading = nil, true end)
             w:event("PLAYER_LOGOUT")
             db = copySave(w.api.HoldThePullDB)
-            local count = 0
-            for key, delivery in pairs(db.resumeBreak.deferredFinishes) do
-                assert(deferred[key].marker == delivery.marker)
-                count = count + 1
-            end
-            assert(count == math.min(groups, 40), "unexpected number of remembered finishes: " .. count)
+            assert(not db.resumeBreak or not db.resumeBreak.deferredFinishes)
             expectQuiet(w)
         end
     end
@@ -3973,7 +3968,7 @@ end
 
 dofile("tests/sender-home.lua")(test, property, client, new, namedHome)
 
-test("a text-only Done survives reload in another party and waits for its original party", function()
+test("a text-only Done expires on reload in another party", function()
     local w = new({ sendBanner = false }, namedHome)
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
@@ -3993,14 +3988,14 @@ test("a text-only Done survives reload in another party and waits for its origin
     w:advance(10)
     expect(w.chat)
     moveHome(w, "PARTY", "Party-B", "Party-A")
-    expect(w.chat, partyDone)
+    expect(w.chat)
     w:advance(20)
-    expect(w.chat, partyDone)
+    expect(w.chat)
     expect(w.markers)
 end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
-    test(channel .. " defers old Done past a late formation until the named home returns", function()
+    test(channel .. " drops old Done across a late formation and return", function()
         local w = new({ sendBanner = false }, function(world)
             world.group = channel
             namedHome(world)
@@ -4025,9 +4020,9 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_FORMED", 1, "Party-B")
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        expect(w.chat, channel .. " " .. hold)
         w:advance(25)
-        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        expect(w.chat, channel .. " " .. hold)
         expect(w.markers)
         assert(w.blockedCalls == 0)
     end)
@@ -4067,8 +4062,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         relayMarkers(w, peer, 7.75, relayed)
         peer:receive("F1:" .. id, "Mira", channel)
-        expect(w.markers, first, channel .. " F1:" .. id)
-        expect(w.warnings, peerHold, peerDone)
+        expect(w.markers, first)
+        expect(w.warnings, peerHold)
         expect(w.chat)
         expectPeerFinish(peer)
         assert(w.blockedCalls == 0)
@@ -4099,7 +4094,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
     end)
 
     for _, restricted in ipairs({ "home category", "home route" }) do
-        test(channel .. " keeps A's Done when B has a restricted " .. restricted, function()
+        test(channel .. " drops A's Done when B has a restricted " .. restricted, function()
             local routeHidden = false
             local w = new({ partyChat = false, raidChat = false }, function(world)
                 world.group = channel
@@ -4147,14 +4142,13 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             routeHidden = false
             moveHome(w, channel, "Party-B", "Party-A")
             w:event("GROUP_ROSTER_UPDATE")
-            assert(#w.markers == count + 1)
-            assert(w.markers[count + 1] == channel .. " F1:" .. id)
+            assert(#w.markers == count)
             expect(w.chat)
             assert(w.blockedCalls == 0)
         end)
     end
 
-    test(channel .. " waits for the original route when the named home returns after reload", function()
+    test(channel .. " skips the old finish when the named home returns after reload", function()
         local function configure(world)
             world.group = channel
             namedHome(world)
@@ -4162,7 +4156,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         local w = new({ partyChat = false, raidChat = false }, configure)
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
-        local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
+        assert(w.markers[1]:match(" D3:%x+:0$"))
         w.addonRestricted = secret
         w:power(100)
         clearAurasNextFrame(w)
@@ -4181,13 +4175,13 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(w.markers)
         w.group = channel
         w:event("GROUP_ROSTER_UPDATE")
-        expect(w.markers, channel .. " F1:" .. id)
+        expect(w.markers)
         expect(w.chat)
         assert(w.blockedCalls == 0)
     end)
 end
 
-test("queued raid Done waits for its original group when banners are unavailable", function()
+test("queued raid Done expires on departure when banners are unavailable", function()
     local w = new(nil, function(world)
         world.group, world.prefixResult = "RAID", 2
         namedHome(world)
@@ -4205,7 +4199,7 @@ test("queued raid Done waits for its original group when banners are unavailable
     expect(w.chat, "RAID " .. hold)
     moveHome(w, "RAID", "Party-B", "Party-A")
     w:advance(1)
-    expect(w.chat, "RAID " .. hold, "RAID " .. done)
+    expect(w.chat, "RAID " .. hold)
     expect(w.markers)
     assert(w.blockedCalls == 0)
 end)

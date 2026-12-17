@@ -2514,11 +2514,11 @@ local function rejoinWithDoneMuted(setting)
     w:event("GROUP_JOINED", 2, "A")
     w:event("GROUP_ROSTER_UPDATE")
     expect(w.chat, "INSTANCE_CHAT " .. hold)
-    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
-    expect(w.warnings, ownBanner, miraDone)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+    expect(w.warnings, ownBanner)
 end
 
-test("rejoining an instance group skips muted Done chat but keeps both banners", function()
+test("rejoining an instance group skips Done banners even when only chat was muted", function()
     rejoinWithDoneMuted("ready")
 end)
 
@@ -2571,8 +2571,8 @@ for _, phase in ipairs({ "active", "pending" }) do
                 instanceParty(w)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(4)
-                if path ~= "live" then expect(w.chat, "INSTANCE_CHAT " .. done)
-                else expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done) end
+                if path ~= "live" then expect(w.chat)
+                else expect(w.chat, "INSTANCE_CHAT " .. hold) end
             end)
     end
 
@@ -2660,7 +2660,7 @@ test("returning to the instance party in an excluded zone cannot revive Done", f
 end)
 
 for _, path in ipairs({ "live", "after reload" }) do
-    test("1231788 original instance Done after a home break " .. path, function()
+    test("1231788 no stale instance Done after a home break " .. path, function()
         local random = generator()
         local instance = "Instance-" .. random(10000)
         local auraID = random(65535)
@@ -2706,7 +2706,6 @@ for _, path in ipairs({ "live", "after reload" }) do
         w:event("GROUP_LEFT", 2, "Instance-X")
         instanceParty(w)
         w:event("GROUP_JOINED", 2, instance)
-        lines[#lines + 1] = "INSTANCE_CHAT " .. done
         expect(w.chat, unpack(lines))
         w:event("GROUP_ROSTER_UPDATE")
         w:advance(30)
@@ -2735,7 +2734,7 @@ end
 
 for _, home in ipairs({ "PARTY", "RAID" }) do
     for _, startup in ipairs({ "live", "late roster", "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
-        test(("a3b6bb5 preserve home Done (%s, %s)"):format(home, startup), function()
+        test(("a3b6bb5 drop departed home Done (%s, %s)"):format(home, startup), function()
             local random = generator()
             local id, groupID = random(65535), "Home-" .. random(10000)
             local db = { sendBanner = false }
@@ -2786,7 +2785,6 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             w:event("GROUP_JOINED", 1, groupID)
             w:event("GROUP_ROSTER_UPDATE")
             w:advance(4)
-            expected[#expected + 1] = home .. " " .. done
             expect(w.chat, unpack(expected))
             expect(w.markers)
             assert(w.blockedCalls == 0)
@@ -2800,11 +2798,11 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         { suffix = " after unlock in overlap", overlap = true, locked = true },
         { suffix = " after unlock outside overlap", locked = true },
     }) do
-        test(home .. " return waits for the instance drink to finish" .. returnPath.suffix, function()
+        test(home .. " return skips the previous Done" .. returnPath.suffix, function()
             local w = new({ sendBanner = false }, function(world)
                 world.group = home
             end)
-            local homeHold, homeDone = home .. " " .. hold, home .. " " .. done
+            local homeHold = home .. " " .. hold
             local instanceHold, instanceDone = "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink(1, 30))
@@ -2834,17 +2832,17 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             end
             expect(w.chat, homeHold, instanceHold)
             w:buffs()
-            expect(w.chat, homeHold, instanceHold, homeDone)
+            expect(w.chat, homeHold, instanceHold)
             w:advance(30)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone)
+            expect(w.chat, homeHold, instanceHold)
 
             w.group, w.zone = "INSTANCE_CHAT", "party"
             if not returnPath.overlap then w:event("GROUP_JOINED", 2, "Instance-A") end
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+            expect(w.chat, homeHold, instanceHold, returnPath.overlap and instanceDone or nil)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+            expect(w.chat, homeHold, instanceHold, returnPath.overlap and instanceDone or nil)
             assert(w.blockedCalls == 0)
         end)
     end
@@ -3674,7 +3672,7 @@ test("turning sharing back on skips a Done that happened with banner sharing off
     expect(sender.warnings, ownBanner, miraDone)
 end)
 
-test("rejoining the same party respects the Done settings when the meal ended", function()
+test("rejoining the same party never replays a Done from while away", function()
     for _, enabledAtEnd in ipairs({ true, false }) do
         local w = new()
         w:event("GROUP_JOINED", 1, "A")
@@ -3695,9 +3693,9 @@ test("rejoining the same party respects the Done settings when the meal ended", 
         w.group = "PARTY"
         w:event("GROUP_JOINED", 1, "A")
         w:event("GROUP_ROSTER_UPDATE")
-        expect(w.chat, "PARTY " .. hold, enabledAtEnd and "PARTY " .. done or nil)
-        expect(w.markers, "PARTY D3:" .. id .. ":0", enabledAtEnd and "PARTY F1:" .. id or nil)
-        expect(w.warnings, ownBanner, enabledAtEnd and miraDone or nil)
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
     end
 end)
 

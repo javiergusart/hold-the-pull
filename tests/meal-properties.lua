@@ -413,7 +413,6 @@ property("MEAL-INSTANCE", 32, function(i, draw)
         leave(2, other)
     end
     arrive(2, "INSTANCE_CHAT", original)
-    history[#history + 1] = "INSTANCE_CHAT " .. client.done
     expect(w.chat, unpack(history))
     w:advance(30)
     expect(w.chat, unpack(history))

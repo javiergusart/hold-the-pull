@@ -203,15 +203,14 @@ local function homes()
                 end
                 local before = roundTrip and 0 or 1
                 w:advance(5)
-                check("W10", "Done stays pending in the foreign home", #w.chat == before)
+                check("W10", "Done stays silent in the foreign home", #w.chat == before)
                 w.group = nil
                 w:event("GROUP_LEFT", 1, "Group-B")
                 w.group = origin
                 w:event("GROUP_JOINED", 1, "Group-A")
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(5)
-                check("W10", "return to the original home completes once",
-                    #w.chat == before + 1 and w.chat[before + 1] == origin .. " " .. client.done)
+                check("W10", "return to the original home skips the old Done", #w.chat == before)
                 cases = cases + 1
             end
         end
@@ -251,8 +250,7 @@ local function homes()
             w:event("GROUP_JOINED", 1, "Group-A")
             w:event("GROUP_ROSTER_UPDATE")
             w:advance(5)
-            check("W10", "returning home delivers its own Done",
-                #w.chat == 2 and w.chat[2] == origin .. " " .. client.done)
+            check("W10", "returning home skips the previous Done", #w.chat == 1)
             cases = cases + 1
         end
     end
@@ -268,7 +266,7 @@ local function homes()
     w:buffs(w:drink(2, 30))
     w:power(100)
     endBreak(w)
-    check("W10", "the instance finishes while the party Done waits",
+    check("W10", "the instance finishes while the party Done expires",
         #w.chat == 3 and w.chat[1] == hold and w.chat[2] == "INSTANCE_CHAT " .. client.hold
         and w.chat[3] == "INSTANCE_CHAT " .. client.done)
     w:set("ready", false)
