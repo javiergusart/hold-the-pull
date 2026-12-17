@@ -2150,6 +2150,8 @@ local function setChatRestriction(w, state)
     if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
 end
 
+local blockedManaNotice = noticePrefix .. "Your Out of mana warning was blocked and didn't go out.|r"
+
 test("out of mana waits for the boss fight to end and posts once if still short", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     setCombat(w, true)
@@ -2162,6 +2164,7 @@ test("out of mana waits for the boss fight to end and posts once if still short"
     expect(w.chat, "PARTY " .. outOfMana)
     w:advance(1)
     expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.printed)
 end)
 
 test("Any Spell rechecks the rank closest to 30% when chat opens without another cast", function()
@@ -2179,6 +2182,7 @@ test("Any Spell rechecks the rank closest to 30% when chat opens without another
         expect(w.chat)
         expect(w.markers)
         expect(w.warnings, "Mira is out of mana.")
+        expect(w.printed)
         w.api.C_Spell.IsSpellUsable = function(id)
             for _, spell in ipairs(book) do
                 if id == spell.spellID then return mana >= spell.cost, mana < spell.cost end
@@ -2192,6 +2196,7 @@ test("Any Spell rechecks the rank closest to 30% when chat opens without another
         expect(w.chat, mana == 55 and "PARTY " .. outOfMana or nil)
         assert(#w.markers == (mana == 55 and 1 or 0))
         expect(w.warnings, "Mira is out of mana.")
+        expect(w.printed, mana == 60 and blockedManaNotice or nil)
     end
 end)
 
@@ -2206,6 +2211,7 @@ test("blocked mana sharing rechecks the picked spell without repeating chat or t
         expect(w.chat, "PARTY " .. outOfMana)
         expect(w.warnings, "Mira is out of mana.")
         assert(#w.markers == (state == insufficientMana and 1 or 0))
+        expect(w.printed)
     end
 end)
 
@@ -2218,15 +2224,17 @@ test("out of mana drops a held alert when the player dies before chat opens", fu
         expect(w.chat)
         w.dead = true
         w:event("PLAYER_DEAD")
+        expect(w.printed, blockedManaNotice)
         if revived then w.dead = false end
         w.locked = false
         setCombat(w, false)
         expect(w.chat)
+        expect(w.printed, blockedManaNotice)
         assert(w.blockedCalls == 0)
     end
 end)
 
-test("out of mana stays quiet after a boss fight if mana recovered", function()
+test("out of mana reports a blocked warning privately if the chosen spell is affordable again", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     setCombat(w, true)
     w.locked = true
@@ -2237,7 +2245,57 @@ test("out of mana stays quiet after a boss fight if mana recovered", function()
     setCombat(w, false)
     w:advance(1)
     expect(w.chat)
+    expect(w.printed, blockedManaNotice)
     assert(w.blockedCalls == 0)
+end)
+
+test("out of mana reports a lost chat warning once on a drink, a new fight or group loss", function()
+    for _, reason in ipairs({ "drink", "fight", "leave", "changed audience" }) do
+        local w = manaWorld({ announceOutOfMana = true, shareMana = false, meals = false, shareHold = false })
+        setChatRestriction(w, 1)
+        w:manaError(insufficientMana)
+        expect(w.printed)
+        if reason == "drink" then w:buffs(w:drink())
+        elseif reason == "fight" then setCombat(w, true)
+        elseif reason == "leave" then w.group = nil w:event("GROUP_LEFT", 1)
+        else w.roster.party1 = { "Kai" } end
+        expect(w.printed, reason ~= "changed audience" and blockedManaNotice or nil)
+        setChatRestriction(w, 0)
+        expect(w.printed, blockedManaNotice)
+        expect(w.chat)
+    end
+end)
+
+test("out of mana drops a disabled, muted, reset or changed spell warning silently", function()
+    for _, key in ipairs({ "enabled", "shareMana", "reset", "watchedSpell" }) do
+        local w = manaWorld()
+        w.locked = true
+        w:manaError(insufficientMana)
+        if key == "reset" then settings.findRow(w.option, resetLabel).buttonClick()
+        elseif key == "watchedSpell" then w:set(key, "Lesser Heal")
+        else w:set(key, false) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.printed)
+        expect(w.markers)
+    end
+end)
+
+test("out of mana reports a lost warning only on UI reload and never resends it", function()
+    for _, path in ipairs({ "reload", "login", "chat sent" }) do
+        local w = manaWorld({ announceOutOfMana = true })
+        w.locked, w.addonRestricted = path ~= "chat sent", true
+        w:manaError(insufficientMana)
+        w:event("PLAYER_LOGOUT")
+        expect(w.printed)
+        expect(w.chat, path == "chat sent" and "PARTY " .. outOfMana or nil)
+        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, path ~= "login")
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.printed, path == "reload" and blockedManaNotice or nil)
+        expect(w.chat)
+        expect(w.markers)
+        expect(reloadUpgrade(w).printed)
+    end
 end)
 
 test("out of mana uses the custom line and each group's chat toggle", function()
@@ -2885,6 +2943,26 @@ local function categoryClient(home, instance, db, change, startup)
         if change then change(w) end
     end, startup)
 end
+
+test("out of mana waits for remaining home chat when a separate instance banner is lost", function()
+    for _, chat in ipairs({ true, false }) do
+        local w = categoryClient("PARTY", "PARTY", { announceOutOfMana = chat }, function(world)
+            world.zone, world.insufficient = "party", true
+            client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+        end)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance")
+        setChatRestriction(w, 2)
+        w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+        w.groups[2] = nil
+        w:event("GROUP_LEFT", 2, "Instance")
+        expect(w.printed, not chat and blockedManaNotice or nil)
+        setChatRestriction(w, 0)
+        expect(w.printed, not chat and blockedManaNotice or nil)
+        expect(w.chat, chat and "PARTY " .. outOfMana or nil)
+        expect(w.markers)
+    end
+end)
 
 test("instance banner finishes after a reload with the same instance audience", function()
     for _, home in ipairs({ false, "PARTY" }) do
@@ -4869,4 +4947,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 312)
+report("Settings and messaging scenarios", 316)

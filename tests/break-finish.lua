@@ -8,6 +8,9 @@ local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 local interrupted = "Break interrupted, back in the fight."
 local doneBanner = "Mira is done eating/drinking, ready."
 local interruptedBanner = "Mira's break was interrupted, back in the fight."
+local function blockedNotice(name)
+    return "|cffFFD100HoldThePull:|r |cffFF9C85Your " .. name .. " was blocked and didn't go out.|r"
+end
 
 local function test(name, run)
     local caseSeed = nextSeed(2147483646)
@@ -1638,6 +1641,55 @@ test("standing while only teammates fight sends Done", function()
     expect(w.chat, hold, done)
 end)
 
+test("a blocked Hold gets one private notice only if the break ends before it goes out", function()
+    for _, late in ipairs({ false, true }) do
+        local w = party({ ownHold = false })
+        w.locked = true
+        w:buffs(w:drink(81, 30))
+        fullUpdate(w)
+        expect(w.printed)
+        if late then unlock(w) end
+        w:nextFrame()
+        w:buffs()
+        unlock(w)
+        expect(w.printed, not late and blockedNotice("Hold the pull message") or nil)
+        expect(w.chat, late and hold or nil, late and done or nil)
+        client.assert(#w.markers == (late and 2 or 0))
+    end
+end)
+
+test("reload reports a lost Hold banner retry once unless chat went out", function()
+    for _, chat in ipairs({ false, true }) do
+        local w = party({ meals = chat })
+        client.captureSends(w, { 11 })
+        w:buffs(w:drink(81, 30))
+        expect(w.printed)
+        expect(w.chat, chat and hold or nil)
+        expect(w.markers)
+        for n = 1, 2 do
+            w:event("PLAYER_LOGOUT")
+            w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+                world.reloading, world.zone = true, w.zone
+            end)
+            expect(w.printed, n == 1 and not chat and blockedNotice("Hold the pull message") or nil)
+        end
+    end
+end)
+
+test("a blocked finish banner gets a notice only when the group got no chat line", function()
+    for _, chat in ipairs({ false, true }) do
+        local w = party({ meals = chat })
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        client.captureSends(w, { 11 })
+        client.setCombat(w, true)
+        unlock(w)
+        expect(w.printed, not chat and blockedNotice("Interrupted message") or nil)
+        expect(w.chat, chat and hold or nil, chat and "PARTY " .. interrupted or nil)
+        client.assert(#w.markers == 1)
+    end
+end)
+
 test("chat locked at combat entry drops Interrupted chat and the shared banner", function()
     for _, banner in ipairs({ false, true }) do
         local w = party({ sendBanner = banner })
@@ -1666,6 +1718,7 @@ test("chat locked at combat entry drops Interrupted chat and the shared banner",
         fullUpdate(w)
         expect(w.chat, hold)
         expect(w.markers, start)
+        expect(w.printed, blockedNotice("Interrupted message"))
         client.assert(w.blockedCalls == 0)
     end
 end)
@@ -2726,6 +2779,7 @@ test("a chat lock drops Done for a confirmed removal and leaves active meals ope
         w:power(100)
         w:buffs()
         expect(w.chat, hold, not finished and done or nil)
+        expect(w.printed, finished and blockedNotice("Done message") or nil)
     end
 end)
 
@@ -2861,6 +2915,8 @@ for _, stillShort in ipairs({ true, false }) do
             fullUpdate(w)
             expect(w.chat, hold, stillShort and outOfMana or nil)
             expectFightMarkers(w, start, nil, stillShort)
+            expect(w.printed, blockedNotice("Interrupted message"),
+                not stillShort and blockedNotice("Out of mana warning") or nil)
             client.assert(w.blockedCalls == 0)
         end)
     end
@@ -2878,6 +2934,7 @@ test("Any Spell skips a blocked group alert without a suitable spell and keeps t
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings, "Mira is out of mana.")
+    expect(w.printed, blockedNotice("Out of mana warning"))
     client.assert(w.blockedCalls == 0)
 end)
 
@@ -2901,4 +2958,4 @@ test("Any Spell rearms on a drink or a new fight, never on elapsed time", functi
     expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
 end)
 
-report("Break finish scenarios", 246 + interruptionCases)
+report("Break finish scenarios", 249 + interruptionCases)

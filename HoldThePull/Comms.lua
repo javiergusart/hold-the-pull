@@ -74,26 +74,51 @@ local function restrictionAllows(method)
     if check then
         local ok, restricted = pcall(check)
         if not ok or isSecret(restricted) then return end
-        if restricted ~= false then return false end
+        if restricted ~= false then return false, restricted == true end
     end
     local getState = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
     if not getState then return true end
     local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
     if not chat then return end
     local ok, state = pcall(getState, chat)
-    if ok and not isSecret(state) then return state == 0 end
+    if ok and not isSecret(state) then return state == 0, state == 1 or state == 2 end
 end
 
 local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
 local manaSent, pendingMana
 
+local function manaTextEnabled(channel, zone)
+    local db = HoldThePullDB
+    return db.announceOutOfMana and group.breaksEnabled(zone) and db[manaZones[zone]] ~= false
+        and group.textEnabled(channel)
+end
+
+local function markerAvailable(channel)
+    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
+    return C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult
+end
+
+local function blockedMana()
+    local pending, db = pendingMana, HoldThePullDB
+    if not pending or pending.delivery ~= "blocked" or not db.enabled
+        or db.watchedSpell ~= pending.choice then return end
+    if (pending.text and manaTextEnabled(pending.channel, pending.zone))
+        or (pending.route and markerAvailable(pending.route)
+            and addon.banner.enabled("share", "Mana", pending.zone)) then return true end
+end
+
+local function cancelPendingMana(notify)
+    if notify and blockedMana() then strings.blockedMessage("Mana") end
+    pendingMana = nil
+end
+
 local function rearmMana()
-    manaSent, pendingMana = nil, nil
+    cancelPendingMana(true)
+    manaSent = nil
 end
 
 local function markerAllowed(channel)
-    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
-    if not (C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult) then return false end
+    if not markerAvailable(channel) then return false end
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
 end
 
@@ -101,10 +126,12 @@ local function sendMarker(channel, payload, recheck)
     if isSecret(payload) then return end
     local kind = payload:sub(1, 1)
     local finish = kind == "F" or kind == "I"
-    local allowed = restrictionAllows("InChatMessagingLockdown") and markerAllowed(channel)
+    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if allowed then allowed, blocked = markerAllowed(channel) end
     if sendBlocked or not allowed then
-        if finish and (sendBlocked or allowed == false) then return false, false end
-        return
+        blocked = sendBlocked or blocked
+        if finish and (sendBlocked or allowed == false) then return false, false, blocked end
+        return nil, nil, blocked
     end
     if recheck and not recheck() then return false, "stale" end
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
@@ -112,8 +139,8 @@ local function sendMarker(channel, payload, recheck)
     -- A lock can start during the send. Done and Interrupted expire with the meal.
     if result == (Enum.SendAddonMessageResult.AddOnMessageLockdown or 11) then
         sendBlocked = true
-        if finish then return false, result end
-        return
+        if finish then return false, result, true end
+        return nil, nil, true
     end
     -- For a Hold, Success lets the addon pair the marker with Done.
     return result == Enum.SendAddonMessageResult.Success, result
@@ -141,8 +168,7 @@ local function sendMana(pending)
     local channel, zone = group.route(), group.zone()
     if not channel or channel == "LOCAL" then return end
     local db = HoldThePullDB
-    local text = db.announceOutOfMana and group.breaksEnabled(zone) and db[manaZones[zone]] ~= false
-        and group.textEnabled(channel)
+    local text = manaTextEnabled(channel, zone)
     local own = not pending and addon.banner.enabled("own", "Mana", zone)
     local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
     local spell = addon.power.shortSpell()
@@ -157,25 +183,33 @@ local function sendMana(pending)
     end
     if own then manaSent = addon.banner.show("Mana", "player") end
     if not text and not route then return end
-    if restrictionAllows("InChatMessagingLockdown") then
+    local delivery = pending and pending.delivery
+    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if allowed then
         if text then
-            if pcall(C_ChatInfo.SendChatMessage, db.outOfManaMessage, channel) then manaSent = true end
+            if pcall(C_ChatInfo.SendChatMessage, db.outOfManaMessage, channel) then
+                manaSent, delivery = true, "sent"
+            end
             text = false
         end
         if route then
             local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
-            local sent = sendMarker(route, "M1:" .. id)
-            if sent then manaSent = true end
+            local sent, _, restricted = sendMarker(route, "M1:" .. id)
+            if sent then manaSent, delivery = true, "sent" end
+            blocked = restricted
             if sent ~= nil then route = nil end
         end
     end
     if text or route then
         local audience = manaAudience(channel)
-        if not audience then return end
+        if not audience then return delivery == "sent" end
         local bannerAudience = route == channel and audience or (route and manaAudience(route))
+        if blocked and not delivery then delivery = "blocked" end
         pendingMana = { channel = channel, audience = audience, spell = spell,
+            zone = zone, choice = db.watchedSpell, delivery = delivery,
             text = text, route = bannerAudience and route, bannerAudience = bannerAudience }
     end
+    return delivery == "sent"
 end
 
 local function manaPress()
@@ -186,9 +220,10 @@ local function chatChanged()
     if not restrictionAllows("InChatMessagingLockdown") then return end
     sendBlocked = nil
     if pendingMana then
-        local pending = pendingMana
+        local pending, missed = pendingMana, blockedMana()
         pendingMana = nil
-        sendMana(pending)
+        local sent = sendMana(pending)
+        if missed and not sent and not pendingMana then strings.blockedMessage("Mana") end
     end
 end
 
@@ -197,6 +232,17 @@ local function holdOutputs(channel, markerAttempted, zone)
     local banner = addon.banner.enabled("share", "Hold", zone)
         and not markerAttempted and group.bannerRoute()
     return text, banner
+end
+
+local function dropHold(owner)
+    local blocked = owner.blockedHold
+    if not blocked then return end
+    owner.blockedHold = nil
+    local zone = owner.zone
+    local text = blocked.text and HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(blocked.text)
+    if HoldThePullDB.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone))) then
+        strings.blockedMessage("Hold")
+    end
 end
 
 local function doneText()
@@ -226,9 +272,15 @@ local function hold(channel, markerAttempted)
     local track = addon.banner.enabled("own", "Done", zone) or addon.banner.enabled("own", "Interrupted", zone)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
-    if banner and not text and not markerAllowed(banner) then return end
+    if banner and not text then
+        local allowed, blocked = markerAllowed(banner)
+        if not allowed then return nil, nil, blocked and { banner = banner } end
+    end
     local message = strings.chatHold()
-    if not restrictionAllows("InChatMessagingLockdown") then return end
+    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if not allowed then
+        return nil, nil, blocked and (text or banner) and { text = text, banner = banner }
+    end
     local home = group.senderHome(channel)
     if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
     local delivery = { route = channel, home = home, bannerOnly = not text or nil }
@@ -240,7 +292,7 @@ local function hold(channel, markerAttempted)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
         local payload = "D3:" .. id .. ":0"
         local sent
-        sent, result = sendMarker(banner, payload)
+        sent, result, blocked = sendMarker(banner, payload)
         if sent then
             recordMarker(delivery, banner, id, audience)
         elseif sent == nil or result == 3 or result == 8 then
@@ -256,8 +308,11 @@ local function hold(channel, markerAttempted)
             end
         end
     end
-    if text or delivery.marker or delivery.retry or delivery.waitForChat or track then return delivery, result end
-    return nil, result
+    local missed = blocked and not text and { banner = banner }
+    if text or delivery.marker or delivery.retry or delivery.waitForChat or track then
+        return delivery, result, missed
+    end
+    return nil, result, missed
 end
 
 local function retryHold(delivery, active)
@@ -311,6 +366,33 @@ local function sharesFinish(delivery)
     return addon.banner.enabled("share", kind, group.zone())
 end
 
+local function finishText(delivery, channel, interruptChat)
+    local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.textEnabled(channel)
+    return text and (interruptChat or (not delivery.interrupted and HoldThePullDB.ready)), text
+end
+
+local function finishRoute(delivery, channel)
+    if not delivery.marker then return group.bannerRoute() end
+    local route = pairedMarkerRoute(delivery, channel)
+    if delivery.interrupted and not route and delivery.home and delivery.home == group.senderHome(channel) then
+        return channel
+    end
+    return route
+end
+
+local function finishLocked(delivery, channel, interruptChat)
+    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if not blocked or delivery.finishSent then return allowed == false end
+    local home = channel and (channel == "INSTANCE_CHAT") == (delivery.route == "INSTANCE_CHAT")
+    local text = home and finishText(delivery, channel, interruptChat)
+    local banner = sharesFinish(delivery) and (delivery.markerRoute and delivery.marker and pairedMarkerRoute(delivery)
+        or (home and not delivery.markerRoute and finishRoute(delivery, channel)))
+    if text or (banner and markerAvailable(banner)) then
+        strings.blockedMessage(delivery.interrupted and "Interrupted" or "Done")
+    end
+    return true
+end
+
 local function finishSeparateBanner(delivery, recheck)
     if not sharesFinish(delivery) then return false, false end
     if not restrictionAllows("InChatMessagingLockdown") then return end
@@ -325,12 +407,12 @@ end
 local function done(delivery, channel, recheck, interruptChat)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
     if not restrictionAllows("InChatMessagingLockdown") then return end
-    local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.textEnabled(channel)
-    if text and (interruptChat or (not delivery.interrupted and HoldThePullDB.ready)) then
+    local sendText, text = finishText(delivery, channel, interruptChat)
+    if sendText then
         if recheck and not recheck() then return false, "stale" end
         local message = delivery.interrupted and HoldThePullDB.interruptedMessage or doneText()
         pcall(C_ChatInfo.SendChatMessage, message, channel)
-        delivery.bannerOnly = true
+        delivery.bannerOnly, delivery.finishSent = true, true
     end
     if delivery.markerRoute or not sharesFinish(delivery) then
         if delivery.interrupted or delivery.bannerOnly or not HoldThePullDB.ready then return true end
@@ -338,16 +420,12 @@ local function done(delivery, channel, recheck, interruptChat)
     end
 
     local kind = delivery.interrupted and "I" or "F"
+    local route = finishRoute(delivery, channel)
     if delivery.marker then
-        local route = pairedMarkerRoute(delivery, channel)
-        if delivery.interrupted and not route and delivery.home and delivery.home == group.senderHome(channel) then
-            route = channel
-        end
         if route then return sendMarker(route, kind .. "1:" .. delivery.marker, recheck) end
         if route == false and (delivery.route == "INSTANCE_CHAT" or text) then return false, false end
     else
         -- The player can share a finish without sharing the start of the break.
-        local route = group.bannerRoute()
         if not route or not prefixRegistered then return true end
         local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
         return sendMarker(route, kind .. "2:" .. id, recheck)
@@ -668,9 +746,13 @@ local function observeInstance(event, id, member)
 end
 
 local function restoreEntry(entry)
+    local reload = not isSecret(entry.reload) and entry.reload == true
+    local mana = HoldThePullDB.blockedMana
+    HoldThePullDB.blockedMana = nil
+    if reload and not isSecret(mana) and mana == true then strings.blockedMessage("Mana") end
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
-    if not isSecret(entry.reload) and entry.reload == true and not isSecret(saved) and type(saved) == "table"
+    if reload and not isSecret(saved) and type(saved) == "table"
         and group.validHomeID(saved.home) and not isSecret(saved.route)
         and (saved.route == "PARTY" or saved.route == "RAID")
         and not isSecret(saved.peers) and type(saved.peers) == "table" then
@@ -713,6 +795,7 @@ local function savePeerHistory(recent, route, now, serverNow)
 end
 
 local function save(enteringWorld)
+    HoldThePullDB.blockedMana = blockedMana()
     HoldThePullDB.peerHolds = nil
     if enteringWorld then return end
     local route = knownHome and group.homeRosterRoute()
@@ -746,8 +829,9 @@ local function onEvent(event, ...)
         local category, id = ...
         if event == "GROUP_LEFT" and pendingMana and not isSecret(category) then
             if (pendingMana.channel == "INSTANCE_CHAT") == (category == LE_PARTY_CATEGORY_INSTANCE) then
-                pendingMana = nil
+                cancelPendingMana(true)
             elseif pendingMana.route == "INSTANCE_CHAT" then
+                if not pendingMana.text and blockedMana() then strings.blockedMessage("Mana") end
                 pendingMana.route = nil
             end
         end
@@ -775,10 +859,10 @@ local function onEvent(event, ...)
     return false
 end
 
-addon.comms = { hold = hold, retryHold = retryHold, done = done,
-    chatLocked = function() return restrictionAllows("InChatMessagingLockdown") == false end,
+addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = done,
+    finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
-    cancelPendingMana = function() pendingMana = nil end,
+    cancelPendingMana = cancelPendingMana,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

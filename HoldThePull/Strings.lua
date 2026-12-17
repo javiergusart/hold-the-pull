@@ -347,6 +347,11 @@ local function localMessage(message)
     print("|cffFFD100" .. enUS.localPrefix .. "|r " .. body)
 end
 
+local blockedNames = {
+    Hold = "Hold the pull message", Done = "Done message",
+    Interrupted = "Interrupted message", Mana = "Out of mana warning",
+}
+
 addon.strings = {
     enUS = enUS,
     messageDefaults = messageDefaults,
@@ -358,4 +363,7 @@ addon.strings = {
     warningMessage = warningMessage,
     chatHold = chatHold,
     localMessage = localMessage,
+    blockedMessage = function(kind)
+        localMessage("Your " .. blockedNames[kind] .. " was blocked and didn't go out.")
+    end,
 }

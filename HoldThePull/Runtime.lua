@@ -67,6 +67,7 @@ local function waitForSampleProof(owner, now, holdUntil)
 end
 
 local function stop(rearm)
+    comms.dropHold(state)
     state.phase = "finished"
     if rearm then state.rearm = "awaiting-clear" end
     state.samples, state.resumeKinds = nil, nil
@@ -161,26 +162,31 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
         delivery.ownFinished = addon.banner.show(kind, "player")
     end
-    if (not delivery.interrupted and readable and not zoneEnabled) or comms.chatLocked() then
+    if (not delivery.interrupted and readable and not zoneEnabled)
+        or comms.finishLocked(delivery, canFinish and channel, interruptChat) then
         owner.delivery = nil
         return
     end
     if delivery.markerRoute then
         if delivery.marker and zoneEnabled then
-            local sent, result = comms.finishSeparateBanner(delivery, recheck)
+            local sent, result, blocked = comms.finishSeparateBanner(delivery, recheck)
             if result == "stale" then
                 owner.delivery = nil
                 return
             end
+            if sent then delivery.finishSent = true end
+            if blocked then delivery.finishBlocked = true end
             if sent or result ~= nil then delivery.marker = nil end
         end
         if delivery.bannerOnly or delivery.homeDone or (delivery.interrupted and not interruptChat) then
+            if delivery.finishBlocked and not delivery.finishSent then addon.strings.blockedMessage(kind) end
             if not delivery.marker then owner.delivery = nil end
             return
         end
     end
     if not canFinish then return end
-    local sent, result = comms.done(delivery, channel, recheck, interruptChat)
+    local sent, result, blocked = comms.done(delivery, channel, recheck, interruptChat)
+    if (blocked or delivery.finishBlocked) and not delivery.finishSent then addon.strings.blockedMessage(kind) end
     if delivery.markerRoute and delivery.marker and sent then
         delivery.homeDone = true
     elseif sent or result ~= nil then
@@ -720,6 +726,7 @@ local function recovery(breakState, now)
     local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous and not continuing then
+        if breakState.phase == "watching" then comms.dropHold(breakState) end
         if breakState.ownMeal then hideOwnHolds(breakState) end
         breakState.holdUntil, breakState.ownShown = nil, nil
     end
@@ -1186,7 +1193,7 @@ local function observe(event, update)
         else
             state.resuming = nil
             if delivery.waitForChat and (event == restriction or event == "PLAYER_REGEN_ENABLED") then
-                comms.retryHold(delivery, observation.live)
+                if comms.retryHold(delivery, observation.live) then state.blockedHold = nil end
             end
         end
     elseif state and state.phase == "watching" and (boundary or (interrupted and state.ownShown)) then
@@ -1296,7 +1303,8 @@ announce = function(candidate, channel, zone, now)
             candidate.ownHolds[#candidate.ownHolds + 1] = handle
         end
     end
-    local delivery, result = comms.hold(channel, candidate.markerAttempted)
+    local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
+    candidate.blockedHold = blocked
     if (not delivery or delivery.retryOnly) and candidate.ownHolds and not candidate.ownMeal then
         -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
         candidate.ownMeal = { ids = {} }
@@ -1322,6 +1330,7 @@ announce = function(candidate, channel, zone, now)
                     or candidate.mealEnded or delivery.interrupted or unsafe(playerCombat()))
                 and db.enabled and currentZone == zone and channels.bannersEnabled(zone) and observation.live
             if comms.retryHold(delivery, active) then
+                candidate.blockedHold = nil
                 if delivery.retryOnly then
                     commitHold(candidate, delivery, zone, GetTime())
                 end
@@ -1471,7 +1480,9 @@ refresh = function(event, update)
         end
         return
     end
+    local previous = state
     observe(event, update)
+    if previous and not state then comms.dropHold(previous) end
     save()
 end
 
@@ -1860,6 +1871,7 @@ local function restore(reloading)
     saved = nil
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
+    if savedFlag(resume.blockedHold) then addon.strings.blockedMessage("Hold") end
     channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
     local remaining = 40
     local deferred = resume.deferredFinishes
@@ -2063,7 +2075,7 @@ local function onEvent(event, unit, detail)
     elseif event == "LOADING_SCREEN_DISABLED" then
         loading = nil
     elseif event == "PLAYER_DEAD" then
-        comms.cancelPendingMana()
+        comms.cancelPendingMana(true)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
         if inCombat then comms.rearmMana() end
@@ -2076,7 +2088,13 @@ end
 
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
     runtimeOnlyEvents = runtimeOnlyEvents,
-    save = function() save(saveWatchWindow()) end,
+    save = function()
+        save(saveWatchWindow())
+        -- An unsent banner retry is lost on reload. A watching meal can still announce.
+        if state and state.delivery and state.blockedHold and addon.banner.enabled("share", "Hold", state.zone) then
+            HoldThePullDB.resumeBreak.blockedHold = true
+        end
+    end,
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
@@ -2085,6 +2103,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
         end
         if setting == "reset" then
             comms.cancelPendingMana()
+            if state then state.blockedHold = nil end
             if next(seen) and (not state or state.phase == "watching") then
                 state = state or {}
                 stop(true)
