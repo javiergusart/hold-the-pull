@@ -1018,11 +1018,10 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
         w.insufficient = mana == "still short" or mana == "recovered" or mana == "no press"
         local triggered = mana ~= "no press" and mana ~= "affordable"
         local sentMana = triggered and not w.locked
-        local shared = banner and sentMana and 1 or 0
         if mana ~= "no press" then w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana") end
         if sentMana then expected = expected .. outOfMana end
         local warnings = triggered and 3 or 2
-        check(table.concat(w.chat, "|") == expected and manaPackets(w) == shared
+        check(table.concat(w.chat, "|") == expected and manaPackets(w) == (banner and sentMana and 1 or 0)
             and #w.warnings == warnings
             and (not triggered or w.warnings[3] == "Mira is out of mana."), trace .. " in combat")
         w:buffs()
@@ -1038,6 +1037,10 @@ prove("C8 mana alerts and Interrupted resolve independently for the original gro
         end
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        if chat == "locked" and mana == "still short" then
+            sentMana, expected = true, expected .. outOfMana
+        end
+        local shared = banner and sentMana and 1 or 0
         check(table.concat(w.chat, "|") == expected and manaPackets(w) == shared, trace)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:power(100)

@@ -85,10 +85,10 @@ local function restrictionAllows(method)
 end
 
 local manaZones = { dungeons = "manaDungeons", raids = "manaRaids", openWorld = "manaOpenWorld" }
-local manaSent
+local manaSent, pendingMana
 
 local function rearmMana()
-    manaSent = nil
+    manaSent, pendingMana = nil, nil
 end
 
 local function markerAllowed(channel)
@@ -119,39 +119,6 @@ local function sendMarker(channel, payload, recheck)
     return result == Enum.SendAddonMessageResult.Success, result
 end
 
-local function manaPress()
-    if manaSent or UnitIsDeadOrGhost("player") then return end
-    local channel, zone = group.route(), group.zone()
-    if not channel or channel == "LOCAL" or not addon.power.shortSpell() then return end
-    if addon.banner.enabled("own", "Mana", zone) then manaSent = addon.banner.show("Mana", "player") end
-    local db = HoldThePullDB
-    local text = db.announceOutOfMana and group.breaksEnabled(zone) and db[manaZones[zone]] ~= false
-        and group.textEnabled(channel)
-    local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
-    if not text and not route then return end
-    if not restrictionAllows("InChatMessagingLockdown") then return end
-    if text and pcall(C_ChatInfo.SendChatMessage, db.outOfManaMessage, channel) then manaSent = true end
-    if route then
-        local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
-        if sendMarker(route, "M1:" .. id) then manaSent = true end
-    end
-end
-
-local function chatChanged()
-    if restrictionAllows("InChatMessagingLockdown") then sendBlocked = nil end
-end
-
-local function holdOutputs(channel, markerAttempted, zone)
-    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(channel) and channel
-    local banner = addon.banner.enabled("share", "Hold", zone)
-        and not markerAttempted and group.bannerRoute()
-    return text, banner
-end
-
-local function doneText()
-    return HoldThePullDB.doneMessage or finishMessage
-end
-
 local function peerRoster(route)
     local viewer = group.unitFullName("player")
     if viewer then return group.observeRoster(route, nil, viewer) end
@@ -163,6 +130,83 @@ local function rosterFingerprint(route)
     members[#members + 1] = members.viewer
     table.sort(members)
     return fingerprint(table.concat(members, "\0"))
+end
+
+local function manaAudience(channel)
+    return channelGroup(channel) or rosterFingerprint(channel)
+end
+
+local function sendMana(pending)
+    if UnitIsDeadOrGhost("player") then return end
+    local channel, zone = group.route(), group.zone()
+    if not channel or channel == "LOCAL" then return end
+    local db = HoldThePullDB
+    local text = db.announceOutOfMana and group.breaksEnabled(zone) and db[manaZones[zone]] ~= false
+        and group.textEnabled(channel)
+    local own = not pending and addon.banner.enabled("own", "Mana", zone)
+    local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
+    local spell = addon.power.shortSpell()
+    if not spell then return end
+    if pending then
+        if channel ~= pending.channel or spell ~= pending.spell or manaAudience(channel) ~= pending.audience then
+            return
+        end
+        text = text and pending.text
+        if route ~= pending.route or (route and manaAudience(route) ~= pending.bannerAudience) then route = nil end
+    end
+    if own then manaSent = addon.banner.show("Mana", "player") end
+    if not text and not route then return end
+    if restrictionAllows("InChatMessagingLockdown") then
+        if text then
+            if pcall(C_ChatInfo.SendChatMessage, db.outOfManaMessage, channel) then manaSent = true end
+            text = false
+        end
+        if route then
+            local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
+            local sent = sendMarker(route, "M1:" .. id)
+            if sent then manaSent = true end
+            if sent ~= nil then route = nil end
+        end
+    end
+    if text or route then
+        local audience = manaAudience(channel)
+        if not audience then return end
+        local bannerAudience = route == channel and audience or (route and manaAudience(route))
+        pendingMana = { channel = channel, audience = audience, spell = spell,
+            text = text, route = bannerAudience and route, bannerAudience = bannerAudience }
+    end
+end
+
+local function retryMana()
+    local pending = pendingMana
+    pendingMana = nil
+    sendMana(pending)
+end
+
+local function manaPress()
+    if pendingMana then
+        -- Any Spell has no spell ID to recheck. Only a fresh mana error confirms the shortage.
+        if pendingMana.spell == true and restrictionAllows("InChatMessagingLockdown") then retryMana() end
+    elseif not manaSent then
+        sendMana()
+    end
+end
+
+local function chatChanged()
+    if not restrictionAllows("InChatMessagingLockdown") then return end
+    sendBlocked = nil
+    if pendingMana and pendingMana.spell ~= true then retryMana() end
+end
+
+local function holdOutputs(channel, markerAttempted, zone)
+    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(channel) and channel
+    local banner = addon.banner.enabled("share", "Hold", zone)
+        and not markerAttempted and group.bannerRoute()
+    return text, banner
+end
+
+local function doneText()
+    return HoldThePullDB.doneMessage or finishMessage
 end
 
 local function sameRetryAudience(retry)
@@ -706,6 +750,13 @@ local function onEvent(event, ...)
         return true
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         local category, id = ...
+        if event == "GROUP_LEFT" and pendingMana and not isSecret(category) then
+            if (pendingMana.channel == "INSTANCE_CHAT") == (category == LE_PARTY_CATEGORY_INSTANCE) then
+                pendingMana = nil
+            elseif pendingMana.route == "INSTANCE_CHAT" then
+                pendingMana.route = nil
+            end
+        end
         if not isSecret(category) and category == LE_PARTY_CATEGORY_INSTANCE then
             observeInstance(event, id, group.instanceMembership())
         else
@@ -733,6 +784,7 @@ end
 addon.comms = { hold = hold, retryHold = retryHold, done = done,
     chatLocked = function() return restrictionAllows("InChatMessagingLockdown") == false end,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
+    cancelPendingMana = function() pendingMana = nil end,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

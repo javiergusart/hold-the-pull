@@ -2028,6 +2028,8 @@ local function onEvent(event, unit, detail)
         if loading then save() end
     elseif event == "LOADING_SCREEN_DISABLED" then
         loading = nil
+    elseif event == "PLAYER_DEAD" then
+        comms.cancelPendingMana()
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
         inCombat = event == "PLAYER_REGEN_DISABLED"
         if inCombat then comms.rearmMana() end
@@ -2048,6 +2050,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
         if setting == "reset" then
+            comms.cancelPendingMana()
             if next(seen) and (not state or state.phase == "watching") then
                 state = state or {}
                 stop(true)
