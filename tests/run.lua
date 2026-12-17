@@ -1788,6 +1788,18 @@ test("out of mana reports a lost chat warning once on a drink, a new fight or gr
     end
 end)
 
+test("a blocked mana alert with an unreadable roster gives one private notice", function()
+    local w = manaWorld({ ownMana = false, watchedSpell = "Lesser Heal" })
+    w.roster.party1 = { secret }
+    w.locked = true
+    w:manaError(insufficientMana)
+    w:manaError(insufficientMana)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.printed, blockedManaNotice)
+    expect(w.markers)
+end)
+
 test("out of mana drops a disabled, muted, reset or changed spell warning silently", function()
     for _, key in ipairs({ "enabled", "shareMana", "reset", "watchedSpell" }) do
         local w = manaWorld()
@@ -4424,4 +4436,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 267)
+report("Settings and messaging scenarios", 268)
