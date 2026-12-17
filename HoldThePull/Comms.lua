@@ -656,6 +656,7 @@ local function receive(tag, payload, channel, sender)
         if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
         return
     end
+    addon.banner.hide(entry.banner)
     local enabled = recipientBannersEnabled()
     if enabled == nil then
         entry.showAfterCombat = true
