@@ -2778,11 +2778,7 @@ local function manaError(w)
     w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
 end
 
-local function expectFightMarkers(w, start, id, mana)
-    if not id then
-        if not mana then return expect(w.markers, start) end
-        return client.assert(#w.markers == 2 and w.markers[1] == start and w.markers[2]:match("^PARTY M1:%x+$"))
-    end
+local function expectFightMarkers(w, start, id)
     local interruptedMarker = "PARTY I1:" .. id
     client.assert(#w.markers == 3 and w.markers[1] == start)
     local first, second = w.markers[2], w.markers[3]
@@ -2798,14 +2794,14 @@ test("Interrupted and Out of Mana each post once in the same fight", function()
     manaError(w)
     expect(w.chat, hold, "PARTY " .. interrupted, outOfMana)
     expect(w.warnings, "Hold the pull, Mira is eating/drinking.", interruptedBanner, "Mira is out of mana.")
-    expectFightMarkers(w, start, id, true)
+    expectFightMarkers(w, start, id)
     w:buffs()
     manaError(w)
     w.aurasSecret = false
     client.setCombat(w, false)
     fullUpdate(w)
     expect(w.chat, hold, "PARTY " .. interrupted, outOfMana)
-    expectFightMarkers(w, start, id, true)
+    expectFightMarkers(w, start, id)
 end)
 
 for _, case in ipairs({
@@ -2827,9 +2823,9 @@ for _, case in ipairs({
 end
 
 for _, stillShort in ipairs({ true, false }) do
-    local result = stillShort and "only Out of Mana in chat" or "nothing in chat"
+    local state = stillShort and "still short" or "recovered"
     for _, timing in ipairs({ "at combat exit", "after combat" }) do
-        test("a locked interruption and mana error send " .. result .. " when chat opens " .. timing, function()
+        test("a locked interruption and mana error stay local when chat opens " .. timing .. ", " .. state, function()
             local w = watchedBreak(true)
             local start = assert(w.markers[1])
             assert(start:match("^PARTY D3:%x+:0$"))
@@ -2851,29 +2847,33 @@ for _, stillShort in ipairs({ true, false }) do
                 w.locked = false
                 client.setCombat(w, false)
             end
-            expect(w.chat, hold, stillShort and outOfMana or nil)
-            expect(w.chatSentAt, 0, stillShort and w.now or nil)
-            expectFightMarkers(w, start, nil, stillShort)
+            expect(w.chat, hold)
+            expect(w.chatSentAt, 0)
+            expect(w.markers, start)
             unlock(w)
             fullUpdate(w)
-            expect(w.chat, hold, stillShort and outOfMana or nil)
-            expectFightMarkers(w, start, nil, stillShort)
+            expect(w.chat, hold)
+            expect(w.markers, start)
             client.assert(w.blockedCalls == 0)
         end)
     end
 end
 
-test("Any Spell sends a locked mana warning once when chat opens after combat", function()
+test("Any Spell keeps a blocked mana warning local when chat opens after combat", function()
     local w = party({ announceOutOfMana = true, watchedSpell = "" })
     w.mana, w.locked = client.secret, true
     client.setCombat(w, true)
     manaError(w)
+    expect(w.warnings, "Mira is out of mana.")
     client.setCombat(w, false)
     expect(w.chat)
     unlock(w)
-    expect(w.chat, outOfMana)
+    expect(w.chat)
     fullUpdate(w)
-    expect(w.chat, outOfMana)
+    manaError(w)
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings, "Mira is out of mana.")
     client.assert(w.blockedCalls == 0)
 end)
 

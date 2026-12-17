@@ -2142,35 +2142,51 @@ local function setChatRestriction(w, state)
     if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
 end
 
-test("out of mana waits for the boss fight to end and posts once if still short", function()
+test("out of mana stays local when chat is blocked even if still short after combat", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     setCombat(w, true)
     w.locked = true
     w:manaError(insufficientMana)
+    expect(w.warnings, "Mira is out of mana.")
     expect(w.chat)
     assert(w.blockedCalls == 0)
     w.locked = false
     setCombat(w, false)
-    expect(w.chat, "PARTY " .. outOfMana)
     w:advance(1)
-    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings, "Mira is out of mana.")
 end)
 
-test("out of mana posts once when the Chat restriction lifts during a fight", function()
-    local w = manaWorld({ announceOutOfMana = true })
+test("out of mana needs a fresh error after chat opens if no alert went out", function()
+    local w = manaWorld({ announceOutOfMana = true, ownMana = false })
     setCombat(w, true)
     setChatRestriction(w, 2)
     w:manaError(affordable)
     expect(w.chat)
     setChatRestriction(w, 0)
-    expect(w.chat, "PARTY " .. outOfMana)
-    setCombat(w, false)
-    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.chat)
+    expect(w.markers)
     w:manaError(affordable)
+    expect(w.chat, "PARTY " .. outOfMana)
+    assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
+    setCombat(w, false)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
-test("out of mana drops a held alert when the player dies before chat opens", function()
+test("out of mana sends chat and the local banner when only addon messages are blocked", function()
+    local w = manaWorld({ announceOutOfMana = true })
+    w.addonRestricted = true
+    w:manaError(affordable)
+    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.warnings, "Mira is out of mana.")
+    w.addonRestricted = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.markers)
+    assert(w.blockedCalls == 0)
+end)
+
+test("out of mana stays quiet if the player dies before chat opens", function()
     for _, revived in ipairs({ false, true }) do
         local w = manaWorld({ announceOutOfMana = true })
         setCombat(w, true)
@@ -4808,7 +4824,7 @@ test("combat banners can share an interruption without sharing the start", funct
     assert(w.blockedCalls == 0)
 end)
 
-test("only Out of mana retries a lockdown result without repeating chat or the local banner", function()
+test("a lockdown result drops the combat banner without repeating chat or the local banner", function()
     for _, mana in ipairs({ false, true }) do
         local w = new({ announceOutOfMana = true })
         local blocked = w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
@@ -4820,9 +4836,9 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
         assert(#w.markers == sent and #attempts == sent + 1)
         setChatRestriction(w, 0)
         setCombat(w, false)
-        assert(#w.markers == 1 and #attempts == 2)
+        assert(#w.markers == sent and #attempts == sent + 1)
         if mana then
-            assert(w.markers[1]:match("^PARTY M1:%x+$"))
+            assert(attempts[1]:match("^PARTY M1:%x+$"))
             expect(w.chat, "PARTY " .. outOfMana)
             expect(w.warnings, "Mira is out of mana.")
         else
@@ -4832,4 +4848,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 311)
+report("Settings and messaging scenarios", 312)
