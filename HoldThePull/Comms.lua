@@ -171,12 +171,16 @@ local function sendMana(pending)
     local spell = addon.power.shortSpell()
     if not spell then return end
     if pending then
+        -- Keep the private notice, but never retry without knowing the original group.
+        if not pending.audience then return end
         if channel ~= pending.channel or spell ~= pending.spell or manaAudience(channel) ~= pending.audience then
             return
         end
         if spell == true and not addon.spellBook.lowMana() then return end
         text = text and pending.text
-        if route ~= pending.route or (route and manaAudience(route) ~= pending.bannerAudience) then route = nil end
+        if not pending.bannerAudience or route ~= pending.route or manaAudience(route) ~= pending.bannerAudience then
+            route = nil
+        end
     end
     if own then manaSent = addon.banner.show("Mana", "player") end
     if not text and not route then return end
@@ -198,13 +202,14 @@ local function sendMana(pending)
         end
     end
     if text or route then
-        local audience = manaAudience(channel)
-        if not audience then return delivery == "sent" end
-        local bannerAudience = route == channel and audience or (route and manaAudience(route))
         if blocked and not delivery then delivery = "blocked" end
+        local audience = manaAudience(channel)
+        if not audience and delivery ~= "blocked" then return delivery == "sent" end
+        local bannerAudience = route and audience
+        if route and route ~= channel then bannerAudience = manaAudience(route) end
         pendingMana = { channel = channel, audience = audience, spell = spell,
             zone = zone, choice = db.watchedSpell, delivery = delivery,
-            text = text, route = bannerAudience and route, bannerAudience = bannerAudience }
+            text = text, route = route, bannerAudience = bannerAudience }
     end
     return delivery == "sent"
 end
