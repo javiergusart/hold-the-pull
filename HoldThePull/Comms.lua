@@ -448,18 +448,13 @@ end
 
 local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, standalone)
     local now = GetTime()
-    local history = channelHistory(route)
     local audience = channelGroup(route)
-    local recent = history[sender]
+    local recent = channelHistory(route)[sender]
     if recent then
         if not isBreakID and stillRecent(recent.ready, now, route) then return end
-        local count = 0
         for seen, record in pairs(recent.ids) do
-            if not stillRecent(record, now, route) then recent.ids[seen] = nil
-            elseif seen == id then return
-            else count = count + 1 end
+            if not stillRecent(record, now, route) then recent.ids[seen] = nil end
         end
-        if count >= maxRecentPeerHolds then return end
     end
     if standalone then
         if addon.banner.enabled("group", standalone, group.zone()) then
@@ -490,7 +485,13 @@ local function matchPacket(version, kind, id, route, sender)
     if version then
         if entry and not entry.clearOnly and entry.id == id then return end
         local recent = channelHistory(route)[sender]
-        if not recent or not stillRecent(recent.ids[id], GetTime(), route) then return route end
+        if not recent then return route end
+        local now, count = GetTime(), 0
+        if stillRecent(recent.ids[id], now, route) then return end
+        for _, record in pairs(recent.ids) do
+            if stillRecent(record, now, route) then count = count + 1 end
+        end
+        if count < maxRecentPeerHolds then return route end
     elseif matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then
         return route
     elseif kind == "I" and route ~= "INSTANCE_CHAT" then
@@ -530,9 +531,11 @@ local function receive(tag, payload, channel, sender)
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
-    local route = matchPacket(version, kind, id, channel, canonical)
-    if not pending and not route then return end
-    if not pending and version and not recipientBannersEnabled() then return end
+    local route
+    if not pending then
+        route = matchPacket(version, kind, id, channel, canonical)
+        if not route or (version and not recipientBannersEnabled()) then return end
+    end
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
     if pending then
