@@ -1164,9 +1164,9 @@ local function observe(event, update)
         if not zoneReadable then return end
         if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not matchesWatcherGroup(watchWindow, channel) then return end
-            watchWindow.blockedHold = nil
+            state.blockedHold = nil
         elseif state.zone ~= zone or not unclear then
-            if watchWindow.blockedHold and auraGap then addon.strings.blockedMessage("Hold") end
+            comms.dropHold(state)
             state, watchWindow = watcher(zone, channel), nil
         else
             return
@@ -1894,8 +1894,8 @@ local function restoreWatchWindow(savedWindow)
         deadline = now
     end
     local owner = watcher(zone, route)
+    if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
     owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
-        blockedHold = savedFlag(savedWindow.blockedHold),
         deadline = deadline, clock = now, offset = currentOffset }
     return owner
 end
