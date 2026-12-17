@@ -94,7 +94,7 @@ local changes = {
             .. " alerts while dead or a ghost." },
     { "Ordinary fights and boss fights",
         "In ordinary fights, group chat and shared banners go out right away. During dungeon and raid"
-            .. " boss fights, WoW Forever can block them until the boss dies. Your own banners still appear"
+            .. " boss fights, WoW Forever can block them. Your own banners still appear"
             .. " right away.",
         "When the block ends, Hold the pull goes out only if you're still on break. The addon skips"
             .. " blocked Done and Interrupted messages and shared banners.",

@@ -81,7 +81,7 @@ enUS.sections = {
             "Everyone in your party or raid can read the messages you choose here. Mana chat starts off."
                 .. " Banners work separately. Both stay quiet when you're solo."
                 .. " Messages go out right away in ordinary fights. During a dungeon or raid boss fight,"
-                .. " Forever can block them until the boss dies."
+                .. " Forever can block them."
                 .. " If a blocked alert never goes out in chat or as a shared banner,"
                 .. " you get one private chat notice with 'HoldThePull:' in gold." },
         { "dungeons", true, "Dungeons", "Use your selected chat messages in dungeons." },
@@ -129,7 +129,7 @@ enUS.sections = {
         share = { "Send to group",
             "Share banners with group members who use HoldThePull, even with chat off."
                 .. " In ordinary fights, chat and shared banners go out right away."
-                .. " During a dungeon or raid boss fight, Forever can block both until the boss dies."
+                .. " During a dungeon or raid boss fight, Forever can block both."
                 .. " You get one private chat notice only if neither goes out. Look for 'HoldThePull:' in gold." },
         { "shareHold", true, "Hold the pull",
             "Share a banner when you start eating or drinking."
