@@ -23,7 +23,7 @@
 - Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking just that one.
 - Your characters share one spell choice. If you see Previous spell unavailable, learn that spell or pick another option to get mana alerts.
 - After a mana alert, you won't send another until you drink or start a new fight.
-- If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
+- If the game blocks your Out of mana chat message or shared banner, the addon skips it. Your own banner still appears right away.
 
 ### Improved
 
@@ -48,7 +48,7 @@
 - Banner Countdown and Include Time to Full are gone. Break banners show who's eating or drinking without a timer. Chat no longer estimates how long you'll need.
 - You can share and see banners during ordinary fights. Your own banners appear right away, even when the game blocks sending.
 - Forever blocked automatic party messages in seven 5-player dungeon boss fights. Raid boss fights haven't been tested.
-- Shared Out of mana banners can arrive when chat reopens. The addon retries Hold the pull only while you're still on break. It skips blocked Done and Interrupted messages and their shared banners.
+- The addon retries Hold the pull only while you're still on break. It skips blocked Done, Interrupted and Out of mana messages and their shared banners.
 - The AddOns list now mentions mana alerts, chat and banners. The README and CurseForge page show all four alerts and explain when the game can block them.
 
 ### Fixed
@@ -59,7 +59,7 @@
 - Announce When Done tells your group when your meal ends or you move away, even if your mana isn't full. It still works if you stay seated, without the extra one-second wait.
 - Done and Interrupted only post in chat for breaks you announced there. You can still see and share banners without sending a chat line.
 - If combat cuts your break short, the addon tries to post Interrupted once when the fight starts, without waiting for the food or drink buff to disappear. It skips blocked chat and won't also send Done.
-- When you rejoin the same group, you can still get a late Done if your break ended while you were away. Done chat and the Done and Interrupted banners stay quiet if you had them off when the break ended.
+- If your break ends while you're away, you and your group won't get a late Done message or banner when you rejoin. Interrupted banners won't show up later if you rejoin, die or reload your interface. Done chat and the Done and Interrupted banners stay quiet if you had them off when the break ended.
 - Preview Banner replaces the Test button. It shows a sample only to you, even solo, paused or with banners off. It uses the Hold the pull banner sound setting even when you hide your own banners.
 
 ### Extras

@@ -96,7 +96,7 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
             "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
-                .. " If chat is blocked, try again with the same group when chat reopens."
+                .. " If chat is blocked, skip the message."
                 .. " Out of mana banners work even with this off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
@@ -121,7 +121,7 @@ enUS.sections = {
         { "sendBanner", true, "Send to group",
             "Share your banners with groupmates who use HoldThePull."
                 .. " Forever blocked automatic party messages in seven 5-player dungeon boss fights."
-                .. " Out of mana banners may arrive after the fight."
+                .. " The addon skips blocked Done, Interrupted and Out of mana banners."
                 .. " Raid boss fights haven't been tested." },
         { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
         { "shareDone", true, "Done",
