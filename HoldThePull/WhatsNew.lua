@@ -50,17 +50,16 @@ local changes = {
             .. " healers get a triangle. You can change both icons. Markers start off.",
         "The party marker now sits just below the role icon on every frame size. It stays visible when you get"
             .. " close to a party member. It shows their role even if they have a different mark.",
-        "Left-click a party icon to request a mark, even during a fight. If the game allows it, the new mark"
-            .. " replaces the old one.",
-        "During a fight, clicking leaves the icon in place. Outside combat, the icon hides after a left-click"
-            .. " unless Always Show Markers on Frames is on.",
+        "Party markers used to update only after a fight. Now they follow tanks and healers during the fight,"
+            .. " even when someone joins, changes roles or moves in the party list. Click to mark between fights.",
+        "Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one."
+            .. " Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.",
         "Between fights, right-click to hide one or all party icons until you leave the group or reload your"
             .. " interface.",
         "Between fights, /htp marks hides all party icons or brings them back if none are showing. It leaves hidden"
             .. " icons alone where markers are off. Click Show on the Tank & Healer Markers page to restore them"
             .. " all.",
-        "If roles or party members change during a fight, the icons update afterward. In a raid group, icons for"
-            .. " assigned tanks and healers are for display only." },
+        "In a raid group, icons for assigned tanks and healers are for display only." },
     { "Improved",
         "Show What's New, Show Minimap Button and Show in Addon Compartment now share the main HoldThePull page."
             .. " Between fights, click Reset HoldThePull to Default Settings for a full reset.",

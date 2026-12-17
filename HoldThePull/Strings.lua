@@ -163,7 +163,7 @@ enUS.sections = {
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("If you use raid frames for your party, tanks get %s and healers get %s."
-                .. " Left-click to request a mark, even in a fight. If allowed, it replaces the old mark."
+                .. " Left-click between fights to request a mark. If allowed, it replaces the old mark."
                 .. " Right-click between fights to hide icons. Raid group icons only show roles.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
@@ -174,7 +174,7 @@ enUS.sections = {
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
             "Keep party icons visible after a left-click outside combat."
-                .. " During a fight, a click requests a mark and leaves the icon in place." },
+                .. " During a fight, party icons only show roles." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.

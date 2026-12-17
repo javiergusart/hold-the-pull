@@ -79,9 +79,9 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 
 **Enable Tank & Healer Markers** starts off. If you use raid frames for your party, turn it on to see a square for each assigned tank and a triangle for each assigned healer. The marker sits just below the role icon on every frame size and stays visible when you get close to a party member. You can change both icons on the **Tank & Healer Markers** page.
 
-The icons show assigned roles. They can't tell you which marks are already on players. You choose who to mark by clicking. If roles change during a fight, the icons update afterward.
+The icons show assigned roles. They can't tell you which marks are already on players. Party icons update during a fight when someone joins, changes roles or moves in the party list.
 
-- Left-click an icon to ask the game to mark that player, even during a fight. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Always Show Markers on Frames** is on.
+- Between fights, left-click an icon to ask the game to mark that player. If the game allows it, the new mark replaces a different one. Outside combat, the icon disappears after you click unless **Always Show Markers on Frames** is on.
 - Between fights, right-click an icon and choose **Hide this icon** or **Hide all icons**. The icons stay hidden even if someone else leaves or changes roles. Leaving the group completely or reloading your interface clears your choices.
 - Where markers are on, type `/htp marks` to hide all party icons. If none are showing, it brings them back. During a fight, you'll see a reminder to try again afterward. To restore all hidden icons between fights, click **Show** beside **Bring Back Hidden Markers on Frames** on the **Tank & Healer Markers** page.
 - In a raid group, icons for assigned tanks and healers are for display only. Clicking them does nothing. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
@@ -131,7 +131,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Dungeon and raid bosses.** Forever blocked automatic party messages in seven 5-player dungeon boss fights. The addon skips blocked Done messages, shared Done banners and Interrupted chat. Raid boss fights haven't been tested.
 - **Mana.** The game reports "Not enough mana" even in a fight. It hides your current mana and health, so the addon can't tell when either bar fills.
 - **When chat reopens.** The addon retries blocked mana chat if you're alive, still in the same group and still eligible. If you picked a spell, you must still lack mana for it.
-- **Tank & Healer Markers.** Icons show assigned roles. Left-click a party icon to ask for a mark, even in a fight. The addon can't tell whether it landed. Icons update after combat. Raid icons only show roles.
+- **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. After a fight it checks the buffs you still have.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
 - **Settings.** Updates keep your saved choices, including muted chat. Between fights, you can confirm a full reset on the main **HoldThePull** page. This restores the defaults and resumes the addon. Your minimap button stays in place.
@@ -162,11 +162,11 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - If the game blocks a mana message, the addon waits for chat to reopen in the same group. Dying cancels the alert. If you picked a spell, you must still lack mana for it.
 - If you use raid frames for your party, turn on Enable Tank & Healer Markers. Tanks get a square and healers get a triangle. You can change both icons. Markers start off.
 - The party marker now sits just below the role icon on every frame size. It stays visible when you get close to a party member. It shows their role even if they have a different mark.
-- Left-click a party icon to request a mark, even during a fight. If the game allows it, the new mark replaces the old one.
-- During a fight, clicking leaves the icon in place. Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.
+- Party markers used to update only after a fight. Now they follow tanks and healers during the fight, even when someone joins, changes roles or moves in the party list. Click to mark between fights.
+- Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one. Outside combat, the icon hides after a left-click unless Always Show Markers on Frames is on.
 - Between fights, right-click to hide one or all party icons until you leave the group or reload your interface.
 - Between fights, /htp marks hides all party icons or brings them back if none are showing. It leaves hidden icons alone where markers are off. Click Show on the Tank & Healer Markers page to restore them all.
-- If roles or party members change during a fight, the icons update afterward. In a raid group, icons for assigned tanks and healers are for display only.
+- In a raid group, icons for assigned tanks and healers are for display only.
 
 **Improved**
 
