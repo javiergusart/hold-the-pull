@@ -885,6 +885,14 @@ local function checkEnd(owner, event, now, combat)
         or (ended and owner.auraCleared) or (expired and owner.mealEnded)
 end
 
+local function watchedHoldEnded(tracked, event, combat)
+    if event == "PLAYER_REGEN_DISABLED" then return true end
+    if unsafe(combat) then return end
+    local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
+    return readable and (ended or auras.mealExpired(tracked, observation)
+        or (event == "PLAYER_STARTED_MOVING" and observation.live and auras.allVisible(tracked.ids, observation.ids)))
+end
+
 local function continuesAfterLoading(id, sample, after)
     if after then
         if sample.savedFood then return true end
@@ -1108,6 +1116,11 @@ local function observe(event, update)
                 interruptChat = checkEnd(state, event, now, combat)
             end
         end
+        if state and state.ownHold and (state.endConfirmed
+            or (state.phase == "watching" and watchedHoldEnded(state.ownMeal, event, combat))) then
+            addon.banner.hide(state.ownHold)
+            state.ownHold, state.ownMeal = nil, nil
+        end
     end
     if not state and not next(seen) then return end
     local watchWindow = state and state.watchWindow
@@ -1245,6 +1258,7 @@ local function commitHold(candidate, delivery, zone, now)
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
     state = candidate
     state.entryDrink = nil
+    state.ownMeal = nil
     state.watchWindow = nil
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
@@ -1265,9 +1279,14 @@ announce = function(candidate, channel, zone, now)
         and not channels.senderHome(channel) then return end
     local db = HoldThePullDB
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
-        candidate.ownShown = addon.banner.show("Hold", "player")
+        candidate.ownShown, candidate.ownHold = addon.banner.show("Hold", "player", nil, true)
     end
     local delivery, result = comms.hold(channel, candidate.markerAttempted)
+    if (not delivery or delivery.retryOnly) and candidate.ownHold and not candidate.ownMeal then
+        -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
+        candidate.ownMeal = { ids = {} }
+        auras.observeEnd(candidate.ownMeal, observation, false)
+    end
     if not delivery then
         if result ~= nil then candidate.markerAttempted = true end
         return

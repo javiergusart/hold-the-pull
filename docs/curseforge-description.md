@@ -42,7 +42,7 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 
 Find the event on the left and check the boxes you want in its row. The first three boxes in each row start checked. If you turned off **Send Banner to Group** or **Show Banners From Others** in 1.2.2, those boxes stay unchecked until you pick a banner in that column.
 
-- **Show to me** displays your own banners right away, even in combat or with sharing off.
+- **Show to me** displays your own banners right away, even in combat or with sharing off. Your **Hold the pull** banner disappears when you finish your break or a fight cuts it short.
 - **Send to group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
 - **Show from group** displays banners other players share with you.
 - **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on. If you muted your own or your group's banners before updating, that mute applies only to **Hold the pull** until you change its sound setting or reset.
@@ -152,7 +152,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - The first three boxes in each row start checked. If you turned off Send Banner to Group or Show Banners From Others, that column stays off until you pick a banner.
 - The Sound column replaces Play Sound With Banner. Check the events you want to hear. Each choice covers your banners and your group's. Only 'Hold the pull' starts with sound on. Your old mute carries over.
 - Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with names.
-- Hold the pull still shows who starts eating or drinking. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
+- Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you finish your break or a fight cuts it short. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
 - When a fight cuts a break short, Interrupted now tells you whose break ended. Before, the start banner just disappeared.
 - If a spell fails for lack of mana, the new Out of mana banner shows who needs a drink, even during a fight. The banner starts on. Its chat line starts off and says 'Out of mana, need a drink.'
 - On a class that uses mana, turn on Announce When Out of Mana under Breaks to edit the new Out of Mana Chat Line. You can pick a Mana Check Spell for banners even with chat off.

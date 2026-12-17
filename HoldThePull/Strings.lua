@@ -114,7 +114,9 @@ enUS.sections = {
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
         { "showOwnBanner", true, "Show to me",
             "In a group, see your own banners right away, even in combat or with sharing off." },
-        { "ownHold", true, "Hold the pull", "See a banner when you start eating or drinking." },
+        { "ownHold", true, "Hold the pull",
+            "See a banner when you start eating or drinking. It disappears when you finish or a fight cuts"
+                .. " your break short." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of mana",

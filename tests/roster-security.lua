@@ -1066,6 +1066,37 @@ local function nativeWarnings(w)
     return frame
 end
 
+test("only the player's native Hold clears when their break ends", function()
+    local cases = {
+        { combat = true, finish = "Mira's break was interrupted, back in the fight." },
+        { finish = doneText("Mira") },
+        { ownDone = false },
+        { locked = true },
+        { locked = true, combat = true },
+    }
+    for _, case in ipairs(cases) do
+        local w = new({ ownDone = case.ownDone })
+        local frame = nativeWarnings(w)
+        w.locked = case.locked
+        w:buffs(case.combat and w:drink() or w:food())
+        w:nextFrame()
+        w:receive("D3:a1", "Lin")
+        local own, peer = frame.slots[1], frame.slots[2]
+        assert(not own.hidden and not peer.hidden)
+        if case.combat then client.setCombat(w, true) else w:buffs() end
+        assert(own.hidden, "the player's native Hold is still visible")
+        assert(not peer.hidden)
+        expect(w.warnings, holdText("Mira"), hold, case.finish)
+        if case.locked then
+            expect(w.markers)
+            expect(w.chat)
+        else
+            local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+            expect(w.markers, "PARTY D3:" .. id .. ":0", (case.combat and "PARTY I1:" or "PARTY F1:") .. id)
+        end
+    end
+end)
+
 for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
     local origin, destination = unpack(transition)
     local startLine = origin .. " " .. client.hold
@@ -1229,4 +1260,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 93)
+report("Roster security scenarios", 94)

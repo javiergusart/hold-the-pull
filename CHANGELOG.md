@@ -15,7 +15,7 @@
 - The first three boxes in each row start checked. If you turned off Send Banner to Group or Show Banners From Others, that column stays off until you pick a banner.
 - The Sound column replaces Play Sound With Banner. Check the events you want to hear. Each choice covers your banners and your group's. Only 'Hold the pull' starts with sound on. Your old mute carries over.
 - Players on 1.2.2 can still see your Hold the pull banner. Update to 1.3.0 to see all four banners with names.
-- Hold the pull still shows who starts eating or drinking. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
+- Hold the pull still shows who starts eating or drinking. Your Hold the pull banner disappears when you finish your break or a fight cuts it short. Done now names the player who finished. You can see Done alongside their chat line and share it without sharing Hold the pull.
 - When a fight cuts a break short, Interrupted now tells you whose break ended. Before, the start banner just disappeared.
 - If a spell fails for lack of mana, the new Out of mana banner shows who needs a drink, even during a fight. The banner starts on. Its chat line starts off and says 'Out of mana, need a drink.'
 - On a class that uses mana, turn on Announce When Out of Mana under Breaks to edit the new Out of Mana Chat Line. You can pick a Mana Check Spell for banners even with chat off.
