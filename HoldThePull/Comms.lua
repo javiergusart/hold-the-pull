@@ -547,14 +547,18 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
             if not stillRecent(record, now, route) then recent.ids[seen] = nil end
         end
     end
+    local previous = holds[route][sender]
     if standalone then
-        if addon.banner.enabled("group", standalone, group.zone()) then
-            addon.banner.show(standalone, unit, fullName)
-            rememberPeerHold(sender, id, audience, route, now)
+        local finished = previous and standalone ~= "Mana"
+        if finished then
+            addon.banner.hide(previous.banner)
+            finishPeerHold(route, sender)
         end
+        local enabled = addon.banner.enabled("group", standalone, group.zone())
+        if enabled then addon.banner.show(standalone, unit, fullName) end
+        if enabled or finished then rememberPeerHold(sender, id, audience, route, now) end
         return
     end
-    local previous = holds[route][sender]
     local banner
     if HoldThePullDB.groupHold then
         local shown
