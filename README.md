@@ -179,7 +179,7 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Tank & Healer Markers / Works In | **Open World** | On | Show tank and healer markers outside instances. |
 | Tank & Healer Markers | **Tank Marker** | Square | Choose the icon for players assigned to tank. |
 | Tank & Healer Markers | **Healer Marker** | Triangle | Choose the icon for players assigned to heal. |
-| Tank & Healer Markers | **Always Show Markers on Frames** | Off | Keep party icons visible after a left-click outside combat. During a fight, party icons only show roles. |
+| Tank & Healer Markers | **Always Show Markers on Frames** | Off | Keep party icons visible after a left-click outside combat. During a fight, markers still show but can't be clicked until the fight ends. |
 | Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Outside combat, bring back hidden party icons wherever markers are on. |
 
 </details>

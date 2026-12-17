@@ -174,7 +174,7 @@ enUS.sections = {
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
             "Keep party icons visible after a left-click outside combat."
-                .. " During a fight, party icons only show roles." },
+                .. " During a fight, markers still show but can't be clicked until the fight ends." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
