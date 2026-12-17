@@ -24,17 +24,18 @@ local enUS = {
     highestRank = "Highest Rank",
     spellWithRank = "%s (%s)",
     resetMessage = "Reset",
-    resetMessageTooltip = "Restore the default message while you're out of combat.",
+    resetMessageTooltip = "Between fights, restore the default text for just this chat line.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting."
-        .. " If you're in combat, try again after the fight.",
+    previewTooltip = "See a sample banner just for you, even solo or with banners off."
+        .. " It uses the sound setting for the Hold the pull banner. In combat, try again after the fight.",
     worksIn = "Works In",
     bannerSounds = "Sound",
-    bannerSoundsTooltip = "Play a sound when you see this banner.",
+    bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
     resetSettings = "Reset HoldThePull to Default Settings",
-    resetConfirm = "Are you sure you want to reset all HoldThePull settings?"
-        .. "\n\nYour chat lines and spell choice will return to their defaults. HoldThePull will resume.",
+    resetConfirm = "Reset all HoldThePull settings to their defaults?"
+        .. "\n\nYou'll lose your custom chat lines and spell choice. HoldThePull will resume."
+        .. " Your minimap button will stay in place.",
     resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
         .. " This resumes the addon and keeps your minimap button in place.",
     hideMark = "Hide this icon",
@@ -50,7 +51,7 @@ local enUS = {
     restoreMarksTooltip = "Outside combat, bring back hidden party icons wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
-        .. "\nDuring a fight, both clicks wait until it ends.",
+        .. "\nIn combat, both actions wait until the fight ends.",
     options = {
         message = { "Break Chat Line",
             "Edit the words after the fixed opening."
@@ -67,83 +68,85 @@ local enUS = {
 enUS.sections = {
     { heading = true,
         { "showWhatsNew", true, "Show What's New",
-            "After an update, show the notes in the open world, between fights and with menus closed."
-                .. " Type /htp whatsnew to read them any time. Turning this off skips the current update." },
+            "Show update notes between fights in the open world when Settings and the game menu are closed."
+                .. " Turning this off skips the current update's notes. Type /htp whatsnew to read them anytime." },
         { "minimap", true, "Show Minimap Button",
             "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
         { "showCompartment", true, "Show in Addon Compartment",
             "List HoldThePull in the numbered menu beside the minimap."
-                .. " Reload the game interface to hide it after turning this off." },
+                .. " If you turn this off, reload your interface to hide it." },
     },
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
-            "Send break and mana messages in group chat. Everyone in your party or raid can read them,"
-                .. " even without HoldThePull. Banners have their own settings."
-                .. " You get one private chat notice if Forever blocks an announcement and it never goes out"
-                .. " in chat or as a shared banner." },
-        { "dungeons", true, "Dungeons", "Send break and mana messages in dungeons." },
-        { "raids", true, "Raids", "Send break and mana messages in raid instances." },
-        { "openWorld", true, "Open World", "Send break and mana messages outside instances." },
+            "Everyone in your party or raid can read the messages you choose here. Mana chat starts off."
+                .. " Banners work separately. Both stay quiet when you're solo."
+                .. " Messages go out right away in ordinary fights. During a dungeon or raid boss fight,"
+                .. " Forever can block them until the boss dies."
+                .. " If a blocked alert never goes out in chat or as a shared banner,"
+                .. " you get one private chat notice with 'HoldThePull:' in gold." },
+        { "dungeons", true, "Dungeons", "Use your selected chat messages in dungeons." },
+        { "raids", true, "Raids", "Use your selected chat messages in raid instances." },
+        { "openWorld", true, "Open World", "Use your selected chat messages outside instances, even in a raid group." },
         { "meals", true, "Announce When Eating or Drinking",
-            "Tell your group in chat when you start eating or drinking between fights."
-                .. " Both use the same chat line. Banners have their own settings." },
+            "Tell your group when you start eating or drinking between fights. Both use the same chat line."
+                .. " If chat is blocked, HoldThePull tries again only while you're still on break." },
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
-            "If you announced a break in chat, tell your group when you finish or move away."
-                .. " Skip the message if chat is blocked." },
+            "If you announced a break in chat, tell your group when your food or drink runs out or you move away."
+                .. " You don't need full mana. Skip the message if chat is blocked." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group once if a fight starts during a break you announced in chat."
                 .. " If the game blocks chat, skip the message." },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", false, "Announce When Out of Mana",
-            "On a class that uses mana, tell your group when a spell fails for lack of mana, even in a fight."
-                .. " If chat is blocked, send it when chat reopens only if you still lack mana for your chosen spell."
-                .. " With Any Spell, send it only if you're still under about 30% mana."
-                .. " Out of mana banners work even with this off." },
+            "Tell your group when a spell fails for lack of mana, even in combat."
+                .. " When chat reopens, send a blocked alert only if you still lack mana for your chosen spell."
+                .. " With Any Spell, you must still be under about 30% mana. Banners work even with chat off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell uses the game\'s "Not enough mana" message.'
                 .. " Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks."
-                .. " Your characters share this choice for both chat and banners. You can change it with chat off." },
+                .. " Your characters share this choice for chat and banners. You can change it with chat off."
+                .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
     },
     { name = "Banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
             "A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it."
-                .. " Choose each banner separately, even with chat off." },
+                .. " Choose what you see and share, even with chat off. When you're solo, try Preview Banner." },
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
         own = { "Show to me",
-            "In a group, see your own banners right away, even in combat or with sharing off." },
+            "In a group, see your own banners right away, even if sharing is off or a boss fight blocks it." },
         { "ownHold", true, "Hold the pull",
-            "See a banner when you start eating or drinking. It disappears when you finish or a fight cuts"
-                .. " your break short. Leaving the group or dying clears it too. Pausing clears it if the addon"
-                .. " hasn't sent it to your group yet." },
+            "See a banner when you start eating or drinking. It clears when your break ends, combat starts,"
+                .. " you leave the group or you die. Pausing clears it if HoldThePull hasn't told your group yet." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
         share = { "Send to group",
-            "Share your banners with groupmates who use HoldThePull."
-                .. " In ordinary fights, chat and banners go out right away. If Forever blocks sharing during a"
-                .. " dungeon or raid boss fight, you may have to wait until the boss dies. Blocked Done and"
-                .. " Interrupted banners are skipped. Hold the pull goes out only if you're still on break."
-                .. " Out of mana goes out only if you still lack mana for your chosen spell."
-                .. " With Any Spell, it goes out only if you're still under about 30% mana."
-                .. " You get one private chat notice if Forever blocks an announcement and it never goes out"
-                .. " in chat or as a shared banner." },
-        { "shareHold", true, "Hold the pull", "Share a banner when you start eating or drinking." },
+            "Share banners with group members who use HoldThePull, even with chat off."
+                .. " In ordinary fights, chat and shared banners go out right away."
+                .. " During a dungeon or raid boss fight, Forever can block both until the boss dies."
+                .. " You get one private chat notice only if neither goes out. Look for 'HoldThePull:' in gold." },
+        { "shareHold", true, "Hold the pull",
+            "Share a banner when you start eating or drinking."
+                .. " If sharing is blocked, HoldThePull tries again only while you're still on break." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
-        { "shareInterrupted", true, "Interrupted", "Share a banner when combat interrupts your break." },
+        { "shareInterrupted", true, "Interrupted",
+            "Share a banner when combat interrupts your break. Skip it if sharing is blocked." },
         { "shareMana", true, "Out of mana",
             "Share a banner when a spell fails for lack of mana."
-                .. " Your saved Mana Check Spell applies even with chat off." },
+                .. " After a block, share it only if you still lack mana for your chosen spell."
+                .. " With Any Spell, you must still be under about 30% mana. This works even with chat off." },
         group = { "Show from group",
-            "See the banners other players in your group share with HoldThePull." },
+            "See the banners your group shares with HoldThePull, even if you don't share yours." },
         { "groupHold", true, "Hold the pull",
-            "See when a group member starts eating or drinking. Their banner disappears when their Done arrives." },
+            "See when a group member starts eating or drinking."
+                .. " Their banner clears when HoldThePull receives Done or Interrupted." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
         { "groupMana", true, "Out of mana", "See when a group member lacks the mana to cast a spell." },
@@ -156,9 +159,9 @@ enUS.sections = {
     { name = "Extras", heading = true },
     { name = "Thank Buffers",
         { "thankBuffers", false, "Enable Thank Buffers",
-            "Try to thank players for new buffs with /thank, even solo. Skip the thank if their new buffs are gone."
-                .. " Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby."
-                .. " Wait five minutes before thanking the same player again." },
+            "Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights"
+                .. " while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs"
+                .. " from standing nearby. It waits five minutes before thanking the same player again." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
@@ -166,9 +169,9 @@ enUS.sections = {
     { name = "Tank & Healer Markers", restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
-            return ("If you use raid frames for your party, tanks get %s and healers get %s."
-                .. " Left-click between fights to request a mark. If allowed, it replaces the old mark."
-                .. " Right-click between fights to hide icons. Raid group icons only show roles.")
+            return ("If you use raid frames for your party, the icons show %s for tanks and %s for healers."
+                .. " Between fights, left-click an icon to request a mark or right-click to hide icons."
+                .. " If allowed, the new mark replaces the old one. In a raid group, icons only show roles.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
@@ -177,8 +180,7 @@ enUS.sections = {
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
-            "Keep party icons visible after a left-click outside combat."
-                .. " During a fight, markers still show but can't be clicked until the fight ends." },
+            "Keep party icons visible after a left-click. In combat, you can see the icons but can't click them." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
