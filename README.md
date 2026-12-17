@@ -164,11 +164,11 @@ Between fights, open the main **HoldThePull** page and click **Reset HoldThePull
 | Banners / Show from group | **Done** | On | See when a group member finishes a break or moves away. |
 | Banners / Show from group | **Interrupted** | On | See when combat interrupts a group member's break. |
 | Banners / Show from group | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
-| Banners / Sound | **Hold the pull** | On | Play a sound for every HoldThePull banner you see, including the preview. |
+| Banners / Sound | **Hold the pull** | On | Play a sound for every Hold the pull banner you see, including the preview. |
 | Banners / Sound | **Done** | Off | Play a sound whenever you see a Done banner. |
 | Banners / Sound | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
 | Banners / Sound | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
-| Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your HoldThePull sound setting and waits until combat ends. |
+| Banners | **Preview Banner** | Button | See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting and waits until combat ends. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Try to thank players for new buffs with /thank, even solo. After a fight, check remaining buffs. Skip buffs under 30 seconds, Battle Shout and most buffs from standing nearby. Wait five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
@@ -343,7 +343,7 @@ Version 1.3.0 · This is a big update! I've spent a lot of time ironing out the 
 - Announce When Done tells your group when your meal ends or you move away. It no longer waits for full mana, which the game hides.
 - If a fight starts during a break you announced in chat, your interrupted message posts once. If the game blocks chat, the addon skips that message.
 - Rejoining the same party no longer sends alerts you had turned off when the break ended. This applies to Done chat and the Done and Interrupted banners.
-- Preview Banner shows a sample only to you. It uses the HoldThePull sound setting even when you hide your own banners.
+- Preview Banner shows a sample only to you. It uses the Hold the pull banner sound setting even when you hide your own banners.
 
 See the [changelog](CHANGELOG.md) for all changes.
 

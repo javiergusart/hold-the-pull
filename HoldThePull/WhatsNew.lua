@@ -92,8 +92,8 @@ local changes = {
             .. " game blocks chat, the addon skips that message.",
         "Rejoining the same party no longer sends alerts you had turned off when the break ended. This applies"
             .. " to Done chat and the Done and Interrupted banners.",
-        "Preview Banner shows a sample only to you. It uses the HoldThePull sound setting even when you hide"
-            .. " your own banners." },
+        "Preview Banner shows a sample only to you. It uses the Hold the pull banner sound setting even when"
+            .. " you hide your own banners." },
 }
 
 local function rememberVersion()

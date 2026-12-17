@@ -27,7 +27,7 @@ local enUS = {
     resetMessageTooltip = "Restore the default message while you're out of combat.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "See a sample banner just for you, even solo. It uses your HoldThePull sound setting"
+    previewTooltip = "See a sample banner just for you, even solo. It uses your Hold the pull banner sound setting"
         .. " and waits until combat ends.",
     worksIn = "Works In",
     bannerSounds = "Sound",
@@ -133,11 +133,11 @@ enUS.sections = {
         { "holdSound", true, "Hold the pull", function()
             local muted = HoldThePullDB.mutedHoldSource
             if muted then
-                local source = muted == "own" and "Your own HoldThePull banners and the preview"
-                    or "Your group's HoldThePull banners"
-                return source .. " are still muted. Change this to set the sound for all HoldThePull banners."
+                local source = muted == "own" and "Your own Hold the pull banners and the preview"
+                    or "Your group's Hold the pull banners"
+                return source .. " are still muted. Change this to set the sound for all Hold the pull banners."
             end
-            return "Play a sound for every HoldThePull banner you see, including the preview."
+            return "Play a sound for every Hold the pull banner you see, including the preview."
         end },
         { "doneSound", false, "Done", "Play a sound whenever you see a Done banner." },
         { "interruptedSound", false, "Interrupted", "Play a sound whenever you see an Interrupted banner." },

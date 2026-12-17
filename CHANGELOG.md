@@ -55,7 +55,7 @@
 - Announce When Done tells your group when your meal ends or you move away. It no longer waits for full mana, which the game hides.
 - If a fight starts during a break you announced in chat, your interrupted message posts once. If the game blocks chat, the addon skips that message.
 - Rejoining the same party no longer sends alerts you had turned off when the break ended. This applies to Done chat and the Done and Interrupted banners.
-- Preview Banner shows a sample only to you. It uses the HoldThePull sound setting even when you hide your own banners.
+- Preview Banner shows a sample only to you. It uses the Hold the pull banner sound setting even when you hide your own banners.
 
 ## v1.2.2
 
