@@ -1097,6 +1097,47 @@ test("only the player's native Hold clears when their break ends", function()
     end
 end)
 
+local personalHold = { breaksEnabled = false, sendBanner = false, ownDone = false, ownInterrupted = false }
+for _, case in ipairs({
+    { "pause while waiting", locked = true },
+    { "pause with only a personal Hold", settings = personalHold },
+    { "pause with personal finish banners", settings = { breaksEnabled = false, sendBanner = false } },
+    { "pause after a chat Hold", settings = { sendBanner = false }, keep = true },
+    { "pause after a shared banner", settings = { breaksEnabled = false }, keep = true },
+    { "going solo with a personal Hold", settings = personalHold, solo = true },
+    { "going solo with a shared Hold", solo = true },
+    { "death with a personal Hold", settings = personalHold, dead = true },
+    { "death with a shared Hold", dead = true },
+}) do
+    test("native Hold on " .. case[1], function()
+        local w = new(copySave(case.settings))
+        local frame = nativeWarnings(w)
+        w.locked = case.locked
+        w:buffs(w:drink())
+        w:nextFrame()
+        w:receive("D3:a1", "Lin")
+        local own, peer = unpack(frame.slots)
+        local chat, marker = w.chat[1], w.markers[1]
+        assert(not own.hidden and not peer.hidden)
+        if case.solo then
+            w.group = nil
+            w:event("GROUP_ROSTER_UPDATE")
+        elseif case.dead then
+            w.dead = true
+            w:event("PLAYER_DEAD")
+        else
+            w:set("enabled", false)
+        end
+        assert(own.hidden == (not case.keep), "unexpected personal Hold visibility")
+        assert(not peer.hidden)
+        expect(w.chat, chat)
+        expect(w.markers, marker)
+        expect(w.warnings, holdText("Mira"), hold)
+        expect(w.sounds, 8959, 8959)
+        expect(w.printed)
+    end)
+end
+
 test("a waiting Hold clears when the break ends during or after a raid conversion", function()
     for _, drinking in ipairs({ false, true }) do
         local w = new()
@@ -1298,4 +1339,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 96)
+report("Roster security scenarios", 105)

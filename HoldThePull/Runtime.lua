@@ -1130,9 +1130,12 @@ local function observe(event, update)
             end
         end
         local owner = state or previousWatcher
-        if owner and owner.ownHolds and (owner.endConfirmed
-            or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat))) then
-            hideOwnHolds(owner)
+        if owner and owner.ownHolds then
+            local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
+            if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not db.enabled and not announced)
+                or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat)) then
+                hideOwnHolds(owner)
+            end
         end
     end
     if not state and not next(seen) then return end
