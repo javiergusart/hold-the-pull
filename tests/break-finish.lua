@@ -1658,6 +1658,40 @@ test("a blocked Hold gets one private notice only if the break ends before it go
     end
 end)
 
+test("a blocked party Hold survives a muted raid conversion until it goes out or ends", function()
+    for _, share in ipairs({ false, true }) do
+        local w = party({ raidChat = false, shareHold = share })
+        w.locked = true
+        w:buffs(w:drink(81, 30))
+        w.group = "RAID"
+        w:event("GROUP_ROSTER_UPDATE")
+        unlock(w)
+        w:nextFrame()
+        expect(w.printed)
+        w:buffs()
+        fullUpdate(w)
+        expect(w.chat)
+        client.assert((w.markers[1]:match("^RAID D3:") ~= nil) == share)
+        expect(w.printed, not share and blockedNotice("Hold the pull message") or nil)
+    end
+end)
+
+test("a waiting Hold lost during reload reports the block only if the meal ended", function()
+    for _, eating in ipairs({ false, true }) do
+        local w = party()
+        w.locked = true
+        w:buffs(w:drink(81, 30))
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+            world.reloading, world.zone = true, w.zone
+            if eating then world.auras = { world:drink(81, 30) } end
+        end)
+        fullUpdate(w)
+        expect(w.chat, eating and hold or nil)
+        expect(w.printed, not eating and blockedNotice("Hold the pull message") or nil)
+    end
+end)
+
 test("a throttled Hold reports a block on retry only if neither output goes out", function()
     for _, outcome in ipairs({ "blocked", "chat", "late banner", "throttled", "chat locked" }) do
         local chat, late = outcome == "chat", outcome == "late banner"
@@ -3002,4 +3036,4 @@ test("Any Spell rearms on a drink or a new fight, never on elapsed time", functi
     expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
 end)
 
-report("Break finish scenarios", 251 + interruptionCases)
+report("Break finish scenarios", 253 + interruptionCases)

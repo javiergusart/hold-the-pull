@@ -234,15 +234,18 @@ local function holdOutputs(channel, markerAttempted, zone)
     return text, banner
 end
 
-local function dropHold(owner)
+local function holdBlocked(owner)
     local blocked = owner.blockedHold
     if not blocked then return end
-    owner.blockedHold = nil
     local zone = owner.zone
     local text = blocked.text and HoldThePullDB.meals and group.breaksEnabled(zone) and group.textEnabled(blocked.text)
-    if HoldThePullDB.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone))) then
-        strings.blockedMessage("Hold")
-    end
+    return HoldThePullDB.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone)))
+end
+
+local function dropHold(owner)
+    local blocked = holdBlocked(owner)
+    owner.blockedHold = nil
+    if blocked then strings.blockedMessage("Hold") end
 end
 
 local function doneText()
@@ -865,7 +868,7 @@ local function onEvent(event, ...)
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = done,
-    finishLocked = finishLocked,
+    holdBlocked = holdBlocked, finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
     cancelPendingMana = cancelPendingMana,
     finishSeparateBanner = finishSeparateBanner,

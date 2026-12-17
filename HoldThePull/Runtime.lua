@@ -1144,7 +1144,9 @@ local function observe(event, update)
         if not zoneReadable then return end
         if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not matchesWatcherGroup(watchWindow, channel) then return end
+            watchWindow.blockedHold = nil
         elseif state.zone ~= zone or not unclear then
+            if watchWindow.blockedHold and auraGap then addon.strings.blockedMessage("Hold") end
             state, watchWindow = watcher(zone, channel), nil
         else
             return
@@ -1239,6 +1241,7 @@ local function observe(event, update)
     if previousWatcher then
         -- The new route can announce again while the same meal is still active.
         state.ownHolds, state.ownMeal = previousWatcher.ownHolds, previousWatcher.ownMeal
+        state.blockedHold = previousWatcher.blockedHold
     end
     state.resumeKinds = nil
     if state.phase == "holding" then return end
@@ -1307,7 +1310,11 @@ announce = function(candidate, channel, zone, now)
         end
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
-    if delivery or blocked or not candidate.markerAttempted then candidate.blockedHold = blocked end
+    if delivery and (not delivery.bannerOnly or delivery.marker) then
+        candidate.blockedHold = nil
+    elseif blocked then
+        candidate.blockedHold = blocked
+    end
     if (not delivery or delivery.retryOnly) and candidate.ownHolds and not candidate.ownMeal then
         -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
         candidate.ownMeal = { ids = {} }
@@ -1866,6 +1873,7 @@ local function restoreWatchWindow(savedWindow)
     end
     local owner = watcher(zone, route)
     owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
+        blockedHold = savedFlag(savedWindow.blockedHold),
         deadline = deadline, clock = now, offset = currentOffset }
     return owner
 end
@@ -2094,10 +2102,12 @@ end
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
     runtimeOnlyEvents = runtimeOnlyEvents,
     save = function()
-        save(saveWatchWindow())
+        local window = saveWatchWindow()
+        save(window)
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
-        if state and state.delivery and state.blockedHold and addon.banner.enabled("share", "Hold", state.zone) then
-            HoldThePullDB.resumeBreak.blockedHold = true
+        if state and comms.holdBlocked(state) then
+            if window then window.blockedHold = true
+            elseif state.delivery then HoldThePullDB.resumeBreak.blockedHold = true end
         end
     end,
     restoreEntry = restoreEntry,
