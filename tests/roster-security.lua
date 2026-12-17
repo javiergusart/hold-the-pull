@@ -1310,6 +1310,22 @@ test("a replacement home cannot clear the original native Hold after conversion"
     expect(peer.sounds, 8959, 8959)
 end)
 
+test("standalone finishes clear only the sender's Hold, even with Done muted", function()
+    local w = new({ groupDone = false })
+    local frame = nativeWarnings(w)
+    w:receive("D3:a1", "Lin")
+    w:receive("D3:a2", "Paz Other")
+    local lin, paz = unpack(frame.slots)
+    w:receive("M1:b1", "Lin")
+    assert(not lin.hidden)
+    w:receive("F2:b2", "Paz Other")
+    assert(paz.hidden and not lin.hidden)
+    w:receive("I2:b3", "Lin")
+    assert(lin.hidden)
+    w:receive("I1:a1", "Lin")
+    expect(w.warnings, hold, pazHold, "Lin is out of mana.", linInterrupted)
+end)
+
 test("interruption hides just the matching player's native Hold", function()
     local w = new()
     local frame = nativeWarnings(w)
@@ -1372,4 +1388,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     expect(w.sounds, 8959)
 end)
 
-report("Roster security scenarios", 107)
+report("Roster security scenarios", 108)
