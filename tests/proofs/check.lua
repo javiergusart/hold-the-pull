@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 1075, S2 = 5576, S3 = 180,
+    S1 = 1075, S2 = 5576, S3 = 666,
     E1 = 330,
     C1 = 208, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433, A2 = 290, A3 = 16, A4 = 6,
@@ -208,7 +208,7 @@ prove("S2 chat normalization and size", function(check)
     end
 end)
 
-prove("S3 upgrades preserve meal chat, banner locations and active mana exclusions", function(check)
+prove("S3 upgrades preserve meal chat, raid markers, banner locations and active mana exclusions", function(check)
     local w = client.new()
     local choice = { absent, false, true }
     local function reloadTwice(db, verify)
@@ -218,10 +218,19 @@ prove("S3 upgrades preserve meal chat, banner locations and active mana exclusio
             verify(w.api.HoldThePullDB)
         end
     end
-    cases({ choice, { absent, 0, 75 } }, function(drinks, percent)
-        reloadTwice({ drinks = value(drinks), foods = false, manaPercent = value(percent) }, function(db)
+    cases({ choice, choice, choice, { absent, 0, 75 } }, function(meals, foods, drinks, percent)
+        local expected = meals
+        if meals == absent then expected = foods ~= false or (drinks ~= false and percent ~= 0) end
+        reloadTwice({ meals = value(meals), foods = value(foods), drinks = value(drinks),
+            manaPercent = value(percent) }, function(db)
             check(db.manaPercent == nil and db.drinks == nil and db.foods == nil
-                and db.meals == (drinks ~= false and percent ~= 0), "drink threshold with food off")
+                and db.meals == expected, "meal choice after removing the drink threshold")
+        end)
+    end)
+    cases({ choice, choice }, function(current, old)
+        local expected = current == true or (current == absent and old ~= false)
+        reloadTwice({ markRaids = value(current), showMarksInRaids = value(old) }, function(db)
+            check(db.markRaids == expected and db.showMarksInRaids == nil, "raid marker choice")
         end)
     end)
     local zones = {
@@ -231,13 +240,15 @@ prove("S3 upgrades preserve meal chat, banner locations and active mana exclusio
     }
     for zone, keys in pairs(zones) do
         local banner, mana = unpack(keys)
-        cases({ choice, choice, choice }, function(enabled, shared, saved)
+        cases({ choice, choice, choice, choice }, function(enabled, shared, saved, override)
             local expectedMana
             if enabled == true and saved == false then expectedMana = false end
-            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared), [mana] = value(saved) },
+            local expectedBanner = override == true or (override == absent and shared ~= false)
+            reloadTwice({ announceOutOfMana = value(enabled), [zone] = value(shared),
+                [mana] = value(saved), [banner] = value(override) },
                 function(db)
                     check(db[mana] == expectedMana and db[zone] == (shared ~= false)
-                        and db[banner] == (shared ~= false), zone)
+                        and db[banner] == expectedBanner, zone)
                 end)
         end)
     end
