@@ -25,22 +25,15 @@ local function sizeMarker(member, icon)
     return size
 end
 
-local function updateRaidIcon(member)
+local function prepareRaidIcon(member)
     if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
     local icon = raidIcons[member]
-    local marker = member:IsVisible() and member.unit and markerFor(member.unit, true)
-    if not marker then
-        if icon then icon:Hide() end
-        return
-    end
     if not icon then
         icon = raidLayer:CreateTexture(nil, "OVERLAY")
         icon:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
         raidIcons[member] = icon
     end
     sizeMarker(member, icon)
-    icon:SetTexture(iconPath .. marker)
-    icon:Show()
 end
 
 local function markersEnabled()
@@ -49,14 +42,11 @@ local function markersEnabled()
 end
 
 local function syncRaid()
-    local enabled = markersEnabled()
-    if not enabled and not raidLayer then return end
-    if addon.access.inCombat() then return end
+    local enabled = markersEnabled() and IsInRaid() or false
+    local combat = addon.access.inCombat()
+    if not raidLayer and (combat or not enabled) then return end
     local raid = CompactRaidFrameContainer
-    if not enabled or not IsInRaid() or not raid then
-        if raidLayer then raidLayer:Hide() end
-        return
-    end
+    if not raid then return end
     if not raidLayer then
         raidLayer = CreateFrame("Frame", nil, UIParent)
         raidLayer:SetAllPoints(UIParent)
@@ -67,8 +57,20 @@ local function syncRaid()
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
-    raidLayer:SetShown(raid:IsVisible())
-    if raidLayer:IsShown() then raid:ApplyToFrames("normal", updateRaidIcon) end
+    if not combat then
+        raidLayer:SetShown(enabled)
+        if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
+    end
+    local visible = enabled and raid:IsVisible()
+    for member, icon in pairs(raidIcons) do
+        local marker = visible and member:IsVisible() and member.unit and markerFor(member.unit, true)
+        if marker then
+            icon:SetTexture(iconPath .. marker)
+            icon:Show()
+        else
+            icon:Hide()
+        end
+    end
 end
 
 local sync

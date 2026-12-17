@@ -4673,12 +4673,12 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
 end)
 
-test("raid frame markers follow the location even in an open world raid group", function()
-    local w = new({ tankHealerMarks = true, showMarksInRaids = false })
+local function raidFrame(w, roles)
     local function noop() end
     local function visible() return true end
     local member = { unit = "raid2", groupType = 1, IsVisible = visible }
     local icon = { SetPoint = noop, SetSize = noop, Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
         SetTexture = function(self, texture) self.texture = texture end }
     local layer = {
         CreateTexture = function() return icon end,
@@ -4688,9 +4688,9 @@ test("raid frame markers follow the location even in an open world raid group", 
         Hide = function(self) self.shown = false end,
     }
     w.api.CreateFrame = function(kind) assert(kind == "Frame") return layer end
-    w.api.hooksecurefunc = noop
+    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
     w.api.CompactRaidGroupTypeEnum = { Raid = 1 }
-    w.api.UnitGroupRolesAssigned = function(unit) assert(unit == "raid2") return "TANK" end
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
     w.api.CompactRaidFrameContainer = {
         GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
         IsVisible = visible, HookScript = noop,
@@ -4698,6 +4698,12 @@ test("raid frame markers follow the location even in an open world raid group", 
     }
     w.group, w.zone = "RAID", "raid"
     w:event("GROUP_ROSTER_UPDATE")
+    return layer, icon, member
+end
+
+test("raid frame markers follow the location even in an open world raid group", function()
+    local w = new({ tankHealerMarks = true, showMarksInRaids = false })
+    local layer, icon = raidFrame(w, { raid2 = "TANK" })
     assert(not layer.shown)
     w:set("markRaids", true)
     assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
@@ -4708,6 +4714,21 @@ test("raid frame markers follow the location even in an open world raid group", 
     assert(not layer.shown)
     w:set("markOpenWorld", true)
     assert(layer.shown)
+end)
+
+test("raid icons follow new occupants of the same frame during combat", function()
+    local w = new({ tankHealerMarks = true })
+    local layer, icon, member = raidFrame(w, { raid2 = "DAMAGER", raid3 = "TANK", raid4 = "HEALER" })
+    setCombat(w, true)
+    member.unit = "raid3"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    member.unit = "raid4"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
+    member.unit = "raid2"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(not icon.shown)
 end)
 
 test("party marks and raid icons wait until combat ends before accessing compact frames", function()
@@ -4806,4 +4827,4 @@ test("combat banners retry a lockdown result without repeating chat or the local
     end
 end)
 
-report("Settings and messaging scenarios", 310)
+report("Settings and messaging scenarios", 311)
