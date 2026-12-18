@@ -284,17 +284,6 @@ local function retainDrinkIDs(record, aura, pending, histories)
 end
 
 local function expireDrink(record, id, spell, occupied)
-    if record and record.variants then
-        local records = {}
-        for _, branch in ipairs(record.variants) do
-            local slots = branch.slots
-            local bound = slots and slots.byID and slots.byID[id]
-            if not bound or spell == 0 or spell == bound or (slots.masked and slots.masked[id]) then
-                records[#records + 1] = expireDrink(branch, id, spell) or { ids = {}, count = 0 }
-            end
-        end
-        return auras.alternatives(records, record.zone)
-    end
     if record and record.slots then
         local slots = record.slots
         local member = record.ids[id] or (slots.revealed and slots.revealed.ids[id])
@@ -463,7 +452,7 @@ end
 local function scanAuras(now, update, prefix)
     local wasDrinking = observation and observation.mealIDs.drink
     local observedSlots, expiredDrinks, occupiedIDs
-    seen, unclear, observedSlots, expiredDrinks, occupiedIDs, _, observation =
+    seen, unclear, observedSlots, expiredDrinks, occupiedIDs, observation =
         auras.scan(now, drinkSpellObservations, update, prefix)
     if observation.mealIDs.drink and not wasDrinking then comms.rearmMana(true) end
     local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
@@ -1464,7 +1453,7 @@ local function loadResume(db)
         return
     end
     if route == "LOCAL" and marker == nil then
-        -- Drop the solo delivery while keeping independent deferred group finishes and aura retirement.
+        -- Drop the solo delivery while keeping independent deferred group finishes.
         resume.route, resume.signalEnd = nil, nil
         resume.finished, resume.rearm = true, "clear"
         return resume
@@ -1482,16 +1471,15 @@ local function initialize()
     db.retiredAuraIDs, db.exactAuraRetirements = nil, nil
 end
 
-local function readDrinkIDs(ids, allowEmpty, generation, excluded)
+local function readDrinkIDs(ids, allowEmpty, excluded)
     if isSecret(ids) or not (type(ids) == "table" and (allowEmpty or next(ids))) then return end
     local count = 0
     for id, value in pairs(ids) do
         count = count + 1
-        if count > maxDrinkIDs or isSecret(value) or not positiveInteger(id)
+        if count > maxDrinkIDs or isSecret(value) or value ~= true or not positiveInteger(id)
             or (excluded and excluded[id]) then return end
-        if value ~= true and not (generation and positiveInteger(value) and value <= generation) then return end
     end
-    return { ids = ids, count = count, generation = generation }
+    return { ids = ids, count = count }
 end
 
 local function readSlotCount(slots, capacities)
@@ -1559,7 +1547,7 @@ local function readDrinkRecord(ids, slots, bindings)
         if savedIDs ~= nil then
             if type(savedIDs) ~= "table" then return knownOnly end
             local revealed = key == "revealed"
-            local known = readDrinkIDs(savedIDs.ids, nil, nil, revealed and record.ids)
+            local known = readDrinkIDs(savedIDs.ids, nil, revealed and record.ids)
             if not known or (revealed and known.count + record.count > size) then return knownOnly end
             witness[key] = known
         end
@@ -1572,8 +1560,6 @@ local function readDrinkRecord(ids, slots, bindings)
     end
     if unnamed < 0 then return knownOnly end
 
-    local masked = readDrinkIDs(slots.masked)
-    witness.masked = masked and auras.allVisible(masked.ids, record.ids) and masked.ids or nil
     witness.possible = readPossibleSpells(slots.possible, witness.spells)
     if readSlotCount(slots.limits, witness.spells) then witness.limits = auras.copy(slots.limits) end
     local limit = slots.limit

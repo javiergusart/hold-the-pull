@@ -7,7 +7,7 @@ local expectedChecks = {
     S1 = 488, S2 = 5576, S3 = 18,
     E1 = 330,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
-    A1 = 433, A2 = 290,
+    A1 = 433,
     R1 = 76,
     T1 = 1857,
     U1 = 192, U2 = 80,
@@ -1032,45 +1032,6 @@ prove("A1 aura observation bounds", function(check)
     end
     local _, unclear, visible = scan(0)
     check(reads == 255 and unclear and visible.truncated and #visible == 255)
-end)
-
-prove("A2 exact retirement and bounded alternatives", function(check)
-    local auras = client.new().addon.auras
-    cases({ booleans, booleans, booleans, booleans }, function(retired1, retired2, visible1, visible2)
-        local ids, slots, seen = {}, {}, {}
-        if retired1 then ids[1] = true end
-        if retired2 then ids[2] = true end
-        if visible1 then slots[#slots + 1] = { id = 1, spell = 430 } end
-        if visible2 then slots[#slots + 1] = { id = 2, spell = 430 } end
-        local count = (retired1 and 1 or 0) + (retired2 and 1 or 0)
-        auras.filterRetired(seen, false, slots, {}, { ids = ids, count = count })
-        local fresh = seen.drink and seen.drink.ids or {}
-        check((fresh[1] == true) == (visible1 and not retired1))
-        check((fresh[2] == true) == (visible2 and not retired2))
-    end)
-    for count = 1, 256 do
-        local first, second = { ids = { [1] = true }, count = 1 }, { ids = {}, count = count }
-        for id = 2, count + 1 do second.ids[id] = true end
-        local fallback = { zone = "openWorld" }
-        local retained = auras.alternatives({ first, first, second }, "openWorld", fallback)
-        if count + 3 > 255 then
-            check(retained == fallback)
-        else
-            check(retained.variants[1] == first and retained.variants[2] == second and #retained.variants == 2)
-        end
-    end
-
-    local expired = { ids = {}, count = 251 }
-    for id = 1, expired.count do expired.ids[id] = true end
-    local first = { ids = {}, count = 0, slots = { size = 1, spells = { [430] = 1 }, expired = expired } }
-    local second = { ids = {}, count = 0, slots = { size = 1, spells = { [431] = 1 } } }
-    local records, fallback = { first, second }, { zone = "openWorld" }
-    local retained = auras.alternatives(records, fallback.zone, fallback)
-    check(retained.variants and #retained.variants == 2 and retained.variants[1] == first
-        and retained.variants[2] == second, "keep both slot alternatives at 255 units")
-
-    expired.ids[252], expired.count = true, 252
-    check(auras.alternatives(records, fallback.zone, fallback) == fallback, "use the fallback at 256 units")
 end)
 
 prove("R1 saved delivery shape and legacy marker routing", function(check)
