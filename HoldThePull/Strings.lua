@@ -300,6 +300,7 @@ addon.strings = {
     holdPrefix = holdPrefix,
     chatVisibleBytes = chatVisibleBytes,
     visibleChatLine = visibleChatLine,
+    holdSuffix = holdSuffix,
     cleanMessage = cleanMessage,
     warningMessage = warningMessage,
     chatHold = chatHold,

@@ -131,7 +131,8 @@ function messageControl:OnEditorTextChanged(userInput)
     local key = self.data.messageKey
     if not staleEditorText[self] then pendingDrafts[key] = nil end
     if key == "message" then
-        layoutEditor(self.Editor, cleanEditorDraft(self, self.Editor:GetText()))
+        local text = self.Editor:GetText() or ""
+        layoutEditor(self.Editor, not strings.holdSuffix((text:gsub("^%s+", ""))) and cleanEditorDraft(self, text))
     end
 end
 
@@ -149,7 +150,8 @@ function messageControl:OnEditorBlur()
         pendingDrafts[key] = value
         staleEditorText[self] = text
     else
-        self:GetSetting():SetValue(value)
+        local setting = self:GetSetting()
+        if value == setting:GetValue() then self:SetValue(value) else setting:SetValue(value) end
     end
 end
 
