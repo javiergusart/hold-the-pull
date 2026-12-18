@@ -7,8 +7,8 @@ local expectedChecks = {
     S1 = 488, S2 = 5576, S3 = 18,
     E1 = 330,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
-    A1 = 433, A2 = 290, A3 = 16, A4 = 6,
-    R1 = 76, R2 = 36,
+    A1 = 433, A2 = 290,
+    R1 = 76,
     T1 = 1857,
     U1 = 192, U2 = 80,
 }
@@ -1073,48 +1073,6 @@ prove("A2 exact retirement and bounded alternatives", function(check)
     check(auras.alternatives(records, fallback.zone, fallback) == fallback, "use the fallback at 256 units")
 end)
 
-local function resumed(record, configure)
-    record.finished, record.rearm, record.retiredDrinkZone = true, "clear", "openWorld"
-    return client.new({ resumeBreak = record }, function(w)
-        w.reloading = true
-        if configure then configure(w) end
-    end)
-end
-
-prove("A3 complete gap clears retirement before the search budget", function(check)
-    for count = 1, 8 do
-        local ids, spells = {}, {}
-        for i = 1, count do ids[i], spells[429 + i] = true, 1 end
-        local w = resumed({ retiredDrinkIDs = ids, retiredDrinkSlots = { spells = spells } })
-        local saved = w.api.HoldThePullDB.resumeBreak
-        check(not saved or not saved.retiredDrinkZone)
-        w:buffs(w:drink(1))
-        check(#w.chat == 1)
-    end
-end)
-
-prove("A4 exhausted evidence keeps still-possible Drink retirement", function(check)
-    for _, count in ipairs({ 1, 254, 255, 256, 257 }) do
-        local w = resumed({ retiredDrinkIDs = {}, retiredDrinkSlots = { spells = { [430] = 1 } } }, function(world)
-            world.auras = { secret }
-        end)
-        for id = 1, count do w:buffs(secret, w:drink(id, 0)) end
-        w:buffs(w:drink(900, 40))
-        check(#w.chat == 0, "exclusion count " .. count)
-    end
-    local ids = { [81] = true, [82] = true, [83] = true }
-    local spells = { [430] = 1, [431] = 1, [432] = 1 }
-    local first = { auraInstanceID = 81, spellId = 430, expires = 40 }
-    local second = { auraInstanceID = 82, spellId = 430, expires = 40 }
-    local third = { auraInstanceID = 83, spellId = 432, expires = 40 }
-    local w = resumed({ retiredDrinkIDs = ids, retiredDrinkSlots = { spells = spells } }, function(world)
-        world.locked, world.auras = true, { first, second, third }
-    end)
-    w.locked = false
-    w:buffs(first, third)
-    check(#w.chat == 0, "zero compatible assignments")
-end)
-
 prove("R1 saved delivery shape and legacy marker routing", function(check)
     local w = client.new()
     cases({ { absent, "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT", "unknown" }, { absent, true, false, "true" },
@@ -1144,53 +1102,6 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
         check(#world.printed == 0 and #world.chat == 0 and #world.markers == (banner and 1 or 0)
             and (not banner or world.markers[1] == route .. " F1:ab"))
     end
-end)
-
-prove("R2 restored slot witnesses agree with the saved spell capacities", function(check)
-    cases({ { 81, 82 }, { 430, 431, 432 }, booleans }, function(revealed, binding, unknown)
-        local spells = unknown and { [0] = 1, [430] = 1 } or { [430] = 1, [431] = 1 }
-        local w = resumed({ retiredDrinkIDs = { [81] = true }, retiredDrinkSlots = {
-            spells = spells, revealed = { ids = { [revealed] = true } }, byID = { [81] = binding },
-        } }, function(world) world.secretIndex = 1 end)
-        local saved = w.api.HoldThePullDB.resumeBreak
-        local slots = saved and saved.retiredDrinkSlots
-        local allowed = revealed == 82 and (unknown or binding ~= 432)
-        if allowed then
-            check(saved and saved.retiredDrinkIDs and saved.retiredDrinkIDs[81]
-                and slots and slots.byID and slots.byID[81] == binding)
-            if unknown then check(slots.revealed and slots.revealed.ids[82]) end
-        else
-            check(saved and saved.retiredDrinkIDs[81])
-            if slots then
-                check(not (slots.revealed and slots.revealed.ids[revealed]))
-                check(not (slots.byID and slots.byID[81] == binding))
-            end
-        end
-    end)
-    for _, secondSpell in ipairs({ 431, 0 }) do
-        local w = resumed({ retiredDrinkIDs = { [81] = true }, retiredDrinkSlots = {
-            spells = { [430] = 1, [secondSpell] = 1 }, revealed = { ids = { [82] = true } },
-            byID = { [81] = 430, [82] = 430 },
-        } }, function(world) world.secretIndex = 1 end)
-        local saved = w.api.HoldThePullDB.resumeBreak
-        check(saved and saved.retiredDrinkIDs and saved.retiredDrinkIDs[81], "the known ID stays retired")
-        local slots = saved.retiredDrinkSlots
-        if secondSpell == 0 then
-            check(slots and slots.byID and slots.byID[81] == 430 and slots.byID[82] == 430,
-                "an unnamed slot covers the second binding")
-            check(slots.revealed and slots.revealed.ids[82])
-        else
-            check(not slots or (not next(slots.byID or {}) and not (slots.revealed and slots.revealed.ids[82])),
-                "another spell's slot cannot cover the second binding")
-        end
-    end
-    local w = resumed({ retiredDrinkIDs = { [81] = true }, retiredDrinkSlots = {
-        spells = { [0] = 1, [430] = 1 }, revealed = { ids = { [82] = true } }, byID = { [83] = 430 },
-    } }, function(world) world.secretIndex = 1 end)
-    local saved = w.api.HoldThePullDB.resumeBreak
-    check(saved and saved.retiredDrinkIDs and saved.retiredDrinkIDs[81], "the foreign binding leaves ID 81 retired")
-    local slots = saved.retiredDrinkSlots
-    check(not slots or not slots.byID or slots.byID[83] == nil, "ID 83 is neither known nor revealed")
 end)
 
 local function addedBuff(w, index)
