@@ -281,13 +281,16 @@ local function hold(channel, markerAttempted)
         local allowed, blocked = markerAllowed(banner)
         if not allowed then return nil, nil, blocked and { banner = banner } end
     end
-    local message = strings.chatHold()
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
     if not allowed then
         return nil, nil, blocked and (text or banner) and { text = text, banner = banner }
     end
     local home = group.senderHome(channel)
-    if text then pcall(C_ChatInfo.SendChatMessage, message, text) end
+    local message
+    if text then
+        message = strings.chatHold()
+        pcall(C_ChatInfo.SendChatMessage, message, text)
+    end
     local delivery = { route = channel, home = home, bannerOnly = not text or nil }
     local result
     if banner then
