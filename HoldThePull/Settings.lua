@@ -193,14 +193,12 @@ local function registerControl(category, layout, key, default, label, tooltip)
     else
         setting = Settings.RegisterAddOnSetting(category, variable, key, HoldThePullDB, type(default), label, default)
     end
-    local previous = HoldThePullDB[key]
+    local previous = setting:GetValue()
     setting:SetValueChangedCallback(function()
         -- Settings also sends notifications when reverting an unchanged value.
-        if key == "breaksEnabled" or key == "dungeons" or key == "raids" or key == "openWorld"
-            or key == "holdSound" then
-            if previous == HoldThePullDB[key] then return end
-            previous = HoldThePullDB[key]
-        end
+        local current = setting:GetValue()
+        if previous == current then return end
+        previous = current
         if not resetting then changed(key) end
     end)
 
