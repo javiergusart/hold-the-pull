@@ -153,7 +153,7 @@ function sync()
     local db = HoldThePullDB
     local combat = addon.access.inCombat()
     if not party then
-        if combat then return end
+        if combat or not db.tankHealerMarks then return end
         party = CompactPartyFrame
         if not party then return end
         setupParty()
