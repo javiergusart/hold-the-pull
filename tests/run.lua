@@ -925,7 +925,7 @@ test("the chat editors keep retyped defaults after reload", function()
     local w = new()
     local message, ready = "Hold the pull. Eating or drinking.", "Done eating/drinking."
     editChatLines(w, message, ready)
-    expectChatLines(reload(w), message, "Eating or drinking.", ready)
+    expectChatLines(reload(w), holdPrefix .. "Eating or drinking.", "Eating or drinking.", ready)
 end)
 
 test("edits use a comma for a new suffix and a period when cleared", function()
