@@ -253,6 +253,7 @@ local function thank(key, name, now)
 end
 
 local known = {}
+local scan = 0
 local queue, queued = {}, {}
 local nextAttempt, deliveryTimer = 0
 local fighting, loading, leaving
@@ -265,7 +266,8 @@ end
 local function hasActiveBuff(entry, now)
     for id in pairs(entry.ids) do
         local buff = known[id]
-        if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then return true end
+        if buff and buff.lastSeen == scan and buff.name == entry.name
+            and (buff.expires == 0 or buff.expires > now) then return true end
     end
     return false
 end
@@ -356,7 +358,7 @@ local function inspect(aura, id, snapshot, now, recheck, full)
         local existing = not startedAt or (now == startedAt and (full or (buff and buff.existing)))
         buff = { spell = spell, existing = existing }
     end
-    buff.expires, snapshot[id] = expires, buff
+    buff.expires, buff.lastSeen, snapshot[id] = expires, scan, buff
     if buff.existing or (not fresh and not recheck and not buff.deadline) then return true end
     if buff.deadline and now > buff.deadline and not (recheck and buff.name) then return true end
 
@@ -403,6 +405,7 @@ end
 function rescan(deadline, full)
     if not available() then return end
     if not canRead() then return retry(deadline) end
+    scan = scan + 1
     local snapshot, complete, now = {}, true, GetTime()
     local pendingCaster
     for index = 1, 255 do
