@@ -102,6 +102,155 @@ local function mockGUIDLookups(w, overrides, auraID)
     return calls
 end
 
+test("existing buffs stay silent through full updates and repeated additions", function()
+    for _, entry in ipairs({ "login", "reload", "loading screen" }) do
+        local attempts, buffs
+        local w = world(nil, function(player)
+            attempts = recordAttemptTimes(player)
+            player.reloading = entry == "reload"
+            buffs = { timedBuff(player, "target", 1243, 10), timedBuff(player, "focus", 19742, 20) }
+            if entry ~= "loading screen" then player.auras = buffs end
+        end)
+        if entry == "loading screen" then
+            w:event("LOADING_SCREEN_ENABLED")
+            w.auras = buffs
+            w:event("LOADING_SCREEN_DISABLED")
+        end
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
+        expect(attempts)
+        combat(w, true)
+        combat(w, false)
+        w:advance(6)
+        expect(attempts)
+
+        applyBuff(w, "target", 30)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("world entry records existing buffs when the first list becomes readable", function()
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "login", "restricted login", "login in combat" }) do
+        local w = world(nil, function(player)
+            player.aurasSecret = event == "restricted login"
+            player.combat = event == "login in combat"
+        end)
+        local attempts = recordAttemptTimes(w)
+        w.auras = { timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20) }
+        if event == "PLAYER_ENTERING_WORLD" then
+            w:event(event, false, false)
+        else
+            if event ~= "login" then w:advance(6) end
+            w.aurasSecret = false
+            w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+            if event == "login in combat" then combat(w, false) end
+        end
+        w:advance(6)
+        expect(attempts)
+        updated(w, 10, 20)
+        combat(w, true)
+        combat(w, false)
+        expect(attempts)
+        applyBuff(w, "focus", 30)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("a buff present at login can earn thanks when the caster renews it during play", function()
+    for _, full in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(12)
+        w:buffs(w.auras[1])
+        expect(w.emotes)
+        w.auras[1].expirationTime = w.now + 120
+        if full then w:buffs(w.auras[1]) else updated(w, 10) end
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("live full updates thank only new casters, including after combat", function()
+    for _, fighting in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(6)
+        local lin, paz = w.auras[1], timedBuff(w, "focus", 19742, 20)
+        w:buffs(lin)
+        expect(w.emotes)
+        if fighting then combat(w, true) end
+        w:buffs(lin, paz)
+        if fighting then
+            expect(w.emotes)
+            combat(w, false)
+        end
+        expect(w.emotes, "THANK Paz Other")
+        w:buffs(lin, paz)
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("live full updates preserve queued thanks and pending caster lookups", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit = nil
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w:buffs(lin, paz)
+    expect(w.emotes)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Lin Vale")
+    paz.sourceUnit = "focus"
+    w:advance(2)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+end)
+
+test("a full update drops a removed buff while another caster is unknown", function()
+    local w = world()
+    w.casting = "Heal"
+    applyBuff(w, "target", 10)
+    w:advance(1)
+    local paz = timedBuff(w, nil, 19742, 20)
+    w:buffs(paz)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes)
+    paz.sourceUnit = "focus"
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a partial scan sends queued thanks only for buffs still seen", function()
+    local w = world()
+    local lin, paz, tao = threeCasters(w)
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w.secretIndex = 1
+    w:buffs(tao, paz)
+    expect(w.emotes)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Paz Other")
+    w:advance(6)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("Thank Buffers makes no emote attempt without a caster name", function()
+    local w = world()
+    local attempts = recordAttemptTimes(w)
+    added(w, timedBuff(w, nil, 1243, 10), timedBuff(w, nil, 19742, 20))
+    w:advance(6)
+    expect(attempts)
+
+    applyBuff(w, "target", 30)
+    expect(w.emotes, "THANK Lin Vale")
+end)
+
 test("a missing source shares the full-name cooldown with a readable unit", function()
     local w = world()
     local calls = mockGUIDLookups(w)
@@ -302,7 +451,7 @@ test("combat leaves the aura and its caster unread until the active buff can be 
 end)
 
 local function expectRejectedPlayerCheck(checkPlayer)
-    local w = world({ thankBuffers = true, chatTime = false, bannerCountdown = false }, function(grouped)
+    local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
     end)
     local unitIsPlayer = w.api.UnitIsPlayer
@@ -393,7 +542,7 @@ test("an unavailable identity check cannot authorize a thank", function()
 end)
 
 test("unavailable caster names skip the thank and still announce the drink", function()
-    local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
+    local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
         grouped.api.UnitName = nil
     end)
@@ -402,9 +551,24 @@ test("unavailable caster names skip the thank and still announce the drink", fun
     expect(w.chat, "PARTY " .. client.hold)
 end)
 
+test("Thank Buffers skips every player rank of Battle Shout", function()
+    for _, spell in ipairs({ 6673, 5242, 6192, 11549, 11550, 11551, 25289 }) do
+        local w = world()
+        w.group = "PARTY"
+        local shout = buff("target", spell, 1)
+        shout.duration, shout.expirationTime = 180, w.now + 180
+        added(w, shout)
+        updated(w, 1)
+        w:advance(5)
+        expect(w.emotes)
+        applyBuff(w, "focus", 2)
+        expect(w.emotes, "THANK focus")
+    end
+end)
+
 test("solo and grouped players thank eligible timed buff casters once", function()
     local spells = {
-        1243, 1126, 19740, 19742, 20217, 6673, 469, -- Fortitude, Mark, Blessings, and Shouts
+        1243, 1126, 19740, 19742, 20217, 469, -- Fortitude, Mark, Blessings, and Commanding Shout
         1325968, 1259907, 416863, -- Bloodlust, Drums of War, and Aura Mastery
     }
     for _, spell in ipairs(spells) do
@@ -904,6 +1068,25 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     expect(w.emotes, "THANK target", "THANK focus", "THANK party1", "THANK target")
 end)
 
+test("a delayed thank requires a surviving buff from that caster", function()
+    for _, index in ipairs({ 2, 3 }) do
+        local w = world()
+        w.casting = "Heal"
+        added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20), timedBuff(w, "focus", 416863, 21))
+        w:advance(1)
+        local removed = table.remove(w.auras, index)
+        table.remove(w.auras, 1)
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10, removed.auraInstanceID } })
+        w:advance(1)
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK focus")
+        applyBuff(w, "target", 11)
+        w:advance(1)
+        expect(w.emotes, "THANK focus", "THANK target")
+    end
+end)
+
 test("separate aura events share one queue while casting or channeling", function()
     for _, activity in ipairs({ "casting", "channeling" }) do
         local w = world()
@@ -1032,8 +1215,8 @@ test("caster retries ignore absent, expired, disabled and persistently unreadabl
     end
 end)
 
-test("queued aura attempts recheck both switches and PvP eligibility", function()
-    for _, blocked in ipairs({ "enabled", "thankBuffers", "arena", "pvp" }) do
+test("queued aura attempts recheck the addon, Thank Buffers and zone settings and PvP eligibility", function()
+    for _, blocked in ipairs({ "enabled", "thankBuffers", "thankOpenWorld", "arena", "pvp" }) do
         local w = world()
         added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
         local setting = w.option.settings[blocked]
@@ -1046,6 +1229,14 @@ test("queued aura attempts recheck both switches and PvP eligibility", function(
         applyBuff(w, "focus", 21)
         expect(w.emotes, "THANK target", "THANK focus")
     end
+end)
+
+test("changing a different Thank Buffers zone keeps queued thanks in the current zone", function()
+    local w = world()
+    added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
+    w:set("thankDungeons", false)
+    w:advance(2)
+    expect(w.emotes, "THANK target", "THANK focus")
 end)
 
 test("same-frame bursts thank each distinct caster once at least a second apart", function()
@@ -1449,4 +1640,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 74)
+report("Thank Buffers security scenarios", 85)

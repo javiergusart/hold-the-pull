@@ -15,13 +15,13 @@ local commands = {
     end,
     test = function()
         if not (RaidWarningUtil and RaidWarningUtil.AddMessage) then return end
-        local name = addon.channels.displayName("player") or L.fallbackPlayer
-        addon.banner.show(strings.warningMessage(name))
+        addon.banner.show("Hold", "player")
     end,
+    marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,
-    toggle = function()
+    toggle = function(deferMarks)
         local enabled = not HoldThePullDB.enabled
-        addon.settings.set("enabled", enabled)
+        addon.settings.set("enabled", enabled, deferMarks)
         strings.localMessage(enabled and L.enabled or L.disabled)
     end,
 }
@@ -30,7 +30,8 @@ local function run(command)
     local action = commands[command]
     if not action then
         strings.localMessage(L.slashHelp)
-    elseif command ~= "whatsnew" and inCombat() then
+    elseif command ~= "whatsnew" and command ~= "marks" and inCombat() then
+        if command == "test" then return strings.localMessage(L.marksCombat) end
         pending = pending or {}
         pending[command] = command ~= "toggle" or not pending[command]
     else
@@ -38,15 +39,13 @@ local function run(command)
     end
 end
 
-local replayOrder = { "toggle", "", "test" }
 local function afterCombat()
+    if not pending or inCombat() then return end
     local queued = pending
     pending = nil
-    if queued then
-        for _, command in ipairs(replayOrder) do
-            if queued[command] then run(command) end
-        end
-    end
+    if queued.toggle then commands.toggle(true) end
+    if queued[""] then commands[""]() end
+    return queued.toggle
 end
 
 addon.access = {

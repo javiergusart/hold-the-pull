@@ -4,6 +4,15 @@ local test, report = client.suite(arg and arg[1])
 local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 local holdPrefix = "Hold the pull, "
+local outOfMana = "Out of mana, need a drink."
+local resetLabel = "Reset HoldThePull to Default Settings"
+local restoreLabel = "Bring Back Hidden Markers on Frames"
+local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
+local pausedNotice = noticePrefix .. "Paused. Breaks you already announced can still send a final message.|r"
+local ownBanner = "Hold the pull, Mira is eating/drinking."
+local miraDone = "Mira is done eating/drinking, ready."
+local miraInterrupted = "Mira's break was interrupted, back in the fight."
+local linDone = "Lin is done eating/drinking, ready."
 
 local setCombat = client.setCombat
 local generator = dofile("tests/generator.lua")
@@ -14,7 +23,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     toc:close()
     assert(body:match("^## Interface: 16001\n"))
     assert(body:match("\n## Title: HoldThePull\n") and body:match("\n## Notes: %S"))
-    assert(body:match("\n## Version: 1%.2%.2\n") and body:match("\n## Category: Chat\n"))
+    assert(body:match("\n## Version: 1%.3%.0\n") and body:match("\n## Category: Chat\n"))
     local iconTextures = {}
     for field, value in body:gmatch("\n[ \t]*##[ \t]*([^:%s]+)[ \t]*:[ \t]*([^\r\n]*)") do
         if field:lower() == "icontexture" then iconTextures[#iconTextures + 1] = value end
@@ -26,40 +35,42 @@ end)
 
 test("the README lists the registered controls in order with their displayed defaults", function()
     local option = new().option
-    local defaults = {}
-    for _, setting in pairs(option.settings) do defaults[setting.label] = setting.default end
-    local expected, section = {}, nil
+    local expected, section = {}
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
-            section = label
+            if not row.group then section = label end
         else
-            local default = defaults[label]
+            local setting = row.setting or (row.data and row.data.setting)
+            local default = setting and setting.default
             local shown
-            if row.buttonText then
+            if not setting then
                 shown = "Button"
             elseif row.kind == "checkbox" then
                 shown = default and "On" or "Off"
-            elseif row.kind == "slider" then
-                shown = row.choices.Right(default)
             elseif row.kind == "dropdown" then
                 for _, choice in ipairs(row.choices()) do
-                    if choice.id == default then shown = choice.label end
+                    if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
                 end
             else
                 shown = "`" .. default .. "`"
             end
-            expected[#expected + 1] = section .. " | " .. label .. " | " .. assert(shown, label)
+            local group = row.group and section .. " / " .. row.group or section
+            expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
+            if setting and row.buttonText then
+                expected[#expected + 1] = group .. " | " .. row.buttonText .. " | Button"
+            end
         end
     end
     local documented, inTable = {}, false
     for line in io.lines("README.md") do
         if line:match("^| Section | Option | Default |") then
             inTable = true
-        elseif inTable then
+        elseif inTable and not line:match("^| %-%-%- |") then
             if not line:match("^|") then break end
             local group, label, value = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) |")
-            if group then documented[#documented + 1] = group .. " | " .. label .. " | " .. value end
+            assert(group, line)
+            documented[#documented + 1] = group .. " | " .. label .. " | " .. value
         end
     end
     expect(documented, unpack(expected))
@@ -68,119 +79,258 @@ end)
 test("native settings are in their approved sections with their labels and defaults", function()
     local w = new()
     local approved = {
-        { "enabled", "Enable HoldThePull", true },
+        "HoldThePull",
         { "showWhatsNew", "Show What's New", true },
-        { "drinks", "Announce When Drinking", true }, { "foods", "Announce When Eating", true },
-        { "ready", "Announce When Done", true }, { "announceInterrupted", "Announce When Interrupted", true },
-        { "chatTime", "Include Time to Full", true },
-        { "manaPercent", "Only Announce Below Mana %", 60 }, { "needMana", "Only When Low on a Key Heal", false },
-        { "heal", "Key Heal", 0 }, { "partyChat", "Party Chat Line", true }, { "raidChat", "Raid Chat in Raids", true },
-        { "raidWarning", "Raid Warning When Lead or Assist", false }, { "message", "Group Chat Line", hold },
-        { "doneMessage", "Done Chat Line", done },
-        { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
-        { "sendBanner", "Send Banner to Group", true }, { "showBanners", "Show Banners From Others", true },
-        { "bannerCountdown", "Banner Countdown", true }, { "sound", "Play Sound With Banner", true },
-        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        { "thankBuffers", "Thank Buffers", false },
+        { "Breaks", "Breaks" }, { "Banners", "Banners" }, { "Extras", "Extras" },
+        { resetLabel, resetLabel },
+        "Breaks",
+        { "breaksEnabled", "Enable Breaks", true },
+        "Works In",
+        { "dungeons", "Dungeons", true }, { "raids", "Raids", true }, { "openWorld", "Open World", true },
+        { "meals", "Announce When Eating or Drinking", true },
+        { "message", "Break Chat Line", hold },
+        { "ready", "Announce When Done", true },
+        { "doneMessage", "Done Chat Line", done },
+        { "announceInterrupted", "Announce When Interrupted", true },
+        { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
+        { "announceOutOfMana", "Announce When Out of Mana", false },
+        { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
+        { "watchedSpell", "Mana Check Spell", "" },
+        "Banners",
+        { "bannersEnabled", "Enable Banners", true },
+        "Works In",
+        { "bannerDungeons", "Dungeons", true }, { "bannerRaids", "Raids", true },
+        { "bannerOpenWorld", "Open World", true },
+        "Show to me",
+        { "ownHold", "Hold the pull", true }, { "ownDone", "Done", true },
+        { "ownInterrupted", "Interrupted", true }, { "ownMana", "Out of mana", true },
+        "Send to group",
+        { "shareHold", "Hold the pull", true }, { "shareDone", "Done", true },
+        { "shareInterrupted", "Interrupted", true }, { "shareMana", "Out of mana", true },
+        "Show from group",
+        { "groupHold", "Hold the pull", true }, { "groupDone", "Done", true },
+        { "groupInterrupted", "Interrupted", true }, { "groupMana", "Out of mana", true },
+        "Sound",
+        { "holdSound", "Hold the pull", true }, { "doneSound", "Done", false },
+        { "interruptedSound", "Interrupted", false }, { "manaSound", "Out of mana", false },
+        { "Preview Banner", "Preview Banner" },
+        "Extras",
+        "Thank Buffers",
+        { "thankBuffers", "Enable Thank Buffers", false },
+        "Works In",
+        { "thankDungeons", "Dungeons", true }, { "thankRaids", "Raids", true },
+        { "thankOpenWorld", "Open World", true },
+        "Tank & Healer Markers",
+        { "tankHealerMarks", "Enable Tank & Healer Markers", false },
+        "Works In",
+        { "markDungeons", "Dungeons", true }, { "markRaids", "Raids", true },
+        { "markOpenWorld", "Open World", true },
+        { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
+        { "keepMarkIcons", "Always Show Markers on Frames", false },
+        { restoreLabel, "Show" },
     }
-    local option = w.option
+    local option, controls = w.option, {}
     expect(w.registeredCategories, "HoldThePull")
-    local names = {}
-    for _, row in ipairs(option.rows) do
-        names[#names + 1] = row.kind == "header" and "[" .. row.name .. "]" or settings.rowName(row)
+    assert(#option.rows == #approved)
+    for index, expected in ipairs(approved) do
+        local row = option.rows[index]
+        if type(expected) == "string" then
+            assert(row.kind == "header" and row.name == expected, expected)
+        elseif row.buttonText and not row.setting then
+            assert(row.name == expected[1] and row.buttonText == expected[2])
+        else
+            local key, label, default = unpack(expected)
+            local setting = option.settings[key]
+            assert(setting and setting == (row.setting or row.data.setting), key)
+            assert(setting.label == label and setting.default == default and setting:GetValue() == default, key)
+            controls[key] = row
+        end
     end
-    expect(names,
-        "[General]", "Enable HoldThePull", "Show What's New",
-        "[Announcements]", "Announce When Drinking", "Announce When Eating", "Announce When Done",
-        "Announce When Interrupted", "Include Time to Full", "Only Announce Below Mana %",
-        "Only When Low on a Key Heal", "Key Heal",
-        "[Chat]", "Party Chat Line", "Raid Chat in Raids", "Raid Warning When Lead or Assist", "Group Chat Line",
-        "Done Chat Line", "Interrupted Chat Line",
-        "[Banners]", "Send Banner to Group", "Show Banners From Others", "Banner Countdown", "Play Sound With Banner",
-        "Preview Banner", "[Where It's Active]", "Dungeons", "Raids", "Open World",
-        "[Access]", "Show Minimap Button", "Show in Addon Compartment",
-        "[Extras]", "Thank Buffers")
-    local count = 0
-    for _ in pairs(option.settings) do count = count + 1 end
-    assert(count == #approved)
-    for _, expected in ipairs(approved) do
-        local key, label, default = unpack(expected)
-        local setting = option.settings[key]
-        assert(setting and setting.label == label and setting.default == default and setting:GetValue() == default, key)
-        local control = settings.findRow(option, label)
+    for key, setting in pairs(option.settings) do
+        local control = controls[key] or settings.findRow(option, setting.label)
         local tooltip = control.tooltip or control.data.tooltip
+        if type(tooltip) == "function" then tooltip = tooltip() end
         assert(type(tooltip) == "string" and tooltip:find("%S"), key)
-        if key == "manaPercent" then
-            local slider = control.choices
-            assert(control.kind == "slider" and slider.min == 0 and slider.max == 100 and slider.step == 5)
-            assert(slider.Right(60) == "60%")
-            assert(tooltip:lower():find("drinks below this mana", 1, true), tooltip)
-        elseif key == "heal" then
+        if key == "watchedSpell" then
             local entries = control.choices()
-            assert(control.kind == "dropdown" and #entries == 1 and entries[1].label == "None Selected")
-        elseif type(default) == "string" then
-            assert(control.template == "HoldThePullMessageControlTemplate")
+            assert(control.kind == "dropdown" and #entries == 1)
+            assert(entries[1].id == "" and entries[1].label == "Any Spell")
+        elseif key == "tankMarker" or key == "healerMarker" then
+            local entries = control.choices()
+            assert(control.kind == "dropdown" and #entries == 8, key)
+            for id, entry in ipairs(entries) do
+                local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
+                assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
+            end
+        elseif type(setting.default) == "string" then
+            assert(control.template == "SettingsListElementTemplate")
         else
             assert(control.kind == "checkbox")
         end
     end
-    assert(settings.findRow(option, "Preview Banner").buttonText == "Test")
-    local notes = settings.findRow(option, "Show What's New").tooltip
-    assert(notes:find("/htp whatsnew", 1, true) and notes:find("skips the current version", 1, true)
-        and notes:find("next unread update", 1, true))
-    assert(settings.findRow(option, "Thank Buffers").tooltip:find("/thank", 1, true))
-    local compartment = settings.findRow(option, "Show in Addon Compartment").tooltip
-    assert(compartment:find("beside the minimap", 1, true)
-        and compartment:find("Turning this off takes effect after you reload your UI.", 1, true))
+    assert(controls.showWhatsNew.tooltip:find("skips the current update", 1, true))
+    assert(controls.thankBuffers.tooltip:find("thank players", 1, true))
+    assert(controls.showCompartment.tooltip:lower():find("reload", 1, true))
+
+    for _, enabled in ipairs({ false, true }) do
+        w:set("bannersEnabled", enabled)
+        for _, prefix in ipairs({ "own", "share", "group" }) do
+            for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
+                local child = controls[prefix .. kind]
+                assert(not child.parent and child.predicate() == enabled, prefix .. kind)
+            end
+        end
+        for _, key in ipairs({ "holdSound", "doneSound", "interruptedSound", "manaSound" }) do
+            assert(controls[key].predicate() == enabled, key)
+        end
+    end
+
+    controls.restoreMarks = settings.findRow(option, restoreLabel)
+    for feature, keys in pairs({
+        breaksEnabled = { "dungeons", "raids", "openWorld" },
+        bannersEnabled = { "bannerDungeons", "bannerRaids", "bannerOpenWorld" },
+        thankBuffers = { "thankDungeons", "thankRaids", "thankOpenWorld" },
+        tankHealerMarks = { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
+            "keepMarkIcons", "restoreMarks" },
+    }) do
+        for _, enabled in ipairs({ false, true }) do
+            w:set(feature, enabled)
+            for _, key in ipairs(keys) do
+                local child = controls[key]
+                assert(child.parent == controls[feature] and child.predicate() == enabled, key)
+            end
+        end
+    end
+    w:set("tankMarker", 1)
+    w:set("healerMarker", 8)
+    local tooltip = controls.tankHealerMarks.tooltip()
+    assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
 end)
 
-test("Key Heal lists sorted spells with readable names and ranks", function()
+test("main page buttons open each page and Extras defaults reset both sections only", function()
+    local w = new({ thankBuffers = true, thankRaids = false, tankHealerMarks = true, markDungeons = false,
+        tankMarker = 8, healerMarker = 1, keepMarkIcons = true, breaksEnabled = false, holdSound = false })
+    local pages, options = w.option.pages, w.option.settings
+    assert(#pages == 4)
+    for index, name in ipairs({ "Breaks", "Banners", "Extras" }) do
+        assert(pages[index + 1].name == name)
+        settings.findRow(pages[1], name).buttonClick()
+    end
+    expect(w.openedCategories, pages[2]:GetID(), pages[3]:GetID(), pages[4]:GetID())
+    local extras, groups = pages[4], {}
+    for _, row in ipairs(extras.rows) do
+        if row.initializer then
+            local group = row.initializer
+            assert(group.tags.Extras and group.tags[group:GetName()])
+            assert(group.parent.setting == (#groups == 0 and options.thankBuffers or options.tankHealerMarks))
+            groups[#groups + 1] = group:GetName()
+        end
+    end
+    expect(groups, "Thank Buffers - Works In", "Tank & Healer Markers - Works In")
+    for _, setting in pairs(options) do
+        if setting.category == extras then setting:SetValueToDefault() end
+    end
+    for _, key in ipairs({ "thankBuffers", "thankDungeons", "thankRaids", "thankOpenWorld", "tankHealerMarks",
+        "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker", "keepMarkIcons" }) do
+        assert(options[key].category == extras and options[key]:GetValue() == options[key].default, key)
+    end
+    assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
+end)
+
+test("each line and its Reset button follow Breaks and the matching announcement", function()
+    local w = new()
+    local function check(row, enabled)
+        row:EvaluateState()
+        assert(row.enabled == enabled and row.Editor.enabled == enabled and row.Reset.enabled == enabled)
+        if enabled then row.Editor:SetFocus() else assert(not row.Editor.focused) end
+    end
+    for key, label in pairs({ meals = "Break Chat Line", ready = "Done Chat Line",
+        announceInterrupted = "Interrupted Chat Line", announceOutOfMana = "Out of Mana Chat Line" }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
+        w:set(key, true)
+        check(row, true)
+        w:set("breaksEnabled", false)
+        check(row, false)
+        assert(settings.findRow(w.option, "Mana Check Spell").predicate())
+        w:set("breaksEnabled", true)
+        check(row, true)
+        w:set(key, false)
+        check(row, false)
+    end
+end)
+
+test("out of mana starts off with Any Spell for all nine classes", function()
+    for class, available in pairs({
+        Priest = true, Druid = true, Paladin = true, Shaman = true,
+        Hunter = true, Mage = true, Rogue = false, Warlock = true, Warrior = false,
+    }) do
+        local w = new(nil, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+        end)
+        local db, options = w.api.HoldThePullDB, w.option.settings
+        assert(db.announceOutOfMana == false and db.watchedSpell == "", class)
+        assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
+        local spell = settings.findRow(w.option, "Mana Check Spell")
+        local line = settings.findRow(w.option, "Out of Mana Chat Line")
+        local first = spell.choices()[1]
+        assert(first.id == "" and first.label == "Any Spell", class)
+        assert(line.parent.predicate() == available and not line.predicate(), class)
+        assert(spell.predicate() == available, class)
+        if available then
+            w:set("announceOutOfMana", true)
+            assert(spell.predicate() and line.predicate(), class)
+        end
+    end
+end)
+
+test("Mana Check Spell lists Highest Rank before each mana spell's learned ranks in ascending order", function()
     local w = new(nil, function(world)
-        local spell = world.api.Enum.SpellBookItemType.Spell
-        local items = {
-            { itemType = spell, spellID = 2061, name = "Flash Heal" },
-            { itemType = spell, spellID = 139, name = "Renew", subName = "" },
-            { itemType = spell, spellID = 2050, name = "Lesser Heal", subName = "Rank 1" },
-            { itemType = spell, spellID = 17, name = "Power Word: Shield", subName = 12 },
-            { itemType = spell, spellID = 2054, subName = "Rank 1" },
-            { itemType = spell, spellID = 2060, name = 123, subName = "Rank 1" },
-        }
-        world.api.C_SpellBook = {
-            GetNumSpellBookSkillLines = function() return 1 end,
-            GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #items } end,
-            GetSpellBookItemInfo = function(slot) return items[slot] end,
-        }
+        local future = world.api.Enum.SpellBookItemType.FutureSpell
+        client.setSpellBook(world, {
+            { spellID = 139, name = "Renew", subName = "Rank 1", cost = 30 },
+            { spellID = 2052, name = "Lesser Heal", subName = "Rank 2", cost = 45 },
+            { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30, lowRank = true },
+            { spellID = 17, name = "Power Word: Shield", cost = 45 },
+            { spellID = 2061, name = "Flash Heal", cost = 125 },
+            { spellID = 2060, name = "Greater Heal", cost = 370, itemType = future },
+            { spellID = 5019, name = "Shoot", cost = 0 },
+            { spellID = 668, name = "Language Common", isPassive = true },
+        })
     end)
     local labels, ids = {}, {}
-    for index, entry in ipairs(settings.findRow(w.option, "Key Heal").choices()) do
+    for index, entry in ipairs(settings.findRow(w.option, "Mana Check Spell").choices()) do
         labels[index], ids[index] = entry.label, entry.id
     end
-    expect(labels, "None Selected", "Flash Heal", "Lesser Heal (Rank 1)", "Power Word: Shield", "Renew")
-    expect(ids, 0, 2061, 2050, 17, 139)
+    expect(labels, "Any Spell", "Flash Heal (Highest Rank)",
+        "Lesser Heal (Highest Rank)", "Lesser Heal (Rank 1)", "Lesser Heal (Rank 2)",
+        "Power Word: Shield (Highest Rank)", "Renew (Highest Rank)", "Renew (Rank 1)")
+    expect(ids, "", "Flash Heal", "Lesser Heal", "2050", "2052", "Power Word: Shield", "Renew", "139")
 end)
 
-
-test("Key Heal accepts readable spells after nil counts, lines and slots", function()
-    local w = new()
-    local choices = settings.findRow(w.option, "Key Heal").choices
-    local book = w.api.C_SpellBook
-    local lineCount
-    book.GetNumSpellBookSkillLines = function() return lineCount end
-    book.GetSpellBookSkillLineInfo = function(index)
-        if index == 2 then return { itemIndexOffset = 0 } end
-        if index == 3 then return { numSpellBookItems = 1 } end
-        if index == 4 then return { itemIndexOffset = 1, numSpellBookItems = 2 } end
-    end
-    book.GetSpellBookItemInfo = function(slot, bank)
-        assert(bank == 0)
-        if slot == 3 then return { itemType = 1, spellID = 139, name = "Renew" } end
-    end
+test("Mana Check Spell adds an exact rank when the spell text arrives", function()
+    local w = new(nil, function(world)
+        client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 } })
+    end)
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
     local entries = choices()
-    assert(#entries == 1 and entries[1].id == 0)
-    lineCount = 4
+    assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
+    client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30 } })
+    w:event("SPELL_TEXT_UPDATE", 2050)
     entries = choices()
-    assert(#entries == 2 and entries[1].id == 0 and entries[2].id == 139 and entries[2].label == "Renew")
+    assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
+end)
+
+test("Mana Check Spell excludes spells that cost only another resource", function()
+    local w = new(nil, function(world)
+        world.api.UnitClass = function() return "Druid", "DRUID" end
+        client.setSpellBook(world, {
+            { spellID = 1082, name = "Claw", cost = 45, powerType = 3 },
+            { spellID = 5185, name = "Healing Touch", cost = 25 },
+        })
+    end)
+    local entries = settings.findRow(w.option, "Mana Check Spell").choices()
+    assert(#entries == 2 and entries[1].id == "" and entries[2].id == "Healing Touch")
 end)
 
 local function thankWorld(db, change)
@@ -223,6 +373,23 @@ test("Thank Buffers starts off and a saved opt-in handles only later aura deltas
     addedBuffs(w, buff)
     expect(w.emotes, "THANK target")
 end)
+
+for zone, key in pairs({ none = "thankOpenWorld", party = "thankDungeons", raid = "thankRaids" }) do
+    test("Thank Buffers uses its own " .. zone .. " switch and skips buffs from before it was enabled", function()
+        local w = thankWorld({ thankBuffers = true, openWorld = false, dungeons = false, raids = false },
+            function(world) world.zone = zone end)
+        w:set(key, false)
+        local buff = buffFrom("target")
+        w.auras = { buff }
+        addedBuffs(w, buff)
+        expect(w.emotes)
+        w:set(key, true)
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { buff.auraInstanceID } })
+        expect(w.emotes)
+        addedBuffs(w, buffFrom("focus"))
+        expect(w.emotes, "THANK focus")
+    end)
+end
 
 test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources", function()
     local unreadable = setmetatable({}, { __index = function() error("read a secret field") end })
@@ -481,11 +648,8 @@ do
         expect(w.emotes, "THANK target")
     end)
 
-    test("Thank Buffers keeps the checked option and saved caster cooldown from 1.2.1", function()
-        local w = thankWorld({ lastSeenVersion = "1.2.1", thankBuffers = true, manaPercent = 35, partyChat = false,
-            thankBufferServerCooldowns = { ["lin vale"] = 999900 } })
-        assert(w.option.settings.thankBuffers:GetValue() == true)
-        assert(w.api.HoldThePullDB.manaPercent == 35 and w.api.HoldThePullDB.partyChat == false)
+    test("Thank Buffers respects a saved caster cooldown", function()
+        local w = thankWorld({ thankBuffers = true, thankBufferServerCooldowns = { ["lin vale"] = 999900 } })
         receive(w, timedBuff(w, "target", 1))
         w:advance(199)
         expect(w.emotes)
@@ -497,8 +661,10 @@ do
 end
 
 test("editor applies a custom Hold, saves an open draft on logout, and Reset restores the default", function()
-    local w = new()
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local w = new(nil, function(world)
+        client.setSpellBook(world, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
+    end)
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     assert(row.Reset.text == "Reset" and row.Editor.maxBytes == 255)
     assert(row.Editor:GetText() == "eating/drinking.")
     row.Editor:SetFocus()
@@ -520,181 +686,128 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
 
     row.Editor:SetFocus()
     row.Editor:TypeText("Wait for the healer.")
-    w:set("manaPercent", 45)
-    w:set("drinks", false)
+    w:set("announceOutOfMana", true)
+    w:set("watchedSpell", "Flash Heal")
+    w:set("meals", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
-    row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
-    assert(w.option.settings.manaPercent:GetValue() == 45 and not w.option.settings.drinks:GetValue())
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal" and not w.option.settings.meals:GetValue())
+    w.option.settings.meals:SetValueToDefault()
+    assert(w.option.settings.meals:GetValue())
     row.Reset:Click()
     assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == "eating/drinking.")
-    w.option.settings.manaPercent:SetValueToDefault()
-    w.option.settings.drinks:SetValueToDefault()
-    assert(w.option.settings.manaPercent:GetValue() == 60)
-    assert(w.option.settings.drinks:GetValue())
+    w.option.settings.watchedSpell:SetValueToDefault()
+    assert(w.option.settings.watchedSpell:GetValue() == "")
 end)
 
--- Captured on PLAYER_LOGOUT after editing Settings and dragging the minimap button in v1.0.0 (a8832e6).
-local v100Save = {
-    bannerCountdown = false,
-    chatTime = false,
-    drinks = true,
-    dungeons = false,
-    enabled = true,
-    foods = false,
-    heal = 2061,
-    manaPercent = 35,
-    message = "Give the healer a moment for mana.",
-    minimap = {
-        hide = true,
-        minimapPos = 90,
-    },
-    needMana = true,
-    onlyGrouped = false,
-    openWorld = true,
-    partyChat = true,
-    raidChat = false,
-    raidWarning = true,
-    raids = false,
-    ready = true,
-    sendBanner = false,
-    showBanners = false,
-    showCompartment = false,
-    sound = false,
-    thankBuffers = true,
-}
-
-local function expectUpgradedSettings(w, showMinimap, showCompartment)
-    local db, options = w.api.HoldThePullDB, w.option.settings
-    for key, value in pairs(v100Save) do
-        if key ~= "minimap" and key ~= "showCompartment" and key ~= "onlyGrouped" then
-            assert(options[key]:GetValue() == (key == "message" and holdPrefix .. value or value), key)
-        end
-    end
-    assert(db.onlyGrouped == nil and options.onlyGrouped == nil)
-    for _, row in ipairs(w.option.rows) do
-        assert(settings.rowName(row) ~= "Only When Grouped")
-    end
-    assert(options.minimap:GetValue() == showMinimap)
-    assert(options.showCompartment:GetValue() == showCompartment)
-    assert(db.minimap.minimapPos == v100Save.minimap.minimapPos)
-    local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    assert(icon:IsShown() == showMinimap)
-    local compartment = w.api.AddonCompartmentFrame
-    assert(compartment:IsShown() == showCompartment)
-    if showCompartment then
-        assert(#compartment.registeredAddons == 1 and compartment.registeredAddons[1].text == "HoldThePull")
-    else
-        assert(#compartment.registeredAddons == 0)
-    end
-end
-
-local function expectUpgradeChatEditors(w, doneText, interruptedText)
-    w.api.SlashCmdList.HTP("")
-    expect(w.openedCategories, w.option.id)
-    for label, text in pairs({
-        ["Group Chat Line"] = v100Save.message,
-        ["Done Chat Line"] = doneText,
-        ["Interrupted Chat Line"] = interruptedText,
-    }) do
-        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
-        assert(row.Editor:GetText() == text, label)
-    end
-end
-
-local function reloadUpgrade(w)
+local function reload(w)
     w:event("PLAYER_LOGOUT")
-    return new(client.copySave(w.api.HoldThePullDB), function(world)
-        world.reloading, world.insufficient = true, true
+    return client.fromSave(client.copySave(w.api.HoldThePullDB), function(world)
+        world.reloading = true
     end)
 end
 
-test("upgrading clears the retired Fortitude setting on load and reload", function()
-    for _, fortitude in ipairs({ false, true }) do
-        for _, thankBuffers in ipairs({ false, true }) do
-            local w = new({ fortitude = fortitude, thankBuffers = thankBuffers })
-            for load = 1, 2 do
-                assert(w.api.HoldThePullDB.fortitude == nil)
-                assert(w.option.settings.thankBuffers:GetValue() == thankBuffers)
-                if load == 1 then w = reloadUpgrade(w) end
-            end
+test("the first 1.3.0 load restores fresh settings once and keeps caster cooldowns", function()
+    local fresh = client.fromSave()
+    local retired = {
+        partyChat = false, raidChat = false, manaDungeons = false, manaRaids = false, manaOpenWorld = false,
+        showOwnBanner = false, sendBanner = false, showBanners = false, mutedHoldSource = "group",
+        sound = false, ownBannerSound = false, otherBannerSound = false, heal = 2061, needMana = true,
+        drinks = false, foods = false, manaPercent = 0, upgradedChatDefaults = true, showMarksInRaids = false,
+        raidWarning = true, chatTime = true, bannerCountdown = true, onlyGrouped = true, fortitude = true,
+    }
+    local saved = client.copySave(retired)
+    for key, setting in pairs(fresh.option.settings) do
+        if type(setting.default) == "boolean" then saved[key] = not setting.default end
+    end
+    saved.lastSeenVersion = "1.3.0"
+    saved.enabled, saved.minimap = false, { hide = true, minimapPos = 90 }
+    saved.tankMarker, saved.healerMarker, saved.watchedSpell = 8, 1, "Flash Heal"
+    saved.message, saved.doneMessage = "Hold the pull. Wait.", "Ready!"
+    saved.interruptedMessage, saved.outOfManaMessage = "Fight!", "Mana!"
+    saved.thankBufferServerCooldowns = { ["lin vale"] = 999900 }
+
+    local w = client.fromSave(saved)
+    local db = w.api.HoldThePullDB
+    for key, setting in pairs(fresh.option.settings) do
+        assert(w.option.settings[key]:GetValue() == setting:GetValue(), key)
+    end
+    assert(db.enabled and db.minimap.minimapPos == fresh.api.HoldThePullDB.minimap.minimapPos)
+    assert(db.thankBufferServerCooldowns["lin vale"] == 999900)
+
+    for _, world in ipairs({ fresh, w }) do
+        for key in pairs(retired) do assert(world.api.HoldThePullDB[key] == nil, key) end
+        world:set("holdSound", false)
+        world:set("doneMessage", "Ready again.")
+        world.api.SlashCmdList.HTP("toggle")
+        local loaded = reload(world)
+        loaded:event("PLAYER_LOGOUT")
+        local login = client.fromSave(client.copySave(loaded.api.HoldThePullDB))
+        for _, nextSession in ipairs({ loaded, login }) do
+            assert(not nextSession.api.HoldThePullDB.enabled and not nextSession.option.settings.holdSound:GetValue())
+            assert(nextSession.option.settings.doneMessage:GetValue() == "Ready again.")
+            for key in pairs(retired) do assert(nextSession.api.HoldThePullDB[key] == nil, key) end
         end
     end
 end)
 
-test("v1.0.0 upgrade preserves Settings and gives new controls their defaults on repeat load", function()
-    local w = new(client.copySave(v100Save), function(world)
-        world.group, world.insufficient = nil, true
-    end)
-    local function checkSettings(world)
-        expectUpgradedSettings(world, false, false)
-        expectUpgradeChatEditors(world, done, "Break interrupted, back in the fight.")
-        assert(settings.findRow(world.option, "Show What's New").kind == "checkbox")
-        assert(world.option.settings.showWhatsNew:GetValue() == true)
+test("bottom Reset restores the page and discarded edits stay gone after reload", function()
+    local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = true,
+        dungeons = false, bannerOpenWorld = false, announceOutOfMana = true, watchedSpell = "Flash Heal",
+        message = "Wait.", doneMessage = "Ready.", interruptedMessage = "Fight.", outOfManaMessage = "Mana.",
+        thankBuffers = true, thankOpenWorld = false, tankHealerMarks = true, tankMarker = 8, healerMarker = 1,
+        markRaids = false, keepMarkIcons = true, minimap = { hide = true, minimapPos = 90 } })
+    local reset = settings.findRow(w.option, resetLabel).buttonClick
+    setCombat(w, true)
+    reset()
+    assert(not w.api.HoldThePullDB.enabled and w.option.settings.tankMarker:GetValue() == 8)
+    setCombat(w, false)
+    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
+    editor:SetFocus()
+    editor:TypeText("Unsaved draft.")
+    reset()
+    assert(editor:GetText() == "eating/drinking.")
+    editor:ClearFocus()
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings)
+    for load = 1, 2 do
+        local db = w.api.HoldThePullDB
+        assert(db.enabled and db.minimap.minimapPos == 90)
+        for key, option in pairs(w.option.settings) do
+            assert(option:GetValue() == option.default, key)
+        end
+        if load == 1 then w = reload(w) end
     end
+end)
 
-    checkSettings(w)
+test("bottom Reset skips a meal already in progress and announces the next one", function()
+    local w = new({ enabled = false })
+    w:buffs(w:drink())
+    settings.findRow(w.option, resetLabel).buttonClick()
+    w:power(75)
     w:buffs(w:drink())
     w:nextFrame()
     w:buffs()
     expect(w.chat)
-    expect(w.printed)
-
-    w = reloadUpgrade(w)
-    checkSettings(w)
-    w:buffs(w:drink())
-    w:nextFrame()
-    w:buffs()
-    expect(w.chat, "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. done)
+    expect(w.markers)
+    expect(w.warnings)
+    w:buffs(w:food())
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.warnings, ownBanner)
 end)
 
-test("v1.0.0 upgrade keeps edited controls and chat lines across reload", function()
-    local w = new(client.copySave(v100Save))
-    local doneText, interruptedText = "Ready for the next pull.", "Back in combat."
-    for label, text in pairs({ ["Done Chat Line"] = doneText, ["Interrupted Chat Line"] = interruptedText }) do
-        local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
-        row.Editor:SetFocus()
-        row.Editor:TypeText(text)
-        row.Editor:ClearFocus()
-    end
-    w:set("showWhatsNew", false)
-    w:set("minimap", true)
-
-    w = reloadUpgrade(w)
-    expectUpgradedSettings(w, true, false)
-    w:set("minimap", false)
-    w:set("showCompartment", true)
-
-    w = reloadUpgrade(w)
-    expectUpgradedSettings(w, false, true)
-    expectUpgradeChatEditors(w, doneText, interruptedText)
-    assert(w.option.settings.showWhatsNew:GetValue() == false)
-
-    w:buffs(w:drink(1, 30))
-    w:nextFrame()
-    w:buffs()
-    w:advance(6)
-    w:buffs(w:drink(2, 30))
-    w:nextFrame()
-    setCombat(w, true)
-    w:event("PLAYER_STARTED_MOVING")
-    w:buffs()
-    expect(w.chat, "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. doneText,
-        "PARTY " .. holdPrefix .. v100Save.message, "PARTY " .. interruptedText)
-end)
-
-test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat limit", function()
+test("break messages keep the full saved suffix and fit the outgoing chat limit", function()
     local nearLimit = string.rep("a", 238)
     local cases = {
-        { "Hold the pull, eating/drinking (food/mana break).", "eating/drinking." },
-        { "Hold the pull. HOLD THE PULL. Quick drink.", "Quick drink.", nil, "Hold the pull. Quick drink." },
-        { "Hold the pull. Hold the pull.", "", nil, "HOLD THE PULL. " },
+        { "HOLD THE PULL. Hold the pull. Quick drink.", "Quick drink.", nil, "Hold the pull. Quick drink." },
+        { "HOLD THE PULL. Hold the pull.", "", nil, "HOLD THE PULL. " },
         { "Hold the pull Quick drink.", "Quick drink." },
         { "Hold the pull lever until I get back.", "lever until I get back." },
-        { "Hold the pull. Hold the pull timer until I refill.", "timer until I refill." },
         { "Hold the pull.", "" },
         { "Hold the pulley.", "Hold the pulley." },
         { "Eating/drinking (food/mana break).", "Eating/drinking (food/mana break)." },
@@ -711,12 +824,12 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
         end
     end
     for _, case in ipairs(cases) do
-        local w = new({ message = case[1], chatTime = false })
+        local w = new({ message = case[1] })
         local expected = case[2] == "" and "Hold the pull." or holdPrefix .. case[2]
         local sent = case[3] and holdPrefix .. case[3] or expected
         assert(w.api.HoldThePullDB.message == expected, case[1])
         for _ = 1, 2 do
-            local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+            local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
             row.Editor:SetFocus()
             row.Editor:TypeText(case[4] or case[2])
@@ -729,196 +842,18 @@ test("v1.1.0 break messages keep the full saved suffix and fit the outgoing chat
             w:nextFrame()
             w:buffs()
             expect(w.chat, "PARTY " .. sent, "PARTY " .. done)
-            w = reloadUpgrade(w)
+            w = reload(w)
             assert(w.api.HoldThePullDB.message == expected, case[1])
         end
     end
 end)
 
-local function expectLegacyHold(w, suffix, ready)
-    local db = w.api.HoldThePullDB
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
-    local expected = holdPrefix .. suffix
-    w:buffs(w:drink())
-    w:nextFrame()
-    w:buffs()
-    expect({ db.message, row.Editor:GetText(), w.chat[1] }, expected, suffix, "PARTY " .. expected)
-    assert(db.ready == ready and db.announceInterrupted == ready)
-    assert(db.doneMessage == "Ready  NOW!" and db.interruptedMessage == "Back in the fight.")
-    assert(db.manaPercent == 45 and db.chatTime == false and db.sendBanner == false)
-    if ready then expect(w.chat, "PARTY " .. expected, "PARTY Ready  NOW!")
-    else expect(w.chat, "PARTY " .. expected) end
-end
-
-local function newWithHoldMessage(message, ready, announceInterrupted)
-    return new({ message = message, ready = ready, manaPercent = 45, chatTime = false, sendBanner = false,
-        doneMessage = "Ready  NOW!", interruptedMessage = "Back in the fight.",
-        announceInterrupted = announceInterrupted })
-end
-
-for _, separator in ipairs({ { "joined", "" }, { "em dash", "—" } }) do
-    test("v1.1.0 legacy Hold upgrade with " .. separator[1] .. " opening", function()
-        local draw = generator()
-        local openings = { "Hold the pull", "HOLD THE PULL", "hold the pull", "HoLd ThE PuLl" }
-        local starts = { "Quick drink", "Wait", "Heal", "Ready" }
-        for _, ready in ipairs({ false, true }) do
-            local w = newWithHoldMessage("Hold the pull" .. separator[2] .. "Quick drink.", ready)
-            expectLegacyHold(w, "Quick drink.", ready)
-            expectLegacyHold(reloadUpgrade(w), "Quick drink.", ready)
-
-            for _, opening in ipairs(openings) do
-                for i = 1, 4 do
-                    local join, start = separator[2], starts[draw(#starts)]
-                    if join ~= "" and draw(2) == 1 then join, start = " — ", "Élune waits" end
-                    local suffix = ("%s,  %d?! Élune—NOW."):format(start, draw(999))
-                    local initial = i % 2 == 0 and "Hold the pull. " or ""
-                    w = newWithHoldMessage(initial .. opening .. join .. suffix, ready)
-                    expectLegacyHold(w, suffix, ready)
-                    expectLegacyHold(reloadUpgrade(w), suffix, ready)
-                end
-            end
-        end
-    end)
-end
-
-test("v1.1.0 legacy Hold upgrade strips nested openings before joined acronyms", function()
-    for _, ready in ipairs({ false, true }) do
-        local w = newWithHoldMessage("Hold the pull. Hold the pull—Hold the pullAFK,  back Soon!", ready)
-        expectLegacyHold(w, "AFK,  back Soon!", ready)
-        expectLegacyHold(reloadUpgrade(w), "AFK,  back Soon!", ready)
-        for _, case in ipairs({
-            { "HOLD THE PULLAFK, back soon.", "AFK, back soon." },
-            { "Hold the pullÉlune waits.", "Élune waits." },
-            { "Hold the pull. Hold the pull Quick drink.", "Quick drink." },
-            { "Hold the pull. Hold the pull. Quick drink.", "Quick drink." },
-            { "Hold the pull . Hold the pull. Quick drink.", "Quick drink." },
-            { "Hold the pullŁukasz waits.", "Łukasz waits." },
-            { "Hold the pull. Hold the pull Élune waits.", "Élune waits." },
-            { "Hold the pull. Hold the pull quick drink.", "quick drink." },
-            { "Hold the pull - Hold the pull. Quick drink.", "Quick drink." },
-            { "HOLD THE PULLHOLD THE PULL. Quick drink.", "Quick drink." },
-            { "Hold the pull. Hold the pull：Hold the pull. Quick drink.", "Quick drink." },
-        }) do
-            w = newWithHoldMessage(case[1], ready)
-            expectLegacyHold(w, case[2], ready)
-            expectLegacyHold(reloadUpgrade(w), case[2], ready)
-        end
-    end
-end)
-
-test("v1.1.0 legacy Hold upgrade preserves punctuation and numbers in the suffix", function()
-    local draw = generator()
-    for _, ready in ipairs({ false, true }) do
-        local seconds = tostring(draw(99))
-        for _, case in ipairs({
-            { "(quick drink)", "(quick drink)" },
-            { ": (Hold the pull) is the call.", "(Hold the pull) is the call." },
-            { ': "Hold the pull" is the call.', '"Hold the pull" is the call.' },
-            { ": [Hold the pull] is the call.", "[Hold the pull] is the call." },
-            { "-—Quick drink.", "Quick drink." },
-            { "- Quick drink.", "Quick drink." },
-            { "-：Quick drink.", "Quick drink." },
-            { "- AFK,  back soon.", "AFK,  back soon." },
-            { "–quick drink.", "quick drink." },
-            { "…Quick drink.", "Quick drink." },
-            { " Quick drink.", "Quick drink." }, -- nonbreaking space
-            { " — Quick drink.", "Quick drink." }, -- narrow and ordinary nonbreaking spaces
-            { "[Wait  " .. seconds .. "s]", "[Wait  " .. seconds .. "s]" },
-            { seconds .. "s,  back Soon!", seconds .. "s,  back Soon!" },
-            { "-" .. seconds .. "s", "-" .. seconds .. "s" },
-        }) do
-            local w = newWithHoldMessage("Hold the pull" .. case[1], ready)
-            expectLegacyHold(w, case[2], ready)
-            expectLegacyHold(reloadUpgrade(w), case[2], ready)
-        end
-    end
-end)
-
-test("v1.1.0 separator pairs normalize once and preserve unrelated text", function()
-    local separators = { ".", ",", ": ", " — ", "–", "…", " ", " ", " ", "　", " ", " - ", " - ", "：", "。" }
-    local w = new()
-    for _, left in ipairs(separators) do
-        for _, right in ipairs(separators) do
-            for _, suffix in ipairs({ "Łukasz waits.", "Élune!", "休憩", "Quick  drink.", "quick drink." }) do
-                local pair = left .. right
-                for _, case in ipairs({
-                    { "HOLD THE PULL" .. pair .. "hold the pull" .. pair .. suffix, suffix },
-                    { suffix .. pair .. "Hold the pull.", suffix .. pair .. "Hold the pull." },
-                }) do
-                    local db = { message = case[1] }
-                    w.api.HoldThePullDB = db
-                    for _ = 1, 2 do
-                        w.addon.settings.load()
-                        assert(db.message == holdPrefix .. case[2], case[1])
-                    end
-                end
-            end
-        end
-    end
-end)
-
-test("v1.1.0 legacy Hold upgrade and current reload preserve deliberate suffixes", function()
-    local draw = generator()
-    for _, ready in ipairs({ false, true }) do
-        local padded = ("  Quick drink %d!  "):format(draw(999))
-        local saved = newWithHoldMessage(padded, ready)
-        expectLegacyHold(saved, padded, ready)
-        local untouched = settings.createMessageRow(saved.api, settings.findRow(saved.option, "Group Chat Line")).Editor
-        untouched:SetFocus()
-        assert(saved.addon.readPendingMessage("message") == holdPrefix .. padded)
-        untouched:ClearFocus()
-        expectLegacyHold(reloadUpgrade(saved), padded, ready)
-        for _, case in ipairs({
-            { suffix = "Hold the pulley." }, { suffix = "HOLD THE PULLEY." },
-            { suffix = "Hold the pullout line." }, { suffix = "Hold the pullquick drink." },
-            { suffix = "Hold the pull-up bar." }, { suffix = "Hold the pull's handle." },
-            { suffix = "HOLD THE PULL-UP BAR." }, { suffix = "HOLD THE PULL-DOWN MENU." },
-            { suffix = "Hold the Pull-Up Bar." }, { suffix = "Hold the Pull-Down Menu." },
-            { suffix = "Hold the pull-Quick drink." },
-            { suffix = "Hold the Pull-Hold the pulley." },
-            { suffix = "Hold the pull’s handle." }, { suffix = "Hold the pull‑up bar." },
-            { suffix = "Hold the pullʼs handle." }, { suffix = "Hold the pull＇s handle." },
-            { suffix = "Hold the pull‘s handle." },
-            { suffix = "Hold the pull_up position." },
-            { suffix = ("Quick drink %d?!  HOLD THE PULL."):format(draw(999)) },
-            { suffix = "Hold the pullQuick drink.", alreadyPrefixed = true },
-            { suffix = "Hold the pull—Quick drink.", alreadyPrefixed = true },
-            { suffix = "Hold the pull(quick drink)", alreadyPrefixed = true },
-            { suffix = "Hold the pull timer until I refill.", alreadyPrefixed = true },
-        }) do
-            local text = case.suffix
-            local w
-            if case.alreadyPrefixed then
-                w = newWithHoldMessage(holdPrefix .. text, ready, ready)
-            else
-                w = newWithHoldMessage(text, ready)
-            end
-            expectLegacyHold(w, text, ready)
-            w = reloadUpgrade(w)
-            expectLegacyHold(w, text, ready)
-            expectLegacyHold(reloadUpgrade(w), text, ready)
-
-            w = newWithHoldMessage("Wait here.", ready)
-            local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
-            editor:SetFocus()
-            editor:TypeText(text)
-            editor:ClearFocus()
-            expectLegacyHold(w, text, ready)
-            expectLegacyHold(reloadUpgrade(w), text, ready)
-        end
-    end
-end)
-
-test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
-    local savedValues = { {}, { false }, { true }, { "invalid" } }
-    for _, savedReady in ipairs(savedValues) do
-        for _, savedInterrupted in ipairs(savedValues) do
-            local ready = savedReady[1] ~= false
-            local interrupted = savedInterrupted[1]
-            if type(interrupted) ~= "boolean" then interrupted = ready end
-            local w = new({ ready = savedReady[1], announceInterrupted = savedInterrupted[1],
-                message = "Hold the pull, short drink.", chatTime = false })
-            local case = ("Done %s, Interrupted %s"):format(tostring(savedReady[1]), tostring(savedInterrupted[1]))
+test("Done and Interrupted settings stay independent across reloads", function()
+    for _, savedReady in ipairs({ false, true }) do
+        for _, interrupted in ipairs({ false, true }) do
+            local ready = savedReady
+            local w = new({ ready = ready, announceInterrupted = interrupted, message = "Hold the pull, short drink." })
+            local case = ("Done %s, Interrupted %s"):format(tostring(ready), tostring(interrupted))
             for load = 1, 3 do
                 local option = w.option.settings
                 assert(option.ready:GetValue() == ready, case)
@@ -946,7 +881,7 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
                     ready = not ready
                     w:set("ready", ready)
                 end
-                if load < 3 then w = reloadUpgrade(w) end
+                if load < 3 then w = reload(w) end
             end
             w.option.settings.announceInterrupted:SetValueToDefault()
             assert(w.option.settings.ready:GetValue() == ready
@@ -955,11 +890,11 @@ test("v1.1.0 upgrade gives Interrupted the saved Done setting once", function()
     end
 end)
 
-local function expectUpgradedLines(w, message, suffix, doneText)
+local function expectChatLines(w, message, suffix, doneText)
     local db = w.api.HoldThePullDB
     expect({ db.message, db.doneMessage }, message, doneText)
     for _, line in ipairs({
-        { "Group Chat Line", suffix, message },
+        { "Break Chat Line", suffix, message },
         { "Done Chat Line", doneText, doneText },
     }) do
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, line[1]))
@@ -968,8 +903,8 @@ local function expectUpgradedLines(w, message, suffix, doneText)
         row.Editor:SetFocus()
         row.tooltipFunc()
         expect({ row.Editor:GetText(), tooltip:match("\n\n(.*)$") }, line[2], line[3])
-        if line[1] == "Group Chat Line" then
-            assert(row.Editor.fontStrings[1].text == message:match("^Hold the pull[.,]"))
+        if line[1] == "Break Chat Line" then
+            assert(row.HoldPrefix.text == message:match("^Hold the pull[.,]"))
         end
         row.Editor:ClearFocus()
     end
@@ -979,63 +914,24 @@ local function expectUpgradedLines(w, message, suffix, doneText)
     expect(w.chat, "PARTY " .. message, "PARTY " .. doneText)
 end
 
-local oldHold, oldDone = "Hold the pull. Eating or drinking.", "Done eating/drinking."
-local function upgradeCases(message, expected, suffix)
-    for _, ready in ipairs({ oldDone, oldDone .. " ", "  Done eating/drinking.  Prêt?!  " }) do
-        local expectedDone = ready == oldDone and done or ready
-        test(("v1.2.0 upgrade checks each line independently %q / %q"):format(message, ready), function()
-            for _, interrupted in ipairs({ false, true }) do
-                local w = new({ announceInterrupted = interrupted, chatTime = false,
-                    message = message, doneMessage = ready })
-                expectUpgradedLines(w, expected, suffix, expectedDone)
-                expectUpgradedLines(reloadUpgrade(w), expected, suffix, expectedDone)
-            end
-        end)
-    end
-end
-
-for _, message in ipairs({ oldHold, "Eating or drinking.", "Hold the pull, eating/drinking (food/mana break)." }) do
-    upgradeCases(message, hold, "eating/drinking.")
-end
-for _, suffix in ipairs({
-    "  Élune  waits?!  休憩  ", "Eating or drinking. ", "Eating or drinking!", "Hold the pull timer until I refill.",
-    "Quick drink.", "",
-}) do
-    local message = suffix == "" and "Hold the pull." or "Hold the pull. " .. suffix
-    upgradeCases(message, message, suffix)
-end
-
-test("v1.2.0 upgrade preserves custom settings and fills missing chat lines", function()
-    local saved = {
-        enabled = false, showWhatsNew = false, drinks = false, foods = false, ready = false,
-        announceInterrupted = true, chatTime = false, manaPercent = 35, needMana = true, heal = 2061,
-        partyChat = false, raidChat = false, raidWarning = true, message = "Hold the pull. Quick drink.",
-        doneMessage = "Ready!", interruptedMessage = "In combat!",
-        sendBanner = false, showBanners = false, bannerCountdown = false, sound = false,
-        dungeons = false, raids = false, openWorld = false, showCompartment = false, thankBuffers = true,
-        minimap = { hide = true, minimapPos = 91 },
-    }
-    local w = new(client.copySave(saved))
-    for load = 1, 2 do
-        for key, setting in pairs(w.option.settings) do
-            if key == "minimap" then
-                assert(not setting:GetValue() and w.api.HoldThePullDB.minimap.minimapPos == 91)
-            else
-                assert(setting:GetValue() == saved[key], key)
-            end
+test("saved chat lines keep their punctuation and spacing across reloads", function()
+    for _, suffix in ipairs({
+        "  Élune  waits?!  休憩  ", "Eating or drinking.", "Eating or drinking. ", "Eating or drinking!",
+        "Hold the pull timer until I refill.", "Quick drink.", "",
+    }) do
+        local message = suffix == "" and "Hold the pull." or "Hold the pull. " .. suffix
+        for _, ready in ipairs({
+            "Done eating/drinking.", "Done eating/drinking. ", "  Done eating/drinking.  Prêt?!  ",
+        }) do
+            local w = new({ message = message, doneMessage = ready })
+            expectChatLines(w, message, suffix, ready)
+            expectChatLines(reload(w), message, suffix, ready)
         end
-        if load == 1 then w = reloadUpgrade(w) end
-    end
-    for _, key in ipairs({ "message", "doneMessage", "interruptedMessage" }) do
-        local partial = client.copySave(saved)
-        partial[key] = nil
-        local setting = new(partial).option.settings[key]
-        assert(setting:GetValue() == setting.default, key)
     end
 end)
 
 local function editChatLines(w, message, ready)
-    for label, text in pairs({ ["Group Chat Line"] = message, ["Done Chat Line"] = ready }) do
+    for label, text in pairs({ ["Break Chat Line"] = message, ["Done Chat Line"] = ready }) do
         local editor = settings.createMessageRow(w.api, settings.findRow(w.option, label)).Editor
         editor:SetFocus()
         editor:TypeText(text)
@@ -1043,54 +939,50 @@ local function editChatLines(w, message, ready)
     end
 end
 
-for _, line in ipairs({ "Hold", "Done" }) do
-    test("v1.2.0 upgrade with two custom lines keeps a retyped " .. line .. " default", function()
-        local w = new({ announceInterrupted = true, chatTime = false,
-            message = oldHold .. " ", doneMessage = oldDone .. " " })
-        if line == "Hold" then
-            editChatLines(w, oldHold)
-            expectUpgradedLines(reloadUpgrade(w), oldHold, "Eating or drinking.", oldDone .. " ")
-        else
-            editChatLines(w, nil, oldDone)
-            expectUpgradedLines(reloadUpgrade(w), oldHold .. " ", "Eating or drinking. ", oldDone)
-        end
-    end)
-end
-
-test("v1.2.0 upgrade swaps defaults only once, even when both lines are typed again", function()
-    local w = new({ announceInterrupted = true, chatTime = false, message = oldHold, doneMessage = oldDone })
-    assert(w.api.HoldThePullDB.upgradedChatDefaults == true)
-    expectUpgradedLines(w, hold, "eating/drinking.", done)
-    editChatLines(w, oldHold, oldDone)
-    expectUpgradedLines(reloadUpgrade(w), oldHold, "Eating or drinking.", oldDone)
-end)
-
-test("v1.2.0 upgrade keeps old defaults the player types again after updating", function()
-    local w = new({ announceInterrupted = true, chatTime = false, doneMessage = oldDone })
-    local suffix = "eating/drinking (food/mana break)."
-    editChatLines(w, suffix, oldDone)
-    expectUpgradedLines(reloadUpgrade(w), holdPrefix .. suffix, suffix, oldDone)
-end)
-
-test("v1.2.0 edits use a comma for a new suffix and a period when cleared", function()
-    local w = new({ announceInterrupted = true, chatTime = false,
-        message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
-    for _, edit in ipairs({ { "A moment!", "Hold the pull, A moment!" }, { "", "Hold the pull." } }) do
-        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
-        editor:SetFocus()
-        editor:TypeText(edit[1])
-        assert(editor.fontStrings[1].text == edit[2]:match("^Hold the pull[.,]"))
-        w = reloadUpgrade(w)
-        expectUpgradedLines(w, edit[2], edit[1], "Ready!")
+test("the Hold editor preserves deliberate suffixes across reloads", function()
+    for _, text in ipairs({
+        "Hold the pulley.", "HOLD THE PULLEY.", "Hold the pullout line.", "Hold the pullquick drink.",
+        "Hold the pull-up bar.", "Hold the pull's handle.", "HOLD THE PULL-UP BAR.", "HOLD THE PULL-DOWN MENU.",
+        "Hold the Pull-Up Bar.", "Hold the Pull-Down Menu.", "Hold the pull-Quick drink.",
+        "Hold the Pull-Hold the pulley.", "Hold the pull’s handle.", "Hold the pull‑up bar.",
+        "Hold the pullʼs handle.", "Hold the pull＇s handle.", "Hold the pull‘s handle.", "Hold the pull_up position.",
+        "Quick drink?!  HOLD THE PULL.", "Hold the pullQuick drink.", "Hold the pull—Quick drink.",
+        "Hold the pull(quick drink)", "Hold the pull timer until I refill.", "eating/drinking (food/mana break).",
+    }) do
+        local w = new()
+        editChatLines(w, text)
+        expectChatLines(w, holdPrefix .. text, text, done)
+        expectChatLines(reload(w), holdPrefix .. text, text, done)
     end
 end)
 
-test("all three chat editors clean, preview and reset only their own line", function()
-    local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r" })
+test("the chat editors keep retyped defaults after reload", function()
+    local w = new()
+    local message, ready = "Hold the pull. Eating or drinking.", "Done eating/drinking."
+    editChatLines(w, message, ready)
+    expectChatLines(reload(w), holdPrefix .. "Eating or drinking.", "Eating or drinking.", ready)
+end)
+
+test("edits use a comma for a new suffix and a period when cleared", function()
+    local w = new({ message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
+    for _, edit in ipairs({ { "A moment!", "Hold the pull, A moment!" }, { "", "Hold the pull." } }) do
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+        row.Editor:SetFocus()
+        row.Editor:TypeText(edit[1])
+        assert(row.HoldPrefix.text == edit[2]:match("^Hold the pull[.,]"))
+        w = reload(w)
+        expectChatLines(w, edit[2], edit[1], "Ready!")
+    end
+end)
+
+test("chat editors clean, preview and reset only their own line", function()
+    local w = new({ message = "Old Hold", doneMessage = false, interruptedMessage = "|cffffffff|r",
+        announceOutOfMana = true })
     local lines = {
-        { "Group Chat Line", "Old Hold", hold, "eating/drinking." },
+        { "Break Chat Line", "Old Hold", hold, "eating/drinking." },
         { "Done Chat Line", done, done },
         { "Interrupted Chat Line", "Break interrupted, back in the fight.", "Break interrupted, back in the fight." },
+        { "Out of Mana Chat Line", outOfMana, outOfMana },
     }
     local rows = {}
     for i, line in ipairs(lines) do
@@ -1122,7 +1014,7 @@ end)
 test("combat drafts for different chat lines survive logout and save independently", function()
     local w = new()
     local rows = {}
-    for i, label in ipairs({ "Group Chat Line", "Done Chat Line", "Interrupted Chat Line" }) do
+    for i, label in ipairs({ "Break Chat Line", "Done Chat Line", "Interrupted Chat Line" }) do
         rows[i] = settings.createMessageRow(w.api, settings.findRow(w.option, label))
     end
     setCombat(w, true)
@@ -1145,7 +1037,7 @@ end)
 
 test("stray bars preserve adjacent text in the saved and outgoing chat line", function()
     local w = new()
-    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line")).Editor
+    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
     editor:SetFocus()
     editor:TypeText("|cffffffff|Hitem:1|hHello|World|h|r")
     editor:ClearFocus()
@@ -1157,17 +1049,13 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     w = new({ message = prefix .. "|7é" })
     assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7é")
     w:buffs(w:drink(1, 60))
-    w:advance(0.5)
-    w:power(30)
-    w:advance(1)
-    w:power(35)
     expect(w.chat, "PARTY " .. holdPrefix .. prefix .. "7")
 end)
 
 test("combat UI ignores Reset and saves a blurred chat draft once after combat", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
     local writes = editor.textWrites
     local draft = "|cffffffffWait for mana.|r"
@@ -1198,7 +1086,7 @@ end)
 test("combat UI preserves an active chat draft when the setting changes", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
-    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Group Chat Line"))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
     local writes = editor.textWrites
     editor:SetFocus()
@@ -1217,10 +1105,10 @@ test("combat UI preserves an active chat draft when the setting changes", functi
 end)
 
 for _, sound in ipairs({ false, true }) do
-    test("a8832e6 local previews follow raid-warning color and sound=" .. tostring(sound), function()
+    test("local previews follow raid-warning color and holdSound=" .. tostring(sound), function()
         local random = generator()
         local r, g, b = random(255) / 255, random(255) / 255, random(255) / 255
-        local w = new({ sound = sound, openWorld = false }, function(world)
+        local w = new({ holdSound = sound, bannersEnabled = false, ownHold = false }, function(world)
             world.group = nil
             world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
             world.api.RaidWarningUtil.AddMessage = function(message, color)
@@ -1276,7 +1164,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     entry.func(nil, { buttonName = "LeftButton" }, menu)
     entry.func(nil, { buttonName = "RightButton" }, menu)
     expect(w.openedCategories, w.option.id, w.option.id)
-    assert(w.option.settings.enabled:GetValue() == false)
+    assert(w.api.HoldThePullDB.enabled == false)
     w:set("showCompartment", true)
     w:set("showCompartment", true)
     assert(#entries == 1 and entries[1] == entry)
@@ -1284,14 +1172,17 @@ test("local slash commands, minimap button, and one compartment entry", function
     expect(w.openedCategories, w.option.id, w.option.id, w.option.id)
     slash("help")
     slash("toggle")
-    assert(w.option.settings.enabled:GetValue() == true)
-    expect(w.printed, "[HoldThePull] New alerts are off.",
-        "[HoldThePull] - /htp opens Settings.\n- /htp test previews a break banner on your screen."
-            .. "\n- /htp toggle turns new alerts on or off."
-            .. " Announce When Done and Announce When Interrupted still apply to breaks you've already announced."
-            .. "\n- /htp whatsnew opens What's New."
-            .. "\n- /htp help lists these commands. You can also use /holdthepull.",
-        "[HoldThePull] New alerts are on.")
+    assert(w.api.HoldThePullDB.enabled == true)
+    expect(w.printed, pausedNotice,
+        noticePrefix .. "- /htp opens Settings.|r"
+            .. "\n|cffFF9C85- /htp test previews a banner just for you. Use it between fights.|r"
+            .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
+            .. " Announced breaks can still finish.|r"
+            .. "\n|cffFF9C85  Settings and toggle wait until combat ends.|r"
+            .. "\n|cffFF9C85- /htp marks hides or restores all party icons outside combat where markers are on.|r"
+            .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
+            .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
+        noticePrefix .. "Back on.|r")
 end)
 
 test("compartment registration and the minimap button are independent of native visibility", function()
@@ -1334,7 +1225,7 @@ test("an enabled empty compartment accepts its first entry after login", functio
 end)
 
 test("Settings shortcuts open quietly and minimap right-click gates a fresh break", function()
-    local w = new({ chatTime = false, bannerCountdown = false })
+    local w = new()
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     local click = icon:GetScript("OnClick")
     local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
@@ -1345,43 +1236,39 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.printed)
 
     click(icon, "RightButton")
-    assert(w.option.settings.enabled:GetValue() == false)
+    assert(w.api.HoldThePullDB.enabled == false)
     w:buffs(w:drink())
-    w:power(100)
     w:buffs()
     w:advance(6)
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.printed, pausedNotice)
 
     click(icon, "RightButton")
-    assert(w.option.settings.enabled:GetValue() == true)
+    assert(w.api.HoldThePullDB.enabled == true)
     expect(w.openedCategories, w.option.id, w.option.id)
-    w:power(25)
     w:buffs(w:drink(2))
     w:nextFrame()
     w:buffs()
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
-    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
 end)
 
-test("selected Key Heal, minimap position and shortcut visibility persist after reload and logout", function()
+test("selected spell, minimap position and shortcut visibility persist after reload and logout", function()
     local function start(db, reloading)
         return new(db, function(w)
             w.reloading = reloading
-            local book = w.api.C_SpellBook
-            local spell = w.api.Enum.SpellBookItemType.Spell
-            book.GetNumSpellBookSkillLines = function() return 1 end
-            book.GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 1 } end
-            book.GetSpellBookItemInfo = function() return { itemType = spell, spellID = 2061, name = "Flash Heal" } end
+            client.setSpellBook(w, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
         end)
     end
 
     local w = start()
-    local choice = settings.findRow(w.option, "Key Heal").choices()[2]
-    w:set("heal", choice.id)
+    w:set("announceOutOfMana", true)
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+    w:set("watchedSpell", choice.id)
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     icon:GetScript("OnDragStart")(icon)
     icon:GetScript("OnUpdate")(icon)
@@ -1391,7 +1278,7 @@ test("selected Key Heal, minimap position and shortcut visibility persist after 
 
     w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    assert(w.option.settings.heal:GetValue() == 2061)
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
     assert(not icon:IsShown() and #w.api.AddonCompartmentFrame.registeredAddons == 1)
 
@@ -1401,7 +1288,7 @@ test("selected Key Heal, minimap position and shortcut visibility persist after 
 
     w = start(w.api.HoldThePullDB, true)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    assert(w.option.settings.heal:GetValue() == 2061)
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
     local compartment = w.api.AddonCompartmentFrame
     assert(icon:IsShown() and not compartment:IsShown() and #compartment.registeredAddons == 0)
@@ -1415,6 +1302,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     local w = new(nil, function(world) world.combat = true end)
     local slash = w.api.SlashCmdList.HTP
     local db = w.api.HoldThePullDB
+    local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
     slash("")
     slash("")
     slash("test")
@@ -1425,25 +1313,31 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed)
+    expect(w.printed, retryNotice, retryNotice)
 
     setCombat(w, false)
     local option = w.option
-    assert(option.settings.enabled:GetValue() == false and db.enabled == false)
+    assert(db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-    expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.warnings)
+    expect(w.sounds)
+    expect(w.printed, retryNotice, retryNotice, pausedNotice)
 
     setCombat(w, true)
+    local preview = settings.findRow(option, "Preview Banner").buttonClick
+    preview()
+    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
     setCombat(w, false)
     assert(w.option == option and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
     expect(w.openedCategories, option.id)
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+    expect(w.warnings)
+    expect(w.sounds)
+    preview()
+    expect(w.warnings, ownBanner)
     expect(w.sounds, 8959)
-    expect(w.printed, "[HoldThePull] New alerts are off.")
+    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
     expect(w.chat)
     expect(w.markers)
 end)
@@ -1527,31 +1421,557 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1)
 end)
 
-test("a picked heal uses only insufficientPower and an empty selection stays quiet", function()
-    local w = new({ needMana = true })
-    w.insufficient = true
-    w:buffs(w:drink())
+local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
+
+local function manaWorld(db, items, class, reloading)
+    items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
+    class = class or "Priest"
+    return new(db, function(w)
+        local checked
+        w.usability = affordable
+        w.reloading = reloading
+        w.api.UnitClass = function() return class, class:upper() end
+        client.setSpellBook(w, items)
+        w.api.C_Spell.IsSpellUsable = function(id)
+            checked = id
+            return unpack(w.usability)
+        end
+        function w:manaError(state, expectedID)
+            self.usability, checked = state, nil
+            self:event("UI_ERROR_MESSAGE", self.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
+            if expectedID then
+                assert(checked == expectedID, ("expected spell %d, got %s"):format(expectedID, tostring(checked)))
+            end
+            return checked
+        end
+    end)
+end
+
+test("out of mana requires the mana error even when Lesser Heal is unaffordable", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w.usability = insufficientMana
+    w:advance(1)
+    if w.frame.OnUpdate then w.frame:OnUpdate(1) end
     expect(w.chat)
-    w:set("heal", 2061)
-    w.api.C_Spell.IsSpellUsable = function(id)
-        assert(id == 2061)
-        return false, w.insufficient
+    w:event("UI_ERROR_MESSAGE", "OTHER", "Not enough mana")
+    expect(w.chat)
+    w:manaError(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana posts immediately during a trash fight", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setCombat(w, true)
+    w:manaError(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.chatSentAt, 0)
+end)
+
+test("out of mana can post immediately after a break interruption in the same fight", function()
+    local w = manaWorld({ announceOutOfMana = true })
+    w:buffs(w:drink())
+    w.aurasSecret = true
+    setCombat(w, true)
+    local interrupted = "PARTY Break interrupted, back in the fight."
+    expect(w.chat, "PARTY " .. hold, interrupted)
+    w:manaError(affordable)
+    expect(w.chat, "PARTY " .. hold, interrupted, "PARTY " .. outOfMana)
+    expect(w.warnings, ownBanner, miraInterrupted, "Mira is out of mana.")
+end)
+
+test("out of mana posts once for ten failed casts in one fight and resets for the next fight", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    local line = "PARTY " .. outOfMana
+    setCombat(w, true)
+    for _ = 1, 10 do w:manaError(insufficientMana) end
+    expect(w.chat, line)
+    w:advance(31)
+    w:manaError(insufficientMana)
+    setCombat(w, false)
+    expect(w.chat, line)
+    setCombat(w, true)
+    w:manaError(insufficientMana)
+    expect(w.chat, line, line)
+end)
+
+local frostboltThroughRank2 = {
+    { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25, lowRank = true },
+    { spellID = 205, name = "Frostbolt", subName = "Rank 2", cost = 35 },
+}
+local frostboltThroughRank3 = {
+    { spellID = 837, name = "Frostbolt", subName = "Rank 3", cost = 50 },
+    { spellID = 205, name = "Frostbolt", subName = "Rank 2", cost = 35, lowRank = true },
+    { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25, lowRank = true },
+}
+
+test("a saved Frostbolt name selects Highest Rank", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Frostbolt" }, frostboltThroughRank2, "Mage")
+    local highest = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+    assert(highest.label == "Frostbolt (Highest Rank)" and highest.id == "Frostbolt")
+    assert(w.option.settings.watchedSpell:GetValue() == highest.id)
+    w:manaError(affordable, 205)
+end)
+
+test("out of mana tracks the mage's Frostbolt choice when a higher rank is learned", function()
+    local w = manaWorld(nil, frostboltThroughRank2, "Mage")
+    w:set("announceOutOfMana", true)
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+    assert(choice.id == "Frostbolt" and choice.label == "Frostbolt (Highest Rank)")
+    w:set("watchedSpell", choice.id)
+    w:manaError(affordable, 205)
+    client.setSpellBook(w, frostboltThroughRank3)
+    w:event("SPELLS_CHANGED")
+    w:manaError(insufficientMana, 837)
+    expect(w.chat, "PARTY " .. outOfMana)
+    assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
+end)
+
+test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", function()
+    local w = manaWorld({ announceOutOfMana = true }, frostboltThroughRank2, "Mage")
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[4]
+    assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
+    w:set("watchedSpell", choice.id)
+    assert(w.api.HoldThePullDB.watchedSpell == "205")
+    w:manaError(affordable, 205)
+    client.setSpellBook(w, frostboltThroughRank3)
+    w:event("SPELLS_CHANGED")
+    w:manaError(affordable, 205)
+    w:event("PLAYER_LOGOUT")
+    w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true)
+    assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullDB.watchedSpell == "205")
+    w:manaError(affordable, 205)
+end)
+
+test("out of mana stays quiet outside combat until the next drink", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, frostboltThroughRank3, "Mage")
+    local line = "PARTY " .. outOfMana
+    w:manaError(insufficientMana, 205)
+    expect(w.chat, line)
+    w:advance(60)
+    w:manaError(insufficientMana)
+    expect(w.chat, line)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    w:manaError(insufficientMana, 205)
+    expect(w.chat, line, "PARTY " .. hold, "PARTY " .. done, line)
+end)
+
+test("out of mana stays silent when only a lower rank of the selected spell is learned", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, {
+        { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
+    }, "Mage")
+    local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
+    assert(choice.id == "205" and choice.label == "Previous spell unavailable")
+    assert(w:manaError(insufficientMana) == nil)
+    expect(w.chat)
+end)
+
+test("choosing Any Spell replaces an unavailable spell", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "2061" })
+    assert(w:manaError(insufficientMana) == nil)
+    expect(w.chat)
+    w:set("watchedSpell", "")
+    assert(w.api.HoldThePullDB.watchedSpell == "")
+    w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana retries empty login costs after two seconds without a spell change", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, {
+        { spellID = 2050, name = "Lesser Heal" },
+    })
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
+    assert(choices()[2].label == "Previous spell unavailable")
+    client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+    w:advance(1.5)
+    assert(choices()[2].label == "Previous spell unavailable")
+    expect(w.chat)
+    w:advance(0.5)
+    assert(choices()[2].id == "Lesser Heal")
+    w:manaError(insufficientMana, 2050)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana defers a spellbook change until combat ends", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Renew" })
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
+    setCombat(w, true)
+    client.setSpellBook(w, {
+        { spellID = 2050, name = "Lesser Heal", cost = 30 },
+        { spellID = 139, name = "Renew", cost = 30 },
+    })
+    w:event("SPELLS_CHANGED")
+    assert(choices()[2].label == "Previous spell unavailable")
+    expect(w.chat)
+    setCombat(w, false)
+    assert(choices()[3].id == "Renew")
+    w:manaError(insufficientMana, 139)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana watches the highest rank of a saved spell on each healing class", function()
+    for _, case in ipairs({
+        { "Priest", "Heal", 2054, 6063 }, { "Druid", "Healing Touch", 5185, 9889 },
+        { "Paladin", "Holy Light", 635, 1042 }, { "Shaman", "Healing Wave", 331, 25357 },
+    }) do
+        local class, name, lower, higher = unpack(case)
+        local w = manaWorld({ announceOutOfMana = true, watchedSpell = name }, {
+            { spellID = higher, name = name, cost = 100 },
+            { spellID = lower, name = name, cost = 25, lowRank = true },
+        }, class)
+        assert(w.option.settings.watchedSpell:GetValue() == name, class)
+        w:manaError(insufficientMana, higher)
+        expect(w.chat, "PARTY " .. outOfMana)
     end
-    w.insufficient = false
-    w:buffs(w:drink())
+end)
+
+test("out of mana follows only the exact spell name when several heals are known", function()
+    local w = manaWorld({ announceOutOfMana = true }, {
+        { spellID = 2050, name = "Lesser Heal", cost = 30, lowRank = true },
+        { spellID = 2053, name = "Lesser Heal", cost = 75 },
+        { spellID = 6064, name = "Heal", cost = 305 },
+        { spellID = 10965, name = "Greater Heal", cost = 655 },
+    })
+    w:set("watchedSpell", "Lesser Heal")
+    w:manaError(affordable, 2053)
+    w:set("watchedSpell", "Heal")
+    w:manaError(insufficientMana, 6064)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("Any Spell remembers a mana alert across reloads until reset or a fresh login", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w:manaError(affordable, 2050)
     expect(w.chat)
-    w.insufficient = true
+    w:set("watchedSpell", "")
+    w:event("UI_ERROR_MESSAGE", "OTHER", "Not enough mana")
+    expect(w.chat)
+    assert(w:manaError(affordable) == nil)
+    expect(w.chat, "PARTY " .. outOfMana)
+    w:event("PLAYER_LOGOUT")
+    local saved = client.copySave(w.api.HoldThePullDB)
+    w = manaWorld(client.copySave(saved), {}, nil, true)
+    assert(w.option.settings.announceOutOfMana:GetValue() and w.option.settings.watchedSpell:GetValue() == "")
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    expect(w.warnings)
+    expect(w.markers)
+    settings.findRow(w.option, resetLabel).buttonClick()
+    w:manaError(insufficientMana)
+    expect(w.warnings, "Mira is out of mana.")
+
+    w = manaWorld(saved, {})
+    assert(w:manaError(affordable) == nil)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana stays quiet for a cooldown or a missing spell", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w:manaError(affordable, 2050)
+    w:manaError(unavailable, 2050)
+    expect(w.chat)
+    client.setSpellBook(w, { { spellID = 139, name = "Renew", cost = 30 } })
+    w:event("SPELLS_CHANGED")
+    assert(w:manaError(insufficientMana) == nil)
+    expect(w.chat)
+end)
+
+test("out of mana stays quiet when a druid's form prevents Healing Touch", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Healing Touch" }, {
+        { spellID = 5185, name = "Healing Touch", cost = 25 },
+    }, "Druid")
+    w:manaError(unavailable, 5185)
+    expect(w.chat)
+    w:manaError(insufficientMana, 5185)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("out of mana stays quiet on warriors and rogues without erasing saved choices", function()
+    for _, class in ipairs({ "Warrior", "Rogue" }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = true }, {}, class)
+        assert(w.option.settings.announceOutOfMana:GetValue() == false, class)
+        local db = w.api.HoldThePullDB
+        assert(db.announceOutOfMana == true and db.watchedSpell == "Lesser Heal", class)
+        assert(w:manaError(insufficientMana) == nil)
+        expect(w.chat)
+    end
+end)
+
+test("out of mana respects a saved opt-out until the player turns it on", function()
+    local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = false, ownMana = false, shareMana = false })
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    w:set("announceOutOfMana", true)
+    w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+local function setChatRestriction(w, state)
+    w.api.Enum.AddOnRestrictionType = { Chat = 5 }
+    w.api.C_RestrictedActions = {
+        GetAddOnRestrictionState = function(kind)
+            assert(kind == w.api.Enum.AddOnRestrictionType.Chat)
+            return state
+        end,
+    }
+    if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
+end
+
+local blockedManaNotice = noticePrefix .. "Your Out of mana warning was blocked and didn't go out.|r"
+
+test("out of mana waits for the boss fight to end and posts once if still short", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setCombat(w, true)
+    w.locked = true
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
+    w.locked = false
+    setCombat(w, false)
+    expect(w.chat, "PARTY " .. outOfMana)
+    w:advance(1)
+    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.printed)
+end)
+
+test("pausing during combat cancels queued thanks and a waiting out of mana alert", function()
+    local w = manaWorld({ thankBuffers = true, announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w.playerUnits.party2, w.casting = true, "Lesser Heal"
+    w:advance(1)
+    w:buffs(buffFrom("party2"))
+    setCombat(w, true)
+    w.casting, w.locked = nil, true
+    w:manaError(insufficientMana, 2050)
+    w.api.SlashCmdList.HTP("toggle")
+    assert(w.api.HoldThePullDB.enabled)
+    w.locked = false
+    setCombat(w, false)
+    expect(w.printed, pausedNotice)
+    expect(w.emotes)
+    expect(w.chat)
+    expect(w.markers)
+
+    w.api.SlashCmdList.HTP("toggle")
+    addedBuffs(w, buffFrom("party2"))
+    expect(w.emotes, "THANK party2")
+end)
+
+test("pausing and resuming before chat unlocks drops a queued out of mana alert", function()
+    local w = manaWorld({ announceOutOfMana = true })
+    setCombat(w, true)
+    w.locked = true
+    w:manaError(insufficientMana)
+    expect(w.warnings, "Mira is out of mana.")
+    w.api.SlashCmdList.HTP("toggle")
+    setCombat(w, false)
+    assert(not w.api.HoldThePullDB.enabled)
+    w.api.SlashCmdList.HTP("toggle")
+    assert(w.api.HoldThePullDB.enabled)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat)
+    expect(w.markers)
+end)
+
+test("Any Spell rechecks the rank closest to 30% when chat opens without another cast", function()
+    local book = {
+        { spellID = 2050, name = "Lesser Heal", cost = 40, lowRank = true },
+        { spellID = 2052, name = "Lesser Heal", cost = 58, lowRank = true },
+        { spellID = 2053, name = "Lesser Heal", cost = 70 },
+    }
+    for _, mana in ipairs({ 55, 60 }) do
+        local w = manaWorld({ announceOutOfMana = true }, book)
+        w.mana, w.manaMax = secret, 200
+        setCombat(w, true)
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings, "Mira is out of mana.")
+        expect(w.printed)
+        w.api.C_Spell.IsSpellUsable = function(id)
+            for _, spell in ipairs(book) do
+                if id == spell.spellID then return mana >= spell.cost, mana < spell.cost end
+            end
+        end
+        setChatRestriction(w, 0)
+        expect(w.chat, mana == 55 and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (mana == 55 and 1 or 0))
+        if mana == 55 then assert(w.markers[1]:match("^PARTY M1:%x+$")) end
+        setCombat(w, false)
+        expect(w.chat, mana == 55 and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (mana == 55 and 1 or 0))
+        expect(w.warnings, "Mira is out of mana.")
+        expect(w.printed, mana == 60 and blockedManaNotice or nil)
+    end
+end)
+
+test("blocked mana sharing rechecks the picked spell without repeating chat or the local banner", function()
+    for _, state in ipairs({ insufficientMana, affordable }) do
+        local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+        w.addonRestricted = true
+        w:manaError(insufficientMana)
+        expect(w.markers)
+        w.addonRestricted, w.usability = false, state
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.chat, "PARTY " .. outOfMana)
+        expect(w.warnings, "Mira is out of mana.")
+        assert(#w.markers == (state == insufficientMana and 1 or 0))
+        expect(w.printed)
+    end
+end)
+
+test("out of mana drops a held alert when the player dies before chat opens", function()
+    for _, revived in ipairs({ false, true }) do
+        local w = manaWorld({ announceOutOfMana = true })
+        setCombat(w, true)
+        w.locked = true
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        w.dead = true
+        w:event("PLAYER_DEAD")
+        expect(w.printed, blockedManaNotice)
+        if revived then w.dead = false end
+        w.locked = false
+        setCombat(w, false)
+        expect(w.chat)
+        expect(w.printed, blockedManaNotice)
+        assert(w.blockedCalls == 0)
+    end
+end)
+
+test("out of mana reports a blocked warning privately if the chosen spell is affordable again", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    setCombat(w, true)
+    w.locked = true
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    w.usability = affordable
+    w.locked = false
+    setCombat(w, false)
+    w:advance(1)
+    expect(w.chat)
+    expect(w.printed, blockedManaNotice)
+    assert(w.blockedCalls == 0)
+end)
+
+test("out of mana reports a lost chat warning once on a drink, a new fight or group loss", function()
+    for _, reason in ipairs({ "drink", "fight", "leave", "changed audience" }) do
+        local w = manaWorld({ announceOutOfMana = true, shareMana = false, meals = false, shareHold = false })
+        setChatRestriction(w, 1)
+        w:manaError(insufficientMana)
+        expect(w.printed)
+        if reason == "drink" then w:buffs(w:drink())
+        elseif reason == "fight" then setCombat(w, true)
+        elseif reason == "leave" then w.group = nil w:event("GROUP_LEFT", 1)
+        else w.roster.party1 = { "Kai" } end
+        expect(w.printed, reason ~= "changed audience" and blockedManaNotice or nil)
+        setChatRestriction(w, 0)
+        expect(w.printed, blockedManaNotice)
+        expect(w.chat)
+    end
+end)
+
+test("a blocked mana alert with an unreadable roster gives one private notice", function()
+    local w = manaWorld({ ownMana = false, watchedSpell = "Lesser Heal" })
+    w.roster.party1 = { secret }
+    w.locked = true
+    w:manaError(insufficientMana)
+    w:manaError(insufficientMana)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.printed, blockedManaNotice)
+    expect(w.markers)
+end)
+
+test("out of mana drops a disabled, muted, reset or changed spell warning silently", function()
+    for _, key in ipairs({ "enabled", "shareMana", "reset", "watchedSpell" }) do
+        local w = manaWorld()
+        w.locked = true
+        w:manaError(insufficientMana)
+        if key == "reset" then settings.findRow(w.option, resetLabel).buttonClick()
+        elseif key == "watchedSpell" then w:set(key, "Lesser Heal")
+        else w:set(key, false) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.printed)
+        expect(w.markers)
+    end
+end)
+
+test("out of mana reports a lost warning only on UI reload and never resends it", function()
+    for _, path in ipairs({ "reload", "login", "chat sent" }) do
+        local w = manaWorld({ announceOutOfMana = true })
+        w.locked, w.addonRestricted = path ~= "chat sent", true
+        w:manaError(insufficientMana)
+        w:event("PLAYER_LOGOUT")
+        expect(w.printed)
+        expect(w.chat, path == "chat sent" and "PARTY " .. outOfMana or nil)
+        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, path ~= "login")
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(w.printed, path == "reload" and blockedManaNotice or nil)
+        expect(w.chat)
+        expect(w.markers)
+        expect(reload(w).printed)
+    end
+end)
+
+test("out of mana uses the custom line when Breaks is enabled in a party or raid", function()
+    for _, channel in ipairs({ "PARTY", "RAID" }) do
+        local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal",
+            ownMana = false, shareMana = false })
+        w.group = channel
+        w:set("outOfManaMessage", "Need mana.")
+        w:set("breaksEnabled", false)
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        w:set("breaksEnabled", true)
+        w:manaError(insufficientMana)
+        expect(w.chat, channel .. " Need mana.")
+    end
+end)
+
+test("out of mana stays quiet when solo", function()
+    local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w.group = nil
+    w:manaError(insufficientMana)
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
+end)
+
+test("an unavailable mana check spell does not block drink announcements", function()
+    local w = new({ watchedSpell = "Flash Heal", announceOutOfMana = true })
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. hold)
 end)
 
-local zoneCases = { { "party", "dungeons", "PARTY" }, { "raid", "raids", "RAID" },
-    { "none", "openWorld", "PARTY" } }
+local zoneCases = {
+    { "party", "dungeons", "PARTY", "bannerDungeons" },
+    { "raid", "raids", "RAID", "bannerRaids" },
+    { "none", "openWorld", "PARTY", "bannerOpenWorld" },
+}
+
+test("mana follows Breaks locations", function()
+    for _, row in ipairs(zoneCases) do
+        local zone, toggle, channel = unpack(row)
+        local w = manaWorld({ announceOutOfMana = true, ownMana = false, shareMana = false })
+        w.zone, w.group = zone, channel
+        w:set(toggle, false)
+        w:manaError(affordable)
+        expect(w.chat)
+        w:set(toggle, true)
+        w:manaError(affordable)
+        expect(w.chat, channel .. " " .. outOfMana)
+    end
+end)
 
 test("the zone toggles control Hold and PvP is always quiet", function()
     for _, row in ipairs(zoneCases) do
-        local zone, toggle, channel = unpack(row)
-        local w = new({ [toggle] = false }, function(world) world.zone, world.group = zone, channel end)
+        local zone, toggle, channel, bannerToggle = unpack(row)
+        local w = new({ [toggle] = false, [bannerToggle] = false }, function(world)
+            world.zone, world.group = zone, channel
+        end)
         w:buffs(w:drink())
         expect(w.chat)
         expect(w.markers)
@@ -1559,16 +1979,16 @@ test("the zone toggles control Hold and PvP is always quiet", function()
     end
     local w = new(nil, function(clientWorld) clientWorld.zone = "pvp" end)
     w:buffs(w:drink())
-    w:receive("D3:a1:5", "Lin")
+    w:receive("D3:a1", "Lin")
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings)
 end)
 
 for _, row in ipairs(zoneCases) do
-    local zone, toggle, channel = unpack(row)
+    local zone, toggle, channel, bannerToggle = unpack(row)
     test("zone " .. toggle .. " gates outgoing chat Hold and Done", function()
-        local w = new({ sendBanner = false, chatTime = false }, function(world)
+        local w = new({ [bannerToggle] = false }, function(world)
             world.zone, world.group = zone, channel
         end)
         w:buffs(w:drink())
@@ -1580,50 +2000,65 @@ for _, row in ipairs(zoneCases) do
         expect(w.chat, channel .. " " .. hold)
         w:set(toggle, true)
         w:nextFrame()
-        expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
+        local first = channel .. " " .. hold
+        expect(w.chat, first)
+        w:buffs(w:drink(12))
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, first, first, channel .. " " .. done)
         expect(w.markers)
+        expect(w.warnings)
         expect(w.printed)
     end)
 
-    test("zone " .. toggle .. " gates outgoing banners and keeps the matched Done", function()
+    test("zone " .. bannerToggle .. " drops a muted Done and pairs the next meal", function()
         local function location(world) world.zone, world.group = zone, channel end
-        local sender = new({ partyChat = false, raidChat = false, bannerCountdown = false }, location)
+        local sender = new({ [toggle] = false, [bannerToggle] = true }, location)
         local peer = new(nil, location)
-        sender:set(toggle, false)
+        sender:set(bannerToggle, false)
         sender:buffs(sender:drink(11))
         sender:buffs()
         expect(sender.markers)
+        expect(sender.warnings)
 
-        sender:set(toggle, true)
+        sender:set(bannerToggle, true)
         sender:buffs(sender:drink(12))
         local id = assert(sender.markers[1] and sender.markers[1]:match("^" .. channel .. " D3:(%x+):0$"))
         local start = "D3:" .. id .. ":0"
         local warning = "Hold the pull, Lin is eating/drinking."
+        expect(sender.warnings, ownBanner)
         peer:receive(start, "Lin")
         expect(peer.warnings, warning)
         expect(peer.sounds, 8959)
 
         sender:nextFrame()
-        sender:set(toggle, false)
+        sender:set(bannerToggle, false)
         sender:buffs()
         sender:advance(10)
         expect(sender.markers, channel .. " " .. start)
 
-        sender:set(toggle, true)
+        sender:set(bannerToggle, true)
         sender:nextFrame()
-        local finish = "F1:" .. id
-        expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
+        expect(sender.markers, channel .. " " .. start)
+        sender:buffs(sender:drink(13))
+        local nextID = assert(sender.markers[2]:match("^" .. channel .. " D3:(%x+):0$"))
+        local nextStart, finish = "D3:" .. nextID .. ":0", "F1:" .. nextID
+        peer:advance(11)
+        peer:receive(nextStart, "Lin")
+        sender:nextFrame()
+        sender:buffs()
+        expect(sender.markers, channel .. " " .. start, channel .. " " .. nextStart, channel .. " " .. finish)
         peer:receive(finish, "Lin")
         peer:receive(finish, "Lin")
-        expect(peer.warnings, warning, done)
-        expect(peer.sounds, 8959)
+        expect(peer.warnings, warning, warning, linDone)
+        expect(peer.sounds, 8959, 8959)
         expect(sender.chat)
         expect(sender.printed)
     end)
 end
 
 test("turning new alerts off by slash command still lets an announced break finish", function()
-    local w = new({ chatTime = false, sendBanner = false })
+    local w = new({ shareHold = false, shareDone = false })
     w:buffs(w:drink(81))
     w:nextFrame()
     w.api.SlashCmdList.HTP("toggle")
@@ -1636,11 +2071,11 @@ test("turning new alerts off by slash command still lets an announced break fini
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
 end)
 
-test("a queued native Done waits through a disabled destination and reload", function()
-    local function officer(w)
-        w.zone, w.group, w.leader = "raid", "RAID", true
+test("a blocked raid Done stays dropped across a location change and reload", function()
+    local function raid(w)
+        w.zone, w.group = "raid", "RAID"
     end
-    local w = new({ openWorld = false, raidChat = false, raidWarning = true, sendBanner = false }, officer)
+    local w = new({ openWorld = false, bannersEnabled = false }, raid)
     w:set("raids", false)
     w:buffs(w:drink(11))
     w:buffs()
@@ -1650,7 +2085,7 @@ test("a queued native Done waits through a disabled destination and reload", fun
     w:nextFrame()
     w.locked = true
     w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     w:event("PLAYER_LEAVING_WORLD")
     w:event("LOADING_SCREEN_ENABLED")
     w.zone = "none"
@@ -1658,11 +2093,11 @@ test("a queued native Done waits through a disabled destination and reload", fun
     w:event("LOADING_SCREEN_DISABLED")
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(world)
-        officer(world)
+        raid(world)
         world.zone, world.reloading, world.serverNow = "none", true, w.serverNow
     end)
     expect(w.chat)
@@ -1670,13 +2105,13 @@ test("a queued native Done waits through a disabled destination and reload", fun
     w.zone = "raid"
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(8)
-    expect(w.chat, "RAID_WARNING " .. done)
+    expect(w.chat)
     expect(w.markers)
     expect(w.sounds)
 end)
 
-test("a suspended Done waits for an enabled zone and the party that heard Hold", function()
-    local w = new({ dungeons = false, partyChat = false, bannerCountdown = false })
+test("a blocked Done stays dropped on return to the same zone and party", function()
+    local w = new({ breaksEnabled = false, bannerDungeons = false })
     w:event("GROUP_JOINED", 1, "original")
     w:buffs(w:drink(11))
     local id = assert(w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$"))
@@ -1706,15 +2141,15 @@ test("a suspended Done waits for an enabled zone and the party that heard Hold",
     expect(w.markers, start)
     w:event("GROUP_LEFT", 1, "visiting")
     w:event("GROUP_JOINED", 1, "original")
-    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.markers, start)
     w:advance(10)
-    expect(w.markers, start, "PARTY F1:" .. id)
+    expect(w.markers, start)
     expect(w.chat)
 end)
 
-test("instance group text follows party or raid configuration and sends no addon messages", function()
+test("instance party and raid chat follow the meal setting outside the instance", function()
     for _, raid in ipairs({ false, true }) do
-        local w = new({ partyChat = not raid, raidChat = raid }, function(clientWorld)
+        local w = new(nil, function(clientWorld)
             clientWorld.group, clientWorld.instanceRaid = "INSTANCE_CHAT", raid
         end)
         w:buffs(w:drink())
@@ -1722,11 +2157,11 @@ test("instance group text follows party or raid configuration and sends no addon
         w:buffs()
         expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done)
         expect(w.markers)
-        w = new({ partyChat = raid, raidChat = not raid }, function(clientWorld)
-            clientWorld.group, clientWorld.instanceRaid = "INSTANCE_CHAT", raid
-        end)
-        w:buffs(w:drink())
-        expect(w.chat)
+        w:set("meals", false)
+        w:buffs(w:drink(2))
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done)
         expect(w.markers)
     end
 end)
@@ -1736,26 +2171,52 @@ local function instanceParty(w)
 end
 
 local function instanceBreak(phase, groupID)
-    local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
+    local w = new(nil, instanceParty)
     if groupID then w:event("GROUP_JOINED", 2, groupID) end
     w:buffs(w:drink(1, 30))
     expect(w.chat, "INSTANCE_CHAT " .. hold)
     w:nextFrame()
     if phase == "pending" then
-        w.locked = true
+        w.locked = secret
         w:buffs()
     end
     return w
 end
 
+local function rejoinWithDoneMuted(setting)
+    local w = instanceBreak("active", "A")
+    local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    w.group = nil
+    w:event("GROUP_LEFT", 2, "A")
+    w:set(setting, false)
+    w:buffs()
+    w:set(setting, true)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+    expect(w.warnings, ownBanner)
+    instanceParty(w)
+    w:event("GROUP_JOINED", 2, "A")
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, "INSTANCE_CHAT " .. hold)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
+    expect(w.warnings, ownBanner)
+end
+
+test("rejoining an instance group skips Done banners even when only chat was muted", function()
+    rejoinWithDoneMuted("ready")
+end)
+
+test("rejoining an instance group skips Done chat muted by Breaks or its location", function()
+    rejoinWithDoneMuted("breaksEnabled")
+    rejoinWithDoneMuted("dungeons")
+end)
+
 for _, phase in ipairs({ "active", "pending" }) do
-    for _, roster in ipairs({ "solo", "home", "home after unnamed Hold", "home on health update" }) do
+    for _, roster in ipairs({ "solo", "home", "home after unnamed Hold" }) do
         test(("instance party %s roster before named departure with %s Done"):format(roster, phase), function()
             local w = instanceBreak(phase, roster ~= "home after unnamed Hold" and "A")
             local first = "INSTANCE_CHAT " .. hold
             w.group = roster ~= "solo" and "PARTY" or nil
-            if roster == "home on health update" then w:event("UNIT_HEALTH", "player")
-            else w:event("GROUP_ROSTER_UPDATE") end
+            w:event("GROUP_ROSTER_UPDATE")
             w:buffs()
             instanceParty(w)
             w.locked = false
@@ -1793,8 +2254,8 @@ for _, phase in ipairs({ "active", "pending" }) do
                 instanceParty(w)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(4)
-                if path ~= "live" then expect(w.chat, "INSTANCE_CHAT " .. done)
-                else expect(w.chat, "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done) end
+                if path ~= "live" then expect(w.chat)
+                else expect(w.chat, "INSTANCE_CHAT " .. hold) end
             end)
     end
 
@@ -1810,7 +2271,6 @@ for _, phase in ipairs({ "active", "pending" }) do
         w:event("GROUP_ROSTER_UPDATE")
         expect(w.chat, first)
 
-        w:power(25)
         w:buffs(w:drink(2, 30))
         w:event("GROUP_LEFT", 2, "A")
         expect(w.chat, first, first)
@@ -1821,7 +2281,7 @@ for _, phase in ipairs({ "active", "pending" }) do
 
     for _, party in ipairs({ "A", "B" }) do
         test("instance party " .. party .. " at reload with " .. phase .. " Done", function()
-            local w = new({ chatTime = false, bannerCountdown = false }, instanceParty, function(world, loaded)
+            local w = new(nil, instanceParty, function(world, loaded)
                 world:event("GROUP_FORMED", 2, "A")
                 loaded()
                 world:event("PLAYER_ENTERING_WORLD", true, false)
@@ -1829,7 +2289,7 @@ for _, phase in ipairs({ "active", "pending" }) do
             w:buffs(w:drink(1, 30))
             expect(w.chat, "INSTANCE_CHAT " .. hold)
             if phase == "pending" then
-                w.locked = true
+                w.locked = secret
                 w:nextFrame()
                 w:buffs()
             end
@@ -1853,8 +2313,8 @@ for _, phase in ipairs({ "active", "pending" }) do
     end
 end
 
-test("instance party departure survives reload until its original party returns in an enabled zone", function()
-    local w = new({ chatTime = false, bannerCountdown = false }, instanceParty)
+test("returning to the instance party in an excluded zone cannot revive Done", function()
+    local w = new(nil, instanceParty)
     w:event("GROUP_JOINED", 2, "A")
     w:buffs(w:drink())
     expect(w.chat, "INSTANCE_CHAT " .. hold)
@@ -1863,6 +2323,7 @@ test("instance party departure survives reload until its original party returns 
     w:event("GROUP_LEFT", 2, "A")
     w:buffs()
     w:set("dungeons", false)
+    w:set("bannerDungeons", false)
     w:event("PLAYER_LOGOUT")
 
     w = new(w.api.HoldThePullDB, function(world)
@@ -1878,21 +2339,21 @@ test("instance party departure survives reload until its original party returns 
     expect(w.chat)
     w:set("dungeons", true)
     w:advance(4)
-    expect(w.chat, "INSTANCE_CHAT " .. done)
+    expect(w.chat)
 end)
 
 for _, path in ipairs({ "live", "after reload" }) do
-    test("1231788 original instance Done after a home break " .. path, function()
+    test("1231788 no stale instance Done after a home break " .. path, function()
         local random = generator()
         local instance = "Instance-" .. random(10000)
         local auraID = random(65535)
-        local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, instanceParty)
+        local w = new({ shareHold = false, shareDone = false }, instanceParty)
         local lines = { "INSTANCE_CHAT " .. hold }
         w:event("GROUP_JOINED", 2, instance)
         w:buffs(w:drink(auraID, 30))
         expect(w.chat, unpack(lines))
         w:nextFrame()
-        w.locked = true
+        w.locked = secret
         w:buffs()
         w.group = nil
         w:event("GROUP_LEFT", 2, instance)
@@ -1928,7 +2389,6 @@ for _, path in ipairs({ "live", "after reload" }) do
         w:event("GROUP_LEFT", 2, "Instance-X")
         instanceParty(w)
         w:event("GROUP_JOINED", 2, instance)
-        lines[#lines + 1] = "INSTANCE_CHAT " .. done
         expect(w.chat, unpack(lines))
         w:event("GROUP_ROSTER_UPDATE")
         w:advance(30)
@@ -1939,7 +2399,7 @@ end
 
 for _, departed in ipairs({ false, true }) do
     test("legacy instance party reload with observed departure " .. tostring(departed), function()
-        local w = new({ resumeBreak = { finished = true, route = "INSTANCE_CHAT" } }, instanceParty,
+        local w = client.fromSave({ resumeBreak = { finished = true, route = "INSTANCE_CHAT" } }, instanceParty,
             function(world, loaded)
                 loaded()
                 if departed then
@@ -1957,71 +2417,61 @@ end
 
 for _, home in ipairs({ "PARTY", "RAID" }) do
     for _, startup in ipairs({ "live", "late roster", "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
-        for _, first in ipairs({ "UNIT_AURA", "UNIT_POWER_UPDATE" }) do
-            test(("a3b6bb5 preserve home Done (%s, %s, %s)"):format(home, startup, first), function()
-                local random = generator()
-                local id, groupID = random(65535), "Home-" .. random(10000)
-                local db = { chatTime = false, bannerCountdown = false, sendBanner = false }
-                local w = new(db, function(world) world.group = home end)
-                w:event("GROUP_JOINED", 1, groupID)
-                w:buffs(w:drink(id, 30))
-                local expected = { home .. " " .. hold }
-                expect(w.chat, unpack(expected))
-                w:nextFrame()
+        test(("a3b6bb5 drop departed home Done (%s, %s)"):format(home, startup), function()
+            local random = generator()
+            local id, groupID = random(65535), "Home-" .. random(10000)
+            local db = { shareHold = false, shareDone = false }
+            local w = new(db, function(world) world.group = home end)
+            w:event("GROUP_JOINED", 1, groupID)
+            w:buffs(w:drink(id, 30))
+            local expected = { home .. " " .. hold }
+            expect(w.chat, unpack(expected))
+            w:nextFrame()
 
-                if startup == "late roster" then
-                    w.locked = true
-                    w:buffs()
-                    expect(w.chat, unpack(expected))
-                end
-                w.group, w.zone, w.locked = "INSTANCE_CHAT", "party", false
-                if startup ~= "late roster" then
-                    w:event("GROUP_ROSTER_UPDATE")
-                    expect(w.chat, unpack(expected))
-                    w:buffs()
-                    expect(w.chat, unpack(expected))
-                end
-                if startup ~= "live" and startup ~= "late roster" then
-                    w:event("PLAYER_LOGOUT")
-                    w = new(w.api.HoldThePullDB, function(world)
-                        world.group, world.zone, world.reloading = "INSTANCE_CHAT", "party", true
-                    end, function(world, loaded)
-                        for step in startup:gmatch(".") do
-                            if step == "L" then loaded()
-                            elseif step == "W" then world:event("PLAYER_ENTERING_WORLD", false, true)
-                            else world:event("GROUP_ROSTER_UPDATE") end
-                        end
-                    end)
-                    expected = {}
-                    expect(w.chat)
-                end
-
-                w.mana = 60 + random(40)
-                if first == "UNIT_AURA" then
-                    w:buffs(w:drink(id + 1, 30))
-                    w:power(random(59))
-                else
-                    w:power(random(59))
-                    w:buffs(w:drink(id + 1, 30))
-                end
-                expected[#expected + 1] = "INSTANCE_CHAT " .. hold
-                expect(w.chat, unpack(expected))
-                w:nextFrame()
-                if startup == "late roster" then w:event("GROUP_ROSTER_UPDATE") end
+            if startup == "late roster" then
+                w.locked = secret
                 w:buffs()
-                expected[#expected + 1] = "INSTANCE_CHAT " .. done
                 expect(w.chat, unpack(expected))
-
-                w.group, w.zone = home, "none"
-                w:event("GROUP_JOINED", 1, groupID)
+            end
+            w.group, w.zone, w.locked = "INSTANCE_CHAT", "party", false
+            if startup ~= "late roster" then
                 w:event("GROUP_ROSTER_UPDATE")
-                w:advance(4)
-                expected[#expected + 1] = home .. " " .. done
                 expect(w.chat, unpack(expected))
-                expect(w.markers)
-                assert(w.blockedCalls == 0)
-            end)
-        end
+                w:buffs()
+                expect(w.chat, unpack(expected))
+            end
+            if startup ~= "live" and startup ~= "late roster" then
+                w:event("PLAYER_LOGOUT")
+                w = new(w.api.HoldThePullDB, function(world)
+                    world.group, world.zone, world.reloading = "INSTANCE_CHAT", "party", true
+                end, function(world, loaded)
+                    for step in startup:gmatch(".") do
+                        if step == "L" then loaded()
+                        elseif step == "W" then world:event("PLAYER_ENTERING_WORLD", false, true)
+                        else world:event("GROUP_ROSTER_UPDATE") end
+                    end
+                end)
+                expected = {}
+                expect(w.chat)
+            end
+
+            w:buffs(w:drink(id + 1, 30))
+            expected[#expected + 1] = "INSTANCE_CHAT " .. hold
+            expect(w.chat, unpack(expected))
+            w:nextFrame()
+            if startup == "late roster" then w:event("GROUP_ROSTER_UPDATE") end
+            w:buffs()
+            expected[#expected + 1] = "INSTANCE_CHAT " .. done
+            expect(w.chat, unpack(expected))
+
+            w.group, w.zone = home, "none"
+            w:event("GROUP_JOINED", 1, groupID)
+            w:event("GROUP_ROSTER_UPDATE")
+            w:advance(4)
+            expect(w.chat, unpack(expected))
+            expect(w.markers)
+            assert(w.blockedCalls == 0)
+        end)
     end
 end
 
@@ -2031,11 +2481,11 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
         { suffix = " after unlock in overlap", overlap = true, locked = true },
         { suffix = " after unlock outside overlap", locked = true },
     }) do
-        test(home .. " return waits for the instance drink to finish" .. returnPath.suffix, function()
-            local w = new({ chatTime = false, bannerCountdown = false, sendBanner = false }, function(world)
+        test(home .. " return skips the previous Done" .. returnPath.suffix, function()
+            local w = new({ shareHold = false, shareDone = false }, function(world)
                 world.group = home
             end)
-            local homeHold, homeDone = home .. " " .. hold, home .. " " .. done
+            local homeHold = home .. " " .. hold
             local instanceHold, instanceDone = "INSTANCE_CHAT " .. hold, "INSTANCE_CHAT " .. done
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink(1, 30))
@@ -2065,17 +2515,17 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             end
             expect(w.chat, homeHold, instanceHold)
             w:buffs()
-            expect(w.chat, homeHold, instanceHold, homeDone)
+            expect(w.chat, homeHold, instanceHold)
             w:advance(30)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone)
+            expect(w.chat, homeHold, instanceHold)
 
             w.group, w.zone = "INSTANCE_CHAT", "party"
             if not returnPath.overlap then w:event("GROUP_JOINED", 2, "Instance-A") end
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+            expect(w.chat, homeHold, instanceHold, returnPath.overlap and instanceDone or nil)
             w:event("GROUP_ROSTER_UPDATE")
-            expect(w.chat, homeHold, instanceHold, homeDone, instanceDone)
+            expect(w.chat, homeHold, instanceHold, returnPath.overlap and instanceDone or nil)
             assert(w.blockedCalls == 0)
         end)
     end
@@ -2096,13 +2546,33 @@ local function categoryClient(home, instance, db, change, startup)
     end, startup)
 end
 
+test("out of mana waits for remaining home chat when a separate instance banner is lost", function()
+    for _, chat in ipairs({ true, false }) do
+        local w = categoryClient("PARTY", "PARTY", { announceOutOfMana = chat }, function(world)
+            world.zone, world.insufficient = "party", true
+            client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+        end)
+        w:event("GROUP_JOINED", 1, "Home")
+        w:event("GROUP_JOINED", 2, "Instance")
+        setChatRestriction(w, 2)
+        w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+        w.groups[2] = nil
+        w:event("GROUP_LEFT", 2, "Instance")
+        expect(w.printed, not chat and blockedManaNotice or nil)
+        setChatRestriction(w, 0)
+        expect(w.printed, not chat and blockedManaNotice or nil)
+        expect(w.chat, chat and "PARTY " .. outOfMana or nil)
+        expect(w.markers)
+    end
+end)
+
 test("instance banner finishes after a reload with the same instance audience", function()
     for _, home in ipairs({ false, "PARTY" }) do
         for _, interrupted in ipairs({ false, true }) do
             for _, audience in ipairs({ "same roster", "changed roster", "different group", "unreadable at Hold",
                 "departed during reload", "departed before reload", "no join", "no join then left",
                 "no join then replaced", "no join changed roster" }) do
-                local w = categoryClient(home or nil, "PARTY", { partyChat = home ~= false }, function(world)
+                local w = categoryClient(home or nil, "PARTY", { breaksEnabled = home ~= false }, function(world)
                     world.zone = "party"
                     if audience == "unreadable at Hold" then world.roster.party1 = { secret } end
                 end)
@@ -2139,8 +2609,8 @@ test("instance banner finishes after a reload with the same instance audience", 
                 w:nextFrame()
                 if not interrupted then w:event("PLAYER_STARTED_MOVING") end
                 w:advance(2)
-                if audience == "same roster" or audience == "no join" then
-                    expect(w.markers, "INSTANCE_CHAT " .. (interrupted and "I1:" or "F1:") .. id)
+                if not interrupted and (audience == "same roster" or audience == "no join") then
+                    expect(w.markers, "INSTANCE_CHAT F1:" .. id)
                 else
                     expect(w.markers)
                 end
@@ -2187,7 +2657,7 @@ test("inside an instance, public Hold and Done stay at home and the banners go t
     w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id)
-    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+    expect(w.warnings, ownBanner, miraDone)
 end)
 
 for _, first in ipairs({ "drink", "food" }) do
@@ -2205,16 +2675,19 @@ for _, first in ipairs({ "drink", "food" }) do
             w:nextFrame()
             w.addonRestricted = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.markers, start)
+            local id = assert(w.markers[2]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+            local nextStart = "INSTANCE_CHAT D3:" .. id .. ":0"
+            assert(start ~= nextStart)
+            expect(w.markers, start, nextStart)
             w:buffs()
             w:advance(2)
             expect(w.chat, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. hold, "PARTY " .. done)
-            expect(w.markers, start)
+            expect(w.markers, start, nextStart, "INSTANCE_CHAT F1:" .. id)
         end)
     end
 end
 
-test("a restricted instance banner finish stays pending after home Done", function()
+test("a blocked instance Done banner expires without affecting home chat", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
         "reload during next break", "roster becomes readable" }) do
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
@@ -2269,16 +2742,13 @@ test("a restricted instance banner finish stays pending after home Done", functi
         end
         w:advance(2)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        if not nextBreak and path ~= "different instance" and path ~= "lockdown result" then
-            markers[#markers + 1] = "INSTANCE_CHAT F1:" .. id
-        end
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
         assert(w.blockedCalls == 0)
     end
 end)
 
-test("a blocked interruption clears its instance banner without posting late home chat", function()
+test("a locked interruption skips both home chat and the instance banner", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 1, "Home")
@@ -2286,9 +2756,11 @@ test("a blocked interruption clears its instance banner without posting late hom
     w:buffs(w:drink())
     local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
     w:nextFrame()
-    setCombat(w, true)
     w.locked = true
+    setCombat(w, true)
     w:buffs()
+    expect(w.chat, "PARTY " .. hold)
+    assert(w.blockedCalls == 0)
     w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
@@ -2297,16 +2769,16 @@ test("a blocked interruption clears its instance banner without posting late hom
     w.addonRestricted = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. hold)
-    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT I1:" .. id)
+    expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
 end)
 
 test("a banner-only instance break never announces an interruption to the home party", function()
-    local w = categoryClient("PARTY", "PARTY", { partyChat = false }, function(world) world.zone = "party" end)
+    local w = categoryClient("PARTY", "PARTY", { meals = false }, function(world) world.zone = "party" end)
     w:buffs(w:drink())
     local start = assert(w.markers[1])
     local id = assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
     w:nextFrame()
-    w:set("partyChat", true)
+    w:set("meals", true)
     setCombat(w, true)
     w:buffs()
     setCombat(w, false)
@@ -2317,16 +2789,15 @@ end)
 test("while outside an instance, a home group gets both messages even with instance membership", function()
     local w = categoryClient("RAID", "PARTY")
     w:buffs(w:drink())
-    local marker = assert(w.markers[1])
-    assert(marker:match("^RAID D3:%x+:0$"))
+    local id = assert(w.markers[1]:match("^RAID D3:(%x+):0$"))
     w:nextFrame()
     w:event("PLAYER_STARTED_MOVING")
     expect(w.chat, "RAID " .. hold, "RAID " .. done)
-    expect(w.markers, marker)
+    expect(w.markers, "RAID D3:" .. id .. ":0", "RAID F1:" .. id)
 end)
 
 test("an instance-only group can use banners with public chat disabled", function()
-    local w = categoryClient(nil, "PARTY", { partyChat = false })
+    local w = categoryClient(nil, "PARTY", { breaksEnabled = false })
     w.zone = "party"
     w:buffs(w:drink())
     local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
@@ -2387,19 +2858,19 @@ test("overlapping groups recognize only the roster for the incoming banner chann
         w.zone = "party"
         w.homeNames = { "Nox" }
         w.api.GetNumGroupMembers = function() return 2 end
-        w:receive("D3:a1:0", "Lin", channel)
-        w:receive("D3:a1:0", "Nox", "INSTANCE_CHAT")
-        w:receive("D3:a1:0", "Mira", "INSTANCE_CHAT")
+        w:receive("D3:a1", "Lin", channel)
+        w:receive("D3:a1", "Nox", "INSTANCE_CHAT")
+        w:receive("D3:a1", "Mira", "INSTANCE_CHAT")
         expect(w.warnings)
-        w:receive("D3:a1:0", "Nox", channel)
-        w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
-        w:receive("D3:a1:0", "LIN", "INSTANCE_CHAT")
+        w:receive("D3:a1", "Nox", channel)
+        w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
+        w:receive("D3:a1", "LIN", "INSTANCE_CHAT")
         w:receive("F1:a1", "Lin", channel)
         w:receive("F1:a1", "Nox", "INSTANCE_CHAT")
         expect(w.warnings, "Hold the pull, Nox is eating/drinking.", "Hold the pull, Lin is eating/drinking.")
         w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
         expect(w.warnings,
-            "Hold the pull, Nox is eating/drinking.", "Hold the pull, Lin is eating/drinking.", done)
+            "Hold the pull, Nox is eating/drinking.", "Hold the pull, Lin is eating/drinking.", linDone)
     end
 end)
 
@@ -2407,13 +2878,13 @@ test("an unavailable group roster never authorizes a banner from the other group
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
     w.instanceTokens = {}
-    w:receive("D3:a1:0", "Lin", "PARTY")
-    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a1", "Lin", "PARTY")
+    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     expect(w.warnings)
     w.homeNames = { secret }
-    w:receive("D3:a1:0", "Lin", "PARTY")
+    w:receive("D3:a1", "Lin", "PARTY")
     w.api.C_PartyInfo = nil
-    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     expect(w.warnings)
 end)
 
@@ -2421,41 +2892,191 @@ test("a replaced instance group ignores a previous group's finish and replay", f
     local w = categoryClient(nil, "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 2, "Instance-A")
-    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     w:event("GROUP_JOINED", 2, "Instance-B")
     w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
-    w:receive("D3:a1:0", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     w:advance(11)
-    w:receive("D3:a2:0", "Lin", "INSTANCE_CHAT")
+    w:receive("D3:a2", "Lin", "INSTANCE_CHAT")
     w:receive("F1:a2", "Lin", "INSTANCE_CHAT")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.", done)
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.", linDone)
 end)
 
-test("the lead-or-assist setting falls back to ordinary raid chat for members", function()
+local function expectRaidBanner(w)
+    assert(#w.markers == 1)
+    return assert(w.markers[1]:match("^RAID D3:(%x+):0$"))
+end
+
+test("the Chat restriction delays an active Hold but drops Done", function()
+    local w = new(nil, function(world) world.group = "RAID" end)
+    setChatRestriction(w, 2)
+    w:buffs(w:drink())
+    expect(w.chat)
+    expect(w.markers)
+    setChatRestriction(w, 0)
+    w:nextFrame()
+    expect(w.chat, "RAID " .. hold)
+    local id = expectRaidBanner(w)
+    setChatRestriction(w, 2)
+    w:buffs()
+    expect(w.chat, "RAID " .. hold)
+    setChatRestriction(w, 0)
+    expect(w.chat, "RAID " .. hold)
+    expect(w.markers, "RAID D3:" .. id .. ":0")
+end)
+
+test("raid leaders, assistants and members send ordinary RAID chat and banners", function()
     for _, rank in ipairs({ "leader", "assist", "member" }) do
-        local w = new({ raidWarning = true }, function(clientWorld)
-            clientWorld.group, clientWorld[rank] = "RAID", true
+        local w = new(nil, function(world)
+            world.group, world.leader, world.assist = "RAID", rank == "leader", rank == "assist"
         end)
         w:buffs(w:drink())
+        expect(w.chat, "RAID " .. hold)
+        local id = expectRaidBanner(w)
         w:nextFrame()
         w:buffs()
-        local route = rank == "member" and "RAID" or "RAID_WARNING"
-        expect(w.chat, route .. " " .. hold, "RAID " .. done)
-        assert(#w.markers == (rank == "member" and 1 or 0))
+        expect(w.chat, "RAID " .. hold, "RAID " .. done)
+        expect(w.markers, "RAID D3:" .. id .. ":0", "RAID F1:" .. id)
+        assert(w.blockedCalls == 0)
     end
 end)
 
-test("the PARTY sender banner follows Send Banner to Group", function()
+test("a raid leader can send banners with Breaks off in raids", function()
+    local w = new({ raids = false }, function(world)
+        world.group, world.zone, world.leader = "RAID", "raid", true
+    end)
+    w:buffs(w:drink())
+    expect(w.chat)
+    expectRaidBanner(w)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat)
+    assert(w.blockedCalls == 0)
+end)
+
+test("hiding my Hold banner keeps group delivery and incoming banners", function()
+    local sender = new()
+    sender:set("ownHold", false)
+    sender:buffs(sender:drink())
+    local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
+    sender:receive(start, "Mira")
+    expect(sender.warnings)
+    expect(sender.sounds)
+    expect(sender.chat, "PARTY " .. hold)
+
+    local peer = new(nil, function(w)
+        w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    peer:receive(start, "Mira")
+    expect(peer.warnings, "Hold the pull, Mira is eating/drinking.")
+    expect(peer.sounds, 8959)
+
+    sender:receive("D3:a1", "Lin")
+    expect(sender.warnings, "Hold the pull, Lin is eating/drinking.")
+    expect(sender.sounds, 8959)
+end)
+
+test("the Hold sound setting and Reset apply to both personal and group banners", function()
+    local w = reload(new({ holdSound = false }))
+    w:buffs(w:drink())
+    w:receive("D3:a1", "Lin")
+    expect(w.warnings, ownBanner, "Hold the pull, Lin is eating/drinking.")
+    expect(w.sounds)
+    w:nextFrame()
+    w:buffs()
+    settings.findRow(w.option, resetLabel).buttonClick()
+    w = reload(w)
+    w:buffs(w:drink(2))
+    w:receive("D3:a2", "Lin")
+    expect(w.warnings, ownBanner, "Hold the pull, Lin is eating/drinking.")
+    expect(w.sounds, 8959, 8959)
+end)
+
+test("own banners appear once per grouped meal without chat or a group send", function()
+    for _, route in ipairs({ { "PARTY", "none" }, { "RAID", "raid" }, { "INSTANCE_CHAT", "party" } }) do
+        local w = new({ breaksEnabled = false, shareHold = false, shareDone = false }, function(world)
+            world.group, world.zone = unpack(route)
+        end)
+        w:buffs(w:drink())
+        w:nextFrame()
+        w:buffs(w:drink())
+        w:buffs()
+        expect(w.warnings, ownBanner, miraDone)
+        expect(w.sounds, 8959)
+        w:buffs(w:food())
+        w:nextFrame()
+        w:buffs()
+        expect(w.warnings, ownBanner, miraDone, ownBanner, miraDone)
+        expect(w.sounds, 8959, 8959)
+        expect(w.chat)
+        expect(w.markers)
+    end
+    local solo = new(nil, function(w) w.group = nil end)
+    solo:buffs(solo:drink())
+    expect(solo.warnings)
+    expect(solo.sounds)
+end)
+
+test("resuming during a drink does not repeat a local-only banner or its sound", function()
+    local w = new({ breaksEnabled = false, shareHold = false, shareDone = false })
+    w:buffs(w:drink())
+    w.api.SlashCmdList.HTP("toggle")
+    w.api.SlashCmdList.HTP("toggle")
+    w:power(75)
+    expect(w.warnings, ownBanner)
+    expect(w.sounds, 8959)
+    w:nextFrame()
+    w:buffs()
+    w:buffs(w:food())
+    expect(w.warnings, ownBanner, miraDone, ownBanner)
+    expect(w.sounds, 8959, 8959)
+end)
+
+test("others' banners still appear with both own display and sending off", function()
+    local w = new({ ownHold = false, shareHold = false, breaksEnabled = false })
+    w:buffs(w:drink())
+    w:receive("D3:a1", "Lin")
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
+    expect(w.sounds, 8959)
+    expect(w.chat)
+    expect(w.markers)
+end)
+
+test("a banner-only meal cannot create finish chat when Breaks comes back on", function()
+    local w = new({ breaksEnabled = false, ownHold = false, ownDone = false })
+    w:buffs(w:drink())
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    w:nextFrame()
+    w:set("breaksEnabled", true)
+    w:buffs()
+    expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+    expect(w.chat)
+    expect(w.warnings)
+end)
+
+test("disabling Banners leaves Breaks chat independent of incoming and outgoing banners", function()
+    local w = new({ bannersEnabled = false })
+    w:receive("D3:a1", "Lin")
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    expect(w.markers)
+    expect(w.warnings)
+    expect(w.sounds)
+end)
+
+test("the PARTY sender sees one local banner independently of sending to the group", function()
     local warning = "Hold the pull, Mira is eating/drinking."
-    local sender = new({ partyChat = false, showBanners = false })
+    local sender = new({ breaksEnabled = false, groupHold = false })
     sender:buffs(sender:drink())
     local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
     expect(sender.warnings, warning)
     expect(sender.sounds, 8959)
     expect(sender.chat)
 
-    sender:set("showBanners", true)
+    sender:set("groupHold", true)
     sender:receive(start, "Mira")
     sender:nextFrame()
     sender:buffs(sender:drink())
@@ -2471,56 +3092,58 @@ test("the PARTY sender banner follows Send Banner to Group", function()
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
 
-    local disabled = new({ sendBanner = false })
+    local disabled = new({ shareHold = false, shareDone = false })
     disabled:buffs(disabled:drink())
     expect(disabled.chat, "PARTY " .. hold)
     expect(disabled.markers)
-    expect(disabled.warnings)
-    expect(disabled.sounds)
+    expect(disabled.warnings, warning)
+    expect(disabled.sounds, 8959)
 end)
 
-test("a party leader with raid warnings enabled uses party chat", function()
-    local w = new({ raidWarning = true }, function(clientWorld) clientWorld.leader = true end)
+test("a party leader uses party chat", function()
+    local w = new(nil, function(clientWorld) clientWorld.leader = true end)
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. hold)
 end)
 
 for _, identical in ipairs({ false, true }) do
     local text = identical and "identical Hold and Done text" or "default text"
-    test("rapid native breaks each send one Hold and Done with " .. text, function()
+    test("rapid raid breaks each send one Hold and Done with " .. text, function()
         local message = identical and holdPrefix .. "Mana break." or nil
-        local db = { raidChat = false, raidWarning = true, chatTime = false, message = message, doneMessage = message }
-        local w = new(db, function(world) world.group, world.assist = "RAID", true end)
-        local nativeHold, nativeDone = "RAID_WARNING " .. (message or hold), "RAID_WARNING " .. (message or done)
-        local expected = {}
+        local db = { message = message, doneMessage = message }
+        local w = new(db, function(world) world.group = "RAID" end)
+        local raidHold, raidDone = "RAID " .. (message or hold), "RAID " .. (message or done)
+        local expected, markers = {}, {}
         for id = 1, 3 do
-            w:power(25)
             local drink = w:drink(id, w.now + 30)
             w:buffs(drink)
-            expected[#expected + 1] = nativeHold
+            local marker = assert(w.markers[#markers + 1]:match("^RAID D3:(%x+):0$"))
+            markers[#markers + 1] = "RAID D3:" .. marker .. ":0"
+            expect(w.markers, unpack(markers))
+            expected[#expected + 1] = raidHold
             expect(w.chat, unpack(expected))
             w:buffs(drink)
             w:advance(0.25)
             expect(w.chat, unpack(expected))
-            w:power(100)
+            w:buffs()
             w:advance(1)
-            expected[#expected + 1] = nativeDone
+            markers[#markers + 1] = "RAID F1:" .. marker
+            expected[#expected + 1] = raidDone
             expect(w.chat, unpack(expected))
-            w:power(100)
-            w:buffs(drink)
             w:buffs()
             expect(w.chat, unpack(expected))
         end
         w:advance(6)
         expect(w.chat, unpack(expected))
-        expect(w.markers)
-        expect(w.sounds)
+        expect(w.markers, unpack(markers))
+        expect(w.warnings, ownBanner, miraDone, ownBanner, miraDone, ownBanner, miraDone)
+        expect(w.sounds, 8959, 8959, 8959)
     end)
 end
 
-test("a blocked native-only Hold retries when its route opens", function()
-    local w = new({ raidChat = false, raidWarning = true, sendBanner = false }, function(clientWorld)
-        clientWorld.group, clientWorld.assist, clientWorld.locked = "RAID", true, true
+test("a blocked raid Hold retries when its route opens", function()
+    local w = new({ shareHold = false, shareDone = false }, function(clientWorld)
+        clientWorld.group, clientWorld.locked = "RAID", true
     end)
     w:buffs(w:drink())
     w:advance(0.5)
@@ -2528,24 +3151,25 @@ test("a blocked native-only Hold retries when its route opens", function()
     assert(w.blockedCalls == 0)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     expect(w.markers)
 end)
 
-test("reload retains a native Done while chat is locked", function()
-    local function officer(world)
-        world.group, world.leader = "RAID", true
+test("reload cannot revive a raid Done blocked by a chat lock", function()
+    local function raid(world)
+        world.group = "RAID"
     end
-    local w = new({ raidChat = false, raidWarning = true }, officer)
+    local w = new(nil, raid)
     w:buffs(w:drink())
+    expectRaidBanner(w)
     w:nextFrame()
     w.locked = true
     w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     w:event("PLAYER_LOGOUT")
 
     local reloaded = new(client.copySave(w.api.HoldThePullDB), function(world)
-        officer(world)
+        raid(world)
         world.serverNow, world.reloading, world.locked = w.serverNow, true, true
     end)
     reloaded:nextFrame()
@@ -2553,103 +3177,23 @@ test("reload retains a native Done while chat is locked", function()
     reloaded.locked = false
     reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
     reloaded:advance(1)
-    expect(reloaded.chat, "RAID_WARNING " .. done)
+    expect(reloaded.chat)
     reloaded:buffs()
     reloaded:advance(6)
-    expect(reloaded.chat, "RAID_WARNING " .. done)
+    expect(reloaded.chat)
     expect(reloaded.markers)
     assert(w.blockedCalls == 0 and reloaded.blockedCalls == 0)
 end)
 
-test("upgrading on reload drops legacy warning timestamps and resumes a native Done", function()
-    local db = { raidChat = false, raidWarning = true, midBreak = { phase = "active", channel = "RAID" },
-        midDrinkChannels = { RAID = true }, midDrinkWarning = "native", chatTime = false,
-        lastRaidWarningAt = 999, lastRaidWarningServerAt = 999,
-        alertDedup = { warningAt = 999 } }
-    local function reload(world)
-        world.group, world.leader = "RAID", true
-        world.now, world.serverNow, world.reloading = 1000, 1000, true
-    end
-    local w = new(db, reload)
-    w:nextFrame()
-    expect(w.chat, "RAID_WARNING " .. done)
-    w:event("PLAYER_LOGOUT")
+test("upgrading clears legacy raid warning timestamps", function()
+    local db = client.fromSave({
+        lastRaidWarningAt = 999, lastRaidWarningServerAt = 999, alertDedup = { warningAt = 999 },
+    }).api.HoldThePullDB
     assert(db.lastRaidWarningServerAt == nil and db.lastRaidWarningAt == nil and db.alertDedup == nil)
-
-    w = new(client.copySave(db), reload)
-    w:nextFrame()
-    expect(w.chat)
-    w:buffs(w:drink(2))
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w:nextFrame()
-    w:buffs()
-    w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
 end)
-
-test("native Done waits for the matching raid and the lead-or-assist setting", function()
-    local w = new({ raidChat = false, raidWarning = true, partyChat = false }, function(clientWorld)
-        clientWorld.group, clientWorld.leader = "RAID", true
-    end)
-    w:event("GROUP_JOINED", 1, "original-raid")
-    w:buffs(w:drink())
-    w.leader = false
-    w:nextFrame()
-    w:buffs()
-    w:advance(8)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    w.group, w.assist = "PARTY", true
-    w:event("GROUP_ROSTER_UPDATE")
-    w.group = "INSTANCE_CHAT"
-    w:event("GROUP_ROSTER_UPDATE")
-    w:set("raidWarning", false)
-    w.group = "RAID"
-    w:event("GROUP_JOINED", 1, "original-raid")
-    w:event("GROUP_ROSTER_UPDATE")
-    expect(w.chat, "RAID_WARNING " .. hold)
-    assert(w.blockedCalls == 0)
-    w:set("raidWarning", true)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
-end)
-
-test("native Done retries after chat unlock", function()
-    local w = new({ raidChat = false, raidWarning = true }, function(clientWorld)
-        clientWorld.group, clientWorld.assist = "RAID", true
-    end)
-    w:buffs(w:drink())
-    w:nextFrame()
-    w.locked = true
-    w:buffs()
-    w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold)
-    assert(w.blockedCalls == 0)
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    w:advance(1)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-    expect(w.markers)
-end)
-
-for _, before in ipairs({ "Hold", "Done" }) do
-    test("an unrelated raid warning before " .. before .. " leaves native break alerts available", function()
-        local w = new({ raidWarning = true, raidChat = false, chatTime = false },
-            function(world) world.group, world.leader = "RAID", true end)
-        if before == "Hold" then w:raidWarning("Pulling soon.") end
-        w:buffs(w:drink(1, 30))
-        expect(w.chat, "RAID_WARNING " .. hold)
-        w:advance(10)
-        if before == "Done" then w:raidWarning("Watch your feet.") end
-        w:buffs()
-        w:advance(1)
-        expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
-        expect(w.markers)
-    end)
-end
 
 test("an unchanged PARTY roster cannot start or finish a Drink alert", function()
-    local w = new({ sendBanner = false, chatTime = false }, function(world)
+    local w = new({ shareHold = false, shareDone = false }, function(world)
         world.roster.party2 = nil
         world.api.GetNumGroupMembers = function() return 2 end
     end)
@@ -2667,11 +3211,11 @@ end)
 
 for _, origin in ipairs({ "PARTY", "RAID" }) do
     for _, converted in ipairs({ true, false }) do
-        local scenario = converted and " Hold finishes in late group text" or " Hold gets a silent same-route Done"
+        local scenario = converted and " banner-only break stays out of chat after conversion"
+            or " Hold gets a silent same-route Done"
         test(origin .. scenario, function()
-            local sender = new({ partyChat = false, raidChat = false, raidWarning = true,
-                chatTime = false, bannerCountdown = false }, function(w) w.group = origin end)
-            local peer = new({ sound = true }, function(w)
+            local sender = new({ breaksEnabled = false }, function(w) w.group = origin end)
+            local peer = new(nil, function(w)
                 w.group = origin
                 w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
                 w.roster.raid1, w.roster.raid2 = { "Lin" }, { "Mira" }
@@ -2693,10 +3237,10 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             expect(sender.chat)
             if converted then
                 expect(sender.markers, origin .. " " .. first)
-                sender:set(destination == "RAID" and "raidChat" or "partyChat", true)
+                sender:set("dungeons", false)
                 sender:buffs()
                 sender:advance(6)
-                expect(sender.chat, destination .. " " .. done)
+                expect(sender.chat)
                 expect(sender.markers, origin .. " " .. first)
                 expect(peer.warnings, warning)
             else
@@ -2707,7 +3251,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
                 sender:buffs()
                 expect(sender.markers, origin .. " " .. first, origin .. " " .. finish)
                 peer:receive(finish, "Mira", origin)
-                expect(peer.warnings, warning, done)
+                expect(peer.warnings, warning, miraDone)
                 sender:buffs()
                 sender:advance(6)
                 expect(sender.markers, origin .. " " .. first, origin .. " " .. finish)
@@ -2721,7 +3265,7 @@ end
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " Hold and Done use ordinary chat independently of Thank Buffers", function()
-        local w = new({ sendBanner = false, chatTime = false, bannerCountdown = false }, function(w)
+        local w = new({ shareHold = false, shareDone = false }, function(w)
             w.group = channel
             w.roster.party1, w.roster.party2 = { "Lin", "Vale" }, nil
             w.roster.raid1, w.roster.raid2, w.roster.raid3 = w.roster.player, w.roster.party1, nil
@@ -2736,8 +3280,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs()
         w:advance(6)
         expect(w.chat, channel .. " " .. hold, channel .. " " .. done)
-        w:set(channel == "PARTY" and "partyChat" or "raidChat", false)
-        w:power(25)
+        w:set("breaksEnabled", false)
         w:buffs(w:drink(2))
         w:nextFrame()
         w:buffs()
@@ -2752,7 +3295,7 @@ end
 
 test("custom Hold equal to Done sends two identical chat lines and one recipient Hold", function()
     local message = holdPrefix .. "Ready to pull."
-    local sender = new({ message = message, doneMessage = message, chatTime = false, bannerCountdown = false })
+    local sender = new({ message = message, doneMessage = message })
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
@@ -2769,73 +3312,119 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     sender:nextFrame()
     sender:buffs()
     expect(sender.chat, "PARTY " .. message, "PARTY " .. message)
-    local finish = "C1:" .. id
+    local finish = "F1:" .. id
     expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
     peer:receive(finish, "Mira")
-    expect(peer.warnings, warning)
+    expect(peer.warnings, warning, miraDone)
     expect(peer.sounds, 8959)
 end)
 
-test("banner-only Hold waits for banner sending to return and gets one silent Done", function()
-    local sender = new({ partyChat = false, chatTime = false, bannerCountdown = false })
+test("turning sharing back on skips a Done that happened with banner sharing off", function()
+    local sender = new({ breaksEnabled = false })
     local peer = new(nil, function(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
     local warning = "Hold the pull, Mira is eating/drinking."
     sender:buffs(sender:drink(1, 60))
-    local start, id = sender.markers[1]:match("^PARTY (D3:(%x+):0)$")
-    assert(start)
+    local start = assert(sender.markers[1]:match("^PARTY (D3:%x+:0)$"))
     peer:receive(start, "Mira")
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
 
-    sender:set("sendBanner", false)
+    sender:set("shareDone", false)
     sender:nextFrame()
     sender:buffs()
     sender:advance(10)
-    peer:advance(10)
     expect(sender.chat)
     expect(sender.markers, "PARTY " .. start)
 
-    sender:set("sendBanner", true)
-    local finish = "F1:" .. id
-    expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
-    peer:receive(finish, "Mira")
-    expect(peer.warnings, warning, done)
-    expect(peer.sounds, 8959)
-
+    sender:set("shareDone", true)
     sender:event("ADDON_RESTRICTION_STATE_CHANGED")
     sender:buffs()
     sender:advance(60)
     expect(sender.chat)
-    expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
+    expect(sender.markers, "PARTY " .. start)
+    expect(sender.warnings, ownBanner, miraDone)
 end)
 
-test("Done waits while group text and banners are off after a mixed Hold", function()
+test("rejoining the same party never replays a Done from while away", function()
+    for _, enabledAtEnd in ipairs({ true, false }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "A")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_LEFT", 1, "A")
+        w:set("ready", enabledAtEnd)
+        w:set("bannersEnabled", enabledAtEnd)
+        w:buffs()
+        w:set("ready", true)
+        w:set("bannersEnabled", true)
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+    end
+end)
+
+test("rejoining the same party never replays an interruption", function()
+    for _, enabled in ipairs({ true, false }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "A")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_LEFT", 1, "A")
+        w:set("bannersEnabled", enabled)
+        setCombat(w, true)
+        w:buffs()
+        setCombat(w, false)
+        w:set("bannersEnabled", true)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.markers, "PARTY D3:" .. id .. ":0")
+        expect(w.warnings, ownBanner)
+    end
+end)
+
+test("Done expires when group text and banners are off after a mixed Hold", function()
     local w = new()
     w:buffs(w:drink())
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
-    w:set("partyChat", false)
-    w:set("sendBanner", false)
+    w:set("ready", false)
+    w:set("shareDone", false)
     w:nextFrame()
     w:buffs()
     w:advance(8)
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "PARTY D3:" .. id .. ":0")
-    w:set("sendBanner", true)
-    expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
-    w:set("partyChat", true)
+    w:set("shareDone", true)
+    expect(w.markers, "PARTY D3:" .. id .. ":0")
+    w:set("ready", true)
     w:advance(8)
     expect(w.chat, "PARTY " .. hold)
-    assert(#w.markers == 2)
+    assert(#w.markers == 1)
 end)
 
 for _, locked in ipairs({ true, secret }) do
     local state = locked == true and "locked" or "unreadable"
-    test("ordinary Done waits while the chat route is " .. state, function()
+    test("ordinary Done distinguishes a chat route that is " .. state, function()
         local w = new()
         w:buffs(w:drink())
         local first = w.markers[1]
+        local id = assert(first:match("^PARTY D3:(%x+):0$"))
         w.locked = locked
         w:nextFrame()
         w:buffs()
@@ -2845,8 +3434,8 @@ for _, locked in ipairs({ true, secret }) do
 
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, "PARTY " .. hold, w.group .. " " .. done)
-        expect(w.markers, first)
+        expect(w.chat, "PARTY " .. hold, locked == secret and w.group .. " " .. done or nil)
+        expect(w.markers, first, locked == secret and "PARTY F1:" .. id or nil)
         assert(w.blockedCalls == 0)
     end)
 end
@@ -2854,7 +3443,7 @@ end
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " keeps a secret finish payload out of addon chat", function()
         local restrictedPayload
-        local w = new({ partyChat = false, raidChat = false }, function(world)
+        local w = new({ breaksEnabled = false }, function(world)
             world.group = channel
             local isSecret = world.api.issecretvalue
             world.api.issecretvalue = function(value)
@@ -2877,54 +3466,46 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         expect(w.markers, first)
         expect(w.chat)
 
-        w:set(channel == "PARTY" and "partyChat" or "raidChat", true)
-        expect(w.chat, channel .. " " .. done)
+        w:set("dungeons", false)
+        expect(w.chat)
+        assert(attempts == 0)
     end)
 
     test(channel .. " keeps ordinary chat when an addon send fails", function()
-        for _, rejected in ipairs({ "D3", "C1" }) do
-            local attempts = {}
+        for _, rejected in ipairs({ "D3", "F1" }) do
             local message = holdPrefix .. "Ready to pull."
-            local w = new({ message = message, doneMessage = message }, function(world)
-                world.group = channel
-                local send = world.api.C_ChatInfo.SendAddonMessage
-                world.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
-                    local kind = payload:sub(1, 2)
-                    attempts[#attempts + 1] = kind
-                    if kind == rejected then return world.api.Enum.SendAddonMessageResult.GeneralError end
-                    return send(prefix, payload, route)
-                end
-            end)
+            local w = new({ message = message, doneMessage = message, shareDone = rejected == "F1" },
+                function(world) world.group = channel end)
+            local failure = w.api.Enum.SendAddonMessageResult.GeneralError
+            local attempts = client.captureSends(w, rejected == "D3" and { failure } or { 0, failure })
 
             w:buffs(w:drink())
             w:nextFrame()
             w:buffs()
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
-            if channel == "PARTY" then
-                expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
-                expect(w.sounds, 8959)
-            else
-                expect(w.warnings)
-                expect(w.sounds)
-            end
+            expect(w.warnings, ownBanner, miraDone)
+            expect(w.sounds, 8959)
+            local id = assert(attempts[1]:match("^" .. channel .. " D3:(%x+):0$"))
             if rejected == "D3" then
-                expect(attempts, "D3")
+                expect(attempts, channel .. " D3:" .. id .. ":0")
                 expect(w.markers)
             else
-                expect(attempts, "D3", "C1")
-                assert(#w.markers == 1 and w.markers[1]:match("^" .. channel .. " D3:%x+:0$"))
+                expect(attempts, channel .. " D3:" .. id .. ":0", channel .. " F1:" .. id)
+                expect(w.markers, attempts[1])
             end
         end
     end)
 
     for _, code in ipairs({ 3, 8, 9, 11, 999 }) do
-        test(channel .. " preserves addon send result " .. code .. " on Hold and Done", function()
-            local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
+        test(channel .. " handles addon send result " .. code .. " on Hold and Done", function()
+            local w = new({ breaksEnabled = false }, function(world) world.group = channel end)
             local comms = w.addon.comms
+            local expected = code ~= w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown and code or nil
             w.markerFailure = function() return code end
             local delivery, result = comms.hold(channel)
-            assert(result == code and (not delivery or not delivery.marker))
+            assert(result == expected and (not delivery or not delivery.marker))
             w.markerFailure = nil
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
             delivery, result = comms.hold(channel)
             assert(delivery.marker and result == 0)
             w.markerFailure = function() return code end
@@ -2934,67 +3515,62 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(w.chat)
         end)
 
-        test(channel .. " leaves no finish for a rejected Hold and never retries a rejected finish " .. code, function()
+        test(channel .. " retries eligible Holds but never Done for send result " .. code, function()
             for _, kind in ipairs({ "D3", "F1" }) do
-                local w = new({ partyChat = false, raidChat = false }, function(world) world.group = channel end)
-                local attempts = {}
-                local send = w.api.C_ChatInfo.SendAddonMessage
-                w.api.C_ChatInfo.SendAddonMessage = function(prefix, payload, route)
-                    attempts[#attempts + 1] = payload:sub(1, 2)
-                    if payload:sub(1, 2) == kind then return code end
-                    return send(prefix, payload, route)
-                end
+                local w = new({ breaksEnabled = false, ownDone = false, shareDone = kind == "F1" },
+                    function(world) world.group = channel end)
+                local attempts = client.captureSends(w, kind == "D3" and { code, code } or { 0, code, code })
                 w:buffs(w:drink())
-                w:power(50)
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:nextFrame()
                 w:buffs()
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
                 w:advance(10)
-                if kind == "D3" then expect(attempts, "D3") else expect(attempts, "D3", "F1") end
-                expect(w.chat)
-                if channel == "PARTY" and kind == "F1" then
-                    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+                local id = assert(attempts[1]:match("^" .. channel .. " D3:(%x+):0$"))
+                local start, finish = channel .. " D3:" .. id .. ":0", channel .. " F1:" .. id
+                if kind == "D3" then
+                    expect(attempts, start, (code == 3 or code == 8 or code == 11) and start or nil)
                 else
-                    expect(w.warnings)
+                    expect(attempts, start, finish)
                 end
+                expect(w.chat)
+                expect(w.warnings, ownBanner)
             end
         end)
     end
 end
 
-test("throttled public Holds retry the same marker at one second without repeating chat or the local banner", function()
+test("throttled public Holds retry the same marker next frame without repeating chat or the local banner", function()
     for _, code in ipairs({ 3, 8 }) do
         local w = new()
         local attempts = client.captureSends(w, { code })
         w:buffs(w:drink())
         local payload = assert(attempts[1])
-        assert(payload:match("^PARTY D3:%x+:0$"))
-        w:advance(0.99)
+        local id = assert(payload:match("^PARTY D3:(%x+):0$"))
         expect(attempts, payload)
         expect(w.markers)
-        w:advance(0.01)
+        w:nextFrame()
         expect(attempts, payload, payload)
-        expect(attempts.times, 0, 1)
+        expect(attempts.times, 0, w.now)
         expect(w.chat, "PARTY " .. hold)
         expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         expect(w.sounds, 8959)
         w:event("PLAYER_STARTED_MOVING")
         expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
-        expect(w.markers, payload)
+        expect(w.markers, payload, "PARTY F1:" .. id)
     end
 end)
 
 test("a successful instance banner-only retry retains the same finish ID", function()
-    local w = categoryClient(nil, "PARTY", { partyChat = false })
+    local w = categoryClient(nil, "PARTY", { breaksEnabled = false })
     w.zone = "party"
     w:event("GROUP_JOINED", 2, "Instance")
     local attempts = client.captureSends(w, { 8 })
     w:buffs(w:drink())
     local id = assert(attempts[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
-    expect(w.warnings)
+    expect(w.warnings, ownBanner)
     w:advance(1)
-    expect(w.warnings)
+    expect(w.warnings, ownBanner)
     w:nextFrame()
     w:event("PLAYER_STARTED_MOVING")
     local first, finish = "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT F1:" .. id
@@ -3003,9 +3579,9 @@ test("a successful instance banner-only retry retains the same finish ID", funct
     expect(w.chat)
 end)
 
-test("a second throttle or any other failure gives up without an unmatched banner finish", function()
+test("a failed Hold stops after at most one throttle retry", function()
     for _, code in ipairs({ 3, 8, 2, 5, 9, 11, 999 }) do
-        local w = new({ partyChat = false })
+        local w = new({ breaksEnabled = false, ownDone = false, shareDone = false })
         local attempts = client.captureSends(w, { code, code })
         w:buffs(w:drink())
         w:advance(4)
@@ -3015,7 +3591,7 @@ test("a second throttle or any other failure gives up without an unmatched banne
         assert(#attempts == ((code == 3 or code == 8) and 2 or 1))
         expect(w.markers)
         expect(w.chat)
-        expect(w.warnings)
+        expect(w.warnings, ownBanner)
     end
 end)
 
@@ -3036,16 +3612,15 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
         function(w) w:event("LOADING_SCREEN_ENABLED") end,
     }) do
         for _, code in ipairs({ 3, 8 }) do
-            local w = new({ partyChat = false })
+            local w = new({ breaksEnabled = false, ownDone = false, shareDone = false })
             local attempts = client.captureSends(w, { code })
             w:event("GROUP_JOINED", 1, "Home-A")
             w:buffs(w:drink())
-            w:nextFrame()
             cancel(w)
             w:advance(2)
             assert(#attempts == 1)
             expect(w.markers)
-            expect(w.warnings)
+            expect(w.warnings, ownBanner)
         end
     end
 end)
@@ -3053,19 +3628,19 @@ end)
 test("only incoming Holds use the sender interval through its expiry", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     w:advance(9.5)
     w:receive("F1:a1", "Lin")
-    w:receive("D3:a2:0", "Lin")
-    expect(w.warnings, warning, done)
+    w:receive("D3:a2", "Lin")
+    expect(w.warnings, warning, linDone)
     w:advance(0.5)
     w:receive("F1:a1", "Lin")
-    w:receive("D3:a2:0", "Lin")
-    expect(w.warnings, warning, done, warning)
+    w:receive("D3:a2", "Lin")
+    expect(w.warnings, warning, linDone, warning)
     w:advance(10)
     w:receive("F1:a2", "Lin")
-    w:receive("D3:a3:0", "Lin")
-    expect(w.warnings, warning, done, warning, done, warning)
+    w:receive("D3:a3", "Lin")
+    expect(w.warnings, warning, linDone, warning, linDone, warning)
     expect(w.sounds, 8959, 8959, 8959)
 end)
 
@@ -3078,58 +3653,81 @@ test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", fu
             end
         end)
         assert(not w.frame.events.CHAT_MSG_PARTY and not w.frame.events.CHAT_MSG_RAID)
-        w:receive("D3:a1:0", "Lin")
+        w:receive("D3:a1", "Lin")
         expect(w.warnings, warning)
         w:advance(elapsed)
         w:receive("F1:a1", "LIN")
-        expect(w.warnings, warning, done)
+        expect(w.warnings, warning, linDone)
         w:receive("F1:a1", "Lin")
-        expect(w.warnings, warning, done)
+        expect(w.warnings, warning, linDone)
         expect(w.sounds, 8959)
     end
 end)
 
-test("an incoming Done inside the Hold interval displays once after combat", function()
+test("an incoming Done inside the Hold interval displays once during combat", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     w:advance(2)
     setCombat(w, true)
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning)
+    expect(w.warnings, warning, linDone)
     setCombat(w, false)
-    expect(w.warnings, warning, done)
+    expect(w.warnings, warning, linDone)
     w:receive("F1:a1", "Lin")
     w:event("PLAYER_REGEN_ENABLED")
-    expect(w.warnings, warning, done)
+    expect(w.warnings, warning, linDone)
 
     w:advance(8)
-    w:receive("D3:a2:0", "Lin")
+    w:receive("D3:a2", "Lin")
     w:advance(10)
     setCombat(w, true)
     w:receive("F1:a2", "Lin")
     setCombat(w, false)
-    w:receive("D3:a3:0", "Lin")
-    expect(w.warnings, warning, done, warning, done, warning)
+    w:receive("D3:a3", "Lin")
+    expect(w.warnings, warning, linDone, warning, linDone, warning)
     expect(w.sounds, 8959, 8959, 8959)
+end)
+
+test("current and legacy Hold markers show the same plain banner", function()
+    for _, payload in ipairs({ "D3:a1", "D2:a1:0", "D2:a1:5", "D3:a1:0", "D3:a1:3600" }) do
+        local w = new()
+        w:receive(payload, "Lin")
+        expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
+        expect(w.sounds, 8959)
+        expect(w.printed)
+    end
+end)
+
+test("Done, Interrupted and Out of mana banners follow the viewer's surname preference", function()
+    for _, showSurname in ipairs({ false, true }) do
+        local w = new()
+        w.regionalNames, w.showSurname = true, showSurname
+        local name = showSurname and "Paz Other" or "Paz"
+        w:receive("F2:a1", "Paz Other")
+        w:receive("I2:a2", "Paz Other")
+        w:receive("M1:a3", "Paz Other")
+        expect(w.warnings, name .. " is done eating/drinking, ready.",
+            name .. "'s break was interrupted, back in the fight.", name .. " is out of mana.")
+    end
 end)
 
 test("ineligible incoming payloads leave the sender interval available", function()
     local w = new()
     w:receive("D3:a1:3601", "Lin")
     w:receive("F1:a1", "Lin")
-    w:receive("D3:a1:0", "Lin", "RAID")
+    w:receive("D3:a1", "Lin", "RAID")
     expect(w.warnings)
     expect(w.sounds)
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     expect(w.sounds, 8959)
 end)
 
 for _, row in ipairs(zoneCases) do
-    local zone, toggle, channel = unpack(row)
+    local zone, _, channel, toggle = unpack(row)
     test("recipient zone " .. toggle .. " gates incoming Hold and Done", function()
-        local warning = "Hold the pull, Lin is eating/drinking, ready in about 5s."
+        local warning = "Hold the pull, Lin is eating/drinking."
         for _, renderer in ipairs({ true, false }) do
             local w = new(nil, function(world)
                 world.zone, world.group = zone, channel
@@ -3137,39 +3735,38 @@ for _, row in ipairs(zoneCases) do
             end)
             local messages = renderer and w.warnings or w.printed
             local unused = renderer and w.printed or w.warnings
-            local prefix = renderer and "" or "[HoldThePull] "
-            w:receive("D3:a1:5", "Lin")
+            local line = renderer and "%s" or noticePrefix .. "%s|r"
+            w:receive("D3:a1", "Lin")
             w:advance(10)
             w:receive("F1:a1", "Lin")
-            expect(messages, prefix .. warning, prefix .. done)
+            expect(messages, line:format(warning), line:format(linDone))
             expect(w.sounds, 8959)
 
             w:advance(10)
-            w:receive("D3:a2:5", "Lin")
-            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
+            w:receive("D3:a2", "Lin")
+            expect(messages, line:format(warning), line:format(linDone), line:format(warning))
             w:set(toggle, false)
             w:receive("F1:a2", "Lin")
             w:advance(10)
-            w:receive("D3:a3:5", "Lin")
+            w:receive("D3:a3", "Lin")
             w:receive("F1:a3", "Lin")
-            expect(messages, prefix .. warning, prefix .. done, prefix .. warning)
+            expect(messages, line:format(warning), line:format(linDone), line:format(warning))
             expect(unused)
             expect(w.sounds, 8959, 8959)
         end
     end)
 end
 
-test("recipient discards a combat-deferred Done on entry to a disabled zone", function()
-    local w = new({ dungeons = false })
+test("recipient discards a Done received in a disabled zone during combat", function()
+    local w = new({ bannerDungeons = false })
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     setCombat(w, true)
-    w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning)
-
     w:event("PLAYER_LEAVING_WORLD")
     w.zone = "party"
     w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, warning)
     setCombat(w, false)
     w:event("PLAYER_LEAVING_WORLD")
     w.zone = "none"
@@ -3184,7 +3781,7 @@ test("recipient Done requires the displayed Hold's sender, route and ID", functi
     local warning = "Hold the pull, Lin is eating/drinking."
     w:receive("F1:a1", "Lin")
     expect(w.warnings)
-    w:receive("D3:A1:0", "LIN")
+    w:receive("D3:A1", "LIN")
     w:advance(61)
     w:receive("F1:a1", "Paz Other")
     w:receive("F1:b1", "Lin")
@@ -3193,59 +3790,58 @@ test("recipient Done requires the displayed Hold's sender, route and ID", functi
     expect(w.warnings, warning)
     w.group = "PARTY"
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning, done)
+    expect(w.warnings, warning, linDone)
     expect(w.sounds, 8959)
 end)
 
-test("a finished combat-blocked Hold stays quiet and preserves the displayed Hold's Done", function()
+test("a new Hold in combat replaces the previous Hold and only its Done displays", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     w:advance(10)
-    w.combat = true
-    w:event("PLAYER_REGEN_DISABLED")
-    w:receive("D3:b1:0", "Lin")
+    setCombat(w, true)
+    w:receive("D3:b1", "Lin")
+    expect(w.warnings, warning, warning)
     w:receive("F1:b1", "Lin")
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning)
-    w.combat = false
-    w:event("PLAYER_REGEN_ENABLED")
-    expect(w.warnings, warning, done)
-    expect(w.sounds, 8959)
+    expect(w.warnings, warning, warning, linDone)
+    setCombat(w, false)
+    expect(w.warnings, warning, warning, linDone)
+    expect(w.sounds, 8959, 8959)
     w:advance(10)
-    w:receive("D3:b2:0", "Lin")
+    w:receive("D3:b2", "Lin")
     w:advance(10)
     w:receive("F1:b2", "Lin")
-    expect(w.warnings, warning, done, warning, done)
-    expect(w.sounds, 8959, 8959)
+    expect(w.warnings, warning, warning, linDone, warning, linDone)
+    expect(w.sounds, 8959, 8959, 8959)
 end)
 
 test("recipient fallback arms Done only when it prints the Hold", function()
     local w = new()
     local printMessage = w.api.print
     w.api.RaidWarningUtil, w.api.print = nil, false
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     expect(w.sounds)
     w.api.print = printMessage
     w:receive("F1:a1", "Lin")
     expect(w.printed)
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     w:advance(10)
     w:receive("F1:a1", "Lin")
-    expect(w.printed, "[HoldThePull] Hold the pull, Lin is eating/drinking.", "[HoldThePull] " .. done)
+    expect(w.printed, noticePrefix .. "Hold the pull, Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
     expect(w.sounds, 8959)
 end)
 
-test("recipient deferral keeps one Done per sender and route", function()
+test("recipients see each sender's Done once during combat", function()
     local w = new()
-    w:receive("D3:a1:0", "Lin")
+    w:receive("D3:a1", "Lin")
     w:advance(10)
     w.combat = true
     w:receive("F1:a1", "Lin")
     w.combat = false
     w:advance(3)
-    w:receive("D3:b1:0", "LIN")
-    w:receive("D3:b1:0", "Paz Other")
+    w:receive("D3:b1", "LIN")
+    w:receive("D3:b1", "Paz Other")
     w:advance(10)
     w.combat = true
     w:receive("F1:b1", "LIN")
@@ -3253,17 +3849,17 @@ test("recipient deferral keeps one Done per sender and route", function()
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
     w:receive("F1:b1", "Lin")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.",
-        "Hold the pull, Paz Other is eating/drinking.", done, done)
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", linDone, "Hold the pull, Lin is eating/drinking.",
+        "Hold the pull, Paz Other is eating/drinking.", linDone, "Paz Other is done eating/drinking, ready.")
     expect(w.sounds, 8959, 8959, 8959)
 end)
 
-local function receiveCombatDone(channel)
+local function prepareCombatDone(channel)
     local function join(w)
         w.group, w.zone = channel, channel == "RAID" and "raid" or "party"
     end
-    local sender = new({ partyChat = false, raidChat = false }, join)
-    local peer = new({ partyChat = false, raidChat = false }, function(w)
+    local sender = new({ breaksEnabled = false }, join)
+    local peer = new({ breaksEnabled = false }, function(w)
         join(w)
         w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
     end)
@@ -3286,51 +3882,53 @@ local function receiveCombatDone(channel)
     expect(sender.markers, channel .. " " .. start, channel .. " " .. finish)
     expect(sender.chat)
     peer:receive("F1:bad", "Outsider")
-    peer:receive(finish, "Mira")
     expect(peer.warnings, warning)
     expect(peer.sounds, 8959)
     return peer, warning, finish, sender
 end
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
-    test("a new " .. channel .. " break supersedes a Done waiting for combat to end", function()
-        local peer, warning, finish, sender = receiveCombatDone(channel)
+    test("a new " .. channel .. " break during combat ignores a repeated Done", function()
+        local peer, warning, finish, sender = prepareCombatDone(channel)
+        peer:receive(finish, "Mira")
+        expect(peer.warnings, warning, miraDone)
         setCombat(sender, false)
         sender:nextFrame()
         sender:buffs(sender:drink(2))
         local nextHold = assert(sender.markers[3]:match("^" .. channel .. " (D3:%x+:0)$"))
         peer:receive(nextHold, "Mira")
         peer:receive(finish, "Mira")
+        expect(peer.warnings, warning, miraDone, warning)
         setCombat(peer, false)
-        expect(peer.warnings, warning)
-        expect(peer.sounds, 8959)
+        expect(peer.warnings, warning, miraDone, warning)
+        expect(peer.sounds, 8959, 8959)
     end)
 
-    test("recipient combat " .. channel .. " shows Done once after combat", function()
-        local peer, warning = receiveCombatDone(channel)
-        local senderWarning, senderSound
-        if channel == "PARTY" then
-            senderWarning, senderSound = "Hold the pull, Lin is eating/drinking.", 8959
-        end
+    test("recipient combat " .. channel .. " shows Done once before combat ends", function()
+        local peer, warning, finish = prepareCombatDone(channel)
+        peer:receive(finish, "Mira")
+        expect(peer.warnings, warning, miraDone)
+        local senderWarning = "Hold the pull, Lin is eating/drinking."
         peer:buffs(peer:drink())
         expect(peer.markers)
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, warning, done, senderWarning)
+        expect(peer.warnings, warning, miraDone, senderWarning)
         assert(#peer.markers == 1 and peer.markers[1]:match("^" .. channel .. " D3:%x+:0$"))
 
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, warning, done, senderWarning)
-        expect(peer.sounds, 8959, senderSound)
+        expect(peer.warnings, warning, miraDone, senderWarning)
+        expect(peer.sounds, 8959, 8959)
         expect(peer.printed)
     end)
 end
 
-test("recipient combat honors current settings when Done would display", function()
-    for _, toggle in ipairs({ "enabled", "showBanners", "dungeons", "openWorld" }) do
-        local peer, warning = receiveCombatDone("PARTY")
-        if toggle == "openWorld" then peer.zone = "none" end
+test("recipient combat honors current settings when Done arrives", function()
+    for _, toggle in ipairs({ "enabled", "bannersEnabled", "groupDone", "bannerDungeons", "bannerOpenWorld" }) do
+        local peer, warning, finish = prepareCombatDone("PARTY")
+        if toggle == "bannerOpenWorld" then peer.zone = "none" end
         peer:set(toggle, false)
+        peer:receive(finish, "Mira")
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
         peer:set(toggle, true)
@@ -3341,10 +3939,11 @@ test("recipient combat honors current settings when Done would display", functio
     end
 end)
 
-test("recipient combat discards deferred Done when the sender or route changes", function()
+test("recipient combat discards Done when the sender or route changes before delivery", function()
     for _, change in ipairs({ "roster", "route" }) do
-        local peer, warning = receiveCombatDone("PARTY")
+        local peer, warning, finish = prepareCombatDone("PARTY")
         if change == "roster" then peer.roster.party1 = { "Nox" } else peer.group = "RAID" end
+        peer:receive(finish, "Mira")
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
         peer.roster.party1, peer.group = { "Mira" }, "PARTY"
@@ -3360,7 +3959,8 @@ test("unknown sender identities and malformed markers stay quiet", function()
     for _, sender in ipairs({ "Mira", "Outsider", "Lin-Elsewhere", placeholder, "", " " }) do
         w:receive("D3:ab:5", sender)
     end
-    for _, payload in ipairs({ "D4:ab:5", "D3:ab:3601", "D3:ab:00001", "F2:ab", "D3:zz:5", secret }) do
+    for _, payload in ipairs({ "D4:ab:5", "D2:ab", "D2:ab:3601", "D3:ab:3601", "D3:ab:00001",
+        "D3:ab:", "D3:ab:-1", "D3:ab:5:1", "F3:ab", "D3:zz", "D3:zz:5", secret }) do
         w:receive(payload, "Lin")
     end
     w:receive("D3:ab:5", "Lin", "RAID")
@@ -3376,9 +3976,9 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-test("a new drink during lockdown replaces a pending native Done with its own Hold", function()
-    local w = new({ raidChat = false, raidWarning = true, sendBanner = false }, function(clientWorld)
-        clientWorld.group, clientWorld.assist = "RAID", true
+test("a new drink during lockdown replaces a pending raid Done with its own Hold", function()
+    local w = new({ shareHold = false, shareDone = false }, function(clientWorld)
+        clientWorld.group = "RAID"
     end)
     w:buffs(w:drink())
     w:advance(1)
@@ -3387,27 +3987,25 @@ test("a new drink during lockdown replaces a pending native Done with its own Ho
     w:buffs()
     w:advance(1)
     w:buffs(w:drink(7))
-    expect(w.chat, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold)
     assert(w.blockedCalls == 0)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold)
+    expect(w.chat, "RAID " .. hold, "RAID " .. hold)
     w:nextFrame()
     w:buffs()
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID " .. hold, "RAID " .. hold, "RAID " .. done)
     w:buffs()
     w:advance(6)
-    expect(w.chat, "RAID_WARNING " .. hold, "RAID_WARNING " .. hold, "RAID_WARNING " .. done)
+    expect(w.chat, "RAID " .. hold, "RAID " .. hold, "RAID " .. done)
     expect(w.markers)
 end)
 
-
-test("native Hold and Done both send when their configured text matches across reload", function()
+test("raid Hold and Done both send when their configured text matches across reload", function()
     local text = holdPrefix .. "Meal update."
-    local message = "RAID_WARNING " .. text
-    local db = { raidChat = false, raidWarning = true, sendBanner = false, chatTime = false,
-        message = text, doneMessage = text }
-    local w = new(db, function(world) world.group, world.assist = "RAID", true end)
+    local message = "RAID " .. text
+    local db = { shareHold = false, shareDone = false, message = text, doneMessage = text }
+    local w = new(db, function(world) world.group = "RAID" end)
     w:buffs(w:drink(1, 30))
     w:buffs(w:drink(1, 30))
     w:advance(0.25)
@@ -3416,7 +4014,7 @@ test("native Hold and Done both send when their configured text matches across r
 
     local serverNow = w.serverNow
     w = new(client.copySave(db), function(world)
-        world.group, world.assist = "RAID", true
+        world.group = "RAID"
         world.now, world.serverNow, world.reloading = 0.25, serverNow, true
         world.auras = { world:drink(1, 30) }
     end)
@@ -3429,17 +4027,6 @@ test("native Hold and Done both send when their configured text matches across r
     w:advance(6)
     expect(w.chat, message)
     expect(w.markers)
-end)
-
-
-test("a recently saved raid warning does not block a new native Hold after reload", function()
-    local db = { raidChat = false, raidWarning = true, sendBanner = false, lastRaidWarningServerAt = 999 }
-    local w = new(db, function(world)
-        world.group, world.leader = "RAID", true
-        world.serverNow, world.reloading = 1000, true
-    end)
-    w:buffs(w:drink())
-    expect(w.chat, "RAID_WARNING " .. hold)
 end)
 
 
@@ -3458,4 +4045,578 @@ test("minimap hover ends after combat when another addon uses its own tooltip", 
     assert(not minimap.tooltip:IsShown())
 end)
 
-report("Settings and messaging scenarios", 252)
+test("default alerts send Hold and both banners immediately and announce the finish once", function()
+    for _, finish in ipairs({ "expiry", "early loss", "combat" }) do
+        local w = client.new()
+        local attempts = client.captureSends(w, {})
+        w:buffs(w:drink(1, 5))
+        expect(w.chat, "PARTY " .. hold)
+        expect(w.chatSentAt, 0)
+        expect(attempts.times, 0)
+        assert(attempts[1]:match("^PARTY D3:%x+:0$"))
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+        local at = finish == "expiry" and 5 or 2
+        w:advance(at)
+        if finish == "combat" then
+            w.aurasSecret = true
+            setCombat(w, true)
+        elseif finish == "early loss" then
+            w:buffs()
+        end
+        local message = finish == "combat" and "Break interrupted, back in the fight." or done
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. message)
+        expect(w.chatSentAt, 0, at)
+        w:buffs()
+        w:advance(3)
+        expect(w.chatSentAt, 0, at)
+        expect(w.warnings, ownBanner, finish == "combat" and miraInterrupted or miraDone)
+    end
+end)
+
+local function compactMember(unit, visible)
+    local member = { unit = unit, IsVisible = visible, GetBuffAuraSize = function() return 11 end }
+    member.roleIcon = {
+        GetHeight = function() return 17 end,
+        GetPoint = function()
+            if member.right then return "TOPRIGHT", member, "TOPRIGHT", -3, -2 end
+            return "TOPLEFT", member, "TOPLEFT", 3, -2
+        end,
+    }
+    return member
+end
+
+local function sizeMarker(self, width, height)
+    self.width, self.height = width, height
+end
+
+local function anchorPicture(self, point, member, ...)
+    member.picture = self
+    self.anchor = { point, ... }
+end
+
+local function installPartyFrames(w)
+    local function noop() end
+    local function visible() return true end
+    local members, buttons, driver = {}, {}
+    w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
+    local function occupied(self) return w.roster[self.unit] ~= nil end
+    for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        members[i] = compactMember(unit, occupied)
+    end
+    w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = noop, IsVisible = visible }
+    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
+    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
+    w.api.RegisterStateDriver = function(frame, state, condition)
+        assert(not driver and frame.template == "SecureFrameTemplate")
+        assert(state == "visibility" and condition == "[combat] hide; show")
+        driver = frame
+    end
+    w.api.UnitGroupRolesAssigned = function(unit) return w.roles[unit] end
+    w.api.MenuUtil = { CreateContextMenu = function(owner, build)
+        w.menu = {}
+        build(owner, { CreateTitle = noop, CreateButton = function(_, label, choose) w.menu[label] = choose end })
+    end }
+    local function show(self) self.shown = true end
+    local function hide(self) self.shown = false end
+    local function isVisible(self) return self.shown and not (driver and self.parent == driver and w.combat) end
+    local function setTexture(self, texture) self.texture = texture end
+    function w:marker(row)
+        local member = self.api.CompactPartyFrame.memberUnitFrames[row]
+        local icon = member.picture or member.button
+        return icon and isVisible(icon) and tonumber(icon.texture:match("UI%-RaidTargetingIcon_(%d+)$"))
+    end
+    w.api.CreateFrame = function(kind, _, parent, template)
+        if kind == "Frame" then
+            return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
+                CreateTexture = function(layer)
+                    return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
+                        SetSize = sizeMarker, SetPoint = anchorPicture }
+                end }
+        end
+        assert(kind == "Button" and template == "SecureActionButtonTemplate")
+        local attributes, clicks = {}, {}
+        return {
+            SetPoint = function(self, point, member, ...)
+                assert(member.unit, "Cannot anchor protected frames to regions")
+                buttons[member.unit], member.button = self, self
+                self.anchor = { point, ... }
+            end,
+            parent = parent, SetFrameStrata = noop, SetSize = sizeMarker, SetNormalTexture = setTexture,
+            RegisterForClicks = function(_, ...)
+                for _, click in ipairs({ ... }) do clicks[click] = true end
+            end,
+            SetScript = function(self, name, fn) self[name] = fn end,
+            Click = function(self, mouseButton)
+                if not isVisible(self) then return false end
+                assert(clicks[mouseButton .. "Up"] or clicks.AnyUp)
+                self:PostClick(mouseButton)
+                return true
+            end,
+            Show = show, Hide = hide,
+            IsShown = function(self) return self.shown end,
+            SetAttribute = function(_, key, value) attributes[key] = value end,
+            GetAttribute = function(_, key) return attributes[key] end,
+        }
+    end
+    return buttons
+end
+
+local function markedParty()
+    local w = new()
+    local buttons = installPartyFrames(w)
+    w:set("tankHealerMarks", true)
+    return w, buttons
+end
+
+test("party marks offer both healers and the tank a left click that replaces an existing mark", function()
+    local _, icons = markedParty()
+    for unit, marker in pairs({ player = 4, party1 = 6, party2 = 4 }) do
+        local icon = icons[unit]
+        assert(icon.shown and icon:GetAttribute("unit") == unit and icon:GetAttribute("marker") == marker)
+        assert(icon:GetAttribute("type1") == "raidtarget" and icon:GetAttribute("action") == "set")
+    end
+    icons.party1:Click("LeftButton")
+    assert(not icons.party1.shown and icons.player.shown and icons.party2.shown)
+end)
+
+test("party markers use their own locations and can stay visible after a click", function()
+    local w, icons = markedParty()
+    w:set("breaksEnabled", false)
+    w:set("bannersEnabled", false)
+    w:set("markOpenWorld", false)
+    assert(not icons.player.shown and not icons.party1.shown)
+    w.zone = "party"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(icons.player.shown and icons.party1.shown)
+    w:set("markDungeons", false)
+    assert(not icons.player.shown and not icons.party1.shown)
+    w:set("markDungeons", true)
+    w:set("keepMarkIcons", true)
+    assert(icons.party1:Click("LeftButton"))
+    assert(icons.party1.shown and w:marker(2) == 6)
+end)
+
+test("party marks stay hidden when a member leaves and return after leaving and rejoining", function()
+    local w, icons = markedParty()
+    icons.player:Click("RightButton")
+    assert(icons.player.shown)
+    w.menu["Hide this icon"]()
+    assert(not icons.player.shown and not w:marker(1) and icons.party1.shown and icons.party2.shown)
+    local healer = w.roster.party2
+    w.roster.party2, w.roles.party2 = nil, nil
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not icons.player.shown and icons.party1.shown and not icons.party2.shown)
+    icons.party1:Click("RightButton")
+    w.menu["Hide all icons"]()
+    assert(not icons.player.shown and not icons.party1.shown)
+    w.group = nil
+    w:event("GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME)
+    w.group, w.roster.party2, w.roles.party2 = "PARTY", healer, "HEALER"
+    w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME)
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+end)
+
+test("party marks toggle with /htp marks and return with Show in Settings", function()
+    local w, icons = markedParty()
+    local slash = w.api.SlashCmdList.HTP
+    slash("marks")
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    slash("marks")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+    icons.party2:Click("RightButton")
+    w.menu["Hide all icons"]()
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    settings.findRow(w.option, restoreLabel).buttonClick()
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+    icons.player:Click("LeftButton")
+    for _, icon in ipairs({ icons.party1, icons.party2 }) do
+        icon:Click("RightButton")
+        w.menu["Hide this icon"]()
+    end
+    assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
+    slash("marks")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+end)
+
+test("party marks tell players to enable the feature before using /htp marks", function()
+    local w = new()
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, noticePrefix .. "Turn on Tank & Healer Markers in Settings first.|r")
+    local party, icons = markedParty()
+    party:set("enabled", false)
+    party.api.SlashCmdList.HTP("marks")
+    expect(party.printed, noticePrefix .. "Type /htp toggle to resume first.|r")
+    party.group = nil
+    party:set("enabled", true)
+    party.api.SlashCmdList.HTP("marks")
+    assert(party.printed[2] == noticePrefix .. "/htp marks works only in a party. In raids, icons show roles.|r")
+    party.group = "PARTY"
+    party:event("GROUP_ROSTER_UPDATE")
+    assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
+end)
+
+test("a clicked party marker stays hidden through role and roster updates until combat ends", function()
+    local w, icons = markedParty()
+    assert(icons.party1:Click("LeftButton"))
+    assert(not w:marker(2))
+    setCombat(w, true)
+    w.roles.party2 = "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not w:marker(2))
+    assert(not w:marker(3))
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not w:marker(2))
+    setCombat(w, false)
+    assert(w:marker(2) == 6 and icons.party1.shown)
+end)
+
+test("a replacement healer gets an icon while the clicked player stays hidden in combat", function()
+    local w, icons = markedParty()
+    local guids = { party1 = "Player-1-00000002", party2 = "Player-1-00000003" }
+    w.api.UnitGUID = function(unit) return guids[unit] or unit end
+    assert(icons.party2:Click("LeftButton"))
+    setCombat(w, true)
+    w.roles.party1 = "HEALER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(w:marker(2) == 4 and not w:marker(3))
+    guids.party1, guids.party2 = guids.party2, guids.party1
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not w:marker(2) and w:marker(3) == 4)
+    w.roles.party1 = "TANK"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not w:marker(2))
+    setCombat(w, false)
+    assert(w:marker(2) == 6)
+end)
+
+test("party marks update when roles change during combat", function()
+    local w, icons = markedParty()
+    setCombat(w, true)
+    w.roles.party1, w.roles.party2 = "HEALER", "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(w:marker(2) == 4 and not w:marker(3))
+    assert(not icons.party1:Click("LeftButton"))
+    setCombat(w, false)
+    assert(icons.player.shown and icons.party1.shown and not icons.party2.shown)
+    assert(icons.party1:GetAttribute("marker") == 4 and w:marker(2) == 4 and not w:marker(3))
+end)
+
+test("party marks are ready for the first dungeon fight with open world markers off", function()
+    local w = new({ tankHealerMarks = true, markOpenWorld = false }, nil, function(world, loaded)
+        installPartyFrames(world)
+        loaded()
+    end)
+    local members = w.api.CompactPartyFrame.memberUnitFrames
+    for _, member in ipairs(members) do
+        local picture = member.picture
+        assert(picture and not picture.shown and picture.width > 0 and picture.height == picture.width)
+        expect(picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
+    end
+    w:event("PLAYER_LOGIN")
+    w:event("PLAYER_ENTERING_WORLD", true, false)
+    w.zone = "party"
+    setCombat(w, true)
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(w:marker(2) == 6 and w:marker(3) == 4)
+    setCombat(w, false)
+    assert(members[2].button:Click("LeftButton"))
+end)
+
+test("party marks show a healer who joins during combat", function()
+    local w = markedParty()
+    local slot = w.api.CompactPartyFrame.memberUnitFrames[4]
+    local picture = slot.picture
+    assert(not slot:IsVisible() and picture and not picture.shown)
+    expect(picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
+    setCombat(w, true)
+    assert(not w:marker(4))
+    w.roster.party3, w.roles.party3 = { "Kai" }, "HEALER"
+    w.api.CompactPartyFrame:RefreshMembers()
+    assert(picture.shown and w:marker(4) == 4)
+end)
+
+test("party marks follow the new rows after a reshuffle during combat", function()
+    local w = markedParty()
+    local party = w.api.CompactPartyFrame
+    local rows = party.memberUnitFrames
+    setCombat(w, true)
+    w:event("GROUP_ROSTER_UPDATE")
+    rows[2].unit, rows[3].unit = "party2", "party1"
+    party:RefreshMembers()
+    assert(w:marker(2) == 4 and w:marker(3) == 6)
+    setCombat(w, false)
+    assert(rows[2].button:GetAttribute("unit") == "party2" and rows[2].button:GetAttribute("marker") == 4)
+end)
+
+test("party marks pause clicks and /htp marks during combat and accept clicks again afterward", function()
+    local w, icons = markedParty()
+    setCombat(w, true)
+    assert(w:marker(2) == 6)
+    assert(not icons.party1:Click("LeftButton"))
+    assert(not icons.party1:Click("RightButton"))
+    assert(not w.menu)
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, noticePrefix .. "Wait until combat ends, then try again.|r")
+    setCombat(w, false)
+    assert(w:marker(2) == 6 and icons.party1:Click("LeftButton"))
+    assert(not w:marker(2) and not icons.party1.shown)
+end)
+
+test("a party marker error at combat end leaves breaks and Thank Buffers working", function()
+    local w = thankWorld({ thankBuffers = true, tankHealerMarks = true })
+    setCombat(w, true)
+    local markerError = {}
+    w.addon.partyMarks.update = function() error(markerError) end
+    local ok, reason = pcall(setCombat, w, false)
+    assert(not ok and reason == markerError)
+    addedBuffs(w, buffFrom("target"))
+    expect(w.emotes, "THANK target")
+    w:buffs(w:drink())
+    w:nextFrame()
+    expect(w.chat, "PARTY " .. hold)
+end)
+
+test("party marks use the assigned role of each party token", function()
+    local w = new()
+    local roles = { player = "HEALER", party1 = "TANK", party2 = "NONE", party3 = "TANK", party4 = "HEALER" }
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
+    local markerFor = w.addon.partyMarks.markerFor
+    assert(markerFor("player") == 4 and markerFor("party4") == 4)
+    assert(markerFor("party1") == 6 and markerFor("party3") == 6)
+    assert(markerFor("party2") == nil)
+    for id = 1, 8 do
+        w:set("tankMarker", id)
+        w:set("healerMarker", 9 - id)
+        assert(markerFor("party1") == id and markerFor("player") == 9 - id)
+    end
+    w:event("PLAYER_LOGOUT")
+    local reloaded = new(client.copySave(w.api.HoldThePullDB), function(world) world.reloading = true end)
+    reloaded.api.UnitGroupRolesAssigned = w.api.UnitGroupRolesAssigned
+    local saved = reloaded.option.settings
+    assert(saved.tankMarker:GetValue() == 8 and saved.healerMarker:GetValue() == 1)
+    markerFor = reloaded.addon.partyMarks.markerFor
+    assert(markerFor("party1") == 8 and markerFor("player") == 1)
+end)
+
+test("raid icons follow the current assigned roles of all tanks and healers", function()
+    local w = new()
+    local roles = { raid1 = "TANK", raid2 = "NONE", raid3 = "HEALER", raid19 = "TANK", raid40 = "HEALER" }
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
+    local markerFor = w.addon.partyMarks.markerFor
+    assert(markerFor("raid1", true) == 6 and markerFor("raid19", true) == 6)
+    assert(markerFor("raid3", true) == 4 and markerFor("raid40", true) == 4)
+    assert(markerFor("raid2", true) == nil)
+    roles.raid1, roles.raid3 = roles.raid3, roles.raid1
+    assert(markerFor("raid1", true) == 4 and markerFor("raid3", true) == 6)
+    w:set("tankMarker", 2)
+    assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 4)
+    w:set("healerMarker", 2)
+    assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
+end)
+
+local function raidFrame(w, roles, frames)
+    local function noop() end
+    local function visible() return true end
+    local member = compactMember("raid2", visible)
+    member.groupType = 1
+    frames = frames or { member }
+    local icon = { SetPoint = anchorPicture, SetSize = sizeMarker, Show = function(self) self.shown = true end,
+        Hide = function(self) self.shown = false end,
+        SetTexture = function(self, texture) self.texture = texture end }
+    local layer = {
+        CreateTexture = function() return icon end,
+        SetAllPoints = noop, SetFrameStrata = noop, SetFrameLevel = noop,
+        SetShown = function(self, shown) self.shown = shown end,
+        IsShown = function(self) return self.shown end,
+        Hide = function(self) self.shown = false end,
+    }
+    w.api.CreateFrame = function(kind) assert(kind == "Frame") return layer end
+    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
+    w.api.CompactRaidGroupTypeEnum = { Raid = 1 }
+    w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
+    w.api.CompactRaidFrameContainer = {
+        GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
+        IsVisible = visible, HookScript = noop,
+        ApplyToFrames = function(_, kind, apply)
+            assert(kind == "normal")
+            for _, frame in ipairs(frames) do apply(frame) end
+        end,
+    }
+    w.group, w.zone = "RAID", "raid"
+    w:event("GROUP_ROSTER_UPDATE")
+    return layer, icon, member
+end
+
+test("party marks, their click targets and raid icons sit below the role on either side", function()
+    local raid = new({ tankHealerMarks = true })
+    local _, icon, raidMember = raidFrame(raid, { raid2 = "TANK" })
+    local party = markedParty().api.CompactPartyFrame
+    local member = party.memberUnitFrames[2]
+    for _, right in ipairs({ false, true }) do
+        raidMember.right, member.right = right, right
+        raid.api.CompactRaidFrameContainer:RefreshSize()
+        party:RefreshMembers()
+        assert(raidMember.picture == icon and icon.shown and member.picture.shown and member.button.shown)
+        for _, marker in ipairs({ icon, member.picture, member.button }) do
+            expect(marker.anchor, "TOP", right and "TOPRIGHT" or "TOPLEFT", right and -11.5 or 11.5, -21)
+            assert(marker.width == 11 and marker.height == 11)
+        end
+    end
+end)
+
+test("raid frame markers follow the location even in an open world raid group", function()
+    local w = new({ tankHealerMarks = true, markRaids = false })
+    local layer, icon = raidFrame(w, { raid2 = "TANK" })
+    assert(not layer.shown)
+    w:set("markRaids", true)
+    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    w:set("markOpenWorld", false)
+    assert(layer.shown)
+    w.zone = "none"
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    assert(not layer.shown)
+    w:set("markOpenWorld", true)
+    assert(layer.shown)
+end)
+
+test("turning raid markers back on in combat shows the hidden overlay immediately", function()
+    local w = new({ tankHealerMarks = true })
+    local layer = raidFrame(w, { raid2 = "TANK" })
+    assert(layer.shown)
+    w:set("markRaids", false)
+    assert(not layer.shown)
+    setCombat(w, true)
+    w:set("markRaids", true)
+    assert(layer.shown)
+end)
+
+test("a raid frame added during combat gets its healer icon on the existing overlay", function()
+    local w = new({ tankHealerMarks = true })
+    local frames = {}
+    local layer, icon, member = raidFrame(w, { raid2 = "HEALER" }, frames)
+    assert(layer.shown and not member.picture)
+    setCombat(w, true)
+    frames[1] = member
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(member.picture == icon and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
+    expect(icon.anchor, "TOP", "TOPLEFT", 11.5, -21)
+end)
+
+test("raid icons follow new occupants of the same frame during combat", function()
+    local w = new({ tankHealerMarks = true })
+    local layer, icon, member = raidFrame(w, { raid2 = "DAMAGER", raid3 = "TANK", raid4 = "HEALER" })
+    setCombat(w, true)
+    member.unit = "raid3"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    member.unit = "raid4"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
+    member.unit = "raid2"
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(not icon.shown)
+end)
+
+test("party marks and raid icons wait until combat ends before accessing compact frames", function()
+    local w = new({ tankHealerMarks = true })
+    local party, raid = false, false
+    getmetatable(w.api).__index = function(_, key)
+        if key == "CompactPartyFrame" then party = true end
+        if key == "CompactRaidFrameContainer" then raid = true end
+        return _G[key]
+    end
+    setCombat(w, true)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not party and not raid)
+    setCombat(w, false)
+    assert(party and raid)
+end)
+
+test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", function()
+    local sender = new()
+    sender:buffs(sender:drink())
+    local payload = assert(sender.markers[1]:match("^PARTY (.+)$"))
+    -- 1.2.2 Comms.lua requires seconds and treats zero as an untimed banner.
+    local version, id, seconds = payload:match("^D([23]):(%x+):(%d%d?%d?%d?)$")
+    assert(version == "3" and #id <= 32 and seconds == "0")
+    local peer = new()
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, "Hold the pull, Lin is eating/drinking.")
+end)
+
+test("combat banners use the chat triggers even with both chat lines off", function()
+    local w = new({ announceInterrupted = false, announceOutOfMana = false,
+        interruptedSound = true, manaSound = true, holdSound = false })
+    w:buffs(w:drink())
+    w:nextFrame()
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    setCombat(w, true)
+    expect(w.warnings, ownBanner, miraInterrupted)
+    assert(w.markers[2] == "PARTY I1:" .. id)
+    w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.warnings, ownBanner, miraInterrupted, "Mira is out of mana.")
+    expect(w.sounds, 8959, 8959)
+    assert(#w.markers == 3 and w.markers[3]:match("^PARTY M1:%x+$"))
+
+    local peer = new({ groupHold = false })
+    setCombat(peer, true)
+    for _, packet in ipairs(w.markers) do peer:receive(packet:match("^PARTY (.+)$"), "Lin") end
+    expect(peer.warnings, "Lin's break was interrupted, back in the fight.", "Lin is out of mana.")
+    expect(peer.sounds)
+end)
+
+test("combat banners can share an interruption without sharing the start", function()
+    local w = new({ breaksEnabled = false, shareHold = false, ownHold = false, ownInterrupted = false })
+    w:buffs(w:drink())
+    w:nextFrame()
+    setChatRestriction(w, 2)
+    setCombat(w, true)
+    expect(w.markers)
+    w:buffs()
+    setCombat(w, false)
+    setChatRestriction(w, 0)
+    expect(w.markers)
+    w:buffs(w:drink(2))
+    w:nextFrame()
+    setCombat(w, true)
+    local payload = assert(w.markers[1]:match("^PARTY (I2:%x+)$"))
+    local peer = new()
+    setCombat(peer, true)
+    peer:receive(payload, "Lin")
+    expect(peer.warnings, "Lin's break was interrupted, back in the fight.")
+    setCombat(w, false)
+    expect(w.chat)
+    expect(w.warnings)
+    expect(w.markers, "PARTY " .. payload)
+    assert(w.blockedCalls == 0)
+end)
+
+test("only Out of mana retries a lockdown result without repeating chat or the local banner", function()
+    for _, mana in ipairs({ false, true }) do
+        local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+        local blocked = w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
+        local attempts = client.captureSends(w, mana and { blocked } or { 0, blocked })
+        if not mana then w:buffs(w:drink()) w:nextFrame() end
+        setCombat(w, true)
+        if mana then w:manaError(insufficientMana) end
+        local sent = mana and 0 or 1
+        assert(#w.markers == sent and #attempts == sent + 1)
+        setChatRestriction(w, 0)
+        setCombat(w, false)
+        assert(#w.markers == 1 and #attempts == 2)
+        if mana then
+            assert(w.markers[1]:match("^PARTY M1:%x+$"))
+            expect(w.chat, "PARTY " .. outOfMana)
+            expect(w.warnings, "Mira is out of mana.")
+        else
+            expect(w.chat, "PARTY " .. hold, "PARTY Break interrupted, back in the fight.")
+            expect(w.warnings, ownBanner, miraInterrupted)
+        end
+    end
+end)
+
+report("Settings and messaging scenarios", 276)

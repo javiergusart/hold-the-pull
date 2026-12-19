@@ -39,7 +39,7 @@ run_lint() {
         require_nonempty_file "$file"
     done
 
-    expected_files=34
+    expected_files=35
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -81,15 +81,15 @@ case "$#:${1-}" in
         done
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
+        trap wait EXIT
         run_proofs lua5.1 &
         proof_pid=$!
-        trap 'wait "$proof_pid" || :' EXIT
-        for lua in lua5.1 luajit; do
-            run_suites "$lua"
-        done
-        trap - EXIT
-        wait "$proof_pid"
-        run_lint
+        run_suites lua5.1 &
+        lua_pid=$!
+        run_suites luajit &
+        jit_pid=$!
+        run_lint &
+        lint_pid=$!
         for check in \
             tests/test_package_preflight.py \
             tests/test_publish_config.py \
@@ -101,6 +101,11 @@ case "$#:${1-}" in
             require_nonempty_file "$check"
             python3 -B "$check"
         done
+        wait "$lua_pid"
+        wait "$jit_pid"
+        wait "$proof_pid"
+        wait "$lint_pid"
+        trap - EXIT
         ;;
     1:--proofs)
         require_command lua5.1

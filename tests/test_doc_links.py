@@ -17,8 +17,11 @@ class DocumentationLinks(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
         self.assertIn(f"# Hold the Pull {version}\n", readme)
+        notes = changelog.split("\n## v", 2)[1].split("\n- ", 1)[1].strip()
+        notes = re.sub(r"^### (.+)$", r"**\1**", notes, flags=re.M)
         for guide in (readme, draft):
-            self.assertIn(f"## What's new\n\nVersion {version} ", guide)
+            published = guide.split("## What's new\n\n", 1)[1].split("\nSee the [changelog]", 1)[0].strip()
+            self.assertEqual(published, f"Version {version} · {notes}")
         self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
 
     def test_break_instructions_match_in_both_guides(self):
@@ -30,7 +33,19 @@ class DocumentationLinks(unittest.TestCase):
         self.assertIn("Hold the pull, eating/drinking.", instructions)
         self.assertIn("Done eating/drinking, ready.", instructions)
         self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertIn("Out of mana, need a drink.", instructions)
         self.assertEqual(instructions, published)
+
+    def test_forever_player_summary_matches_the_store(self):
+        heading = "### What Hold the Pull can and can't do in Forever\n"
+
+        def summary(path):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            return text.split(heading, 1)[1].split("\n##", 1)[0].strip()
+
+        player_text = summary("README.md")
+        self.assertTrue(player_text)
+        self.assertEqual(player_text, summary("docs/curseforge-description.md"))
 
     def test_break_wording(self):
         for path in ("HoldThePull/Strings.lua", "README.md", "docs/curseforge-description.md"):
@@ -38,8 +53,7 @@ class DocumentationLinks(unittest.TestCase):
             self.assertIn("when combat interrupts your break.", text)
             self.assertNotIn("move or start casting in combat", text)
             self.assertNotIn("Food and drink spells don't count", text)
-        for path in ("CHANGELOG.md", "HoldThePull/WhatsNew.lua"):
-            self.assertIn("your drink or food runs out", (ROOT / path).read_text(encoding="utf-8"))
+        self.assertIn("your drink or food runs out", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]

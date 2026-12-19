@@ -1,23 +1,38 @@
+local function setEnabled(control, enabled)
+    control.enabled = enabled
+end
+
+local function noop() end
+
 local function install(env, world)
     world.registeredCategories, world.openedCategories = {}, {}
+    local markers = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
+    for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
+    env.StaticPopupDialogs, env.CANCEL = {}, "Cancel"
+    -- Existing reset scenarios choose Reset in the confirmation dialog.
+    env.StaticPopup_Show = function(name) env.StaticPopupDialogs[name].OnAccept() end
     env.SettingsControlMixin = {
+        OnLoad = function() end,
         Init = function(self, initializer)
             self.data = initializer.data
+            self.IsEnabled = initializer.predicate
             self.data.setting.controls[self] = true
         end,
         GetSetting = function(self) return self.data.setting end,
         SetTooltipFunc = function(self, func) self.tooltipFunc = func end,
         EvaluateState = function() end,
+        DisplayEnabled = setEnabled,
         Release = function(self)
             self.data.setting.controls[self] = nil
             self.data = nil
         end,
     }
-    env.MinimalSliderWithSteppersMixin = { Label = { Right = "Right" } }
 
-    local function makeSetting(key, label, default, get, set)
-        local setting = { label = label, default = default, GetValue = get, controls = {} }
+    local function makeSetting(page, variable, key, label, default, get, set)
+        local setting = { category = page, label = label, default = default, GetValue = get, controls = {} }
+        function setting.GetVariable() return variable end
+        function setting.GetName() return label end
         function setting:SetValue(value)
             assert(type(value) == type(self.default))
             if value ~= self:GetValue() then set(value) end
@@ -33,46 +48,89 @@ local function install(env, world)
         return setting
     end
 
-    local function addControl(setting, kind, tooltip, choices)
-        local option = world.option
-        option.rows[#option.rows + 1] = {
-            label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
-        }
+    local function makeInitializer(row)
+        row.tags = {}
+        function row:AddSearchTags(tag) self.tags[tag] = true end
+        function row:GetName() return self.label or self.name or self.data.name end
+        function row:GetTooltip() return self.tooltip end
+        function row:AddModifyPredicate(predicate)
+            local previous = self.predicate
+            self.predicate = function() return (not previous or previous()) and predicate() end
+        end
+        function row:SetParentInitializer(parent, predicate)
+            self.parent = assert(parent)
+            if predicate then self:AddModifyPredicate(predicate) end
+        end
+        function row.AddEvaluateStateCVar(_, variable) assert(type(variable) == "string") end
+        return row
+    end
+
+    local function control(setting, kind, tooltip, choices)
+        return makeInitializer({
+            setting = setting, label = setting.label, kind = kind, tooltip = tooltip, choices = choices,
+        })
+    end
+
+    local function createPage(name)
+        local pages, rows, layout = world.option.pages, {}, {}
+        local id = world.option.id + #pages
+        local page = { name = name, layout = layout, rows = rows, GetID = function() return id end }
+        pages[#pages + 1] = page
+        rows[#rows + 1] = { kind = "header", name = name }
+        function layout:EnumerateInitializers() return ipairs(self) end
+        function layout:AddInitializer(row)
+            self[#self + 1] = row
+            if not row.populate then
+                rows[#rows + 1] = row
+                return
+            end
+            -- Record the controls the group places on the page without drawing frames.
+            local group
+            row.populate({
+                addLabel = function(text, _, _, _, tooltip)
+                    if tooltip or text == "Works In" then
+                        group = text
+                        rows[#rows + 1] = { kind = "header", name = text, group = group, tooltip = tooltip,
+                            initializer = row }
+                    end
+                end,
+                addBox = function(box)
+                    box.group = group
+                    rows[#rows + 1] = box
+                end,
+            }, { CreateTexture = function() return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop } end })
+        end
+        return page, layout
     end
 
     env.Settings = {
-        VarType = { Boolean = "boolean" },
+        VarType = { Boolean = "boolean", String = "string" },
         RegisterVerticalLayoutCategory = function(name)
-            world.option = { settings = {}, rows = {}, id = 41 }
-            category = { name = name, GetID = function() return world.option.id end }
-            local layout = { AddInitializer = function(_, initializer)
-                local rows = world.option.rows
-                rows[#rows + 1] = initializer
-            end }
-            return category, layout
+            world.option = { settings = {}, rows = {}, pages = {}, id = 41 }
+            category = createPage(name)
+            return category, category.layout
         end,
-        RegisterAddOnSetting = function(_, _, key, db, varType, label, default)
+        RegisterVerticalLayoutSubcategory = function(parent, name)
+            assert(parent == category)
+            return createPage(name)
+        end,
+        RegisterAddOnSetting = function(parent, variable, key, db, varType, label, default)
             assert(type(default) == varType)
-            return makeSetting(key, label, default, function() return db[key] end,
+            return makeSetting(parent, variable, key, label, default, function() return db[key] end,
                 function(value) db[key] = value end)
         end,
-        RegisterProxySetting = function(_, variable, varType, label, default, get, set)
-            assert(variable == "HoldThePullMinimap" and varType == "boolean")
-            return makeSetting("minimap", label, default, get, set)
+        RegisterProxySetting = function(parent, variable, varType, label, default, get, set)
+            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
+            assert(keys[variable] and varType == type(default))
+            return makeSetting(parent, variable, keys[variable], label, default, get, set)
         end,
-        CreateCheckbox = function(_, setting, tooltip)
-            addControl(setting, "checkbox", tooltip)
+        CreateCheckboxInitializer = function(setting, _, tooltip)
+            return control(setting, "checkbox", tooltip)
         end,
-        CreateSliderOptions = function(min, max, step)
-            return { min = min, max = max, step = step, SetLabelFormatter = function(self, position, format)
-                self[position] = format
-            end }
-        end,
-        CreateSlider = function(_, setting, options, tooltip)
-            addControl(setting, "slider", tooltip, options)
-        end,
-        CreateDropdown = function(_, setting, options, tooltip)
-            addControl(setting, "dropdown", tooltip, options)
+        CreateDropdown = function(parent, setting, options, tooltip)
+            local row = control(setting, "dropdown", tooltip, options)
+            parent.layout:AddInitializer(row)
+            return row
         end,
         CreateControlTextContainer = function()
             local entries = {}
@@ -84,8 +142,8 @@ local function install(env, world)
         CreateSettingInitializerData = function(setting, _, tooltip)
             return { name = setting.label, setting = setting, tooltip = tooltip }
         end,
-        CreateSettingInitializer = function(template, data)
-            return { template = template, data = data, AddSearchTags = function() end }
+        CreateElementInitializer = function(template, data)
+            return makeInitializer({ template = template, data = data })
         end,
         -- luacheck: push ignore 631
         -- https://github.com/Gethe/wow-ui-source/blob/d9c22e32cb240afb82bb2ecefbb78ef935333f59/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua#L134-L138
@@ -93,16 +151,28 @@ local function install(env, world)
         RegisterAddOnCategory = function(registered)
             assert(registered and registered == category, "expected the Settings category returned with the layout")
             world.registeredCategories[#world.registeredCategories + 1] = registered.name
+            local rows = world.option.rows
+            for _, parent in ipairs(world.option.pages) do
+                for _, row in ipairs(parent.rows) do rows[#rows + 1] = row end
+            end
         end,
         OpenToCategory = function(categoryID)
             world.openedCategories[#world.openedCategories + 1] = categoryID
         end,
     }
-    env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
-        return { name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip }
-    end
+    env.Settings.CreateSettingInitializer = env.Settings.CreateElementInitializer
     env.CreateSettingsListSectionHeaderInitializer = function(name)
-        return { kind = "header", name = name }
+        return makeInitializer({ kind = "header", name = name })
+    end
+    env.CreateSettingsCheckboxWithButtonInitializer = function(setting, label, click, _, requiresSet, tooltip)
+        local row = control(setting, "checkbox", tooltip)
+        row.buttonText, row.buttonClick = label, function()
+            if not requiresSet or setting:GetValue() then click() end
+        end
+        return row
+    end
+    env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
+        return makeInitializer({ name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip })
     end
 end
 
@@ -117,42 +187,32 @@ local function findRow(option, name)
     error("missing Settings row " .. name)
 end
 
-local function widgetHandler(env, template, tag, key)
-    local element = "<" .. tag .. '%f[%s][^>]-%sparentKey%s*=%s*"' .. key .. '"[^>]*>(.-)</' .. tag .. ">"
-    local widget = assert(env[template]:match(element), "missing " .. key)
-    local scripts = assert(widget:match("<Scripts>(.-)</Scripts>"), "missing scripts for " .. key)
-    return function(event)
-        local name = key .. "." .. event
-        local body = assert(scripts:match("<" .. event .. "%f[%s>][^>]*>(.-)</" .. event .. ">"), name)
-        return setfenv(assert(loadstring("local self, userInput = ...\n" .. body, name)), env)
+local function createMessageRow(env, initializer, widths)
+    assert(initializer.template == "SettingsListElementTemplate" and initializer:GetExtent() > 0)
+    env.HIGHLIGHT_FONT_COLOR = { GetRGB = function() return 1, 1, 1 end }
+    env.GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
+    local function setPoint(self, point, ...) self[point] = { ... } end
+    local function setSize(self, width, height) self.width, self.height = width, height end
+    local function setWidth(self, width) self.width = width end
+    local function setScript(self, name, handler) self[name] = handler end
+    local row = { Text = { SetFontObject = noop, SetPoint = setPoint }, Tooltip = { SetPoint = setPoint } }
+    function row.CreateFontString(_, _, layer, font)
+        local label = { layer = layer, font = font, SetPoint = setPoint, SetWidth = setWidth }
+        function label:SetWordWrap(wrap) self.wrap = wrap end
+        function label:SetJustifyH(justify) self.justify = justify end
+        function label:SetTextColor(...) self.color = { ... } end
+        function label:SetText(text) self.text = text end
+        function label:GetText() return self.text end
+        function label:GetUnboundedStringWidth() return widths and widths[self.text] or #self.text * 6 end
+        function label:Show() self.shown = true end
+        function label:Hide() self.shown = false end
+        return label
     end
-end
-
-local function createMessageRow(env, initializer)
-    assert(initializer.template == "HoldThePullMessageControlTemplate")
-    local row = env.CreateFromMixins(env.HoldThePullMessageControlMixin)
-    local function getParent() return row end
-    local editorHandler = widgetHandler(env, initializer.template, "EditBox", "Editor")
-    row.Editor = {
-        GetParent = getParent,
-        OnEditFocusGained = editorHandler("OnEditFocusGained"),
-        OnEditFocusLost = editorHandler("OnEditFocusLost"),
-        OnTextChanged = editorHandler("OnTextChanged"),
-        fontStrings = {},
-        glyphWidth = 6,
-        CreateFontString = function(editor, _, layer, font)
-            local label = { layer = layer, font = font }
-            function label:SetPoint(point) self.point = point end
-            function label:SetText(text) self.text = text end
-            function label:SetWidth(width) self.width = width end
-            function label:GetStringWidth()
-                assert(self.width == 0 and self.font and self.text)
-                return #self.text * editor.glyphWidth
-            end
-            editor.fontStrings[#editor.fontStrings + 1] = label
-            return label
-        end,
-        SetTextInsets = function(self, ...) self.insets = { ... } end,
+    local editor = {
+        SetEnabled = setEnabled,
+        SetPoint = setPoint, SetSize = setSize,
+        SetAutoFocus = noop, SetJustifyH = noop, Left = { SetPoint = noop },
+        SetScript = setScript, HookScript = setScript,
         SetText = function(self, text)
             self.text = text
             self.textWrites = (self.textWrites or 0) + 1
@@ -175,15 +235,84 @@ local function createMessageRow(env, initializer)
             self:OnEditFocusGained()
         end,
     }
-    local resetHandler = widgetHandler(env, initializer.template, "Button", "Reset")
-    row.Reset = {
-        GetParent = getParent,
-        Click = resetHandler("OnClick"),
+    local reset = {
+        SetEnabled = setEnabled, SetPoint = setPoint, SetSize = setSize, SetScript = setScript,
         SetText = function(self, text) self.text = text end,
-        SetTooltipFunc = function() end,
+        Click = function(self) self:OnClick() end,
     }
-    row:Init(initializer)
+    env.Mixin = function(target, mixin)
+        for key, value in pairs(mixin) do target[key] = value end
+    end
+    env.DefaultTooltipMixin = { OnLoad = noop, SetTooltipFunc = noop }
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, _, parent)
+        assert(parent == row)
+        return kind == "EditBox" and editor or reset
+    end
+    initializer:InitFrame(row)
+    env.CreateFrame = create
     return row
 end
 
-return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow }
+local function testMessageRows(test, client)
+    local expect, check = client.expect, client.assert
+    test("Break Chat Line dims the fixed opening along with the disabled editor", function()
+        local w = client.new()
+        local row = createMessageRow(w.api, findRow(w.option, "Break Chat Line"))
+        for _, enabled in ipairs({ true, false, true }) do
+            w:set("meals", enabled)
+            row:EvaluateState()
+            local color = enabled and w.api.HIGHLIGHT_FONT_COLOR or w.api.GRAY_FONT_COLOR
+            expect(row.HoldPrefix.color, color:GetRGB())
+            check(row.HoldPrefix.shown and row.HoldPrefix.font == "ChatFontNormal")
+            check(row.Editor.enabled == enabled and row.Reset.enabled == enabled)
+        end
+    end)
+
+    test("reused message rows reserve the measured opening width only for Break Chat Line", function()
+        local w = client.new()
+        local group = findRow(w.option, "Break Chat Line")
+        local widths = { ["Hold the pull,"] = 0, ["Hold the pull."] = 0 }
+        local row = createMessageRow(w.api, group, widths)
+        local editor, prefix = row.Editor, row.HoldPrefix
+        local function point(anchor, relative, side, x)
+            check(anchor[1] == relative and anchor[2] == side and anchor[3] == x and anchor[4] == 0)
+        end
+        local function checkLayout(width)
+            point(row.Text.RIGHT, row, "LEFT", 187)
+            point(row.Tooltip.BOTTOMRIGHT, row, "BOTTOMLEFT", 197)
+            point(row.Reset.LEFT, editor, "RIGHT", 10)
+            check(row.Reset.width == 65)
+            if width then
+                check(row.HoldPrefix == prefix and prefix.shown and prefix.text == "Hold the pull,")
+                point(prefix.LEFT, row, "LEFT", 203)
+                check(prefix.width == width and editor.width == 336 - width - 10)
+                point(editor.LEFT, prefix, "RIGHT", 10)
+            else
+                check(prefix.shown == false and prefix.text == "" and editor.width == 336)
+                point(editor.LEFT, row, "LEFT", 203)
+            end
+        end
+        check(prefix.width == nil)
+        widths["Hold the pull,"], widths["Hold the pull."] = 81, 84.25
+        editor:OnShow()
+        checkLayout(85)
+        widths["Hold the pull,"] = 91.5
+        for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line" }) do
+            editor:SetFocus()
+            row:Release()
+            check(not editor.focused)
+            checkLayout()
+            findRow(w.option, name):InitFrame(row)
+            checkLayout()
+            check(editor:GetText() == row:GetSetting():GetValue())
+            row:Release()
+            group:InitFrame(row)
+            checkLayout(92)
+            check(editor:GetText() == "eating/drinking.")
+        end
+    end)
+end
+
+return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow,
+    testMessageRows = testMessageRows }

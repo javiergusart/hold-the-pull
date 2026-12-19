@@ -35,10 +35,8 @@ end
 local function observeAura(seen, kind, id, expires, spell, count)
     local previous = seen[kind]
     if not previous then
-        previous = { expires = expires, ids = {} }
+        previous = { ids = {} }
         seen[kind] = previous
-    elseif not expires or (previous.expires and expires > previous.expires) then
-        previous.expires = expires
     end
     if kind == "drink" and (not id or not previous.ids[id]) then
         previous.size = (previous.size or 0) + count
@@ -116,7 +114,7 @@ local function mealPrefix()
     sparePrefix = prefix
 end
 
-local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replacedIDs, observation, prefix)
+local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observation, prefix)
     local seen, slots = {}, {}
     if not prefix and not unrestricted() then return seen, true, slots end
     observation.unrestricted = true
@@ -129,7 +127,6 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, replac
         if kind == "food" or (not kind and spell) then occupiedIDs[id] = true end
         if previous then
             local changed = spell and spell ~= previous
-            if changed then replacedIDs[id] = true end
             if changed or occupiedIDs[id] then observedDrinkSpells[id] = nil end
         end
         if not kind then return end
@@ -184,33 +181,6 @@ local function addChoice(choices, id, spell)
     if not old then choices[id] = spell
     elseif type(old) == "table" then old[spell] = true
     else choices[id] = { [old] = true, [spell] = true } end
-end
-
-local function occupiedThrough(occupied, id)
-    local age = occupied and occupied[id]
-    return age == true and 1 or age or 0
-end
-
-local function allowsAnonymous(witness, occupied, id, spell)
-    local ages = witness.ages and witness.ages[spell]
-    local latest = witness.ages and (ages and ages[#ages] or 0) or 1
-    return latest > occupiedThrough(occupied, id)
-end
-
-local function reserveAges(ages, pool, candidates, occupied)
-    local ids = {}
-    for id in pairs(candidates) do ids[#ids + 1] = id end
-    table.sort(ids, function(a, b) return occupiedThrough(occupied, a) > occupiedThrough(occupied, b) end)
-    local reserved, used, count = {}, {}, 0
-    for _, id in ipairs(ids) do
-        for index = math.max(1, #ages - pool + 1), #ages do
-            if not used[index] and ages[index] > occupiedThrough(occupied, id) then
-                reserved[id], used[index], count = index, true, count + 1
-                break
-            end
-        end
-    end
-    return reserved, count
 end
 
 local function groupBySpell(witness, ids, aura, fresh, excluded)
@@ -291,121 +261,7 @@ local function groupBySpell(witness, ids, aura, fresh, excluded)
     return groups, unbound
 end
 
-local function scopedSeats(retired, expired)
-    local witness = retired.slots
-    local seats, anchored = {}, {}
-    for _, ids in ipairs({ retired.ids, witness.revealed and witness.revealed.ids }) do
-        for id in pairs(ids) do
-            local spell = witness.byID and witness.byID[id] or 0
-            if not expired[id] then seats[#seats + 1] = { id = id, spell = spell } end
-            anchored[spell] = (anchored[spell] or 0) + 1
-        end
-    end
-    for spell, capacity in pairs(witness.spells) do
-        local size = witness.limits and witness.limits[spell] or capacity
-        local pool = math.max(0, size - (anchored[spell] or 0))
-        local ages = witness.ages and witness.ages[spell]
-        local amount = ages and #ages or witness.ages and 0 or pool
-        for index = amount, math.max(1, amount - pool + 1), -1 do
-            seats[#seats + 1] = { spell = spell, age = ages and ages[index] or 1 }
-        end
-    end
-    return seats
-end
-
-local function scopedMatches(retired, slots, expired, occupied)
-    local seats, visible, matches = scopedSeats(retired, expired), {}, {}
-    local excluded = retired.slots.expired
-    for index, slot in ipairs(slots) do if slot.id then visible[slot.id] = index end end
-    for index, slot in ipairs(slots) do
-        local choices = {}
-        for i, seat in ipairs(seats) do
-            local sameSpell = seat.spell == 0 or slot.spell == 0 or slot.spell == seat.spell
-            local sameID
-            if seat.id then
-                sameID = seat.id == slot.id or (not slot.id and not visible[seat.id])
-            else
-                sameID = seat.age > occupiedThrough(occupied, slot.id) and not (excluded and excluded.ids[slot.id])
-            end
-            if sameSpell and sameID then choices[#choices + 1] = i end
-        end
-        matches[index] = choices
-    end
-    return seats, matches
-end
-
-local function classifyScopedDrinks(seen, slots, retired, matches)
-    local assigned = {}
-    local function assign(position, visited)
-        for _, index in ipairs(matches[position]) do
-            if not assigned[index] then
-                assigned[index] = position
-                return true
-            end
-        end
-        for _, index in ipairs(matches[position]) do
-            if not visited[index] then
-                visited[index] = true
-                if assign(assigned[index], visited) then
-                    assigned[index] = position
-                    return true
-                end
-            end
-        end
-    end
-    local possible, survivors = {}, 0
-    local limit = retired.slots.limit or retired.slots.size
-    for index, slot in ipairs(slots) do
-        if survivors < limit and assign(index, {}) then survivors = survivors + 1 end
-        if #matches[index] > 0 then
-            possible[#possible + 1] = slot
-        else
-            observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1)
-        end
-    end
-    local accounted = {}
-    local excess = #possible - survivors
-    if excess > 0 then
-        observeAura(seen, "drink", nil, nil, 0, excess)
-        accounted[false] = survivors > 0 or nil
-    else
-        for _, slot in ipairs(possible) do accounted[slot.id or false] = true end
-    end
-    return accounted, survivors
-end
-
-local function retainAnonymousAges(groups, agesBySpell, narrowed, kept)
-    local bound, used = {}, {}
-    narrowed.ages = {}
-    for id, spell in pairs(kept.byID) do
-        bound[spell] = (bound[spell] or 0) + 1
-        local reserved = groups[spell].reserved
-        if reserved and reserved[id] then
-            used[spell] = used[spell] or {}
-            used[spell][reserved[id]] = true
-        end
-    end
-    for spell, ages in pairs(agesBySpell) do
-        local remaining = (narrowed.spells[spell] or 0) - (bound[spell] or 0)
-        local reserved, live, count = used[spell] or {}, {}, 0
-        for index = #ages, 1, -1 do
-            if remaining <= 0 then break end
-            if not reserved[index] then
-                live[index], count = ages[index], count + 1
-                remaining = remaining - 1
-            end
-        end
-        if count > 0 then
-            local list = {}
-            for index = 1, #ages do
-                if live[index] then list[#list + 1] = live[index] end
-            end
-            narrowed.ages[spell] = list
-        end
-    end
-end
-
-local function classifyDrinks(seen, slots, retired, expired, occupied)
+local function classifyDrinks(seen, slots, retired, expired)
     if not retired then
         for _, slot in ipairs(slots) do observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1) end
         return
@@ -413,10 +269,6 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
     local accounted = {}
     local anonymous, distinct, known = 0, 0, 0
     local witnesses = retired.slots
-    if witnesses and witnesses.ages then
-        local _, matches = scopedMatches(retired, slots, expired, occupied)
-        return classifyScopedDrinks(seen, slots, retired, matches)
-    end
     local spellCounts = witnesses and {}
     local freshSlots = witnesses and {}
     local bound = {}
@@ -428,7 +280,7 @@ local function classifyDrinks(seen, slots, retired, expired, occupied)
         if not retired.ids or retired.ids[id] then
             accounted[id or false] = true
             known = known + 1
-        elseif witnesses and ((occupied and occupied[id]) or (witnesses.expired and witnesses.expired.ids[id])
+        elseif witnesses and ((witnesses.expired and witnesses.expired.ids[id])
             or (slot.spell > 0 and not witnesses.spells[0] and (not witnesses.spells[slot.spell]
                 or (id and witnesses.spells[slot.spell] == bound[slot.spell])))) then
             freshSlots[slot] = true
@@ -511,7 +363,7 @@ local function matchUnidentifiedGroup(record, aura, expired, unclear)
     return true, record
 end
 
-local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
+local function matchDrinkGroup(record, aura, expired, unclear, fresh)
     local witness = record.slots
     if witness.spells[0] then
         if not fresh then return matchUnidentifiedGroup(record, aura, expired, unclear) end
@@ -525,8 +377,8 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
         local matches = bound == spell
         if bound and spell > 0 and not matches then replaced[id] = true end
     end
-    local function excluded(id, spell)
-        return not allowsAnonymous(witness, occupied, id, spell) or (witness.expired and witness.expired.ids[id])
+    local function excluded(id)
+        return witness.expired and witness.expired.ids[id]
     end
     local groups, unboundIDs = groupBySpell(witness, record.ids, aura, eligible, excluded)
     if not groups then return end
@@ -541,8 +393,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
     end
     for spell, group in pairs(groups) do
         local pool = group.size - group.count
-        local ages = witness.ages and witness.ages[spell]
-        if witness.ages then pool = math.min(pool, ages and #ages or 0) end
         if group.possible then
             local choices, size = {}, 0
             for id in pairs(group.possible) do
@@ -555,7 +405,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
             pool = math.min(pool, size)
         end
         local hidden, exact, distinct, missing = group.visible, 0, 0, 0
-        local candidates = ages and {}
         local conditional = group.size > 0 and aura and aura.anonymous and aura.anonymous[0] or 0
         for id in pairs(group.named) do
             hidden = hidden - 1
@@ -569,7 +418,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
                 observeAura(eligible, "drink", id, type(reading) == "number" and reading, spell, 1)
             else
                 distinct = distinct + 1
-                if candidates then candidates[id] = true end
             end
         end
         local keptIDs = 0
@@ -588,14 +436,12 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
         missingIDs = missingIDs + math.max(0, missing - masked - (group.size - capacity))
         maskedWithoutSpell = maskedWithoutSpell + math.max(0, masked - spellMasks)
         spareMasks = spareMasks + math.min(pool, math.max(0, spellMasks - missing))
-        local matching = distinct
-        if ages then group.reserved, matching = reserveAges(ages, pool, candidates, occupied) end
-        local survivors = math.min(capacity, exact + masked + math.min(pool, matching + hidden - masked))
+        local survivors = math.min(capacity, exact + masked + math.min(pool, distinct + hidden - masked))
         local excess = exact + distinct + hidden - survivors
         totalSurvivors = totalSurvivors + survivors
         if excess > conditional then observeAura(eligible, "drink", nil, nil, spell, excess - conditional) end
         if (hidden > 0 or excess > 0) and survivors > exact then accounted[false] = true end
-        local unbound = unclear and pool or math.min(pool, matching + hidden)
+        local unbound = unclear and pool or math.min(pool, distinct + hidden)
         if not unclear and excess == 0 then
             for id in pairs(group.named) do
                 if not group.ids[id] and not (group.conditional and group.conditional[id])
@@ -673,7 +519,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh, occupied)
     end
     if limit < narrowed.size then narrowed.limit = limit end
     if count > 0 and count <= 255 then narrowed.possible = possible end
-    if witness.ages then retainAnonymousAges(groups, witness.ages, narrowed, kept) end
     if fresh or narrowed.revealed or narrowed.size > kept.count or narrowed.limits or narrowed.limit then
         kept.slots = narrowed
     end
@@ -748,18 +593,18 @@ local function readDelta(update, observation, occupiedIDs)
 end
 
 local function scanAuras(now, observedDrinkSpells, update, prefix)
-    local expiredDrinks, occupiedIDs, replacedIDs = {}, {}, {}
+    local expiredDrinks, occupiedIDs = {}, {}
     local observation = { ids = {} }
     local ok, seen, unclear, slots, drinkIDs = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
-        replacedIDs, observation, prefix)
+        observation, prefix)
     if not ok then seen, unclear, slots = {}, true, nil end
     local foodIDs = seen.food and seen.food.ids
-    observation.refillIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
+    observation.mealIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
     end
-    return seen, unclear, slots, expiredDrinks, occupiedIDs, replacedIDs, observation
+    return seen, unclear, slots, expiredDrinks, occupiedIDs, observation
 end
 
 local function spellReadable(spell)
@@ -926,31 +771,6 @@ local function observeDrinkSpells(previous, slots, expired, unclear)
     if count > 0 then return observed end
 end
 
-local function retainObservation(previous, retained, observed, fresh)
-    if not (retained and retained.slots) then return end
-    local slots = retained.slots
-    for id in pairs(retained.ids) do
-        local spell = observed[id]
-        if not spell or (spell == 0 and previous.slots.masked and previous.slots.masked[id]) then
-            slots.masked = slots.masked or {}
-            slots.masked[id] = true
-        end
-    end
-    if slots.size <= retained.count then return end
-    local excluded = slots.expired
-    local function exclude(id)
-        if id and not retained.ids[id] and not (excluded and excluded.ids[id]) then
-            if not excluded or excluded.count < 255 then
-                excluded = excluded or { ids = {}, count = 0 }
-                excluded.ids[id], excluded.count = true, excluded.count + 1
-            end
-        end
-    end
-    for id in pairs(previous.ids) do exclude(id) end
-    for id in pairs(fresh and fresh.ids or {}) do exclude(id) end
-    slots.expired = excluded
-end
-
 local function copy(value)
     if type(value) == "table" then
         local result = {}
@@ -960,308 +780,13 @@ local function copy(value)
     return value
 end
 
-local function same(left, right)
-    if left == right then return true end
-    if not (type(left) == "table" and type(right) == "table") then return false end
-    for key, value in pairs(left) do if not same(value, right[key]) then return false end end
-    for key in pairs(right) do if left[key] == nil then return false end end
-    return true
-end
-
-local function evidenceSize(record)
-    local slots = record.slots
-    if not slots then return 1 + record.count end
-    local size = 1 + slots.size + (slots.expired and slots.expired.count or 0)
-    for _, choice in pairs(slots.possible or {}) do
-        if type(choice) == "table" then
-            for _ in pairs(choice) do size = size + 1 end
-        else size = size + 1 end
-    end
-    return size
-end
-
-local function alternatives(records, zone, fallback)
-    local kept, total = {}, 0
-    for _, record in ipairs(records) do
-        if not record.ids then return { zone = zone } end
-        local duplicate = false
-        for _, previous in ipairs(kept) do
-            if same(record, previous) then duplicate = true break end
-        end
-        if not duplicate then
-            total = total + evidenceSize(record)
-            if total > 255 and #kept > 0 then return fallback or { zone = zone } end
-            kept[#kept + 1] = record
-        end
-    end
-    local first = kept[1]
-    if #kept == 1 then
-        if first.slots or first.count > 0 then first.zone = zone return first end
-    elseif first then
-        return { variants = kept, zone = zone }
-    end
-end
-
--- Each assignment gives an ID one original spell and uses one slot per unreadable observation.
--- The per-spell matcher can then narrow all the interchangeable IDs of that spell together.
-local function matchAssignments(record, slots, expired, unclear, visit, budget, occupied)
-    local witness = record.slots
-    local bindings, space, unknown = {}, {}, {}
-    for spell, amount in pairs(witness.spells) do space[spell] = amount end
-    for _, ids in ipairs({ record.ids, witness.revealed and witness.revealed.ids }) do
-        for id in pairs(ids) do
-            local spell = witness.byID and witness.byID[id]
-            if spell then
-                bindings[id] = spell
-                space[spell] = (space[spell] or 0) - 1
-            else
-                unknown[#unknown + 1] = id
-            end
-        end
-    end
-    local masked, observedIDs = {}, {}
-    for index, slot in ipairs(slots) do
-        if slot.id then observedIDs[slot.id] = slot.spell end
-        if slot.spell == 0 then masked[#masked + 1] = index end
-    end
-    for id, spell in pairs(bindings) do
-        local reading = observedIDs[id] or 0
-        local compatible = reading == 0 or spell == reading
-        if not compatible and not (witness.masked and witness.masked[id]) then return end
-    end
-    local assigned = {}
-    local function observe(index)
-        budget.steps = budget.steps - 1
-        if budget.steps <= 0 or budget.left == 0 then return end
-        local position = masked[index]
-        if position then
-            local id = slots[position].id
-            local bound = id and bindings[id]
-            if bound then
-                assigned[position] = bound
-                observe(index + 1)
-            else
-                for spell in pairs(witness.spells) do
-                    assigned[position] = spell
-                    observe(index + 1)
-                    if budget.steps <= 0 or budget.left == 0 then return end
-                end
-                -- This recognizable Drink can also be an unrelated spell.
-                assigned[position] = math.huge
-                observe(index + 1)
-            end
-        else
-            budget.left = budget.left - 1
-            local observed = {}
-            for i, slot in ipairs(slots) do
-                observeAura(observed, "drink", slot.id, slot.expires, assigned[i] or slot.spell, 1)
-            end
-            local branch = { ids = record.ids, count = record.count, slots = {} }
-            for key, value in pairs(witness) do branch.slots[key] = value end
-            branch.slots.byID = bindings
-            local fresh = {}
-            local matched, retained, accounted = matchDrinkGroup(branch, observed.drink, expired, unclear, fresh,
-                occupied)
-            if retained and retained.slots and retained.slots.expired then
-                retained.slots.expired = copy(retained.slots.expired)
-            end
-            retainObservation(branch, retained, observedIDs, fresh.drink)
-            if matched then visit(retained, fresh.drink, accounted) end
-        end
-    end
-    local function bind(index)
-        budget.steps = budget.steps - 1
-        if budget.steps <= 0 or budget.left == 0 then return end
-        local id = unknown[index]
-        if not id then observe(1) return end
-        local reading = observedIDs[id] or 0
-        for spell, amount in pairs(space) do
-            if amount > 0 and (reading == 0 or reading == spell) then
-                bindings[id], space[spell] = spell, amount - 1
-                bind(index + 1)
-                bindings[id], space[spell] = nil, amount
-                if budget.steps <= 0 or budget.left == 0 then return end
-            end
-        end
-    end
-    bind(1)
-end
-
-local function hasPhysicalSeats(record, slots)
-    local witness = record.slots
-    if not witness then return false end
-    if witness.ages and witness.spells[0] then return true end
-    if witness.possible or witness.limits or witness.revealed then return false end
-    if witness.ages or (witness.spells[0] and (record.count == 0 or witness.spells[0] == witness.size)) then
-        return true
-    end
-    if slots.hidden and not slots.truncated and record.count > 1 and record.count == witness.size then
-        for id in pairs(record.ids) do
-            if not (witness.byID and witness.byID[id]) then return false end
-        end
-        return true
-    end
-    return false
-end
-
-local function needsAssignments(record, slots)
-    if record.variants then return true end
-    local witness = record.slots
-    if hasPhysicalSeats(record, slots) then return true end
-    if not witness or witness.spells[0] then return false end
-    if not next(witness.spells, next(witness.spells)) then return false end
-    for _, ids in ipairs({ record.ids, witness.revealed and witness.revealed.ids }) do
-        for id in pairs(ids) do if not (witness.byID and witness.byID[id]) then return true end end
-    end
-    for _, slot in ipairs(slots) do
-        if slot.spell == 0 and not (slot.id and witness.byID and witness.byID[slot.id]) then return true end
-    end
-    return false
-end
-
--- Intersect each physical retirement with one row. Keep alternative assignments when
--- different generations can explain the same row, including the loss of a retirement.
-local function matchScopedHistory(branch, slots, expired, unclear, occupied, visit, budget)
-    local rows = slots
-    if slots.hidden then
-        rows = { unpack(slots) }
-        for _ = 1, slots.hidden do rows[#rows + 1] = { spell = 0 } end
-    end
-    local seats, matches = scopedMatches(branch, rows, expired, occupied)
-    local fresh = {}
-    local accounted, survivors = classifyScopedDrinks(fresh, slots, branch, matches)
-    if slots.truncated or (unclear and not slots.hidden) then
-        visit(branch, fresh.drink, accounted)
-        return
-    end
-    if survivors == 0 and not slots.hidden then visit(nil, fresh.drink, accounted) return end
-    local used, assigned, observed = {}, {}, {}
-    for _, slot in ipairs(rows) do if slot.id then observed[slot.id] = slot.spell end end
-    local limit = branch.slots.limit or branch.slots.size
-    local function retain(count)
-        if count < limit then
-            for index, choices in ipairs(matches) do
-                if not assigned[index] then
-                    for _, i in ipairs(choices) do if not used[i] then return end end
-                end
-            end
-        end
-        if count == 0 then visit(nil, fresh.drink, accounted) return end
-        local witness = { size = count, spells = {}, byID = {}, ages = {}, expired = copy(branch.slots.expired) }
-        local record = { slots = witness, ids = {}, count = 0, byID = witness.byID }
-        for index, i in pairs(assigned) do
-            local slot, seat = rows[index], seats[i]
-            local id = slot.id or seat.id
-            local spell = slot.spell > 0 and slot.spell or seat.spell
-            witness.spells[spell] = (witness.spells[spell] or 0) + 1
-            if id then
-                record.ids[id], record.count = true, record.count + 1
-                if spell > 0 then witness.byID[id] = spell end
-            else
-                local ages = witness.ages[spell] or {}
-                ages[#ages + 1], witness.ages[spell] = seat.age, ages
-            end
-        end
-        for _, ages in pairs(witness.ages) do table.sort(ages) end
-        retainObservation(branch, record, observed, { ids = observed })
-        visit(record, fresh.drink, accounted)
-        budget.left = budget.left - 1
-    end
-    local function place(position, count)
-        budget.steps = budget.steps - 1
-        if budget.steps <= 0 or budget.left == 0 then return end
-        if not matches[position] or count == limit then retain(count) return end
-        for _, i in ipairs(matches[position]) do
-            if not used[i] then
-                assigned[position], used[i] = i, true
-                place(position + 1, count + 1)
-                assigned[position], used[i] = nil, nil
-                if budget.steps <= 0 or budget.left == 0 then return end
-            end
-        end
-        place(position + 1, count)
-    end
-    place(1, 0)
-end
-
-local function filterAssignments(seen, unclear, slots, expired, retired, occupied)
-    local records, budget = {}, { left = 256, steps = 2048 }
-    local freshIDs, retiredIDs, minimum
-    local function collect(record, fresh, accounted)
-        local ids = fresh and fresh.ids or {}
-        local amount = fresh and fresh.size or 0
-        if not minimum then
-            freshIDs, retiredIDs, minimum = {}, {}, amount
-            for id in pairs(ids) do if id then freshIDs[id] = true end end
-            for id in pairs(accounted or {}) do if id then retiredIDs[id] = true end end
-        else
-            minimum = math.min(minimum, amount)
-            for id in pairs(freshIDs) do if not ids[id] then freshIDs[id] = nil end end
-            for id in pairs(retiredIDs) do if not (accounted and accounted[id]) then retiredIDs[id] = nil end end
-        end
-        records[#records + 1] = record or { ids = {}, count = 0 }
-    end
-    for _, branch in ipairs(retired.variants or { retired }) do
-        if hasPhysicalSeats(branch, slots) then
-            matchScopedHistory(branch, slots, expired, unclear, occupied, collect, budget)
-        elseif branch.slots and not branch.slots.spells[0] then
-            matchAssignments(branch, slots, expired, unclear, collect, budget, occupied)
-        else
-            local fresh = {}
-            local active = (branch.slots or branch.count > 0) and branch
-            local accounted, survivors = classifyDrinks(fresh, slots, active, expired, occupied)
-            if active and active.slots and not unclear then
-                if survivors == 0 then active = nil else active.slots.limit = survivors end
-            end
-            collect(active, fresh.drink, accounted)
-        end
-    end
-    if not minimum or budget.left == 0 or budget.steps <= 0 then
-        -- A failed search cannot prove any particular assignment. Keep the previous alternatives.
-        records, minimum = {}, nil
-        for _, branch in ipairs(retired.variants or { retired }) do
-            local fresh = {}
-            local accounted = classifyDrinks(fresh, slots, branch, expired, occupied)
-            collect(branch, fresh.drink, accounted)
-        end
-    end
-    local uncertain = false
-    for _, slot in ipairs(slots) do
-        if slot.id and freshIDs[slot.id] then
-            observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1)
-            minimum = minimum - 1
-        elseif not (slot.id and retiredIDs[slot.id]) then
-            uncertain = true
-        end
-    end
-    if minimum > 0 then observeAura(seen, "drink", nil, nil, 0, minimum) end
-    retiredIDs[false] = uncertain or nil
-    return possibleSurvivors(retiredIDs, slots), nil, true, alternatives(records, retired.zone, retired)
-end
-
-local function filterRetired(seen, unclear, slots, expiredDrinks, retired)
-    if not slots or (not retired and not slots[1]) then return end
-    if retired and not unclear and not slots[1] then return nil, nil, true end
-    local occupied = retired and retired.occupied and retired.occupied.ids
-    if retired and needsAssignments(retired, slots) then
-        return filterAssignments(seen, unclear, slots, expiredDrinks, retired, occupied)
-    end
-    if retired and retired.slots then
-        local observed = {}
-        for _, slot in ipairs(slots) do observeAura(observed, "drink", slot.id, slot.expires, slot.spell, 1) end
-        local matched, retained, accounted = matchDrinkGroup(retired, observed.drink, expiredDrinks, unclear, seen,
-            occupied)
-        if matched then
-            retainObservation(retired, retained, observed.drink and observed.drink.byID or {}, seen.drink)
-            return possibleSurvivors(accounted, slots), nil, true, retained
-        end
-    end
-    local seenRetired, survivors = classifyDrinks(seen, slots, retired, expiredDrinks, occupied)
+local function filterRetired(seen, _, slots, expiredDrinks)
+    if not slots or not slots[1] then return end
+    local seenRetired, survivors = classifyDrinks(seen, slots, nil, expiredDrinks)
     return possibleSurvivors(seenRetired, slots), survivors
 end
 
 addon.auras = { mealPrefix = mealPrefix,
     allVisible = allVisible, mealExpired = mealExpired,
-    matchDrinkGroup = matchDrinkGroup,
-    alternatives = alternatives, copy = copy, evidenceSize = evidenceSize,
+    matchDrinkGroup = matchDrinkGroup, copy = copy,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }

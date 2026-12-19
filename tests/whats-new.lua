@@ -189,8 +189,8 @@ local function installWindowAPI(w, version)
     end
 end
 
-local function session(db, version)
-    local w = client.new(db, function(world) installWindowAPI(world, version) end,
+local function session(db, version, create)
+    local w = (create or client.new)(db, function(world) installWindowAPI(world, version) end,
         function(world, loaded) world.load = loaded end)
     w.db = db
     function w:login(reload)
@@ -257,15 +257,16 @@ test("a missing save records the installed version without opening a window", fu
     expectLogins(db, { "1.1.0", "1.1.1", "1.1.0" }, { 0, 1, 0 })
 end)
 
-test("a 1.0.0 save without version fields sees the upgrade and keeps its settings", function()
-    local w = upgrade({ enabled = true, manaPercent = 45, minimap = { hide = true } })
-    assert(w.db.manaPercent == 45 and w.db.minimap.hide)
-    assertUnseen(w, "1.1.0", nil)
+test("an older save without version fields sees the upgrade and gets fresh defaults", function()
+    local w = session({ enabled = false, minimap = { hide = true } }, "1.3.0", client.fromSave)
+    w.load()
+    assert(w.db.enabled and not w.db.minimap.hide)
+    assertUnseen(w, "1.3.0", nil)
     assert(w.api.SlashCmdList.HTP)
     w:login()
     w:advance(5)
     assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0", nil)
+    assertUnseen(w, "1.3.0", nil)
 end)
 
 local function visibleNotes(w)
@@ -276,6 +277,16 @@ local function visibleNotes(w)
     end
     return notes
 end
+
+test("View Changelog opens the notes beside an unchecked Show What's New setting", function()
+    local w = upgrade({ showWhatsNew = false })
+    w:login()
+    w.api.SlashCmdList.HTP("")
+    local row = dofile("tests/settings-api.lua").findRow(w.option.pages[1], "Show What's New")
+    assert(row.buttonText == "View Changelog" and not w:visible())
+    row.buttonClick()
+    assert(w:visible() and w.api.SettingsPanel:IsVisible() and not w.db.showWhatsNew)
+end)
 
 test("the upgrade notes match the published version, headings and items in order", function()
     local version
@@ -288,13 +299,16 @@ test("the upgrade notes match the published version, headings and items in order
     w:login()
     w:advance(5)
 
-    local expected = { "What's New in Hold the Pull " .. version }
+    local expected = { "What's New in HoldThePull " .. version }
     local inRelease = false
     for line in io.lines("CHANGELOG.md") do
         if line:match("^## ") then
             if inRelease then break end
             inRelease = line:match("^## v(%S+)") == version
         elseif inRelease and line ~= "" then
+            if version == "1.3.0" and expected[#expected] == "A fresh start for everyone" then
+                line = line:gsub("^- Before you update, copy any custom chat lines you want to keep%. ", "- ")
+            end
             expected[#expected + 1] = assert(line:match("^### (.+)$") or line:match("^- (.+)$"), line)
         end
     end
@@ -826,7 +840,10 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "Improved", "Fixed")
+    client.expect(headings,
+        "A fresh start for everyone", "Where to find your settings", "Breaks and group chat",
+        "Editing your messages", "Banners and sounds", "Out of mana", "Ordinary fights and boss fights",
+        "Tank & Healer Markers", "Thank Buffers", "Shortcuts and reset", "Feedback and bug reports")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -836,11 +853,18 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:login()
     w:manual()
     local scroll = assert(notesScroll(w))
+    local frame = w.api.HoldThePullWhatsNewFrame
+    -- Exercise scrolling even when the release notes fit on one screen.
+    for _, label in ipairs(scroll.scrollChild.children) do
+        if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
+            label:SetText(string.rep(label:GetText() .. " ", 10))
+        end
+    end
+    frame:GetScript("OnSizeChanged")(frame, frame:GetSize())
     local defaultHeight = assertNotesLayout(scroll)
     local defaultRange = scroll:GetVerticalScrollRange()
     assert(scroll.ScrollBar:IsShown() == (defaultRange > 0) and scroll:GetVerticalScroll() == 0)
 
-    local frame = w.api.HoldThePullWhatsNewFrame
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)
@@ -872,6 +896,23 @@ local function assertOnScreen(w)
     assert(math.abs(x) + width / 2 <= ui:GetWidth() / 2)
     assert(math.abs(y) + height / 2 <= ui:GetHeight() / 2)
 end
+
+test("the notes open at 620 by 520 and grow short saved windows without losing their position", function()
+    local w = upgrade()
+    w:login()
+    w:manual()
+    local frame = w.api.HoldThePullWhatsNewFrame
+    assert(frame:GetWidth() == 620 and frame:GetHeight() == 520)
+
+    local saved = { width = 700, height = 380, x = 35, y = -50 }
+    w = upgrade({ whatsNewWindow = saved })
+    w:login(true)
+    w:manual()
+    frame = w.api.HoldThePullWhatsNewFrame
+    local x, y = position(frame, w.api.UIParent)
+    assert(frame:GetWidth() == 700 and frame:GetHeight() == 520 and x == 35 and y == -50)
+    assert(w.db.whatsNewWindow.height == 520)
+end)
 
 test("dragging and resizing persist the window geometry across a UI reload", function()
     local w = upgrade()
@@ -930,7 +971,7 @@ end)
 
 for _, event in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
     test(event .. " leaves the group's active drink announcement alone", function()
-        local w = upgrade({ chatTime = false, bannerCountdown = false })
+        local w = upgrade()
         w.zone = "party"
         w:login()
         w:buffs(w:drink(81, 30))
@@ -951,10 +992,10 @@ test("malformed and non-finite window saves still open with usable geometry", fu
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
         { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
         { width = -400, height = -50, x = 0, y = 0 } }) do
-        local w = upgrade({ lastSeenVersion = "1.0.0", manaPercent = 45, whatsNewWindow = geometry })
+        local w = upgrade({ lastSeenVersion = "1.0.0", watchedSpell = "Flash Heal", whatsNewWindow = geometry })
         w:login()
         w:manual()
-        assert(w:visible() and w.db.manaPercent == 45)
+        assert(w:visible() and w.db.watchedSpell == "Flash Heal")
         assertOnScreen(w)
     end
 end)
@@ -1078,4 +1119,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 49 + readingCases)
+report("What's New", 51 + readingCases)

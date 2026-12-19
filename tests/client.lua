@@ -34,10 +34,36 @@ local function captureSends(w, results, attempts)
     return attempts
 end
 
+local function setSpellBook(world, items)
+    local api = world.api
+    local book = api.C_SpellBook
+    function book.GetNumSpellBookSkillLines() return 1 end
+    function book.GetSpellBookSkillLineInfo()
+        return { itemIndexOffset = 0, numSpellBookItems = #items }
+    end
+    function book.GetSpellBookItemInfo(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        local item = items[slot]
+        return { spellID = item.spellID, name = item.name, subName = item.subName,
+            isPassive = item.isPassive == true, itemType = item.itemType or api.Enum.SpellBookItemType.Spell }
+    end
+    function book.IsSpellBookItemLowRank(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        return items[slot].lowRank == true
+    end
+    function api.C_Spell.GetSpellPowerCost(id)
+        for _, item in ipairs(items) do
+            if item.spellID == id and item.cost ~= nil then
+                return { { type = item.powerType or api.Enum.PowerType.Mana, cost = item.cost } }
+            end
+        end
+    end
+end
+
 local function client(db, change, startup)
     local w = {
-        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
-        chat = {}, chatTimes = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
+        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = secret, healthMax = 100,
+        chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
@@ -71,10 +97,6 @@ local function client(db, change, startup)
         self.mana = mana
         self:event(event or "UNIT_POWER_UPDATE", "player", "MANA")
     end
-    function w:heal(health)
-        self.health = health
-        self:event("UNIT_HEALTH", "player")
-    end
     function w:advance(seconds)
         local untilTime = self.now + seconds
         while #timers > 0 do
@@ -92,6 +114,7 @@ local function client(db, change, startup)
         self:advance(frameTime)
     end
     function w:set(key, value)
+        if key == "enabled" then return self.addon.settings.set(key, value) end
         self.option.settings[key]:SetValue(value)
     end
     function w:receive(payload, sender, channel, prefix)
@@ -139,6 +162,7 @@ local function client(db, change, startup)
         end,
         LE_PARTY_CATEGORY_HOME = 1,
         LE_PARTY_CATEGORY_INSTANCE = 2,
+        LE_GAME_ERR_OUT_OF_MANA = "OUT_OF_MANA",
         GetNumGroupMembers = function() return 3 end,
         GetHomePartyInfo = function() return w.homeNames end,
         GetNormalizedRealmName = function() return "MoonGuard" end,
@@ -182,6 +206,10 @@ local function client(db, change, startup)
         UnitChannelInfo = function(unit) assert(unit == "player") return w.channeling end,
         UnitIsDead = function(unit) assert(unit == "player") return w.dead == true end,
         UnitIsGhost = function(unit) assert(unit == "player") return w.ghost == true end,
+        UnitIsDeadOrGhost = function(unit)
+            assert(unit == "player")
+            return w.dead == true or w.ghost == true
+        end,
         UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
         UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
         UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
@@ -256,7 +284,7 @@ local function client(db, change, startup)
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 w.chat[#w.chat + 1] = channel .. " " .. message
-                w.chatTimes[#w.chat] = w.now
+                w.chatSentAt[#w.chat] = w.now
             end,
             SendAddonMessage = function(prefix, payload, channel)
                 local validChannel = ((channel == "PARTY" or channel == "RAID") and channel == w.group)
@@ -273,9 +301,9 @@ local function client(db, change, startup)
         Enum = {
             PowerType = { Mana = 0 },
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
-            SendAddonMessageResult = { Success = 0, GeneralError = 9 },
+            SendAddonMessageResult = { Success = 0, GeneralError = 9, AddOnMessageLockdown = 11 },
             SpellBookSpellBank = { Player = 0 },
-            SpellBookItemType = { Spell = 1 },
+            SpellBookItemType = { Spell = 1, FutureSpell = 2 },
         },
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
@@ -340,8 +368,15 @@ local function suite(selection)
     end
 end
 
+-- Nonempty scenario fixtures describe current preferences. Raw upgrade saves use fromSave.
+local function current(db, change, startup)
+    if type(db) == "table" and next(db) then db.settingsVersion = 130 end
+    return client(db, change, startup)
+end
+
 return {
-    new = client, assert = scenarioAssert, expect = expect, suite = suite,
+    new = current, fromSave = client, setSpellBook = setSpellBook,
+    assert = scenarioAssert, expect = expect, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }

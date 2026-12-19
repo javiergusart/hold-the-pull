@@ -3,11 +3,13 @@ local _, addon = ...
 local isSecret, channels = addon.isSecret, addon.channels
 local readableID = addon.isPositiveInteger
 
--- Proximity auras from Forever 1.60.1.71346.
-local proximityAuras = {
+-- Buffs excluded from thanks in Forever 1.60.1.71346.
+local ignoredBuffs = {
     [13159] = true, -- Aspect of the Pack
     [20043] = true, [20190] = true, -- Aspect of the Wild
     [1319260] = true, -- Aura of Zeal
+    [6673] = true, [5242] = true, [6192] = true, [11549] = true, [11550] = true, -- Battle Shout
+    [11551] = true, [25289] = true,
     [23033] = true, [23036] = true, [23574] = true, [23576] = true, -- Battle Standard
     [427086] = true, [427087] = true, [427088] = true, [427116] = true, [427117] = true, -- Battlefield Genius
     [427118] = true, [427119] = true, [427120] = true, [427121] = true,
@@ -76,9 +78,14 @@ local cooldownUntil, serverAttempts = {}, {}
 local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
 local legacyServerExpiry = 0
 
+local zoneSettings = { dungeons = "thankDungeons", raids = "thankRaids", openWorld = "thankOpenWorld" }
+local function zoneSetting()
+    return zoneSettings[channels.zone()]
+end
+
 local function enabled()
     local db = HoldThePullDB
-    return db.enabled and db.thankBuffers and channels.zone() ~= nil
+    return db.enabled and db.thankBuffers and db[zoneSetting()]
 end
 
 local function nameWithoutRealm(raw)
@@ -245,6 +252,8 @@ local function thank(key, name, now)
     HoldThePullDB.thankBufferServerCooldowns = serverAttempts
 end
 
+local known = {}
+local scan = 0
 local queue, queued = {}, {}
 local nextAttempt, deliveryTimer = 0
 local fighting, loading, leaving
@@ -252,6 +261,15 @@ local fighting, loading, leaving
 local function available()
     return not loading and not leaving and enabled()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
+end
+
+local function hasActiveBuff(entry, now)
+    for id in pairs(entry.ids) do
+        local buff = known[id]
+        if buff and buff.lastSeen == scan and buff.name == entry.name
+            and (buff.expires == 0 or buff.expires > now) then return true end
+    end
+    return false
 end
 
 local function drain()
@@ -271,22 +289,23 @@ local function drain()
         end
         local entry = table.remove(queue, 1)
         queued[entry.key] = nil
-        if (entry.expires == 0 or entry.expires > now) and ready(entry.key, now) then
+        local name = fullCasterName(entry.name)
+        if name and hasActiveBuff(entry, now) and ready(entry.key, now) then
             nextAttempt = now + 1
-            thank(entry.key, entry.name, now)
+            thank(entry.key, name, now)
         end
     end
 end
 
-local function enqueue(name, expires, now)
+local function enqueue(name, id, now)
     local key = name:lower()
     if not ready(key, now) or not legacyReady(key) then return end
     local entry = queued[key]
     if not entry then
-        entry = { key = key, name = name, expires = expires }
+        entry = { key = key, name = name, ids = {} }
         queue[#queue + 1], queued[key] = entry, entry
     end
-    entry.expires = math.max(entry.expires, expires)
+    entry.ids[id] = true
 end
 
 local function auraField(aura, field)
@@ -299,8 +318,7 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- A full update can reuse an instance ID for a different spell or caster.
-local known, primed = {}, false
+local startedAt
 local retrySeconds = 5
 local retryTimer
 local rescan
@@ -318,11 +336,11 @@ local function instanceReadable(id)
     return readableID(id) and readable(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
 end
 
-local function inspect(aura, id, snapshot, now, recheck)
+local function inspect(aura, id, snapshot, now, recheck, full)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
-    if not helpful or not readableID(spell) or proximityAuras[spell] then return true end
+    if not helpful or not readableID(spell) or ignoredBuffs[spell] then return true end
     local expires = readAuraField(aura, "expirationTime")
     local duration = readAuraField(aura, "duration")
     if type(expires) ~= "number" or type(duration) ~= "number" then return false end
@@ -335,9 +353,13 @@ local function inspect(aura, id, snapshot, now, recheck)
     local buff = known[id]
     local fresh = not buff or buff.spell ~= spell or expires > buff.expires
         or (recheck and buff.source and source and buff.source ~= source)
-    if fresh then buff = { spell = spell } end
-    buff.expires, snapshot[id] = expires, buff
-    if not fresh and not recheck and not buff.deadline then return true end
+    if fresh then
+        -- Full lists can arrive alongside the first readable scan. Later renewals count as new buffs.
+        local existing = not startedAt or (now == startedAt and (full or (buff and buff.existing)))
+        buff = { spell = spell, existing = existing }
+    end
+    buff.expires, buff.lastSeen, snapshot[id] = expires, scan, buff
+    if buff.existing or (not fresh and not recheck and not buff.deadline) then return true end
     if buff.deadline and now > buff.deadline and not (recheck and buff.name) then return true end
 
     local name, retry
@@ -349,12 +371,12 @@ local function inspect(aura, id, snapshot, now, recheck)
     elseif type(source) == "string" and source ~= "" then
         name, retry = liveCaster(source)
     end
-    if primed and retry then
+    if retry then
         buff.source = source
         buff.deadline = buff.deadline or now + retrySeconds
         return now >= buff.deadline
     end
-    if primed and name and buff.name ~= name then enqueue(name, expires, now) end
+    if name and buff.name ~= name then enqueue(name, id, now) end
     buff.name, buff.source, buff.deadline = name, nil, nil
     return true
 end
@@ -380,10 +402,12 @@ local function retry(deadline)
     C_Timer.After(delay, check)
 end
 
-function rescan(deadline)
+function rescan(deadline, full)
     if not available() then return end
     if not canRead() then return retry(deadline) end
+    scan = scan + 1
     local snapshot, complete, now = {}, true, GetTime()
+    local pendingCaster
     for index = 1, 255 do
         if not readable(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", index, "HELPFUL") then
             complete = false
@@ -395,16 +419,22 @@ function rescan(deadline)
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, not deadline) then
+                if not instanceReadable(id) then
                     complete = false
+                elseif not inspect(aura, id, snapshot, now, not deadline, full) then
+                    if snapshot[id] then pendingCaster = true else complete = false end
                 end
             end
         end
     end
     if complete then
-        known, primed, retryTimer = snapshot, true, nil
+        known, startedAt = snapshot, startedAt or now
     else
         for id, buff in pairs(snapshot) do known[id] = buff end
+    end
+    if complete and not pendingCaster then
+        retryTimer = nil
+    else
         retry(deadline)
     end
     drain()
@@ -413,8 +443,9 @@ end
 local function onAura(info, inCombat)
     if inCombat or fighting or not available() then return end
     if not canRead() then return retry() end
-    if not primed or isSecret(info) or type(info) ~= "table" or isSecret(info.isFullUpdate)
-        or info.isFullUpdate then return rescan() end
+    if not startedAt or isSecret(info) or type(info) ~= "table" then return rescan() end
+    local full = info.isFullUpdate
+    if isSecret(full) or full then return rescan(nil, true) end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
         or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
@@ -445,11 +476,6 @@ local function onAura(info, inCombat)
     drain()
 end
 
-local function reset()
-    known, primed = {}, false
-    queue, queued, deliveryTimer = {}, {}, nil
-end
-
 local function onEvent(event)
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then return drain() end
     if event == "PLAYER_REGEN_DISABLED" then
@@ -466,9 +492,14 @@ local function onEvent(event)
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = false
     end
-    if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving then reset() end
+    if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving
+        or event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then
+        if next(known) then known = {} end
+        if queue[1] then queue, queued = {}, {} end
+        startedAt, deliveryTimer = nil, nil
+    end
     retryTimer = nil
     rescan()
 end
 
-addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, onEvent = onEvent }
+addon.thankBuffers = { loadCooldowns = loadCooldowns, onAura = onAura, onEvent = onEvent, zoneSetting = zoneSetting }

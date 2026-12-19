@@ -20,7 +20,6 @@ end
 
 -- Blizzard's native warning handler calls PlaySound with SOUNDKIT.RAID_WARNING (8959).
 local function playWarningSound()
-    if HoldThePullDB and HoldThePullDB.sound == false then return end
     local kit = SOUNDKIT and SOUNDKIT.RAID_WARNING
     if kit and PlaySound then PlaySound(kit) end
 end
@@ -64,8 +63,11 @@ local function hideWarning(handle)
     end
 end
 
-local function showWarning(message, silent, dismissible)
-    if addon.access.inCombat() then return end
+local soundKeys = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
+
+local function showWarning(kind, unit, fullName, dismissible)
+    local name = addon.channels.displayName(unit, fullName) or addon.strings.enUS.fallbackPlayer
+    local message = addon.strings.warningMessage(name, kind)
     local color = warningColor()
     local handle
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
@@ -78,8 +80,13 @@ local function showWarning(message, silent, dismissible)
     else
         return
     end
-    if not silent then playWarningSound() end
+    if HoldThePullDB[soundKeys[kind]] then playWarningSound() end
     return true, handle
 end
 
-addon.banner = { show = showWarning, hide = hideWarning }
+local function enabled(direction, kind, zone)
+    local db = HoldThePullDB
+    return db.enabled and db[direction .. kind] and addon.channels.bannersEnabled(zone)
+end
+
+addon.banner = { show = showWarning, hide = hideWarning, enabled = enabled }

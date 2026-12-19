@@ -1,7 +1,8 @@
 local _, addon = ...
 local isSecret = addon.isSecret
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
-local chatSettings = { PARTY = "partyChat", RAID = "raidChat" }
+local bannerZones = { dungeons = "bannerDungeons", raids = "bannerRaids", openWorld = "bannerOpenWorld" }
+local homeRoutes = { PARTY = true, RAID = true }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
@@ -14,8 +15,12 @@ local function zone()
     end
 end
 
-local function zoneEnabled(zoneKey)
-    return zoneKey and HoldThePullDB[zoneKey]
+local function breaksEnabled(zoneKey)
+    return HoldThePullDB.breaksEnabled and HoldThePullDB[zoneKey]
+end
+
+local function bannersEnabled(zoneKey)
+    return HoldThePullDB.bannersEnabled and HoldThePullDB[bannerZones[zoneKey]]
 end
 
 local function readableBoolean(value)
@@ -69,7 +74,7 @@ local function bannerRoute()
         if inside then return "INSTANCE_CHAT" end
     end
     local home = homeRosterRoute()
-    if chatSettings[home] then return home end
+    if homeRoutes[home] then return home end
 end
 
 local function validHomeID(id)
@@ -239,7 +244,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
 end
 
 local function matchesHomeRoute(channel)
-    return chatSettings[channel] and homeRosterRoute() == channel
+    return homeRoutes[channel] and homeRosterRoute() == channel
 end
 
 local function senderHome(channel)
@@ -311,19 +316,9 @@ local function inDeliveryHome(delivery)
     return not delivery.away
 end
 
-local function textEnabled(channel)
-    if channel == "INSTANCE_CHAT" then
-        local raid = readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE))
-        if raid == nil then return end
-        channel = raid and "RAID" or "PARTY"
-    end
-    return HoldThePullDB[chatSettings[channel]]
-end
-
-local function raidOfficer()
-    local leader = UnitIsGroupLeader and UnitIsGroupLeader("player", _G.LE_PARTY_CATEGORY_HOME)
-    return readableBoolean(leader) == true
-        or readableBoolean(UnitIsGroupAssistant and UnitIsGroupAssistant("player")) == true
+local function chatRoute(channel)
+    if channel == "INSTANCE_CHAT" then return readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE)) ~= nil end
+    return homeRoutes[channel]
 end
 
 local space, hyphen = string.byte(" "), string.byte("-")
@@ -431,7 +426,7 @@ local function bannerSlot(channel, prefix, index, names)
 end
 
 local function observeRoster(channel, previous, viewer)
-    if not chatSettings[channel] and channel ~= "INSTANCE_CHAT" then return end
+    if not homeRoutes[channel] and channel ~= "INSTANCE_CHAT" then return end
     local count, prefix, slots, names
     if viewer then count, prefix, slots, names = bannerRoster(channel)
     else count, prefix, slots = rosterSlots(channel) end
@@ -486,14 +481,19 @@ local function rosterMember(key, channel)
     if not unresolved then return false end
 end
 
-addon.channels = { zone = zone, zoneEnabled = zoneEnabled, route = route, bannerRoute = bannerRoute,
-    textEnabled = textEnabled,
+addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
+    route = route, bannerRoute = bannerRoute,
+    chatRoute = chatRoute,
+    doneMuted = function(key)
+        local db = HoldThePullDB
+        return not db.ready or not db.breaksEnabled or db[key] == false
+    end,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,
     restoreInstanceDelivery = restoreInstanceDelivery,
     senderInstance = function() return senderInstanceID end,
     pendingInstanceJoin = function() return instanceJoinPendingRoster end,
-    raidOfficer = raidOfficer, homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
+    homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
     rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
     admitDelivery = admitDelivery,

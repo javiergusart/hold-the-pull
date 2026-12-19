@@ -21,7 +21,7 @@ files["HoldThePull/Channels.lua"].read_globals = {
     "UnitGUID", "C_PartyInfo.IsGUIDInGroup",
     "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
     "Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR",
-    "UnitIsGroupLeader", "UnitIsGroupAssistant", "UNKNOWNOBJECT",
+    "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
     "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
@@ -32,14 +32,20 @@ files["HoldThePull/Auras.lua"].read_globals = {
     "C_UnitAuras.GetAuraDataByIndex",
     "C_UnitAuras.GetAuraDuration",
 }
-files["HoldThePull/Power.lua"].read_globals = {
-    "HoldThePullDB", "UnitClass", "C_Spell.GetSpellName", "C_Spell.IsSpellUsable",
-    "Enum.PowerType.Mana", "UnitPower", "UnitPowerMax", "UnitHealth", "UnitHealthMax",
+files["HoldThePull/SpellBook.lua"].read_globals = {
+    "C_SpellBook", "C_Spell.GetSpellPowerCost", "C_Spell.IsSpellUsable",
+    "UnitPowerMax", "C_Timer.After",
+    "Enum.PowerType.Mana", "Enum.SpellBookSpellBank.Player", "Enum.SpellBookItemType.Spell",
 }
-files["HoldThePull/Comms.lua"].globals = { "HoldThePullDB.peerHolds", "HoldThePullDB.lastRaidWarningServerAt",
-    "HoldThePullDB.lastRaidWarningAt", "HoldThePullDB.alertDedup" }
+files["HoldThePull/Power.lua"].read_globals = {
+    "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
+}
+files["HoldThePull/Comms.lua"].globals = {
+    "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana", "HoldThePullDB.manaSent",
+}
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
+    "C_RestrictedActions.GetAddOnRestrictionState", "UnitIsDeadOrGhost",
     "C_ChatInfo.RegisterAddonMessagePrefix", "C_ChatInfo.SendAddonMessage", "C_ChatInfo.SendChatMessage",
     "C_ChatInfo.AreOutgoingAddonChatMessagesRestricted", "LE_PARTY_CATEGORY_INSTANCE",
 }
@@ -57,6 +63,7 @@ files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldT
     "HoldThePullDB.midDrinkBannerChannels",
     "HoldThePullDB.retiredAuraIDs", "HoldThePullDB.exactAuraRetirements" }
 files["HoldThePull/Runtime.lua"].read_globals = {
+    "LE_GAME_ERR_OUT_OF_MANA",
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitAffectingCombat", "UnitIsDead", "UnitIsGhost",
     "C_Timer.After",
 }
@@ -65,11 +72,18 @@ files["HoldThePull/Access.lua"].read_globals = {
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
-files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB" }
-files["HoldThePull/Settings.lua"].read_globals = {
-    "Settings", "CreateSettingsButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
-    "MinimalSliderWithSteppersMixin",
-    "C_Spell.GetSpellInfo", "C_SpellBook", "Enum.SpellBookSpellBank", "Enum.SpellBookItemType",
+files["HoldThePull/PartyMarks.lua"].read_globals = {
+    "HoldThePullDB", "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
+    "CompactRaidFrameContainer", "CompactRaidGroupTypeEnum.Raid", "RegisterStateDriver",
+    "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned", "UnitGUID", "MenuUtil.CreateContextMenu",
 }
-files["HoldThePull/SettingsMessage.lua"].globals = { "HoldThePullMessageControlMixin" }
-files["HoldThePull/SettingsMessage.lua"].read_globals = { "CreateFromMixins", "SettingsControlMixin", "Settings" }
+files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB", "StaticPopupDialogs.HOLDTHEPULL_RESET" }
+files["HoldThePull/Settings.lua"].read_globals = {
+    "StaticPopup_Show", "CANCEL", "Mixin", "DefaultTooltipMixin",
+    "Settings", "CreateSettingsButtonInitializer", "CreateFrame", "NORMAL_FONT_COLOR", "GRAY_FONT_COLOR",
+    "CreateSettingsCheckboxWithButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
+}
+files["HoldThePull/SettingsMessage.lua"].read_globals = {
+    "CreateFromMixins", "Mixin", "CreateFrame", "DefaultTooltipMixin", "SettingsControlMixin", "Settings",
+    "HIGHLIGHT_FONT_COLOR", "GRAY_FONT_COLOR",
+}

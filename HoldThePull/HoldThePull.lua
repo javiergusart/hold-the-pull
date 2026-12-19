@@ -23,8 +23,17 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, ...)
+    local toggled
+    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
+        addon.partyMarks.rosterChanged()
+    elseif event == "PLAYER_ROLES_ASSIGNED" then
+        addon.partyMarks.update(true)
+        return
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        addon.partyMarks.update()
+    end
     if event == "PLAYER_LOGIN" then
-        settings.finishMigration()
+        addon.power.login(frame)
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
         if startup and startup.world then runtime.restoreEntry(startup) end
@@ -33,11 +42,15 @@ local function dispatch(event, arg1, ...)
         return
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()
+        addon.spellBook.afterCombat()
         addon.applyPendingMessage()
         addon.minimap.afterCombat()
-        addon.access.afterCombat()
+        toggled = addon.access.afterCombat()
     end
     if not comms.onEvent(event, arg1, ...) then runtime.onEvent(event, arg1, ...) end
+    if event == "PLAYER_REGEN_ENABLED" then
+        addon.partyMarks.update(toggled)
+    end
 end
 
 local function enterWorld(recheck)
@@ -76,9 +89,17 @@ if addon.registerOptionalEvent(frame, "LOADING_SCREEN_DISABLED") then
     addon.registerOptionalEvent(frame, "LOADING_SCREEN_ENABLED")
 end
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
+frame:RegisterEvent("PLAYER_ROLES_ASSIGNED")
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true }
 for event in pairs(groupEvents) do frame:RegisterEvent(event) end
 frame:SetScript("OnEvent", function(_, event, arg1, ...)
+    if event == "SPELLS_CHANGED" then
+        addon.spellBook.scan()
+        return
+    elseif event == "SPELL_TEXT_UPDATE" then
+        addon.spellBook.textUpdated(arg1)
+        return
+    end
     if not startup and runtimeOnlyEvents[event] then
         runtime.onEvent(event, arg1, ...)
         return
@@ -133,6 +154,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     comms.registerEvents(frame)
     runtime.registerEvents(frame)
     settings.register()
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.syncParty)
     addon.minimap.refresh()
     startup.loaded = true
     enterWorld()

@@ -5,6 +5,10 @@ local actions = { "lose aura", "scan", "other unit", "leave", "join A", "join B"
     "open", "chat", "zone", "route", "aura", "mana" }
 local gates = { open = true, chat = true, zone = true, route = true, aura = true, mana = true }
 
+local function canFinish(gate)
+    return gate == "open" or gate == "mana"
+end
+
 -- One drink, one ordinary-chat Hold, two named parties on the same channel. A change in
 -- a client reading and the registered event that observes it are separate transitions.
 local function step(s, action)
@@ -26,12 +30,15 @@ local function step(s, action)
         if phase ~= "gone" or gate ~= "chat" then return end
         phase = "expired"
     end
-    if observe and phase == "gone" and home == "A" and gate == "open" then phase = "done" end
+    if observe and phase == "gone" then
+        if home ~= "A" and gate ~= "aura" then phase = "expired"
+        elseif home == "A" and canFinish(gate) then phase = "done" end
+    end
     return { phase = phase, home = home, gate = gate }
 end
 
 local function start()
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local w = client.new({ shareHold = false, shareDone = false })
     w:event("GROUP_JOINED", 1, "A")
     w:buffs(w:drink(1))
     w:nextFrame()
@@ -156,26 +163,30 @@ for _, s in ipairs(states) do
         if cursor.home == "solo" then take("join A") end
         if cursor.gate ~= "open" then take("open") end
         take("scan")
-        assert(cursor.phase == "done", "B4 fair continuation from " .. key(s))
+        local expected = s.home == "B" and s.gate ~= "aura" and "expired" or "done"
+        assert(cursor.phase == expected, "B4 fair continuation from " .. key(s))
         take("scan")
         replay(path)
     end
     -- If loss, readable inputs and return to A persist, a fair scan discharges
     -- every outstanding obligation. Every edge preserves both terminal outcomes.
-    if s.phase == "gone" and s.gate == "open" and s.home == "A" then
+    if s.phase == "gone" and canFinish(s.gate) and s.home == "A" then
         assert(s.edges.scan.phase == "done")
         opportunities = opportunities + 1
     end
     for _, nextState in pairs(s.edges) do
         if s.phase == "done" or s.phase == "expired" then assert(nextState.phase == s.phase) end
         if nextState.phase == "done" and s.phase ~= "done" then
-            assert(s.phase == "gone" and nextState.home == "A" and nextState.gate == "open")
+            assert(s.phase == "gone" and nextState.home == "A" and canFinish(nextState.gate))
         end
     end
 end
 assert(opportunities > 0 and byKey["expired/A/open"] and byKey["done/B/open"])
 
-for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open", "gone/A/open" }) do
+local away = assert(byKey["gone/B/open"])
+assert(away.edges.scan.phase == "expired")
+replay(extend(extend(away.path, "scan"), "scan"))
+for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/A/open" }) do
     local s, loop = assert(byKey[id]), id == "gone/A/open" and "other unit" or "scan"
     assert(s.edges[loop] == s)
     replay(extend(extend(s.path, loop), loop))
@@ -183,13 +194,13 @@ for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/B/open", "gone/A/open"
         table.concat(s.path, " > "), loop))
 end
 assert(#states == 72 and transitions == 621 and histories == 731, "B1-B4 search coverage changed")
-assert(pathCount == 1272 and replayed == 4752 and depth == 9, "B1-B4 concrete replay coverage changed")
+assert(pathCount == 1261 and replayed == 4501 and depth == 9, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
 
 -- Which persisted receipts authorize one finish after a UI reload? A fresh login
--- expires even a valid receipt. Ordinary chat is disabled in the marker-only cases.
+-- expires even a valid receipt. A banner-only Hold never authorizes chat.
 local formats = {
     { "legacy active", { phase = "active", channel = "PARTY" }, "text", done },
     { "legacy route change", { phase = "route-changed", channel = "PARTY" }, "text", done },
@@ -198,18 +209,14 @@ local formats = {
     { "legacy marker", { phase = "observing", channel = "PARTY", markerOnly = "ab" }, "marker", "PARTY F1:ab" },
     { "unmatched marker", { phase = "observing", channel = "PARTY", markerOnly = "cd" }, "marker" },
     { "current", nil, "text", done, { route = "PARTY", finished = false } },
-    { "current marker", nil, "marker", "PARTY F1:cd", { route = "PARTY", marker = "cd", finished = false } },
+    { "current marker", nil, "marker", "PARTY F1:cd",
+        { route = "PARTY", marker = "cd", bannerOnly = true, finished = false } },
     { "corrupt current before valid legacy", { phase = "active", channel = "PARTY" }, "text", nil, false },
 }
 local function boot(db, reload, locked)
     local w = client.new(db, function(world)
         world.reloading, world.locked = reload, locked
-        world.api.C_Spell.GetSpellInfo = function(spell)
-            if spell == "Flash Heal" then return { spellID = 2061 } end
-        end
     end)
-    assert(db.heal == 2061 and db.manaPercent == 60 and db.food == nil and db.foodCounts == nil)
-    assert(db.minimap.hide and db.minimap.minimapPos == 42 and db.minimap.showInCompartment == nil)
     assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
         and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
     return w
@@ -217,13 +224,12 @@ end
 
 local function migration(row, reload, first, second)
     local label, legacy, mode, receipt, current = unpack(row, 1, 5)
+    local markerOnly = mode == "marker"
     local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
         midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
-        midDrinkBannerChannels = { PARTY = mode == "marker" }, partyChat = mode ~= "marker",
-        heal = " Flash Heal ", food = 1, foodCounts = 2, manaPercent = 59,
-        minimap = { hide = true, minimapPos = 42, showInCompartment = false },
+        midDrinkBannerChannels = { PARTY = markerOnly }, shareDone = markerOnly,
         retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
-    local locked, pending = true, reload and receipt
+    local locked, pending = secret, reload and receipt
     local w = boot(db, reload, locked)
     assert(#w.chat == 0 and #w.markers == 0)
     local trace = { label, reload and "reload" or "login" }
@@ -240,7 +246,7 @@ local function migration(row, reload, first, second)
             previous = 0
         end
         local output = not locked and pending
-        local lines = mode == "marker" and w.markers or w.chat
+        local lines = markerOnly and w.markers or w.chat
         assert(#w.chat + #w.markers == previous + (output and 1 or 0)
             and (not output or lines[#lines] == output), "B5 " .. table.concat(trace, " > "))
         if output then pending = nil end
@@ -264,41 +270,59 @@ assert(migrated == 162, "B5 migration coverage changed")
 print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
     #formats, migrated))
 
--- A loss on the Hold frame has one frame left. A natural loss has two half-seconds
--- left. A replacement inside the Hold frame continues that Hold. After a confirmed
--- natural loss it starts a fresh Hold and supersedes the still-pending Done.
+for _, interrupted in ipairs({ false, true }) do
+    local w = client.fromSave({ midBreak = { phase = "observing", channel = "PARTY", markerOnly = "ab" },
+        midDrinkWarning = "ab", midDrinkBannerChannels = { PARTY = true } }, function(world)
+        world.reloading, world.auras = true, { world:drink() }
+    end)
+    if interrupted then client.setCombat(w, true) else w:buffs() end
+    client.expect(w.chat)
+    client.expect(w.markers, interrupted and "PARTY I1:ab" or "PARTY F1:ab")
+end
+print("B5: 2 legacy banner-only finishes after the settings reset")
+
+-- Only a loss on the Hold frame waits for a recheck. A replacement during that
+-- frame continues the Hold. After Done it starts a fresh Hold.
 local function deadline(natural, history)
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
-    local expected, ticks, replacement = { hold }, natural and 2 or 1, false
-    w:buffs(w:drink(1, 2))
-    if natural then w:advance(2) end
-    w:buffs()
+    local w = client.new({ shareHold = false, shareDone = false })
+    local expected, phase = { hold }, "guarded"
     local function matches(prefix)
         assert(table.concat(w.chat, "\n") == table.concat(expected, "\n"),
             ("B6 %s > %s: expected [%s], got [%s]"):format(natural and "natural loss" or "same-frame loss",
                 prefix, table.concat(expected, ", "), table.concat(w.chat, ", ")))
     end
+    w:buffs(w:drink(1, 2))
+    matches("admission")
+    if natural then
+        w:advance(2)
+        expected[2], phase = done, "finished"
+        matches("expiry timer")
+        assert(w.chatSentAt[2] == 2, "B6 Done must arrive at expiry")
+    end
+    w:buffs()
     matches("loss observed")
     for index, action in ipairs(history) do
         if action == "tick" then
             if natural then w:advance(0.5) else w:nextFrame() end
-            if not replacement and ticks > 0 then
-                ticks = ticks - 1
-                if ticks == 0 then expected[#expected + 1] = done end
+            if phase == "guarded" then
+                expected[#expected + 1], phase = done, "finished"
             end
         elseif action == "replace" then
             w:buffs(w:drink(2, 20))
-            if not replacement and (natural or ticks == 0) then expected[#expected + 1] = hold end
-            replacement = true
+            if phase == "finished" then expected[#expected + 1] = hold end
+            phase = "live"
         else
             w:event("UNIT_AURA", "player", { isFullUpdate = true })
         end
         matches(table.concat(history, " > ", 1, index))
     end
     w:nextFrame()
+    if phase == "guarded" then expected[#expected + 1] = done end
+    matches(table.concat(history, " > ") .. " > next frame")
     w:buffs()
+    if phase == "live" then expected[#expected + 1] = done end
+    matches(table.concat(history, " > ") .. " > clear")
     w:advance(2)
-    if replacement or ticks > 0 then expected[#expected + 1] = done end
     matches(table.concat(history, " > ") .. " > clear and advance")
 end
 
@@ -319,7 +343,7 @@ print(("B6: %d timer paths, all depth-3 histories for frame loss and natural exp
 
 -- A Done consumes the open receipt. After ten seconds a replayed Hold can open
 -- it again. Use the sender's actual marker ID and keep both players in home A.
-local sender = client.new({ partyChat = false, bannerCountdown = false, chatTime = false })
+local sender = client.new({ breaksEnabled = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
 sender:nextFrame()
@@ -336,7 +360,8 @@ local function receiver(elapsed, first, second)
     w:receive(packet, "Mira")
     w:receive(finish, "Mira")
     local banner = "Hold the pull, Mira is eating/drinking."
-    local expected, sounds = { banner, client.done }, 1
+    local doneBanner = "Mira is done eating/drinking, ready."
+    local expected, sounds = { banner, doneBanner }, 1
     client.expect(w.warnings, unpack(expected))
     client.expect(w.sounds, 8959)
     w:advance(elapsed)
@@ -347,7 +372,7 @@ local function receiver(elapsed, first, second)
             expected[#expected + 1], sounds = banner, sounds + 1
             eligible, armed = false, true
         elseif action == "F1" and armed then
-            expected[#expected + 1], armed = client.done, false
+            expected[#expected + 1], armed = doneBanner, false
         end
         assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == sounds,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
