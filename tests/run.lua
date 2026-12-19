@@ -4463,6 +4463,17 @@ test("raid frame markers follow the location even in an open world raid group", 
     assert(layer.shown)
 end)
 
+test("turning raid markers back on in combat shows the hidden overlay immediately", function()
+    local w = new({ tankHealerMarks = true })
+    local layer = raidFrame(w, { raid2 = "TANK" })
+    assert(layer.shown)
+    w:set("markRaids", false)
+    assert(not layer.shown)
+    setCombat(w, true)
+    w:set("markRaids", true)
+    assert(layer.shown)
+end)
+
 test("a raid frame added during combat gets its healer icon on the existing overlay", function()
     local w = new({ tankHealerMarks = true })
     local frames = {}
@@ -4591,4 +4602,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 274)
+report("Settings and messaging scenarios", 275)
