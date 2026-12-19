@@ -404,6 +404,7 @@ function rescan(deadline, full)
     if not available() then return end
     if not canRead() then return retry(deadline) end
     local snapshot, complete, now = {}, true, GetTime()
+    local pendingCaster
     for index = 1, 255 do
         if not readable(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", index, "HELPFUL") then
             complete = false
@@ -415,16 +416,22 @@ function rescan(deadline, full)
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, not deadline, full) then
+                if not instanceReadable(id) then
                     complete = false
+                elseif not inspect(aura, id, snapshot, now, not deadline, full) then
+                    if snapshot[id] then pendingCaster = true else complete = false end
                 end
             end
         end
     end
     if complete then
-        known, startedAt, retryTimer = snapshot, startedAt or now, nil
+        known, startedAt = snapshot, startedAt or now
     else
         for id, buff in pairs(snapshot) do known[id] = buff end
+    end
+    if complete and not pendingCaster then
+        retryTimer = nil
+    else
         retry(deadline)
     end
     drain()
