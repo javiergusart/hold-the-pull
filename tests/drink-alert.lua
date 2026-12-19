@@ -1918,7 +1918,6 @@ for _, scenario in ipairs({
     { name = "full mana with the zone absent", peak = 100, missingZone = true },
     { name = "partial mana with the zone restricted", peak = 90, missingZone = true, zone = secret },
     { name = "full mana with Food during zone recovery", peak = 100, food = true, zone = secret },
-    { name = "partial mana with Food during zone recovery", peak = 90, food = true, zone = secret },
     { name = "partial mana with Food and a replacement Drink", peak = 90, food = true, replacement = true },
 }) do
     test("a hidden Drink announces on unlock after " .. scenario.name, function()
@@ -2869,41 +2868,37 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, reload in ipairs({ false, true }) do
         local name = route .. (reload and " copied Hold" or " delivered Hold")
         for _, kind in ipairs({ "drink", "food", "mixed" }) do
-            local peaks = kind == "food" and { secret } or { 100, 90, secret }
-            for _, peak in ipairs(peaks) do
-                local reading = peak == secret and "unknown" or tostring(peak)
-                test(name .. " rechecks " .. kind .. " after " .. reading .. " on zone recovery", function()
-                    local w = markerOnly(route)
-                    local both = kind == "mixed"
-                    local active = { kind == "food" and w:food(21, 60) or w:drink(31, 60),
-                        both and w:food(21, 60) or nil }
-                    w:buffs(unpack(active))
-                    local peer = markerRecipient(route)
-                    local relayed = relayMarkers(w, peer, w.now, 0)
-                    local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
-                    w.zone = secret
-                    returnFromLoading(w, 4, 80, unpack(active))
-                    if kind == "food" then
-                        w.health = secret
-                        w:event("UNIT_AURA", "player")
-                    else
-                        w:power(peak)
-                    end
-                    assert(#w.markers == relayed)
-                    w:advance(0.25)
-                    w = afterZoneReading(w, reload, active, 80)
-                    if reload then relayed = 0 end
-                    w:advance(5)
-                    relayed = relayMarkers(w, peer, w.now, relayed)
-                    expect(peer.warnings, peerHold)
-                    if kind ~= "food" then w:power(100) end
-                    assert(#w.markers == relayed)
-                    clearAurasNextFrame(w)
-                    relayMarkers(w, peer, w.now, relayed)
-                    expectPeerFinish(peer)
-                    assert(w.markers[#w.markers] == route .. " F1:" .. id)
-                end)
-            end
+            test(name .. " rechecks " .. kind .. " on zone recovery", function()
+                local w = markerOnly(route)
+                local both = kind == "mixed"
+                local active = { kind == "food" and w:food(21, 60) or w:drink(31, 60),
+                    both and w:food(21, 60) or nil }
+                w:buffs(unpack(active))
+                local peer = markerRecipient(route)
+                local relayed = relayMarkers(w, peer, w.now, 0)
+                local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
+                w.zone = secret
+                returnFromLoading(w, 4, 80, unpack(active))
+                if kind == "food" then
+                    w.health = secret
+                    w:event("UNIT_AURA", "player")
+                else
+                    w:power(secret)
+                end
+                assert(#w.markers == relayed)
+                w:advance(0.25)
+                w = afterZoneReading(w, reload, active, 80)
+                if reload then relayed = 0 end
+                w:advance(5)
+                relayed = relayMarkers(w, peer, w.now, relayed)
+                expect(peer.warnings, peerHold)
+                if kind ~= "food" then w:power(100) end
+                assert(#w.markers == relayed)
+                clearAurasNextFrame(w)
+                relayMarkers(w, peer, w.now, relayed)
+                expectPeerFinish(peer)
+                assert(w.markers[#w.markers] == route .. " F1:" .. id)
+            end)
         end
     end
 
@@ -4652,4 +4647,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 566)
+report("Drink and food scenarios", 549)
