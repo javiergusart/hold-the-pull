@@ -4034,6 +4034,27 @@ test("default alerts send Hold and both banners immediately and announce the fin
     end
 end)
 
+local function compactMember(unit, visible)
+    local member = { unit = unit, IsVisible = visible, GetBuffAuraSize = function() return 11 end }
+    member.roleIcon = {
+        GetHeight = function() return 17 end,
+        GetPoint = function()
+            if member.right then return "TOPRIGHT", member, "TOPRIGHT", -3, -2 end
+            return "TOPLEFT", member, "TOPLEFT", 3, -2
+        end,
+    }
+    return member
+end
+
+local function sizeMarker(self, width, height)
+    self.width, self.height = width, height
+end
+
+local function anchorPicture(self, point, member, ...)
+    member.picture = self
+    self.anchor = { point, ... }
+end
+
 local function installPartyFrames(w)
     local function noop() end
     local function visible() return true end
@@ -4041,8 +4062,7 @@ local function installPartyFrames(w)
     w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
     local function occupied(self) return w.roster[self.unit] ~= nil end
     for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        members[i] = { unit = unit, IsVisible = occupied }
-        members[i].roleIcon = members[i]
+        members[i] = compactMember(unit, occupied)
     end
     w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = noop, IsVisible = visible }
     w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
@@ -4071,18 +4091,18 @@ local function installPartyFrames(w)
             return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
                 CreateTexture = function(layer)
                     return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
-                        SetSize = function(self, width, height) self.width, self.height = width, height end,
-                        SetPoint = function(self, point, roleIcon, ...)
-                            roleIcon.picture = self
-                            self.anchor = { point, ... }
-                        end }
+                        SetSize = sizeMarker, SetPoint = anchorPicture }
                 end }
         end
         assert(kind == "Button" and template == "SecureActionButtonTemplate")
         local attributes, clicks = {}, {}
         return {
-            SetPoint = function(self, _, member) buttons[member.unit], member.button = self, self end,
-            parent = parent, SetFrameStrata = noop, SetSize = noop, SetNormalTexture = setTexture,
+            SetPoint = function(self, point, member, ...)
+                assert(member.unit, "Cannot anchor protected frames to regions")
+                buttons[member.unit], member.button = self, self
+                self.anchor = { point, ... }
+            end,
+            parent = parent, SetFrameStrata = noop, SetSize = sizeMarker, SetNormalTexture = setTexture,
             RegisterForClicks = function(_, ...)
                 for _, click in ipairs({ ... }) do clicks[click] = true end
             end,
@@ -4233,7 +4253,7 @@ test("party marks are ready for the first dungeon fight with open world markers 
     for _, member in ipairs(members) do
         local picture = member.picture
         assert(picture and not picture.shown and picture.width > 0 and picture.height == picture.width)
-        expect(picture.anchor, "TOP", "BOTTOM", 0, -2)
+        expect(picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
     end
     w:event("PLAYER_LOGIN")
     w:event("PLAYER_ENTERING_WORLD", true, false)
@@ -4248,9 +4268,9 @@ end)
 test("party marks show a healer who joins during combat", function()
     local w = markedParty()
     local slot = w.api.CompactPartyFrame.memberUnitFrames[4]
-    local picture = slot.roleIcon.picture
+    local picture = slot.picture
     assert(not slot:IsVisible() and picture and not picture.shown)
-    expect(picture.anchor, "TOP", "BOTTOM", 0, -2)
+    expect(picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
     setCombat(w, true)
     assert(not w:marker(4))
     w.roster.party3, w.roles.party3 = { "Kai" }, "HEALER"
@@ -4283,6 +4303,20 @@ test("party marks pause clicks and /htp marks during combat and accept clicks ag
     setCombat(w, false)
     assert(w:marker(2) == 6 and icons.party1:Click("LeftButton"))
     assert(not w:marker(2) and not icons.party1.shown)
+end)
+
+test("a party marker error at combat end leaves breaks and Thank Buffers working", function()
+    local w = thankWorld({ thankBuffers = true, tankHealerMarks = true })
+    setCombat(w, true)
+    local markerError = {}
+    w.addon.partyMarks.update = function() error(markerError) end
+    local ok, reason = pcall(setCombat, w, false)
+    assert(not ok and reason == markerError)
+    addedBuffs(w, buffFrom("target"))
+    expect(w.emotes, "THANK target")
+    w:buffs(w:drink())
+    w:nextFrame()
+    expect(w.chat, "PARTY " .. hold)
 end)
 
 test("party marks use the assigned role of each party token", function()
@@ -4326,8 +4360,9 @@ end)
 local function raidFrame(w, roles)
     local function noop() end
     local function visible() return true end
-    local member = { unit = "raid2", groupType = 1, IsVisible = visible }
-    local icon = { SetPoint = noop, SetSize = noop, Show = function(self) self.shown = true end,
+    local member = compactMember("raid2", visible)
+    member.groupType = 1
+    local icon = { SetPoint = anchorPicture, SetSize = sizeMarker, Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
         SetTexture = function(self, texture) self.texture = texture end }
     local layer = {
@@ -4350,6 +4385,23 @@ local function raidFrame(w, roles)
     w:event("GROUP_ROSTER_UPDATE")
     return layer, icon, member
 end
+
+test("party marks, their click targets and raid icons sit below the role on either side", function()
+    local raid = new({ tankHealerMarks = true })
+    local _, icon, raidMember = raidFrame(raid, { raid2 = "TANK" })
+    local party = markedParty().api.CompactPartyFrame
+    local member = party.memberUnitFrames[2]
+    for _, right in ipairs({ false, true }) do
+        raidMember.right, member.right = right, right
+        raid.api.CompactRaidFrameContainer:RefreshSize()
+        party:RefreshMembers()
+        assert(raidMember.picture == icon and icon.shown and member.picture.shown and member.button.shown)
+        for _, marker in ipairs({ icon, member.picture, member.button }) do
+            expect(marker.anchor, "TOP", right and "TOPRIGHT" or "TOPLEFT", right and -11.5 or 11.5, -21)
+            assert(marker.width == 11 and marker.height == 11)
+        end
+    end
+end)
 
 test("raid frame markers follow the location even in an open world raid group", function()
     local w = new({ tankHealerMarks = true, markRaids = false })
@@ -4482,4 +4534,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 269)
+report("Settings and messaging scenarios", 271)
