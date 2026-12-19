@@ -263,20 +263,24 @@ local function available()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
 end
 
-local function hasActiveBuff(entry, now)
+local function buffStatus(entry, now)
+    local status = "missing"
     for id in pairs(entry.ids) do
         local buff = known[id]
-        if buff and buff.lastSeen == scan and buff.name == entry.name
-            and (buff.expires == 0 or buff.expires > now) then return true end
+        if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then
+            if buff.lastSeen == scan then return "active" end
+            status = "unseen"
+        end
     end
-    return false
+    return status
 end
 
 local function drain()
     if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
     if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
     local now = GetTime()
-    while queue[1] do
+    local index = 1
+    while queue[index] do
         if now < nextAttempt then
             local function resume()
                 if deliveryTimer ~= resume then return end
@@ -287,12 +291,18 @@ local function drain()
             C_Timer.After(nextAttempt - now, resume)
             return
         end
-        local entry = table.remove(queue, 1)
-        queued[entry.key] = nil
-        local name = fullCasterName(entry.name)
-        if name and hasActiveBuff(entry, now) and ready(entry.key, now) then
-            nextAttempt = now + 1
-            thank(entry.key, name, now)
+        local entry = queue[index]
+        local status = buffStatus(entry, now)
+        if status == "unseen" then
+            index = index + 1
+        else
+            table.remove(queue, index)
+            queued[entry.key] = nil
+            local name = fullCasterName(entry.name)
+            if name and status == "active" and ready(entry.key, now) then
+                nextAttempt = now + 1
+                thank(entry.key, name, now)
+            end
         end
     end
 end
