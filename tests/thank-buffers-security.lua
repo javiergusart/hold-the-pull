@@ -132,7 +132,7 @@ test("existing buffs stay silent through full updates and repeated additions", f
 end)
 
 test("world entry records existing buffs when the first list becomes readable", function()
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "restricted login", "login in combat" }) do
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "login", "restricted login", "login in combat" }) do
         local w = world(nil, function(player)
             player.aurasSecret = event == "restricted login"
             player.combat = event == "login in combat"
@@ -142,19 +142,33 @@ test("world entry records existing buffs when the first list becomes readable", 
         if event == "PLAYER_ENTERING_WORLD" then
             w:event(event, false, false)
         else
+            if event ~= "login" then w:advance(6) end
             w.aurasSecret = false
             w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
             if event == "login in combat" then combat(w, false) end
         end
         w:advance(6)
         expect(attempts)
-        w.auras[1].expirationTime = w.now + 120
         updated(w, 10, 20)
         combat(w, true)
         combat(w, false)
         expect(attempts)
         applyBuff(w, "focus", 30)
         expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("a buff present at login can earn thanks when the caster renews it during play", function()
+    for _, full in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(12)
+        w:buffs(w.auras[1])
+        expect(w.emotes)
+        w.auras[1].expirationTime = w.now + 120
+        if full then w:buffs(w.auras[1]) else updated(w, 10) end
+        expect(w.emotes, "THANK Lin Vale")
     end
 end)
 
@@ -1596,4 +1610,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 82)
+report("Thank Buffers security scenarios", 83)

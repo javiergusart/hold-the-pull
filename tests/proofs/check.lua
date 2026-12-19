@@ -1078,7 +1078,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
     local function buffEvent(event, aura)
         local w = client.new({ thankBuffers = true })
         if event == "full" then
-            w:advance(6)
+            w:nextFrame()
         elseif event ~= "added" then
             local previous = addedBuff(w, 1)
             previous.expirationTime = 20
@@ -1086,11 +1086,11 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
                 previous.spellId = aura.spell
                 if aura.addedOnly then previous.duration, previous.expirationTime = 0, 0 end
             end
-            w.auras = { previous }
             if event == "existing" then
-                w:event("PLAYER_ENTERING_WORLD", false, false)
+                w:buffs(previous)
             else
                 previous.sourceUnit = "player"
+                w.auras = { previous }
                 w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
             end
         end

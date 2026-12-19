@@ -316,9 +316,7 @@ local function readAuraField(aura, field)
     return value, false
 end
 
--- Buffs in the initial or full scan stay silent until their instance disappears.
-local existing = {}
-local primed = false
+local startedAt
 local retrySeconds = 5
 local retryTimer
 local rescan
@@ -336,12 +334,7 @@ local function instanceReadable(id)
     return readableID(id) and readable(C_Secrets.ShouldUnitAuraInstanceBeSecret, "player", id)
 end
 
-local function inspect(aura, id, snapshot, now, recheck)
-    local buff = known[id]
-    if not primed or buff == existing then
-        snapshot[id] = existing
-        return true
-    end
+local function inspect(aura, id, snapshot, now, recheck, full)
     local spell, hiddenSpell = readAuraField(aura, "spellId")
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
@@ -355,11 +348,16 @@ local function inspect(aura, id, snapshot, now, recheck)
         return true
     end
     local source, _, failed = readAuraField(aura, "sourceUnit")
+    local buff = known[id]
     local fresh = not buff or buff.spell ~= spell or expires > buff.expires
         or (recheck and buff.source and source and buff.source ~= source)
-    if fresh then buff = { spell = spell } end
+    if fresh then
+        -- Full lists can arrive alongside the first readable scan. Later renewals count as new buffs.
+        local existing = not startedAt or (now == startedAt and (full or (buff and buff.existing)))
+        buff = { spell = spell, existing = existing }
+    end
     buff.expires, snapshot[id] = expires, buff
-    if not fresh and not recheck and not buff.deadline then return true end
+    if buff.existing or (not fresh and not recheck and not buff.deadline) then return true end
     if buff.deadline and now > buff.deadline and not (recheck and buff.name) then return true end
 
     local name, retry
@@ -402,7 +400,7 @@ local function retry(deadline)
     C_Timer.After(delay, check)
 end
 
-function rescan(deadline)
+function rescan(deadline, full)
     if not available() then return end
     if not canRead() then return retry(deadline) end
     local snapshot, complete, now = {}, true, GetTime()
@@ -417,14 +415,14 @@ function rescan(deadline)
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, not deadline) then
+                if not instanceReadable(id) or not inspect(aura, id, snapshot, now, not deadline, full) then
                     complete = false
                 end
             end
         end
     end
     if complete then
-        known, primed, retryTimer = snapshot, true, nil
+        known, startedAt, retryTimer = snapshot, startedAt or now, nil
     else
         for id, buff in pairs(snapshot) do known[id] = buff end
         retry(deadline)
@@ -432,19 +430,12 @@ function rescan(deadline)
     drain()
 end
 
-local function reset()
-    if next(known) then known = {} end
-    if queue[1] then queue, queued = {}, {} end
-    primed, retryTimer, deliveryTimer = false, nil, nil
-end
-
 local function onAura(info, inCombat)
-    local hasInfo = not isSecret(info) and type(info) == "table"
-    local full = hasInfo and info.isFullUpdate
-    if not isSecret(full) and full == true then reset() end
     if inCombat or fighting or not available() then return end
     if not canRead() then return retry() end
-    if not primed or not hasInfo or isSecret(full) then return rescan() end
+    if not startedAt or isSecret(info) or type(info) ~= "table" then return rescan() end
+    local full = info.isFullUpdate
+    if isSecret(full) or full then return rescan(nil, true) end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
         or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
@@ -492,7 +483,11 @@ local function onEvent(event)
         leaving = false
     end
     if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving
-        or event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then reset() end
+        or event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then
+        if next(known) then known = {} end
+        if queue[1] then queue, queued = {}, {} end
+        startedAt, deliveryTimer = nil, nil
+    end
     retryTimer = nil
     rescan()
 end
