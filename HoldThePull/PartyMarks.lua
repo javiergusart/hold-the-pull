@@ -115,7 +115,8 @@ local function createButton(parent, icon)
     button:SetScript("PostClick", function(self, mouseButton)
         if addon.access.inCombat() then return end
         if mouseButton == "RightButton" then return openMenu(self) end
-        clicked[self:GetAttribute("unit")] = self:GetAttribute("marker")
+        local guid = memberID(self:GetAttribute("unit"))
+        if guid then clicked[guid] = self:GetAttribute("marker") end
         if not HoldThePullDB.keepMarkIcons then
             self:Hide()
             icon:Hide()
@@ -157,7 +158,10 @@ function sync()
     for member, row in pairs(partyMarkers) do
         local icon, unit = row.icon, member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
-        local show = marker and not hidden[memberID(unit)] and (db.keepMarkIcons or clicked[unit] ~= marker)
+        local guid = marker and memberID(unit)
+        local clickedMarker = clicked[guid]
+        local show = marker and not hidden[guid]
+            and (db.keepMarkIcons or not clickedMarker or (not combat and clickedMarker ~= marker))
         if show then
             icon:SetTexture(iconPath .. marker)
             icon:Show()
