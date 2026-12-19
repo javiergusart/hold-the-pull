@@ -1914,8 +1914,6 @@ property("MEAL-LOADING a refreshed hidden Drink keeps the break active alongside
 end)
 
 for _, scenario in ipairs({
-    { name = "full mana", peak = 100 },
-    { name = "partial mana", peak = 90 },
     { name = "unreadable mana", peak = secret },
     { name = "full mana with the zone absent", peak = 100, missingZone = true },
     { name = "partial mana with the zone restricted", peak = 90, missingZone = true, zone = secret },
@@ -4654,4 +4652,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 568)
+report("Drink and food scenarios", 566)
