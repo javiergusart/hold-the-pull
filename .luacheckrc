@@ -85,4 +85,5 @@ files["HoldThePull/Settings.lua"].read_globals = {
 }
 files["HoldThePull/SettingsMessage.lua"].read_globals = {
     "CreateFromMixins", "Mixin", "CreateFrame", "DefaultTooltipMixin", "SettingsControlMixin", "Settings",
+    "HIGHLIGHT_FONT_COLOR", "GRAY_FONT_COLOR",
 }

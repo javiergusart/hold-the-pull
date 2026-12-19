@@ -187,29 +187,32 @@ local function findRow(option, name)
     error("missing Settings row " .. name)
 end
 
-local function createMessageRow(env, initializer)
+local function createMessageRow(env, initializer, widths)
     assert(initializer.template == "SettingsListElementTemplate" and initializer:GetExtent() > 0)
-    local row = { Text = { SetFontObject = noop, SetPoint = noop }, Tooltip = { SetPoint = noop } }
+    env.HIGHLIGHT_FONT_COLOR = { GetRGB = function() return 1, 1, 1 end }
+    env.GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
+    local function setPoint(self, point, ...) self[point] = { ... } end
+    local function setSize(self, width, height) self.width, self.height = width, height end
+    local function setWidth(self, width) self.width = width end
     local function setScript(self, name, handler) self[name] = handler end
+    local row = { Text = { SetFontObject = noop, SetPoint = setPoint }, Tooltip = { SetPoint = setPoint } }
+    function row.CreateFontString(_, _, layer, font)
+        local label = { layer = layer, font = font, SetPoint = setPoint, SetWidth = setWidth }
+        function label:SetWordWrap(wrap) self.wrap = wrap end
+        function label:SetJustifyH(justify) self.justify = justify end
+        function label:SetTextColor(...) self.color = { ... } end
+        function label:SetText(text) self.text = text end
+        function label:GetText() return self.text end
+        function label:GetUnboundedStringWidth() return widths and widths[self.text] or #self.text * 6 end
+        function label:Show() self.shown = true end
+        function label:Hide() self.shown = false end
+        return label
+    end
     local editor = {
         SetEnabled = setEnabled,
-        SetPoint = noop, SetSize = noop, SetAutoFocus = noop, SetJustifyH = noop, Left = { SetPoint = noop },
+        SetPoint = setPoint, SetSize = setSize,
+        SetAutoFocus = noop, SetJustifyH = noop, Left = { SetPoint = noop },
         SetScript = setScript, HookScript = setScript,
-        fontStrings = {},
-        glyphWidth = 6,
-        CreateFontString = function(editor, _, layer, font)
-            local label = { layer = layer, font = font }
-            function label:SetPoint(point) self.point = point end
-            function label:SetText(text) self.text = text end
-            function label:SetWidth(width) self.width = width end
-            function label:GetStringWidth()
-                assert(self.width == 0 and self.font and self.text)
-                return #self.text * editor.glyphWidth
-            end
-            editor.fontStrings[#editor.fontStrings + 1] = label
-            return label
-        end,
-        SetTextInsets = function(self, ...) self.insets = { ... } end,
         SetText = function(self, text)
             self.text = text
             self.textWrites = (self.textWrites or 0) + 1
@@ -233,7 +236,7 @@ local function createMessageRow(env, initializer)
         end,
     }
     local reset = {
-        SetEnabled = setEnabled, SetPoint = noop, SetSize = noop, SetScript = setScript,
+        SetEnabled = setEnabled, SetPoint = setPoint, SetSize = setSize, SetScript = setScript,
         SetText = function(self, text) self.text = text end,
         Click = function(self) self:OnClick() end,
     }
@@ -251,4 +254,65 @@ local function createMessageRow(env, initializer)
     return row
 end
 
-return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow }
+local function testMessageRows(test, client)
+    local expect, check = client.expect, client.assert
+    test("Break Chat Line dims the fixed opening along with the disabled editor", function()
+        local w = client.new()
+        local row = createMessageRow(w.api, findRow(w.option, "Break Chat Line"))
+        for _, enabled in ipairs({ true, false, true }) do
+            w:set("meals", enabled)
+            row:EvaluateState()
+            local color = enabled and w.api.HIGHLIGHT_FONT_COLOR or w.api.GRAY_FONT_COLOR
+            expect(row.HoldPrefix.color, color:GetRGB())
+            check(row.HoldPrefix.shown and row.HoldPrefix.font == "ChatFontNormal")
+            check(row.Editor.enabled == enabled and row.Reset.enabled == enabled)
+        end
+    end)
+
+    test("reused message rows reserve the measured opening width only for Break Chat Line", function()
+        local w = client.new()
+        local group = findRow(w.option, "Break Chat Line")
+        local widths = { ["Hold the pull,"] = 0, ["Hold the pull."] = 0 }
+        local row = createMessageRow(w.api, group, widths)
+        local editor, prefix = row.Editor, row.HoldPrefix
+        local function point(anchor, relative, side, x)
+            check(anchor[1] == relative and anchor[2] == side and anchor[3] == x and anchor[4] == 0)
+        end
+        local function checkLayout(width)
+            point(row.Text.RIGHT, row, "LEFT", 187)
+            point(row.Tooltip.BOTTOMRIGHT, row, "BOTTOMLEFT", 197)
+            point(row.Reset.LEFT, editor, "RIGHT", 10)
+            check(row.Reset.width == 65)
+            if width then
+                check(row.HoldPrefix == prefix and prefix.shown and prefix.text == "Hold the pull,")
+                point(prefix.LEFT, row, "LEFT", 203)
+                check(prefix.width == width and editor.width == 336 - width - 10)
+                point(editor.LEFT, prefix, "RIGHT", 10)
+            else
+                check(prefix.shown == false and prefix.text == "" and editor.width == 336)
+                point(editor.LEFT, row, "LEFT", 203)
+            end
+        end
+        check(prefix.width == nil)
+        widths["Hold the pull,"], widths["Hold the pull."] = 81, 84.25
+        editor:OnShow()
+        checkLayout(85)
+        widths["Hold the pull,"] = 91.5
+        for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line" }) do
+            editor:SetFocus()
+            row:Release()
+            check(not editor.focused)
+            checkLayout()
+            findRow(w.option, name):InitFrame(row)
+            checkLayout()
+            check(editor:GetText() == row:GetSetting():GetValue())
+            row:Release()
+            group:InitFrame(row)
+            checkLayout(92)
+            check(editor:GetText() == "eating/drinking.")
+        end
+    end)
+end
+
+return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow,
+    testMessageRows = testMessageRows }

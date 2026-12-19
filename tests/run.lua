@@ -904,7 +904,7 @@ local function expectChatLines(w, message, suffix, doneText)
         row.tooltipFunc()
         expect({ row.Editor:GetText(), tooltip:match("\n\n(.*)$") }, line[2], line[3])
         if line[1] == "Break Chat Line" then
-            assert(row.Editor.fontStrings[1].text == message:match("^Hold the pull[.,]"))
+            assert(row.HoldPrefix.text == message:match("^Hold the pull[.,]"))
         end
         row.Editor:ClearFocus()
     end
@@ -966,10 +966,10 @@ end)
 test("edits use a comma for a new suffix and a period when cleared", function()
     local w = new({ message = "Hold the pull. Wait for mana.", doneMessage = "Ready!" })
     for _, edit in ipairs({ { "A moment!", "Hold the pull, A moment!" }, { "", "Hold the pull." } }) do
-        local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
-        editor:SetFocus()
-        editor:TypeText(edit[1])
-        assert(editor.fontStrings[1].text == edit[2]:match("^Hold the pull[.,]"))
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+        row.Editor:SetFocus()
+        row.Editor:TypeText(edit[1])
+        assert(row.HoldPrefix.text == edit[2]:match("^Hold the pull[.,]"))
         w = reload(w)
         expectChatLines(w, edit[2], edit[1], "Ready!")
     end

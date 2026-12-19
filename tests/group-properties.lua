@@ -348,10 +348,12 @@ test("Break Chat Line keeps its opening visible while editing, clearing and rese
     local w = client.new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     local editor = row.Editor
-    local prefix = check(editor.fontStrings[1], "missing fixed opening")
-    check(prefix.font == "ChatFontNormal" and prefix.point == "LEFT")
+    local prefix = check(row.HoldPrefix, "missing fixed opening")
+    check(prefix.font == "ChatFontNormal" and prefix.wrap == false and prefix.justify == "LEFT")
     check(prefix.layer == "ARTWORK" or prefix.layer == "OVERLAY")
+    local anchor, width = editor.LEFT, editor.width
     local function checkLine(suffix)
+        check(prefix.shown and editor.LEFT == anchor and editor.width == width)
         check(prefix.text == (suffix == "" and "Hold the pull." or "Hold the pull,"))
         check(editor:GetText() == suffix)
     end
@@ -373,25 +375,29 @@ test("Break Chat Line keeps its opening visible while editing, clearing and rese
     check(row:GetSetting():GetValue() == client.hold)
 end)
 
-test("reused message rows reserve the measured opening width only for Break Chat Line", function()
-    local w = client.new()
-    local group = settings.findRow(w.option, "Break Chat Line")
-    local row = settings.createMessageRow(w.api, group)
-    local editor = row.Editor
-    local prefix = check(editor.fontStrings[1])
-    expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
-    for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line" }) do
-        row:Release()
-        row:Init(settings.findRow(w.option, name))
-        check(prefix.text == "" and editor:GetText() == row:GetSetting():GetValue())
-        expect(editor.insets, 0, 0, 0, 0)
-        row:Release()
-        editor.glyphWidth = editor.glyphWidth + 1
-        row:Init(group)
-        check(#editor.fontStrings == 1 and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
-        expect(editor.insets, prefix:GetStringWidth() + 4, 0, 0, 0)
-    end
+test("Break Chat Line hides the opening during a full-line paste without moving the editor", function()
+    local w = client.new({ message = "Hold the pull. Eating or drinking." })
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+    local editor, prefix = row.Editor, row.HoldPrefix
+    editor:SetFocus()
+    editor:ClearFocus()
+    check(prefix.shown and prefix.text == "Hold the pull." and editor:GetText() == "Eating or drinking.")
+    check(row:GetSetting():GetValue() == "Hold the pull. Eating or drinking.")
+
+    local anchor, width = editor.LEFT, editor.width
+    local paste = "  Hold the pull, wait for mana."
+    editor:SetFocus()
+    editor:TypeText(paste)
+    check(editor.focused and not prefix.shown and editor:GetText() == paste)
+    check(editor.LEFT == anchor and editor.width == width)
+    editor:ClearFocus()
+    check(prefix.shown and prefix.text == "Hold the pull," and editor:GetText() == "wait for mana.")
+    check(row:GetSetting():GetValue() == "Hold the pull, wait for mana.")
+    row:GetSetting():SetValueToDefault()
+    check(prefix.shown and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
 end)
+
+settings.testMessageRows(test, client)
 
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
@@ -630,4 +636,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 276)
+report("Group properties (seed " .. seed .. ")", 278)

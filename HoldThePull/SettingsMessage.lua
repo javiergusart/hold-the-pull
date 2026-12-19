@@ -19,21 +19,33 @@ local function cleanEditorDraft(row, text)
     return strings.cleanMessage(key, text, "editor")
 end
 
-local function layoutEditor(editor, message)
-    local prefix = editor.HoldPrefix
-    if not message then
-        if prefix then prefix:SetText("") end
-        editor:SetTextInsets(0, 0, 0, 0)
-        return
-    end
-    if not prefix then
-        prefix = editor:CreateFontString(nil, "ARTWORK", "ChatFontNormal")
-        prefix:SetPoint("LEFT")
-        editor.HoldPrefix = prefix
-    end
+local function showPrefix(prefix, message)
     prefix:SetText(message:sub(1, #strings.holdPrefix - 1))
-    prefix:SetWidth(0)
-    editor:SetTextInsets(prefix:GetStringWidth() + 4, 0, 0, 0)
+    prefix:Show()
+end
+
+local function layoutEditor(row, groupLine)
+    local prefix, editor = row.HoldPrefix, row.Editor
+    if groupLine then
+        local text = prefix:GetText()
+        prefix:SetText(strings.holdPrefix:sub(1, -2))
+        local wComma = prefix:GetUnboundedStringWidth()
+        prefix:SetText("Hold the pull.")
+        local wPeriod = prefix:GetUnboundedStringWidth()
+        prefix:SetText(text)
+        local width = math.ceil(math.max(wComma, wPeriod))
+        if width > 0 then
+            prefix:SetWidth(width)
+            editor:SetPoint("LEFT", prefix, "RIGHT", 10, 0)
+            editor:SetSize(336 - width - 10, 22)
+            return
+        end
+    else
+        prefix:Hide()
+        prefix:SetText("")
+    end
+    editor:SetPoint("LEFT", row, "LEFT", 203, 0)
+    editor:SetSize(336, 22)
 end
 
 local messageControl = CreateFromMixins(SettingsControlMixin)
@@ -49,20 +61,21 @@ local function createEditor(row)
     reset:OnLoad()
     reset:SetScript("OnClick", function() row:ResetMessage() end)
 
+    local prefix = row:CreateFontString(nil, "ARTWORK", "ChatFontNormal")
+    row.HoldPrefix = prefix
+    prefix:SetWordWrap(false)
+    prefix:SetJustifyH("LEFT")
+    prefix:SetPoint("LEFT", row, "LEFT", 203, 0)
+
     local editor = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
     row.Editor = editor
     editor:SetAutoFocus(false)
-    editor:SetSize(336, 22)
-    editor:SetPoint("LEFT", row, "LEFT", 203, 0)
     editor.Left:SetPoint("LEFT", -6, 0)
     reset:SetPoint("LEFT", editor, "RIGHT", 10, 0)
     editor:SetJustifyH("LEFT")
     editor:HookScript("OnShow", function()
         editor:SetJustifyH("LEFT")
-        local setting = row.data and row:GetSetting()
-        local key = setting and row.data.messageKey
-        local message = key == "message" and (addon.readPendingMessage(key) or setting:GetValue())
-        layoutEditor(editor, message)
+        layoutEditor(row, row.data and row.data.messageKey == "message")
     end)
     editor:SetScript("OnEditFocusGained", function() row:OnEditorFocus() end)
     editor:SetScript("OnEditFocusLost", function() row:OnEditorBlur() end)
@@ -84,7 +97,7 @@ function messageControl:Init(initializer)
     SettingsControlMixin.Init(self, initializer)
     self.Text:SetFontObject("GameFontNormalSmall")
     self.Text:SetPoint("LEFT", self, "LEFT", 20, 0)
-    self.Text:SetPoint("RIGHT", self.Editor, "LEFT", -16, 0)
+    self.Text:SetPoint("RIGHT", self, "LEFT", 187, 0)
     self.Tooltip:SetPoint("BOTTOMRIGHT", self, "BOTTOMLEFT", 197, 0)
     local key = self.data.messageKey
     self.Editor:SetMaxBytes(strings.chatVisibleBytes)
@@ -100,6 +113,7 @@ function messageControl:Init(initializer)
         Settings.InitTooltip(L.resetMessage, L.resetMessageTooltip)
     end)
     self:SetValue(pendingDrafts[key] or self:GetSetting():GetValue())
+    layoutEditor(self, key == "message")
     self:EvaluateState()
 end
 
@@ -109,14 +123,17 @@ function messageControl:EvaluateState()
     if not enabled then self.Editor:ClearFocus() end
     self.Editor:SetEnabled(enabled)
     self.Reset:SetEnabled(enabled)
+    local color = enabled and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR
+    self.HoldPrefix:SetTextColor(color:GetRGB())
     self:DisplayEnabled(enabled)
 end
 
 function messageControl:SetValue(value)
-    local groupLine = self.data.messageKey == "message"
-    layoutEditor(self.Editor, groupLine and value)
     if not inCombat() or activeEditor ~= self then
-        if groupLine then value = value:sub(#strings.holdPrefix + 1) end
+        if self.data.messageKey == "message" then
+            showPrefix(self.HoldPrefix, value)
+            value = value:sub(#strings.holdPrefix + 1)
+        end
         self.Editor:SetText(value)
     end
     staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
@@ -132,7 +149,11 @@ function messageControl:OnEditorTextChanged(userInput)
     if not staleEditorText[self] then pendingDrafts[key] = nil end
     if key == "message" then
         local text = self.Editor:GetText() or ""
-        layoutEditor(self.Editor, not strings.holdSuffix((text:gsub("^%s+", ""))) and cleanEditorDraft(self, text))
+        if strings.holdSuffix((text:gsub("^%s+", ""))) then
+            self.HoldPrefix:Hide()
+        else
+            showPrefix(self.HoldPrefix, cleanEditorDraft(self, text))
+        end
     end
 end
 
@@ -163,7 +184,7 @@ end
 
 function messageControl:Release()
     self.Editor:ClearFocus()
-    layoutEditor(self.Editor, nil)
+    layoutEditor(self, false)
     staleEditorText[self] = nil
     SettingsControlMixin.Release(self)
 end
