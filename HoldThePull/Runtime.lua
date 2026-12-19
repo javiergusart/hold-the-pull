@@ -1979,6 +1979,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
             thankBuffers.onEvent("SETTINGS")
             return
         end
+        if setting == "enabled" and not HoldThePullDB.enabled then comms.cancelPendingMana(false) end
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
             thankBuffers.onEvent("SETTINGS")
         end
