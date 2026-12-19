@@ -3022,4 +3022,53 @@ test("Any Spell rearms on a drink or a new fight, never on elapsed time", functi
     expect(w.chat, outOfMana, hold, done, outOfMana, outOfMana)
 end)
 
-report("Break finish scenarios", 252 + interruptionCases)
+for _, kind in ipairs({ "drink", "food" }) do
+    test("MEAL-COMBAT a new " .. kind .. " aura after combat needs no empty scan", function()
+        local w = party()
+        w:buffs(w[kind](w, 81, 30))
+        w:nextFrame()
+        local first = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        w.aurasSecret = true
+        client.setCombat(w, true)
+        w:buffs()
+        client.setCombat(w, false)
+        expect(w.chat, hold, "PARTY " .. interrupted)
+
+        w.aurasSecret = false
+        w:buffs(w[kind](w, 82, 45))
+        fullUpdate(w)
+        expect(w.chat, hold, "PARTY " .. interrupted, hold)
+        local second = assert(w.markers[3]:match("^PARTY D3:(%x+):0$"))
+        client.assert(first ~= second)
+        w:nextFrame()
+        w:buffs()
+        w:advance(45)
+        expect(w.chat, hold, "PARTY " .. interrupted, hold, done)
+        expect(w.markers, w.markers[1], "PARTY I1:" .. first, w.markers[3], "PARTY F1:" .. second)
+    end)
+
+    test("MEAL-COMBAT the same " .. kind .. " aura starts another break only when renewed", function()
+        for _, renewed in ipairs({ false, true }) do
+            local w = party()
+            local meal = w[kind](w, 81, 30)
+            w:buffs(meal)
+            w:advance(2)
+            w.aurasSecret = true
+            client.setCombat(w, true)
+            w.aurasSecret = false
+            client.setCombat(w, false)
+            fullUpdate(w)
+            expect(w.chat, hold, "PARTY " .. interrupted)
+            if renewed then
+                meal.expires = 32
+                fullUpdate(w)
+                expect(w.chat, hold, "PARTY " .. interrupted, hold)
+            end
+            w:advance(30)
+            w:buffs()
+            expect(w.chat, hold, "PARTY " .. interrupted, renewed and hold or nil, renewed and done or nil)
+        end
+    end)
+end
+
+report("Break finish scenarios", 256 + interruptionCases)
