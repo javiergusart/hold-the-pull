@@ -887,6 +887,23 @@ local function assertOnScreen(w)
     assert(math.abs(y) + height / 2 <= ui:GetHeight() / 2)
 end
 
+test("the notes open at 620 by 520 and grow short saved windows without losing their position", function()
+    local w = upgrade()
+    w:login()
+    w:manual()
+    local frame = w.api.HoldThePullWhatsNewFrame
+    assert(frame:GetWidth() == 620 and frame:GetHeight() == 520)
+
+    local saved = { width = 700, height = 380, x = 35, y = -50 }
+    w = upgrade({ whatsNewWindow = saved })
+    w:login(true)
+    w:manual()
+    frame = w.api.HoldThePullWhatsNewFrame
+    local x, y = position(frame, w.api.UIParent)
+    assert(frame:GetWidth() == 700 and frame:GetHeight() == 520 and x == 35 and y == -50)
+    assert(w.db.whatsNewWindow.height == 520)
+end)
+
 test("dragging and resizing persist the window geometry across a UI reload", function()
     local w = upgrade()
     w:login()
@@ -1092,4 +1109,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 49 + readingCases)
+report("What's New", 50 + readingCases)

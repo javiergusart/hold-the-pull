@@ -204,9 +204,9 @@ local function placeWindow(frame, saved)
     local availableWidth, availableHeight = viewWidth - math.min(32, viewWidth / 2),
         viewHeight - math.min(32, viewHeight / 2)
     local maxWidth, maxHeight = math.min(860, availableWidth), math.min(660, availableHeight)
-    local minWidth, minHeight = math.min(420, maxWidth), math.min(260, maxHeight)
+    local minWidth, minHeight = math.min(420, maxWidth), math.min(520, maxHeight)
     local width = clamp(saved.width, 620, minWidth, maxWidth)
-    local height = clamp(saved.height, 380, minHeight, maxHeight)
+    local height = clamp(saved.height, minHeight, minHeight, maxHeight)
     local roomX, roomY = (availableWidth - width) / 2, (availableHeight - height) / 2
     local x, y = clamp(saved.x, 0, -roomX, roomX), clamp(saved.y, 0, -roomY, roomY)
 
