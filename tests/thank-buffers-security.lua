@@ -210,6 +210,21 @@ test("live full updates preserve queued thanks and pending caster lookups", func
     expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
 end)
 
+test("a full update drops a removed buff while another caster is unknown", function()
+    local w = world()
+    w.casting = "Heal"
+    applyBuff(w, "target", 10)
+    w:advance(1)
+    local paz = timedBuff(w, nil, 19742, 20)
+    w:buffs(paz)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes)
+    paz.sourceUnit = "focus"
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
 test("Thank Buffers makes no emote attempt without a caster name", function()
     local w = world()
     local attempts = recordAttemptTimes(w)
@@ -1610,4 +1625,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 83)
+report("Thank Buffers security scenarios", 84)
