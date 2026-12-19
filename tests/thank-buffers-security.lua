@@ -240,6 +240,38 @@ test("a partial scan sends queued thanks only for buffs still seen", function()
     expect(w.emotes, "THANK Paz Other")
 end)
 
+test("a queued thank waits for its hidden buff without delaying other casters", function()
+    local w = world()
+    local lin, paz, tao = threeCasters(w)
+    added(w, lin, paz, tao)
+    w.secretIndex = 2
+    w:buffs(lin, paz, tao)
+    w:advance(1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+
+    w.secretIndex = nil
+    w:advance(0.9)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+    w:advance(1.1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East", "THANK Paz Other")
+end)
+
+test("a queued thank is dropped when its hidden buff disappears or expires", function()
+    for _, outcome in ipairs({ "removed", "expired" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        if outcome == "expired" then paz.expirationTime = w.now + 1 end
+        added(w, lin, paz)
+        w.secretIndex = 2
+        w:buffs(lin, paz)
+        w:advance(1)
+        w.secretIndex = nil
+        if outcome == "removed" then w:buffs(lin) else w:buffs(lin, paz) end
+        w:advance(2)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
 test("Thank Buffers makes no emote attempt without a caster name", function()
     local w = world()
     local attempts = recordAttemptTimes(w)
@@ -1640,4 +1672,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 85)
+report("Thank Buffers security scenarios", 87)
