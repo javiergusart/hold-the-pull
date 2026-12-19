@@ -9,7 +9,7 @@ local expectedChecks = {
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433,
     R1 = 76,
-    T1 = 1857,
+    T1 = 1886,
     U1 = 192, U2 = 80,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
@@ -1074,26 +1074,29 @@ local function addedBuff(w, index)
 end
 
 prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eligible casters", function(check)
-    local events = { "added", "updated", "existing" }
+    local events = { "added", "updated", "existing", "full" }
     local function buffEvent(event, aura)
         local w = client.new({ thankBuffers = true })
-        if event ~= "added" then
+        if event == "full" then
+            w:advance(6)
+        elseif event ~= "added" then
             local previous = addedBuff(w, 1)
             previous.expirationTime = 20
             if aura then
                 previous.spellId = aura.spell
                 if aura.addedOnly then previous.duration, previous.expirationTime = 0, 0 end
             end
+            w.auras = { previous }
             if event == "existing" then
-                w:buffs(previous)
+                w:event("PLAYER_ENTERING_WORLD", false, false)
             else
                 previous.sourceUnit = "player"
-                w.auras = { previous }
                 w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
             end
         end
         local buff = addedBuff(w, 1)
         w.auras = { buff }
+        if event == "full" then return w, buff, { isFullUpdate = true } end
         local delta = event == "added" and { addedAuras = w.auras } or { updatedAuraInstanceIDs = { 1 } }
         return w, buff, delta
     end
@@ -1128,7 +1131,8 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         local w, buff, delta = buffEvent(event, aura)
         buff.spellId, buff.duration, buff.expirationTime = aura.spell, aura.duration, aura.expiration
         w:event("UNIT_AURA", "player", delta)
-        local eligible = (event ~= "existing" and aura.eligible) or (aura.addedOnly and event == "added")
+        local eligible = (event ~= "existing" and aura.eligible)
+            or (aura.addedOnly and (event == "added" or event == "full"))
         local expected = eligible and "THANK Caster1 Vale" or ""
         check(table.concat(w.emotes) == expected, event .. " / spell " .. tostring(aura.spell))
     end)
@@ -1179,7 +1183,7 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
         client.setCombat(w, true)
         local reads = 0
         local update = { addedAuras = { addedBuff(w, count + 1) } }
-        local delta = setmetatable({ isFullUpdate = false }, { __index = function(_, key)
+        local delta = setmetatable({}, { __index = function(_, key)
             reads = reads + 1
             return update[key]
         end })

@@ -131,17 +131,20 @@ test("existing buffs stay silent through full updates and repeated additions", f
     end
 end)
 
-test("world entry and full updates record current buffs without thanking", function()
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UNIT_AURA", "full update in combat" }) do
-        local w = world()
+test("world entry records existing buffs when the first list becomes readable", function()
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "restricted login", "login in combat" }) do
+        local w = world(nil, function(player)
+            player.aurasSecret = event == "restricted login"
+            player.combat = event == "login in combat"
+        end)
         local attempts = recordAttemptTimes(w)
         w.auras = { timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20) }
         if event == "PLAYER_ENTERING_WORLD" then
             w:event(event, false, false)
         else
-            if event == "full update in combat" then combat(w, true) end
+            w.aurasSecret = false
             w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
-            if event == "full update in combat" then combat(w, false) end
+            if event == "login in combat" then combat(w, false) end
         end
         w:advance(6)
         expect(attempts)
@@ -155,22 +158,42 @@ test("world entry and full updates record current buffs without thanking", funct
     end
 end)
 
-test("a full update retires queued thanks and pending caster lookups", function()
+test("live full updates thank only new casters, including after combat", function()
+    for _, fighting in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(6)
+        local lin, paz = w.auras[1], timedBuff(w, "focus", 19742, 20)
+        w:buffs(lin)
+        expect(w.emotes)
+        if fighting then combat(w, true) end
+        w:buffs(lin, paz)
+        if fighting then
+            expect(w.emotes)
+            combat(w, false)
+        end
+        expect(w.emotes, "THANK Paz Other")
+        w:buffs(lin, paz)
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("live full updates preserve queued thanks and pending caster lookups", function()
     local w = world()
-    local attempts = recordAttemptTimes(w)
     local lin, paz = threeCasters(w)
     paz.sourceUnit = nil
     w.casting = "Heal"
     added(w, lin, paz)
     w:buffs(lin, paz)
+    expect(w.emotes)
     w.casting = nil
     w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Lin Vale")
     paz.sourceUnit = "focus"
-    w:advance(6)
-    combat(w, true)
-    combat(w, false)
     w:advance(2)
-    expect(attempts)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
 end)
 
 test("Thank Buffers makes no emote attempt without a caster name", function()
@@ -809,8 +832,6 @@ for gap = 2, 4 do
                 expect(w.emotes, "THANK focus")
                 tao.auraInstanceID = paz.auraInstanceID
                 w:buffs(tao)
-                expect(w.emotes, "THANK focus")
-                applyBuff(w, "party1", 31)
                 expect(w.emotes, "THANK focus", "THANK party1")
             else
                 expect(w.emotes)
@@ -1575,4 +1596,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 81)
+report("Thank Buffers security scenarios", 82)
