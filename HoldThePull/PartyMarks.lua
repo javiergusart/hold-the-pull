@@ -62,7 +62,7 @@ local function syncRaid()
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
-    if not combat then raidLayer:SetShown(enabled) end
+    raidLayer:SetShown(enabled)
     if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
     local visible = enabled and raid:IsVisible()
     for member, icon in pairs(raidIcons) do
