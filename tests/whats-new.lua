@@ -278,6 +278,16 @@ local function visibleNotes(w)
     return notes
 end
 
+test("View Changelog opens the notes beside an unchecked Show What's New setting", function()
+    local w = upgrade({ showWhatsNew = false })
+    w:login()
+    w.api.SlashCmdList.HTP("")
+    local row = dofile("tests/settings-api.lua").findRow(w.option.pages[1], "Show What's New")
+    assert(row.buttonText == "View Changelog" and not w:visible())
+    row.buttonClick()
+    assert(w:visible() and w.api.SettingsPanel:IsVisible() and not w.db.showWhatsNew)
+end)
+
 test("the upgrade notes match the published version, headings and items in order", function()
     local version
     for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
@@ -1109,4 +1119,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 50 + readingCases)
+report("What's New", 51 + readingCases)

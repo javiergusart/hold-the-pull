@@ -29,8 +29,8 @@ local function install(env, world)
         end,
     }
 
-    local function makeSetting(variable, key, label, default, get, set)
-        local setting = { label = label, default = default, GetValue = get, controls = {} }
+    local function makeSetting(page, variable, key, label, default, get, set)
+        local setting = { category = page, label = label, default = default, GetValue = get, controls = {} }
         function setting.GetVariable() return variable end
         function setting.GetName() return label end
         function setting:SetValue(value)
@@ -49,8 +49,9 @@ local function install(env, world)
     end
 
     local function makeInitializer(row)
-        row.AddSearchTags = noop
-        function row:GetName() return self.label or self.name end
+        row.tags = {}
+        function row:AddSearchTags(tag) self.tags[tag] = true end
+        function row:GetName() return self.label or self.name or self.data.name end
         function row:GetTooltip() return self.tooltip end
         function row:AddModifyPredicate(predicate)
             local previous = self.predicate
@@ -70,8 +71,11 @@ local function install(env, world)
         })
     end
 
-    local function page(name)
-        local rows, layout = world.option.rows, {}
+    local function createPage(name)
+        local pages, rows, layout = world.option.pages, {}, {}
+        local id = world.option.id + #pages
+        local page = { name = name, layout = layout, rows = rows, GetID = function() return id end }
+        pages[#pages + 1] = page
         rows[#rows + 1] = { kind = "header", name = name }
         function layout:EnumerateInitializers() return ipairs(self) end
         function layout:AddInitializer(row)
@@ -84,9 +88,10 @@ local function install(env, world)
             local group
             row.populate({
                 addLabel = function(text, _, _, _, tooltip)
-                    if tooltip or text == row.data.name then
+                    if tooltip or text == "Works In" then
                         group = text
-                        rows[#rows + 1] = { kind = "header", name = text, group = group, tooltip = tooltip }
+                        rows[#rows + 1] = { kind = "header", name = text, group = group, tooltip = tooltip,
+                            initializer = row }
                     end
                 end,
                 addBox = function(box)
@@ -95,30 +100,29 @@ local function install(env, world)
                 end,
             }, { CreateTexture = function() return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop } end })
         end
-        return { name = name, layout = layout }, layout
+        return page, layout
     end
 
     env.Settings = {
         VarType = { Boolean = "boolean", String = "string" },
         RegisterVerticalLayoutCategory = function(name)
-            world.option = { settings = {}, rows = {}, id = 41 }
-            category = page(name)
-            function category.GetID() return world.option.id end
+            world.option = { settings = {}, rows = {}, pages = {}, id = 41 }
+            category = createPage(name)
             return category, category.layout
         end,
         RegisterVerticalLayoutSubcategory = function(parent, name)
             assert(parent == category)
-            return page(name)
+            return createPage(name)
         end,
-        RegisterAddOnSetting = function(_, variable, key, db, varType, label, default)
+        RegisterAddOnSetting = function(parent, variable, key, db, varType, label, default)
             assert(type(default) == varType)
-            return makeSetting(variable, key, label, default, function() return db[key] end,
+            return makeSetting(parent, variable, key, label, default, function() return db[key] end,
                 function(value) db[key] = value end)
         end,
-        RegisterProxySetting = function(_, variable, varType, label, default, get, set)
+        RegisterProxySetting = function(parent, variable, varType, label, default, get, set)
             local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
             assert(keys[variable] and varType == type(default))
-            return makeSetting(variable, keys[variable], label, default, get, set)
+            return makeSetting(parent, variable, keys[variable], label, default, get, set)
         end,
         CreateCheckboxInitializer = function(setting, _, tooltip)
             return control(setting, "checkbox", tooltip)
@@ -147,12 +151,26 @@ local function install(env, world)
         RegisterAddOnCategory = function(registered)
             assert(registered and registered == category, "expected the Settings category returned with the layout")
             world.registeredCategories[#world.registeredCategories + 1] = registered.name
+            local rows = world.option.rows
+            for _, parent in ipairs(world.option.pages) do
+                for _, row in ipairs(parent.rows) do rows[#rows + 1] = row end
+            end
         end,
         OpenToCategory = function(categoryID)
             world.openedCategories[#world.openedCategories + 1] = categoryID
         end,
     }
     env.Settings.CreateSettingInitializer = env.Settings.CreateElementInitializer
+    env.CreateSettingsListSectionHeaderInitializer = function(name)
+        return makeInitializer({ kind = "header", name = name })
+    end
+    env.CreateSettingsCheckboxWithButtonInitializer = function(setting, label, click, _, requiresSet, tooltip)
+        local row = control(setting, "checkbox", tooltip)
+        row.buttonText, row.buttonClick = label, function()
+            if not requiresSet or setting:GetValue() then click() end
+        end
+        return row
+    end
     env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
         return makeInitializer({ name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip })
     end

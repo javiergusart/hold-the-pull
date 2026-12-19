@@ -115,7 +115,7 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 - Left-click an icon to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The icon hides after you click unless **Always Show Markers on Frames** is on. The addon can't tell whether the mark took effect.
 - Right-click an icon and choose **Hide this icon** or **Hide all icons**. The icons stay hidden even if someone else leaves or changes roles. Leaving the group completely or reloading your interface clears your choices.
 - Type `/htp marks` to hide all party icons or bring them back if none are showing. This works only where you've enabled markers. During a fight, you'll see a reminder to try again afterward.
-- To restore all hidden party icons between fights, click **Show** beside **Bring Back Hidden Markers on Frames** on the **Tank & Healer Markers** page.
+- To restore all hidden party icons between fights, open **Extras** and click **Show** beside **Bring Back Hidden Markers on Frames**.
 
 **In a raid**, icons follow players as they change places during a fight. You can't click raid icons. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
 
@@ -123,14 +123,14 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 
 ![Settings with all features turned on. Mana chat, thanks and markers start off.](docs/images/hold-the-pull-settings.png)
 
-*This illustration shows every feature turned on. Mana chat, thanks and markers start off. In 1.3.0, Thank Buffers and Tank & Healer Markers each have their own page.*
+*This illustration shows every feature turned on. Mana chat, thanks and markers start off.*
 
-Type `/htp` or `/holdthepull` to open the main **HoldThePull** page. Choose **Breaks**, **Banners**, **Thank Buffers** or **Tank & Healer Markers** from the list on the left. Each feature has its own **Works In** row. **Dungeons**, **Raids** and **Open World** all start checked. None of these features run in battlegrounds.
+Type `/htp` or `/holdthepull` to open the main **HoldThePull** page. Click **Breaks**, **Banners** or **Extras** there or in the list on the left. **Extras** contains **Thank Buffers** and **Tank & Healer Markers**. Each feature has its own **Works In** row. **Dungeons**, **Raids** and **Open World** all start checked. None of these features run in battlegrounds.
 
 - `/htp help` lists the commands. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward. Requests to open Settings or use `/htp toggle` wait until the fight ends.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and markers together. If you already announced a break in chat, **Announce When Done** and **Announce When Interrupted** can still send a final chat line while paused.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. In combat, both actions wait until the fight ends. Reload your UI after hiding the compartment shortcut.
-- **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Read the notes any time with `/htp whatsnew`.
+- **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
 
 Only you see chat notices with the gold `HoldThePull:` prefix and salmon text. When you resume, you'll see `HoldThePull: Back on.`
 
@@ -149,8 +149,12 @@ If a fight starts while you're deciding, you can still confirm the reset after t
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
 | HoldThePull | **Show What's New** | On | Show update notes between fights in the open world when Settings and the game menu are closed. Turning this off skips the current update's notes. Type /htp whatsnew to read them anytime. |
+| HoldThePull | **View Changelog** | Button | Open the current update notes. |
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | HoldThePull | **Show in Addon Compartment** | On | List HoldThePull in the numbered menu beside the minimap. If you turn this off, reload your interface to hide it. |
+| HoldThePull | **Breaks** | Button | Open break and mana chat settings. |
+| HoldThePull | **Banners** | Button | Open banner and sound settings. |
+| HoldThePull | **Extras** | Button | Open Thank Buffers and Tank & Healer Markers. |
 | HoldThePull | **Reset HoldThePull to Default Settings** | Button | Outside combat, restore all defaults, including chat lines and your spell choice. This resumes the addon and keeps your minimap button in place. |
 | Breaks | **Enable Breaks** | On | Everyone in your party or raid can read the messages you choose here. Mana chat starts off. Banners work separately. Both stay quiet when you're solo. Messages go out right away in ordinary fights. During a dungeon or raid boss fight, Forever can block them. While alerts are on, you get one private chat notice if neither the chat line nor the shared banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if you mute or turn off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice for a waiting mana alert. |
 | Breaks / Works In | **Dungeons** | On | Use your selected chat messages in dungeons. |
@@ -318,9 +322,10 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Where to find your settings**
 
 - Look for HoldThePull in Settings. Show What's New, Show Minimap Button and Show in Addon Compartment moved from General and Access to the main page.
-- Choose a page on the left. Breaks combines Announcements and Chat. Banners, Thank Buffers and Tank & Healer Markers each have their own page.
-- Where It's Active is now a Works In row on each feature page. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
-- Search Settings by page name to find its Works In row. Search for 'Banners' to see the whole table or 'Extras' to find thanks and markers.
+- Open Breaks, Banners or Extras from the main page or the list on the left. Breaks combines Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.
+- Where It's Active is now a separate Works In row for each feature. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
+- Search Settings by feature name to find its Works In row. Use Defaults on Extras to reset both sections.
+- Click View Changelog beside Show What's New to open the taller notes window, even with automatic notes turned off.
 
 **Breaks and group chat**
 
@@ -381,7 +386,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 **Thank Buffers**
 
-- Thank Buffers moved from Extras to its own page. Turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
+- On Extras, turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
 - You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips Battle Shout, buffs under 30 seconds and most buffs you get by standing nearby.
 - Thanks wait until you finish fighting, casting or channeling. If none of that player's new buffs are left, the addon skips the thank. Otherwise it tries once and waits five minutes before thanking that player again.
 

@@ -44,7 +44,7 @@ test("the README lists the registered controls in order with their displayed def
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting.default
             local shown
-            if row.buttonText then
+            if not setting then
                 shown = "Button"
             elseif row.kind == "checkbox" then
                 shown = default and "On" or "Off"
@@ -57,6 +57,9 @@ test("the README lists the registered controls in order with their displayed def
             end
             local group = row.group and section .. " / " .. row.group or section
             expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
+            if setting and row.buttonText then
+                expected[#expected + 1] = group .. " | " .. row.buttonText .. " | Button"
+            end
         end
     end
     local documented, inTable = {}, false
@@ -79,6 +82,7 @@ test("native settings are in their approved sections with their labels and defau
         "HoldThePull",
         { "showWhatsNew", "Show What's New", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
+        { "Breaks", "Breaks" }, { "Banners", "Banners" }, { "Extras", "Extras" },
         { resetLabel, resetLabel },
         "Breaks",
         { "breaksEnabled", "Enable Breaks", true },
@@ -111,6 +115,7 @@ test("native settings are in their approved sections with their labels and defau
         { "holdSound", "Hold the pull", true }, { "doneSound", "Done", false },
         { "interruptedSound", "Interrupted", false }, { "manaSound", "Out of mana", false },
         { "Preview Banner", "Preview Banner" },
+        "Extras",
         "Thank Buffers",
         { "thankBuffers", "Enable Thank Buffers", false },
         "Works In",
@@ -132,7 +137,7 @@ test("native settings are in their approved sections with their labels and defau
         local row = option.rows[index]
         if type(expected) == "string" then
             assert(row.kind == "header" and row.name == expected, expected)
-        elseif row.buttonText then
+        elseif row.buttonText and not row.setting then
             assert(row.name == expected[1] and row.buttonText == expected[2])
         else
             local key, label, default = unpack(expected)
@@ -201,6 +206,36 @@ test("native settings are in their approved sections with their labels and defau
     w:set("healerMarker", 8)
     local tooltip = controls.tankHealerMarks.tooltip()
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
+end)
+
+test("main page buttons open each page and Extras defaults reset both sections only", function()
+    local w = new({ thankBuffers = true, thankRaids = false, tankHealerMarks = true, markDungeons = false,
+        tankMarker = 8, healerMarker = 1, keepMarkIcons = true, breaksEnabled = false, holdSound = false })
+    local pages, options = w.option.pages, w.option.settings
+    assert(#pages == 4)
+    for index, name in ipairs({ "Breaks", "Banners", "Extras" }) do
+        assert(pages[index + 1].name == name)
+        settings.findRow(pages[1], name).buttonClick()
+    end
+    expect(w.openedCategories, pages[2]:GetID(), pages[3]:GetID(), pages[4]:GetID())
+    local extras, groups = pages[4], {}
+    for _, row in ipairs(extras.rows) do
+        if row.initializer then
+            local group = row.initializer
+            assert(group.tags.Extras and group.tags[group:GetName()])
+            assert(group.parent.setting == (#groups == 0 and options.thankBuffers or options.tankHealerMarks))
+            groups[#groups + 1] = group:GetName()
+        end
+    end
+    expect(groups, "Thank Buffers - Works In", "Tank & Healer Markers - Works In")
+    for _, setting in pairs(options) do
+        if setting.category == extras then setting:SetValueToDefault() end
+    end
+    for _, key in ipairs({ "thankBuffers", "thankDungeons", "thankRaids", "thankOpenWorld", "tankHealerMarks",
+        "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker", "keepMarkIcons" }) do
+        assert(options[key].category == extras and options[key]:GetValue() == options[key].default, key)
+    end
+    assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
 end)
 
 test("each line and its Reset button follow Breaks and the matching announcement", function()
@@ -4447,4 +4482,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 268)
+report("Settings and messaging scenarios", 269)

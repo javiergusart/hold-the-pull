@@ -13,9 +13,10 @@
 ### Where to find your settings
 
 - Look for HoldThePull in Settings. Show What's New, Show Minimap Button and Show in Addon Compartment moved from General and Access to the main page.
-- Choose a page on the left. Breaks combines Announcements and Chat. Banners, Thank Buffers and Tank & Healer Markers each have their own page.
-- Where It's Active is now a Works In row on each feature page. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
-- Search Settings by page name to find its Works In row. Search for 'Banners' to see the whole table or 'Extras' to find thanks and markers.
+- Open Breaks, Banners or Extras from the main page or the list on the left. Breaks combines Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.
+- Where It's Active is now a separate Works In row for each feature. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
+- Search Settings by feature name to find its Works In row. Use Defaults on Extras to reset both sections.
+- Click View Changelog beside Show What's New to open the taller notes window, even with automatic notes turned off.
 
 ### Breaks and group chat
 
@@ -76,7 +77,7 @@
 
 ### Thank Buffers
 
-- Thank Buffers moved from Extras to its own page. Turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
+- On Extras, turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
 - You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips Battle Shout, buffs under 30 seconds and most buffs you get by standing nearby.
 - Thanks wait until you finish fighting, casting or channeling. If none of that player's new buffs are left, the addon skips the thank. Otherwise it tries once and waits five minutes before thanking that player again.
 

@@ -81,6 +81,7 @@ files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB", "StaticPopupDialo
 files["HoldThePull/Settings.lua"].read_globals = {
     "StaticPopup_Show", "CANCEL", "Mixin", "DefaultTooltipMixin",
     "Settings", "CreateSettingsButtonInitializer", "CreateFrame", "NORMAL_FONT_COLOR", "GRAY_FONT_COLOR",
+    "CreateSettingsCheckboxWithButtonInitializer", "CreateSettingsListSectionHeaderInitializer",
 }
 files["HoldThePull/SettingsMessage.lua"].read_globals = {
     "CreateFromMixins", "Mixin", "CreateFrame", "DefaultTooltipMixin", "SettingsControlMixin", "Settings",

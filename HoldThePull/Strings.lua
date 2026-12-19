@@ -29,6 +29,8 @@ local enUS = {
     previewTooltip = "See a sample banner just for you, even solo or with banners off."
         .. " It uses the sound setting for the Hold the pull banner. In combat, try again after the fight.",
     worksIn = "Works In",
+    extras = "Extras",
+    viewChangelog = "View Changelog",
     bannerSounds = "Sound",
     bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
     resetSettings = "Reset HoldThePull to Default Settings",
@@ -157,8 +159,7 @@ enUS.sections = {
         { "interruptedSound", false, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
         { "manaSound", false, "Out of mana", "Play a sound whenever you see an Out of mana banner." },
     },
-    { name = "Extras", heading = true },
-    { name = "Thank Buffers",
+    { name = "Thank Buffers", extra = true,
         { "thankBuffers", false, "Enable Thank Buffers",
             "Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights"
                 .. " while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs"
@@ -167,7 +168,7 @@ enUS.sections = {
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
     },
-    { name = "Tank & Healer Markers", restoreMarks = true,
+    { name = "Tank & Healer Markers", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("If you use raid frames for your party, the icons show %s for tanks and %s for healers."

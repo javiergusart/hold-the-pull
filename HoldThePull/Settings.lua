@@ -167,11 +167,18 @@ local function checkbox(layout, initializer, first)
         local indent, offset = row:GetIndent(), first and -2 or 0
         row.Checkbox:SetPoint("LEFT", indent + 2, offset)
         row.Text:SetPoint("LEFT", indent + 37, offset)
-        row.Text:SetPoint("RIGHT", -6, offset)
-        row.Tooltip:SetPoint("BOTTOMRIGHT", -6, 0)
+        if row.Button then
+            row.Button:SetPoint("LEFT", row, "LEFT", 197, offset)
+            row.Text:SetPoint("RIGHT", row.Button, "LEFT", -6, 0)
+            row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
+        else
+            row.Text:SetPoint("RIGHT", -6, offset)
+            row.Tooltip:SetPoint("BOTTOMRIGHT", -6, 0)
+        end
     end
     function initializer.Resetter(_, row)
         row.Checkbox:SetPoint("LEFT", row, "CENTER", -80, 0)
+        if row.Button then row.Button:SetPoint("LEFT", row.Checkbox, "RIGHT", 5, 0) end
         row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
         row:Release()
     end
@@ -202,7 +209,10 @@ local function registerControl(category, layout, key, default, label, tooltip)
         if not resetting then changed(key) end
     end)
 
-    if key == "watchedSpell" or markerSettings[key] then
+    if key == "showWhatsNew" then
+        return CreateSettingsCheckboxWithButtonInitializer(setting, L.viewChangelog, addon.whatsNew.show,
+            nil, false, tooltip), setting
+    elseif key == "watchedSpell" or markerSettings[key] then
         return dropdown(category, setting, markerSettings[key] and markerChoices or spellChoices, tooltip), setting
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
@@ -335,7 +345,9 @@ end
 
 local function locations(rows, section)
     local padding = section.preview and 16 or 0
-    local group = checkGroup(L.worksIn, registered[section[1][1]], 35 + 2 * padding)
+    local name = section.extra and section.name .. " - " .. L.worksIn or L.worksIn
+    local group = checkGroup(name, registered[section[1][1]], 35 + 2 * padding)
+    if section.extra then group:SetParentInitializer(rows[section[1][1]]) end
     group:AddSearchTags(section.name)
     for i = 2, 4 do group:AddSearchTags(section[i][3]) end
     function group:populate()
@@ -371,7 +383,7 @@ local function bannerGrid(rows, section)
 end
 
 local function actionButton(name, click, tooltip, label)
-    local initializer = CreateSettingsButtonInitializer(label or name, name, click, tooltip, true)
+    local initializer = CreateSettingsButtonInitializer(label or name, name, click, tooltip, tooltip ~= nil)
     initializer.GetExtent = rowHeight
     function initializer:InitFrame(row)
         row:Init(self)
@@ -412,14 +424,18 @@ local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
-    local rows, extraTag = {}
+    local rows, extras, extraLayout = {}
     for _, section in ipairs(L.sections) do
         local category, layout = parent, main
-        if not section.heading then
-            category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, section.name)
-        elseif not section[1] then
-            extraTag = section.name
+        if section.extra and extras then
+            category, layout = extras, extraLayout
+        elseif not section.heading then
+            local name = section.extra and L.extras or section.name
+            category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
+            main:AddInitializer(actionButton(name, function() Settings.OpenToCategory(category:GetID()) end))
+            if section.extra then extras, extraLayout = category, layout end
         end
+        if section.extra then layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name)) end
         for index, option in ipairs(section) do
             local key, default = unpack(option)
             local initializer, setting = registerControl(category, layout, unpack(option))
@@ -436,13 +452,10 @@ local function register()
             rows.restoreMarks = actionButton(L.restoreMarksButton, addon.partyMarks.restore,
                 L.restoreMarksTooltip, L.restoreMarks)
             layout:AddInitializer(rows.restoreMarks)
-        elseif section.heading and section[1] then
-            layout:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
-        end
-        if extraTag and section[1] then
-            for _, initializer in layout:EnumerateInitializers() do initializer:AddSearchTags(extraTag) end
         end
     end
+    for _, initializer in extraLayout:EnumerateInitializers() do initializer:AddSearchTags(L.extras) end
+    main:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
     linkControls(rows)
     Settings.RegisterAddOnCategory(parent)
     addon.settings.category = parent
