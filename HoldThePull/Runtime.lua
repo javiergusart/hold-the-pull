@@ -138,7 +138,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     if not delivery then return end
     if delivery.interrupted then
         -- Only combat entry supplies a chat choice, including false for banners alone.
-        owner.delivery = nil
+        owner.interruptedMeal, owner.delivery = delivery.tracked, nil
         if interruptChat == nil then return end
     end
     if not finishEnabled(delivery, interruptChat) then
@@ -819,6 +819,15 @@ local function mealReplaced(tracked)
     return observation.live
 end
 
+local function resumedMeal(tracked)
+    if mealReplaced(tracked) then return true end
+    if not tracked.signalExpires or not observation.expires then return end
+    for id, before in pairs(tracked.signalExpires) do
+        local expires = observation.expires[id]
+        if before and expires and expires > before + expiryTolerance then return true end
+    end
+end
+
 local function watchedHoldEnded(tracked, event, combat, changingRoute)
     if event == "PLAYER_REGEN_DISABLED" then return true end
     if unsafe(combat) then return end
@@ -1134,8 +1143,12 @@ local function observe(event, update)
     end
     local rearmed
     if state and state.phase == "finished" then
+        -- Combat can hide the gap between an interrupted meal and the next one.
         if state.auraCleared or (auraGap and observation.complete and not observation.missingIdentity)
-            or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared) then state.rearm = "clear" end
+            or (not state.signalEnd and state.rearm == "awaiting-clear" and cleared)
+            or (state.interruptedMeal and scanned and combat == false and resumedMeal(state.interruptedMeal)) then
+            state.rearm = "clear"
+        end
         finishDelivery(state, channel, zoneEnabled, interruptChat)
         if state.delivery and state.delivery.homeDone then
             suspendFinish({ delivery = state.delivery, zone = state.zone, auraCleared = state.auraCleared })
@@ -1327,6 +1340,7 @@ save = function(watchWindow)
     end
 
     local delivery = not watching and state.delivery or nil
+    local tracked = delivery and delivery.tracked or (state and state.interruptedMeal)
     if delivery then delivery.tracked.breakExpiry = state.expiry or false end
     local route = delivery and delivery.route
     local markerRoute, markerInstance = delivery and delivery.markerRoute, delivery and delivery.markerInstance
@@ -1370,7 +1384,7 @@ save = function(watchWindow)
         and previous.zone == zone and previous.rearm == rearm
         and previous.watchWindow == watchWindow
         and previous.auraCleared == auraCleared and previous.signalEnd == (not watching and state.signalEnd or nil)
-        and previous.tracked == (delivery and delivery.tracked)
+        and previous.tracked == tracked
         and previous.qualifiedDrinkSlots == qualifiedSlots
         and previous.qualifiedDrinkIDs == qualifiedIDs and previous.qualifiedDrinkSpells == qualifiedSpells
         and previous.mealEnded == mealEnded
@@ -1391,7 +1405,7 @@ save = function(watchWindow)
         watchWindow = watchWindow,
         afterHome = afterHome, laterHomes = laterHomes,
         rearm = rearm, auraCleared = auraCleared, kinds = kinds and { drink = drink, food = food },
-        tracked = delivery and delivery.tracked, signalEnd = not watching and state.signalEnd or nil,
+        tracked = tracked, signalEnd = not watching and state.signalEnd or nil,
         pendingDrinkIDs = pending and pending.drink and pendingDrinkIDs(pending.drink) or nil,
         pendingFood = pending and pending.food and true or nil,
         qualifiedDrinkIDs = qualifiedIDs, qualifiedDrinkSlots = qualifiedSlots,
@@ -1800,6 +1814,10 @@ local function restore(reloading)
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     if stopped then
         if not delivery and rearm == "clear" then state = restoreWatchWindow(resume.watchWindow) or state end
+        if not delivery and rearm == "awaiting-clear" then
+            local tracked = restoreTracked(resume)
+            if next(tracked.ids) then state.interruptedMeal = tracked end
+        end
         return
     end
     local kinds = resume.kinds

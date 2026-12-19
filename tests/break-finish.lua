@@ -3071,4 +3071,22 @@ for _, kind in ipairs({ "drink", "food" }) do
     end)
 end
 
-report("Break finish scenarios", 256 + interruptionCases)
+test("MEAL-COMBAT a reload neither repeats Interrupted nor silences the next drink", function()
+    local w = startedDrink(81, 30)
+    w.aurasSecret = true
+    client.setCombat(w, true)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    w = reloadRestricted(w, w.now)
+    w.aurasSecret = false
+    client.setCombat(w, false)
+    fullUpdate(w)
+    expect(w.chat)
+    expect(w.markers)
+    w:buffs(w:drink(82, 45))
+    expect(w.chat, hold)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 257 + interruptionCases)
