@@ -50,7 +50,7 @@ local function load()
     return freshInstall
 end
 
-local function changed(key)
+local function changed(key, deferMarks)
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
     if markerSettings[key] or key == "keepMarkIcons"
         or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
@@ -58,7 +58,7 @@ local function changed(key)
         return
     end
     if key == "enabled" or key == "tankHealerMarks" then
-        addon.partyMarks.update(true)
+        if not deferMarks then addon.partyMarks.update(true) end
         if key ~= "enabled" then return end
     end
     if key == "showWhatsNew" then
@@ -102,12 +102,12 @@ local function confirmReset()
     StaticPopup_Show("HOLDTHEPULL_RESET")
 end
 
-local function set(key, value)
+local function set(key, value, deferMarks)
     if registered[key] then
         registered[key]:SetValue(value)
     else
         HoldThePullDB[key] = value
-        changed(key)
+        changed(key, deferMarks)
     end
 end
 

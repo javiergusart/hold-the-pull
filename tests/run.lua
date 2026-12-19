@@ -1735,6 +1735,28 @@ test("out of mana waits for the boss fight to end and posts once if still short"
     expect(w.printed)
 end)
 
+test("pausing during combat cancels queued thanks and a waiting out of mana alert", function()
+    local w = manaWorld({ thankBuffers = true, announceOutOfMana = true, watchedSpell = "Lesser Heal" })
+    w.playerUnits.party2, w.casting = true, "Lesser Heal"
+    w:advance(1)
+    w:buffs(buffFrom("party2"))
+    setCombat(w, true)
+    w.casting, w.locked = nil, true
+    w:manaError(insufficientMana, 2050)
+    w.api.SlashCmdList.HTP("toggle")
+    assert(w.api.HoldThePullDB.enabled)
+    w.locked = false
+    setCombat(w, false)
+    expect(w.printed, pausedNotice)
+    expect(w.emotes)
+    expect(w.chat)
+    expect(w.markers)
+
+    w.api.SlashCmdList.HTP("toggle")
+    addedBuffs(w, buffFrom("party2"))
+    expect(w.emotes, "THANK party2")
+end)
+
 test("Any Spell rechecks the rank closest to 30% when chat opens without another cast", function()
     local book = {
         { spellID = 2050, name = "Lesser Heal", cost = 40, lowRank = true },
@@ -4534,4 +4556,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 271)
+report("Settings and messaging scenarios", 272)

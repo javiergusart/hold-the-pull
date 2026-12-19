@@ -19,9 +19,9 @@ local commands = {
     end,
     marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,
-    toggle = function()
+    toggle = function(deferMarks)
         local enabled = not HoldThePullDB.enabled
-        addon.settings.set("enabled", enabled)
+        addon.settings.set("enabled", enabled, deferMarks)
         strings.localMessage(enabled and L.enabled or L.disabled)
     end,
 }
@@ -39,15 +39,13 @@ local function run(command)
     end
 end
 
-local replayOrder = { "toggle", "" }
 local function afterCombat()
+    if not pending or inCombat() then return end
     local queued = pending
     pending = nil
-    if queued then
-        for _, command in ipairs(replayOrder) do
-            if queued[command] then run(command) end
-        end
-    end
+    if queued.toggle then commands.toggle(true) end
+    if queued[""] then commands[""]() end
+    return queued.toggle
 end
 
 addon.access = {
