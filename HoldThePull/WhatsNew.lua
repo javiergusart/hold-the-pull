@@ -103,7 +103,7 @@ local changes = {
         "A blocked Out of mana alert goes to the same group only if you still lack mana for your chosen"
             .. " spell. With Any Spell, the addon uses your spellbook to check whether you're still under about"
             .. " 30% mana. It skips the alert if it can't find a suitable spell.",
-        "Drinking, dying, leaving the group or starting a new fight cancels a waiting mana alert.",
+        "Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.",
         "While alerts are on, you get one private chat notice if Forever blocks an alert and neither"
             .. " the chat line nor the shared banner goes out. The notice can appear even during the block."
             .. " You won't get a notice if you mute or turn off the alert or reset your settings. Changing"
