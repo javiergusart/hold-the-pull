@@ -19,10 +19,15 @@ local function markerFor(unit, raid)
     return key and HoldThePullDB[key]
 end
 
-local function sizeMarker(member, icon)
+local function placeMarker(member, region)
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
-    icon:SetSize(size, size)
-    return size
+    region:SetSize(size, size)
+    local role = member.roleIcon
+    -- Secure buttons need a frame anchor. Forever keeps the role height when it collapses the width.
+    local corner, _, _, x, y = role:GetPoint()
+    local height = role:GetHeight()
+    local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
+    region:SetPoint("TOP", member, corner, x + offset, y - height - 2)
 end
 
 local function prepareRaidIcon(member)
@@ -30,10 +35,9 @@ local function prepareRaidIcon(member)
     local icon = raidIcons[member]
     if not icon then
         icon = raidLayer:CreateTexture(nil, "OVERLAY")
-        icon:SetPoint("TOPRIGHT", member, "TOPRIGHT", -2, -2)
         raidIcons[member] = icon
     end
-    sizeMarker(member, icon)
+    placeMarker(member, icon)
 end
 
 local function markersEnabled()
@@ -138,15 +142,6 @@ local function setupParty()
     party:HookScript("OnShow", sync)
     party:HookScript("OnHide", sync)
     hooksecurefunc(party, "RefreshMembers", sync)
-end
-
-local function placeMarker(member, region)
-    local size = sizeMarker(member, region)
-    if member.roleIcon then
-        region:SetPoint("TOP", member.roleIcon, "BOTTOM", 0, -2)
-    else
-        region:SetPoint("TOP", member, "TOPRIGHT", -2 - size / 2, -2)
-    end
 end
 
 function sync()

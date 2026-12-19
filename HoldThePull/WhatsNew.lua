@@ -113,7 +113,7 @@ local changes = {
     { "Tank & Healer Markers",
         "Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for"
             .. " each assigned healer. Change either icon with Tank Marker or Healer Marker.",
-        "If you use raid frames for your party, icons sit just below the role icons at every frame size."
+        "In raids and parties using raid frames, markers sit just below the role icons at every frame size."
             .. " They stay visible up close and follow players who join, change roles or move in the list during"
             .. " a fight. You can click party icons only between fights.",
         "Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old"

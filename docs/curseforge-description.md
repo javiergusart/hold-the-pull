@@ -101,7 +101,7 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 - Type `/htp marks` to hide all party icons or bring them back if none are showing. This works only where you've enabled markers. During a fight, you'll see a reminder to try again afterward.
 - To restore all hidden party icons between fights, open **Extras** and click **Show** beside **Bring Back Hidden Markers on Frames**.
 
-**In a raid**, icons follow players as they change places during a fight. You can't click raid icons. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
+**In a raid**, markers sit just below the role icons and follow players as they change places during a fight. You can't click raid icons. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
 
 ## Settings and shortcuts
 
@@ -223,7 +223,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Tank & Healer Markers**
 
 - Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for each assigned healer. Change either icon with Tank Marker or Healer Marker.
-- If you use raid frames for your party, icons sit just below the role icons at every frame size. They stay visible up close and follow players who join, change roles or move in the list during a fight. You can click party icons only between fights.
+- In raids and parties using raid frames, markers sit just below the role icons at every frame size. They stay visible up close and follow players who join, change roles or move in the list during a fight. You can click party icons only between fights.
 - Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one. The icon hides after the click unless Always Show Markers on Frames is on. If the party changes during a fight, a clicked icon waits until the fight ends to reappear.
 - Right-click to hide one or all party icons until you leave the group or reload. Use /htp marks to hide all party icons where markers are on, or bring them back if none are showing.
 - Click Show beside Bring Back Hidden Markers on Frames to restore them between fights. In raids, icons follow assigned tanks and healers even in combat. Raid icons only show roles. You can't click them.

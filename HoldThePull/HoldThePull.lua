@@ -28,7 +28,7 @@ local function dispatch(event, arg1, ...)
     elseif event == "PLAYER_ROLES_ASSIGNED" then
         addon.partyMarks.update(true)
         return
-    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+    elseif event == "PLAYER_ENTERING_WORLD" then
         addon.partyMarks.update()
     end
     if event == "PLAYER_LOGIN" then
@@ -44,9 +44,12 @@ local function dispatch(event, arg1, ...)
         addon.spellBook.afterCombat()
         addon.applyPendingMessage()
         addon.minimap.afterCombat()
-        addon.access.afterCombat()
     end
     if not comms.onEvent(event, arg1, ...) then runtime.onEvent(event, arg1, ...) end
+    if event == "PLAYER_REGEN_ENABLED" then
+        addon.access.afterCombat()
+        addon.partyMarks.update()
+    end
 end
 
 local function enterWorld(recheck)
