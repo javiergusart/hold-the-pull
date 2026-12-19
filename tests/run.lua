@@ -1757,6 +1757,23 @@ test("pausing during combat cancels queued thanks and a waiting out of mana aler
     expect(w.emotes, "THANK party2")
 end)
 
+test("pausing and resuming before chat unlocks drops a queued out of mana alert", function()
+    local w = manaWorld({ announceOutOfMana = true })
+    setCombat(w, true)
+    w.locked = true
+    w:manaError(insufficientMana)
+    expect(w.warnings, "Mira is out of mana.")
+    w.api.SlashCmdList.HTP("toggle")
+    setCombat(w, false)
+    assert(not w.api.HoldThePullDB.enabled)
+    w.api.SlashCmdList.HTP("toggle")
+    assert(w.api.HoldThePullDB.enabled)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat)
+    expect(w.markers)
+end)
+
 test("Any Spell rechecks the rank closest to 30% when chat opens without another cast", function()
     local book = {
         { spellID = 2050, name = "Lesser Heal", cost = 40, lowRank = true },
@@ -4602,4 +4619,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 275)
+report("Settings and messaging scenarios", 276)
