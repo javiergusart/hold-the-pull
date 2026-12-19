@@ -26,6 +26,7 @@ local function placeMarker(member, region)
     -- Secure buttons need a frame anchor. Forever keeps the role height when it collapses the width.
     local corner, _, _, x, y = role:GetPoint()
     local height = role:GetHeight()
+    if addon.isSecret(corner) or addon.isSecret(x) or addon.isSecret(y) or addon.isSecret(height) then return end
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
     region:SetPoint("TOP", member, corner, x + offset, y - height - 2)
 end
@@ -61,10 +62,8 @@ local function syncRaid()
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
-    if not combat then
-        raidLayer:SetShown(enabled)
-        if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
-    end
+    if not combat then raidLayer:SetShown(enabled) end
+    if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
     local visible = enabled and raid:IsVisible()
     for member, icon in pairs(raidIcons) do
         local marker = visible and member:IsVisible() and member.unit and markerFor(member.unit, true)

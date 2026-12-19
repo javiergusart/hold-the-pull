@@ -4379,11 +4379,12 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
 end)
 
-local function raidFrame(w, roles)
+local function raidFrame(w, roles, frames)
     local function noop() end
     local function visible() return true end
     local member = compactMember("raid2", visible)
     member.groupType = 1
+    frames = frames or { member }
     local icon = { SetPoint = anchorPicture, SetSize = sizeMarker, Show = function(self) self.shown = true end,
         Hide = function(self) self.shown = false end,
         SetTexture = function(self, texture) self.texture = texture end }
@@ -4401,7 +4402,10 @@ local function raidFrame(w, roles)
     w.api.CompactRaidFrameContainer = {
         GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
         IsVisible = visible, HookScript = noop,
-        ApplyToFrames = function(_, kind, apply) assert(kind == "normal") apply(member) end,
+        ApplyToFrames = function(_, kind, apply)
+            assert(kind == "normal")
+            for _, frame in ipairs(frames) do apply(frame) end
+        end,
     }
     w.group, w.zone = "RAID", "raid"
     w:event("GROUP_ROSTER_UPDATE")
@@ -4438,6 +4442,18 @@ test("raid frame markers follow the location even in an open world raid group", 
     assert(not layer.shown)
     w:set("markOpenWorld", true)
     assert(layer.shown)
+end)
+
+test("a raid frame added during combat gets its healer icon on the existing overlay", function()
+    local w = new({ tankHealerMarks = true })
+    local frames = {}
+    local layer, icon, member = raidFrame(w, { raid2 = "HEALER" }, frames)
+    assert(layer.shown and not member.picture)
+    setCombat(w, true)
+    frames[1] = member
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(member.picture == icon and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
+    expect(icon.anchor, "TOP", "TOPLEFT", 11.5, -21)
 end)
 
 test("raid icons follow new occupants of the same frame during combat", function()
@@ -4556,4 +4572,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 272)
+report("Settings and messaging scenarios", 273)
