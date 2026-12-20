@@ -167,7 +167,7 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
 | Breaks | **Announce When Out of Mana** | On | Tell your group when a spell fails for lack of mana, even in combat. When chat reopens, send a blocked alert only if you still lack mana for your chosen spell. With Any Spell, you must still be under about 30% mana. Banners work even with chat off. |
 | Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when you're out of mana. |
-| Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks. Your characters share this choice for chat and banners. You can change it with chat off. If the spell is unavailable, choose another or switch to Any Spell to get alerts. |
+| Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks. Your characters share this choice. If you use mana, you can change it when a mana alert is on in at least one location for chat, Show to me or Send to group. If the spell is unavailable, choose another or switch to Any Spell to get alerts. |
 | Banners | **Enable Banners** | On | A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it. Choose what you see and share, even with chat off. When you're solo, try Preview Banner. |
 | Banners / Works In | **Dungeons** | On | Use banners in dungeons. |
 | Banners / Works In | **Raids** | On | Use banners in raid instances. |
@@ -188,7 +188,7 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | Banners / Sound | **Done** | On | Play a sound whenever you see a Done banner. |
 | Banners / Sound | **Interrupted** | On | Play a sound whenever you see an Interrupted banner. |
 | Banners / Sound | **Out of mana** | On | Play a sound whenever you see an Out of mana banner. |
-| Banners | **Preview Banner** | Button | See a sample banner just for you, even solo or with banners off. It uses the sound setting for the Hold the pull banner. In combat, try again after the fight. |
+| Banners | **Preview Banner** | Button | Try a demo banner just for you, even when you're solo. It works with banners off or with no locations checked under Works In. It uses your Hold the pull sound setting. If you're in combat, try again after the fight. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs from standing nearby. It waits five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
