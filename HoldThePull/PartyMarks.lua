@@ -34,6 +34,12 @@ local function placeMarker(member, icon, button)
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
     x, y = x + offset, y - height - 2
+    local frameHeight = member.GetHeight and member:GetHeight()
+    if not missingAnchorValue(frameHeight) then
+        local available = frameHeight + y
+        if available <= 0 then return end
+        if available < size then size = available end
+    end
     icon:SetSize(size, size)
     icon:SetPoint("TOP", member, corner, x, y)
     if button then

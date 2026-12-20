@@ -4641,6 +4641,25 @@ test("party marks, their click targets and raid icons sit below the role on eith
     end
 end)
 
+test("party markers and click targets fit short frames with 200% buff icons", function()
+    local party = markedParty().api.CompactPartyFrame
+    local member = party.memberUnitFrames[2]
+    member.GetBuffAuraSize = function() return 22 end
+    local function check(height, size)
+        member.GetHeight = height and function() return height end
+        party:RefreshMembers()
+        assert(member.picture.shown and member.button.shown)
+        for _, marker in ipairs({ member.picture, member.button }) do
+            expect({ marker.width, marker.height, marker.anchor[4] }, size, size, -21)
+            if type(height) == "number" then assert(marker.anchor[4] - marker.height >= -height) end
+        end
+    end
+    check(36, 15)
+    check(44, 22)
+    check(nil, 22)
+    check(secret, 22)
+end)
+
 test("raid icons pass left clicks through and offer the hide menu only outside combat", function()
     local w = new({ tankHealerMarks = true })
     local member = raidFrame(w, { raid2 = "TANK" })
@@ -4869,4 +4888,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 287)
+report("Settings and messaging scenarios", 288)
