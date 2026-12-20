@@ -218,7 +218,8 @@ local function registerControl(category, layout, key, default, label, tooltip)
             function(show) HoldThePullDB.minimap.hide = not show end)
     elseif key == "announceOutOfMana" then
         -- The saved preference is shared. Other classes show it as off without changing it.
-        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
+        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label,
+            addon.power.canWatch,
             function() return addon.power.canWatch() and HoldThePullDB.announceOutOfMana end,
             function(value) if addon.power.canWatch() then HoldThePullDB.announceOutOfMana = value end end)
     else

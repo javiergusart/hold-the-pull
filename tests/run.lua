@@ -334,6 +334,15 @@ test("out of mana starts on with Any Spell for mana classes and stays unavailabl
             w:set("announceOutOfMana", false)
             assert(spell.predicate() and not line.predicate(), class)
         end
+
+        local checkbox = {}
+        function checkbox:SetValue(value) self.checked = value end
+        options.announceOutOfMana.controls[checkbox] = true
+        for _, setting in pairs(options) do
+            if setting.category == w.option.pages[2] then setting:SetValueToDefault() end
+        end
+        assert(checkbox.checked == available, class)
+        assert(db.announceOutOfMana == true, class)
     end
 end)
 

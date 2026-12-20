@@ -29,12 +29,21 @@ local function install(env, world)
         end,
     }
 
-    local function makeSetting(page, variable, key, label, default, get, set)
-        local setting = { category = page, label = label, default = default, GetValue = get, controls = {} }
+    local function makeSetting(page, variable, key, varType, label, default, get, set)
+        local setting = { category = page, label = label, GetValue = get, controls = {} }
+        if type(default) == "function" then
+            -- Settings can register before PLAYER_LOGIN, so resolve the default on each read.
+            setmetatable(setting, { __index = function(_, field)
+                if field == "default" then return default() end
+            end })
+        else
+            setting.default = default
+        end
+        assert(type(setting.default) == varType)
         function setting.GetVariable() return variable end
         function setting.GetName() return label end
         function setting:SetValue(value)
-            assert(type(value) == type(self.default))
+            assert(type(value) == varType)
             if value ~= self:GetValue() then set(value) end
             self.notifications = (self.notifications or 0) + 1
             if self.changed then self.changed(self, value) end
@@ -120,14 +129,12 @@ local function install(env, world)
             return createPage(name)
         end,
         RegisterAddOnSetting = function(parent, variable, key, db, varType, label, default)
-            assert(type(default) == varType)
-            return makeSetting(parent, variable, key, label, default, function() return db[key] end,
+            return makeSetting(parent, variable, key, varType, label, default, function() return db[key] end,
                 function(value) db[key] = value end)
         end,
         RegisterProxySetting = function(parent, variable, varType, label, default, get, set)
             local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
-            assert(keys[variable] and varType == type(default))
-            return makeSetting(parent, variable, keys[variable], label, default, get, set)
+            return makeSetting(parent, variable, assert(keys[variable]), varType, label, default, get, set)
         end,
         CreateCheckboxInitializer = function(setting, _, tooltip)
             return control(setting, "checkbox", tooltip)
