@@ -4184,22 +4184,14 @@ local function anchorPicture(self, point, member, ...)
     self.anchor = { point, ... }
 end
 
-local function installPartyFrames(w)
+local function installMarkerFrames(w)
     local function noop() end
-    local function visible() return true end
-    local members, buttons, driver = {}, {}
-    w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
-    local function occupied(self) return w.roster[self.unit] ~= nil end
-    for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
-        members[i] = compactMember(unit, occupied)
-    end
-    w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = noop, IsVisible = visible }
-    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
+    local buttons = {}
     w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
     w.api.RegisterStateDriver = function(frame, state, condition)
-        assert(not driver and frame.template == "SecureFrameTemplate")
+        assert(not w.combat and frame.template == "SecureFrameTemplate")
         assert(state == "visibility" and condition == "[combat] hide; show")
-        driver = frame
+        frame.hideInCombat = true
     end
     w.api.UnitGroupRolesAssigned = function(unit) return w.roles[unit] end
     w.api.MenuUtil = { CreateContextMenu = function(owner, build)
@@ -4211,47 +4203,72 @@ local function installPartyFrames(w)
     end }
     local function show(self) self.shown = true end
     local function hide(self) self.shown = false end
-    local function isVisible(self) return self.shown and not (driver and self.parent == driver and w.combat) end
+    local function isVisible(self)
+        return self.shown and self.parent.shown ~= false and not (self.parent.hideInCombat and w.combat)
+    end
     local function setTexture(self, texture) self.texture = texture end
     function w:marker(row)
-        local member = self.api.CompactPartyFrame.memberUnitFrames[row]
-        local icon = member.picture or member.button
+        local member = type(row) == "number" and self.api.CompactPartyFrame.memberUnitFrames[row] or row
+        local icon = member.picture
         return icon and isVisible(icon) and tonumber(icon.texture:match("UI%-RaidTargetingIcon_(%d+)$"))
     end
     w.api.CreateFrame = function(kind, _, parent, template)
+        assert(not w.combat, "Cannot create marker frames or buttons in combat")
         if kind == "Frame" then
-            return { template = template, SetFrameStrata = noop, SetAllPoints = noop,
+            return { template = template, SetFrameStrata = noop, SetAllPoints = noop, SetFrameLevel = noop,
+                SetShown = function(self, shown) self.shown = shown end,
                 CreateTexture = function(layer)
                     return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
                         SetSize = sizeMarker, SetPoint = anchorPicture }
                 end }
         end
-        assert(kind == "Button" and template == "SecureActionButtonTemplate")
-        local attributes, clicks = {}, {}
+        assert(kind == "Button" and (not template or template == "SecureActionButtonTemplate"))
+        local attributes, clicks, passThrough = {}, {}, {}
         return {
             SetPoint = function(self, point, member, ...)
+                assert(not w.combat)
                 assert(member.unit, "Cannot anchor protected frames to regions")
                 buttons[member.unit], member.button = self, self
                 self.anchor = { point, ... }
             end,
-            parent = parent, SetFrameStrata = noop, SetSize = sizeMarker, SetNormalTexture = setTexture,
+            parent = parent, template = template,
+            SetSize = function(...) assert(not w.combat) sizeMarker(...) end,
+            SetPassThroughButtons = function(_, ...)
+                assert(not w.combat)
+                for _, button in ipairs({ ... }) do passThrough[button] = true end
+            end,
             RegisterForClicks = function(_, ...)
                 for _, click in ipairs({ ... }) do clicks[click] = true end
             end,
             SetScript = function(self, name, fn) self[name] = fn end,
             Click = function(self, mouseButton)
-                if not isVisible(self) then return false end
+                if not isVisible(self) or passThrough[mouseButton] then return false end
                 assert(clicks[mouseButton .. "Up"] or clicks.AnyUp)
-                self:PostClick(mouseButton)
+                if self.OnClick then self:OnClick(mouseButton) end
+                if self.PostClick then self:PostClick(mouseButton) end
                 return true
             end,
-            Show = show, Hide = hide,
+            Show = function(self) assert(not w.combat) show(self) end,
+            Hide = function(self) assert(not w.combat) hide(self) end,
             IsShown = function(self) return self.shown end,
-            SetAttribute = function(_, key, value) attributes[key] = value end,
+            SetAttribute = function(_, key, value) assert(not w.combat) attributes[key] = value end,
             GetAttribute = function(_, key) return attributes[key] end,
         }
     end
     return buttons
+end
+
+local function installPartyFrames(w)
+    local members = {}
+    w.roles = { player = "HEALER", party1 = "TANK", party2 = "HEALER" }
+    local function occupied(self) return w.roster[self.unit] ~= nil end
+    for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
+        members[i] = compactMember(unit, occupied)
+    end
+    w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = function() end,
+        IsVisible = function() return true end }
+    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
+    return installMarkerFrames(w)
 end
 
 local function markedParty()
@@ -4265,6 +4282,7 @@ test("party marks offer both healers and the tank a left click that replaces an 
     local _, icons = markedParty()
     for unit, marker in pairs({ player = 4, party1 = 6, party2 = 4 }) do
         local icon = icons[unit]
+        assert(icon.template == "SecureActionButtonTemplate")
         assert(icon.shown and icon:GetAttribute("unit") == unit and icon:GetAttribute("marker") == marker)
         assert(icon:GetAttribute("type1") == "raidtarget" and icon:GetAttribute("action") == "set")
     end
@@ -4548,29 +4566,20 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     assert(markerFor("raid3", true) == 2 and markerFor("raid1", true) == 2)
 end)
 
-local function raidFrame(w, roles, frames)
-    local function noop() end
-    local function visible() return true end
-    local member = compactMember("raid2", visible)
+local function compactRaidMember(unit)
+    local member = compactMember(unit, function() return true end)
     member.groupType = 1
-    frames = frames or { member }
-    local icon = { SetPoint = anchorPicture, SetSize = sizeMarker, Show = function(self) self.shown = true end,
-        Hide = function(self) self.shown = false end,
-        SetTexture = function(self, texture) self.texture = texture end }
-    local layer = {
-        CreateTexture = function() return icon end,
-        SetAllPoints = noop, SetFrameStrata = noop, SetFrameLevel = noop,
-        SetShown = function(self, shown) self.shown = shown end,
-        IsShown = function(self) return self.shown end,
-        Hide = function(self) self.shown = false end,
-    }
-    w.api.CreateFrame = function(kind) assert(kind == "Frame") return layer end
-    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
+    return member
+end
+
+local function raidFrame(w, roles, frames)
+    installMarkerFrames(w)
+    frames = frames or { compactRaidMember("raid2") }
     w.api.CompactRaidGroupTypeEnum = { Raid = 1 }
     w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
     w.api.CompactRaidFrameContainer = {
         GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
-        IsVisible = visible, HookScript = noop,
+        IsVisible = function() return true end, HookScript = function() end,
         ApplyToFrames = function(_, kind, apply)
             assert(kind == "normal")
             for _, frame in ipairs(frames) do apply(frame) end
@@ -4578,12 +4587,13 @@ local function raidFrame(w, roles, frames)
     }
     w.group, w.zone = "RAID", "raid"
     w:event("GROUP_ROSTER_UPDATE")
-    return layer, icon, member
+    return frames[1]
 end
 
 test("party marks, their click targets and raid icons sit below the role on either side", function()
     local raid = new({ tankHealerMarks = true })
-    local _, icon, raidMember = raidFrame(raid, { raid2 = "TANK" })
+    local raidMember = raidFrame(raid, { raid2 = "TANK" })
+    local icon = raidMember.picture
     local party = markedParty().api.CompactPartyFrame
     local member = party.memberUnitFrames[2]
     for _, right in ipairs({ false, true }) do
@@ -4600,55 +4610,72 @@ end)
 
 test("raid frame markers follow the location even in an open world raid group", function()
     local w = new({ tankHealerMarks = true, markRaids = false })
-    local layer, icon = raidFrame(w, { raid2 = "TANK" })
-    assert(not layer.shown)
+    local member = raidFrame(w, { raid2 = "TANK" })
+    assert(not w:marker(member))
     w:set("markRaids", true)
-    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    assert(w:marker(member) == 6)
     w:set("markOpenWorld", false)
-    assert(layer.shown)
+    assert(w:marker(member) == 6)
     w.zone = "none"
     w:event("PLAYER_ENTERING_WORLD", false, false)
-    assert(not layer.shown)
+    assert(not w:marker(member))
     w:set("markOpenWorld", true)
-    assert(layer.shown)
+    assert(w:marker(member) == 6)
+end)
+
+test("raid icons skip an unreadable anchor without losing the next member", function()
+    local w = new({ tankHealerMarks = true })
+    local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
+    local point = tank.roleIcon.GetPoint
+    tank.roleIcon.GetPoint = function() end
+    raidFrame(w, { raid2 = "TANK", raid3 = "HEALER" }, { tank, healer })
+    assert(not w:marker(tank) and w:marker(healer) == 4)
+    setCombat(w, true)
+    tank.roleIcon.GetPoint = function() return secret, tank, secret, secret, secret end
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(not w:marker(tank) and w:marker(healer) == 4)
+    tank.roleIcon.GetPoint = point
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(w:marker(tank) == 6 and w:marker(healer) == 4)
 end)
 
 test("turning raid markers back on in combat shows the hidden overlay immediately", function()
     local w = new({ tankHealerMarks = true })
-    local layer = raidFrame(w, { raid2 = "TANK" })
-    assert(layer.shown)
+    local member = raidFrame(w, { raid2 = "TANK" })
+    assert(w:marker(member) == 6)
     w:set("markRaids", false)
-    assert(not layer.shown)
+    assert(not w:marker(member))
     setCombat(w, true)
     w:set("markRaids", true)
-    assert(layer.shown)
+    assert(w:marker(member) == 6)
 end)
 
 test("a raid frame added during combat gets its healer icon on the existing overlay", function()
     local w = new({ tankHealerMarks = true })
     local frames = {}
-    local layer, icon, member = raidFrame(w, { raid2 = "HEALER" }, frames)
-    assert(layer.shown and not member.picture)
+    raidFrame(w, { raid2 = "HEALER" }, frames)
+    local member = compactRaidMember("raid2")
+    assert(not w:marker(member))
     setCombat(w, true)
     frames[1] = member
     w.api.CompactRaidFrameContainer:RefreshSize()
-    assert(member.picture == icon and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
-    expect(icon.anchor, "TOP", "TOPLEFT", 11.5, -21)
+    assert(w:marker(member) == 4)
+    expect(member.picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
 end)
 
 test("raid icons follow new occupants of the same frame during combat", function()
     local w = new({ tankHealerMarks = true })
-    local layer, icon, member = raidFrame(w, { raid2 = "DAMAGER", raid3 = "TANK", raid4 = "HEALER" })
+    local member = raidFrame(w, { raid2 = "DAMAGER", raid3 = "TANK", raid4 = "HEALER" })
     setCombat(w, true)
     member.unit = "raid3"
     w.api.CompactRaidFrameContainer:RefreshSize()
-    assert(layer.shown and icon.shown and icon.texture:match("UI%-RaidTargetingIcon_6$"))
+    assert(w:marker(member) == 6)
     member.unit = "raid4"
     w.api.CompactRaidFrameContainer:RefreshSize()
-    assert(icon.shown and icon.texture:match("UI%-RaidTargetingIcon_4$"))
+    assert(w:marker(member) == 4)
     member.unit = "raid2"
     w.api.CompactRaidFrameContainer:RefreshSize()
-    assert(not icon.shown)
+    assert(not w:marker(member))
 end)
 
 test("party marks and raid icons wait until combat ends before accessing compact frames", function()
@@ -4752,4 +4779,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 282)
+report("Settings and messaging scenarios", 283)
