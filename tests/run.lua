@@ -4197,7 +4197,6 @@ end
 local function installMarkerFrames(w)
     local function noop() end
     local buttons = {}
-    w.api.hooksecurefunc = function(frame, method, after) frame[method] = after end
     w.api.RegisterStateDriver = function(frame, state, condition)
         assert(not w.combat and frame.template == "SecureFrameTemplate")
         assert(state == "visibility" and condition == "[combat] hide; show")
@@ -4275,17 +4274,18 @@ local function installPartyFrames(w)
     for i, unit in ipairs({ "player", "party1", "party2", "party3", "party4" }) do
         members[i] = compactMember(unit, occupied)
     end
-    w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = function() end,
-        IsVisible = function() return true end }
+    w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = w.api.PartyFrame.HookScript,
+        IsVisible = function(self) return not self.hidden end }
     w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
-    return installMarkerFrames(w)
+    w.markerButtons = installMarkerFrames(w)
 end
 
 local function markedParty()
     local w = new()
-    local buttons = installPartyFrames(w)
+    w.generatePartyFrame = installPartyFrames
+    w.api.CompactPartyFrame_Generate()
     w:set("tankHealerMarks", true)
-    return w, buttons
+    return w, w.markerButtons
 end
 
 test("party marks offer both healers and the tank a left click that replaces an existing mark", function()
@@ -4445,21 +4445,48 @@ test("party marks are ready for the first dungeon fight with open world markers 
     assert(members[2].button:Click("LeftButton"))
 end)
 
-test("party marks appear on member frames created after setup", function()
-    for _, combat in ipairs({ false, true }) do
-        local w = new()
-        installPartyFrames(w)
-        local party = w.api.CompactPartyFrame
-        local members = party.memberUnitFrames
-        party.memberUnitFrames = {}
-        w:set("tankHealerMarks", true)
-        if combat then setCombat(w, true) end
-        party.memberUnitFrames = members
-        party:RefreshMembers()
-        assert(w:marker(2) == 6 and w:marker(3) == 4)
-        if combat then setCombat(w, false) end
-        assert(members[2].button:Click("LeftButton") and not w:marker(2))
-        assert(members[3].button:Click("RightButton") and w.menu["Hide this icon"])
+test("party marks appear on a newly generated party frame without another roster update", function()
+    local w = new({ tankHealerMarks = true })
+    w.generatePartyFrame = installPartyFrames
+    w.api.CompactPartyFrame_Generate()
+    local members = w.api.CompactPartyFrame.memberUnitFrames
+    assert(w:marker(2) == 6 and w:marker(3) == 4, "missing party marks after generation")
+    assert(members[2].button:Click("LeftButton") and not w:marker(2))
+    assert(members[3].button:Click("RightButton") and w.menu["Hide this icon"])
+end)
+
+test("party marks wait until combat ends when the party frame is generated in combat", function()
+    local w = new()
+    w.generatePartyFrame = installPartyFrames
+    w:set("tankHealerMarks", true)
+    setCombat(w, true)
+    w.api.CompactPartyFrame_Generate()
+    local tank = w.api.CompactPartyFrame.memberUnitFrames[2]
+    assert(not tank.picture and not tank.button)
+    setCombat(w, false)
+    assert(w:marker(2) == 6 and w:marker(3) == 4 and tank.button:Click("LeftButton"))
+end)
+
+test("party marks follow frame visibility and reuse the same buttons after re-enabling", function()
+    local w, icons = markedParty()
+    local party = w.api.CompactPartyFrame
+    local tank = icons.party1
+    party.hidden = true
+    w.api.PartyFrame:OnShow()
+    assert(not w:marker(2) and not tank.shown)
+    party.hidden = false
+    party:OnShow()
+    assert(w:marker(2) == 6 and tank.shown)
+    party.hidden = true
+    party:OnHide()
+    assert(not w:marker(2) and not tank.shown)
+    party.hidden = false
+    party:OnShow()
+    for _, key in ipairs({ "tankHealerMarks", "enabled" }) do
+        w:set(key, false)
+        assert(not w:marker(2) and not tank.shown)
+        w:set(key, true)
+        assert(icons.party1 == tank and tank.shown and w:marker(2) == 6)
     end
 end)
 
@@ -4847,4 +4874,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 285)
+report("Settings and messaging scenarios", 287)

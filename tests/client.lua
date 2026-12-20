@@ -21,6 +21,11 @@ local function setCombat(w, active)
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
+local function hookScript(frame, name, callback)
+    assert(not frame[name], "duplicate hook for " .. name)
+    frame[name] = callback
+end
+
 local function captureSends(w, results, attempts)
     attempts = attempts or { times = {} }
     local send = w.api.C_ChatInfo.SendAddonMessage
@@ -146,6 +151,7 @@ local function client(db, change, startup)
     local api = {
         HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
         CreateFrame = function() return frame end,
+        PartyFrame = { HookScript = hookScript },
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
         issecretvalue = function(value) return value == secret end,
@@ -311,6 +317,16 @@ local function client(db, change, startup)
         SOUNDKIT = { RAID_WARNING = 8959 },
         PlaySound = record(w.sounds),
     }
+    local afterGenerate
+    function api.hooksecurefunc(target, method, after)
+        if type(target) == "table" then return hookScript(target, method, after) end
+        assert(target == "CompactPartyFrame_Generate" and not afterGenerate)
+        afterGenerate = method
+    end
+    function api.CompactPartyFrame_Generate()
+        w:generatePartyFrame()
+        if afterGenerate then afterGenerate() end
+    end
     settings.install(api, w)
     api._G = api
     w.api, w.frame = setmetatable(api, { __index = _G }), frame
