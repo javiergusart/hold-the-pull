@@ -4380,7 +4380,8 @@ test("party marks tell players to enable the feature before using /htp marks", f
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")
-    assert(party.printed[2] == noticePrefix .. "/htp marks works only in a party. In raids, icons show roles.|r")
+    assert(party.printed[2] == noticePrefix
+        .. "/htp marks works only in a party. In raids, right-click a marker to hide it.|r")
     party.group = "PARTY"
     party:event("GROUP_ROSTER_UPDATE")
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
@@ -4720,7 +4721,7 @@ test("raid hides follow the player and Settings brings all markers back while /h
     w:event("GROUP_ROSTER_UPDATE")
     assert(not w:marker(first) and not w:marker(second))
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, noticePrefix .. "/htp marks works only in a party. In raids, icons show roles.|r")
+    expect(w.printed, noticePrefix .. "/htp marks works only in a party. In raids, right-click a marker to hide it.|r")
     assert(not w:marker(first) and not w:marker(second))
     local restore = settings.findRow(w.option, restoreLabel).buttonClick
     setCombat(w, true)

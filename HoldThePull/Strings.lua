@@ -47,7 +47,7 @@ local enUS = {
     hideAllMarks = "Hide all markers",
     addonDisabled = "Type /htp toggle to resume first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
-    marksPartyOnly = "/htp marks works only in a party. In raids, icons show roles.",
+    marksPartyOnly = "/htp marks works only in a party. In raids, right-click a marker to hide it.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
@@ -108,12 +108,13 @@ enUS.sections = {
         { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
                 .. " When chat reopens, send a blocked alert only if you still lack mana for your chosen spell."
-                .. " With Any Spell, you must still be under about 30% mana. Banners work even with chat off." },
+                .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
+                .. " If it can't find one, it skips the alert. Banners work even with chat off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
-            'Any Spell alerts whenever any spell fails with "Not enough mana".'
-                .. " Pick a spell to alert only when any spell fails for lack of mana and you also lack mana"
-                .. " for the spell you picked (you don't have to press that spell). Highest Rank follows new ranks."
+            "Any Spell uses the game's \"Not enough mana\" message."
+                .. " Pick a spell to warn only when you also lack mana for that spell."
+                .. " You don't have to cast the spell you picked. Highest Rank follows new ranks."
                 .. " Your characters share this choice. If you use mana, you can change it when a mana alert"
                 .. " is on in at least one location for chat, Show to Me or Send to Group."
                 .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
@@ -128,8 +129,9 @@ enUS.sections = {
         own = { "Show to Me",
             "In a group, see your own banners right away, even if sharing is off or a boss fight blocks it." },
         { "ownHold", true, "Hold the Pull",
-            "See a banner when you start eating or drinking. It clears when your break ends, combat starts,"
-                .. " you leave the group or you die. Pausing clears it if HoldThePull hasn't told your group yet." },
+            "See a banner when you start eating or drinking. It normally lasts five seconds but clears sooner"
+                .. " if you finish, enter combat, die or leave the group."
+                .. " Pausing clears it if HoldThePull hasn't told your group yet." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of Mana",
@@ -148,12 +150,13 @@ enUS.sections = {
         { "shareMana", true, "Out of Mana",
             "Share a banner when a spell fails for lack of mana."
                 .. " After a block, share it only if you still lack mana for your chosen spell."
-                .. " With Any Spell, you must still be under about 30% mana. This works even with chat off." },
+                .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
+                .. " If it can't find one, it skips the alert. This works even with chat off." },
         group = { "Show from Group",
             "See the banners your group shares with HoldThePull, even if you don't share yours." },
         { "groupHold", true, "Hold the Pull",
             "See when a group member starts eating or drinking."
-                .. " Their banner clears when HoldThePull receives Done or Interrupted." },
+                .. " A matching Done or Interrupted alert clears their break banner if it's still on screen." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
         { "groupMana", true, "Out of Mana", "See when a group member lacks the mana to cast a spell." },
@@ -184,8 +187,8 @@ enUS.sections = {
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
         { "markRaids", true, "Raids", "Show tank and healer markers in raid instances." },
         { "markOpenWorld", true, "Open World", "Show tank and healer markers outside instances." },
-        { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
-        { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
+        { "tankMarker", 6, "Tank Marker", "Choose the marker for tanks." },
+        { "healerMarker", 4, "Healer Marker", "Choose the marker for healers." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
             "Keep party markers visible after a left-click. In combat, you can see the markers but can't click them." },
     },
