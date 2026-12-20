@@ -453,6 +453,23 @@ test("Works In gates the banner grid but individual banner choices never disable
     check(w.api.HoldThePullDB.manaSound and not w.api.HoldThePullDB.groupMana)
 end)
 
+test("Preview Banner offers a private demo with no Works In locations or with banners off", function()
+    local w = client.new({ bannersEnabled = true, bannerDungeons = false, bannerRaids = false,
+        bannerOpenWorld = false, holdSound = true })
+    local preview = settings.findRow(w.option, "Preview Banner")
+    local help = preview:GetTooltip()
+    check(help:find("demo", 1, true) and help:find("banners off", 1, true) and help:find("Works In", 1, true))
+    for _, enabled in ipairs({ true, false }) do
+        w:set("bannersEnabled", enabled)
+        check(not preview.predicate or preview.predicate())
+        preview.buttonClick()
+    end
+    expect(w.warnings, banner("Mira"), banner("Mira"))
+    expect(w.sounds, 8959, 8959)
+    expect(w.chat)
+    expect(w.markers)
+end)
+
 test("Warriors and Rogues can receive mana banners and choose their sound without losing saved alerts", function()
     for _, class in ipairs({ "Warrior", "Rogue" }) do
         local w = client.new({ breaksEnabled = true, openWorld = true, bannersEnabled = true, bannerRaids = true,
@@ -729,4 +746,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 282)
+report("Group properties (seed " .. seed .. ")", 283)

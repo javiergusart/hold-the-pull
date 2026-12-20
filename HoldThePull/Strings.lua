@@ -27,8 +27,9 @@ local enUS = {
     resetMessageTooltip = "Between fights, restore the default text for just this chat line.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "See a sample banner just for you, even solo or with banners off."
-        .. " It uses the sound setting for the Hold the pull banner. In combat, try again after the fight.",
+    previewTooltip = "Try a demo banner just for you, even when you're solo. It works with banners off"
+        .. " or with no locations checked under Works In. It uses your Hold the pull sound setting."
+        .. " If you're in combat, try again after the fight.",
     worksIn = "Works In",
     general = "General",
     extras = "Extras",
