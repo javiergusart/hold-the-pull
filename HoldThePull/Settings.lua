@@ -4,6 +4,7 @@ local L = strings.enUS
 
 local registered = {}
 local resetting = false
+local pausedNotice
 local markerSettings = { tankMarker = true, healerMarker = true }
 
 -- The first 1.3.0 load resets preferences, but a reload can still owe a group a finish.
@@ -50,6 +51,10 @@ local function load()
     return freshInstall
 end
 
+local function refreshPausedNotice()
+    if pausedNotice then pausedNotice:SetShown(not HoldThePullDB.enabled) end
+end
+
 local function changed(key, deferMarks)
     if key == "announceOutOfMana" or key == "watchedSpell" then return end
     if markerSettings[key] or key == "keepMarkIcons"
@@ -60,6 +65,7 @@ local function changed(key, deferMarks)
     if key == "enabled" or key == "tankHealerMarks" then
         if not deferMarks then addon.partyMarks.update(true) end
         if key ~= "enabled" then return end
+        refreshPausedNotice()
     end
     if key == "showWhatsNew" then
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
@@ -84,6 +90,7 @@ local function resetSettings()
     addon.discardMessageDrafts()
     local db = HoldThePullDB
     db.enabled = true
+    refreshPausedNotice()
     -- On a non-mana class the proxy already reads false, even for a saved true.
     db.announceOutOfMana = false
     for _, setting in pairs(registered) do setting:SetValueToDefault() end
@@ -171,6 +178,13 @@ local function checkbox(layout, initializer, first)
             row.Button:SetPoint("LEFT", row, "LEFT", 197, offset)
             row.Text:SetPoint("RIGHT", row.Button, "LEFT", -6, 0)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
+            if not row.HoldThePullPaused then
+                row.HoldThePullPaused = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+                row.HoldThePullPaused:SetPoint("RIGHT", -20, offset)
+                row.HoldThePullPaused:SetText(L.paused)
+            end
+            pausedNotice = row.HoldThePullPaused
+            refreshPausedNotice()
         else
             row.Text:SetPoint("RIGHT", -6, offset)
             row.Tooltip:SetPoint("BOTTOMRIGHT", -6, 0)
@@ -178,7 +192,11 @@ local function checkbox(layout, initializer, first)
     end
     function initializer.Resetter(_, row)
         row.Checkbox:SetPoint("LEFT", row, "CENTER", -80, 0)
-        if row.Button then row.Button:SetPoint("LEFT", row.Checkbox, "RIGHT", 5, 0) end
+        if row.Button then
+            row.HoldThePullPaused:Hide()
+            pausedNotice = nil
+            row.Button:SetPoint("LEFT", row.Checkbox, "RIGHT", 5, 0)
+        end
         row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
         row:Release()
     end

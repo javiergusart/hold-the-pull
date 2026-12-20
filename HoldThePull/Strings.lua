@@ -11,6 +11,7 @@ local enUS = {
     outOfManaMessage = "Out of mana, need a drink.",
     fallbackPlayer = "Player",
     enabled = "Back on.",
+    paused = "Paused",
     disabled = "Paused. Breaks you already announced can still send a final message.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."

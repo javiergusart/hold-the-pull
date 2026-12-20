@@ -774,6 +774,34 @@ test("the first 1.3.0 load restores fresh settings once and keeps caster cooldow
     end
 end)
 
+test("General shows Paused through toggles, row reuse and a settings reset", function()
+    local w = new({ enabled = false })
+    local first = settings.findRow(w.option.pages[1], "Show What's New")
+    local function noop() end
+    local control = { SetPoint = noop }
+    local notice = { SetPoint = noop }
+    function notice:SetText(text) self.text = text end
+    function notice:SetShown(shown) self.shown = shown end
+    function notice:Hide() self.shown = false end
+    local row = {
+        Init = noop, Release = noop, GetIndent = function() return 0 end,
+        Checkbox = control, Button = control, Text = control, Tooltip = control,
+        CreateFontString = function() return notice end,
+    }
+    first:InitFrame(row)
+    assert(notice.shown and notice.text == "Paused")
+    w.api.SlashCmdList.HTP("toggle")
+    assert(not notice.shown)
+    w.api.SlashCmdList.HTP("toggle")
+    assert(notice.shown)
+    first:Resetter(row)
+    assert(not notice.shown)
+    first:InitFrame(row)
+    assert(notice.shown)
+    settings.findRow(w.option, resetLabel).buttonClick()
+    assert(not notice.shown)
+end)
+
 test("bottom Reset restores the page and discarded edits stay gone after reload", function()
     local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = true,
         dungeons = false, bannerOpenWorld = false, announceOutOfMana = true, watchedSpell = "Flash Heal",
@@ -4638,4 +4666,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 277)
+report("Settings and messaging scenarios", 278)
