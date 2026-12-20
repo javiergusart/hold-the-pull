@@ -44,8 +44,7 @@ local enUS = {
         .. " This resumes the addon and keeps your minimap button in place.",
     hideMark = "Hide this icon",
     hideAllMarks = "Hide all icons",
-    marksHint = "Hidden until you leave the group or reload your interface."
-        .. "\nTo bring back all icons, click Show under Tank & Healer Markers in Settings.",
+    marksHint = "Hide until you leave or reload",
     addonDisabled = "Type /htp toggle to resume first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "/htp marks works only in a party. In raids, icons show roles.",

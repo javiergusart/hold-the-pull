@@ -4185,7 +4185,10 @@ local function installPartyFrames(w)
     w.api.UnitGroupRolesAssigned = function(unit) return w.roles[unit] end
     w.api.MenuUtil = { CreateContextMenu = function(owner, build)
         w.menu = {}
-        build(owner, { CreateTitle = noop, CreateButton = function(_, label, choose) w.menu[label] = choose end })
+        build(owner, {
+            CreateTitle = function(_, title) w.menu.title = title end,
+            CreateButton = function(_, label, choose) w.menu[label] = choose end,
+        })
     end }
     local function show(self) self.shown = true end
     local function hide(self) self.shown = false end
@@ -4270,6 +4273,7 @@ end)
 test("party marks stay hidden when a member leaves and return after leaving and rejoining", function()
     local w, icons = markedParty()
     icons.player:Click("RightButton")
+    assert(w.menu.title == "Hide until you leave or reload")
     assert(icons.player.shown)
     w.menu["Hide this icon"]()
     assert(not icons.player.shown and not w:marker(1) and icons.party1.shown and icons.party2.shown)
