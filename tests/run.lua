@@ -257,6 +257,30 @@ test("Extras defaults reset both sections only", function()
     assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
 end)
 
+test("Extras leaves room for the full marker label beside Show", function()
+    local w = new()
+    local restore = settings.findRow(w.option, restoreLabel)
+    local function noop() end
+    local rowWidth = 614
+    local text, button = { SetWordWrap = noop }, { LEFT = 0 }
+    function button:GetFontString() return self end
+    function button.GetUnboundedStringWidth() return 36 end
+    function button:SetWidth(width) self.width = width end
+    function button:ClearAllPoints() self.LEFT, self.RIGHT = nil, nil end
+    function button:SetPoint(point, _, side, x) self[point] = (side == "RIGHT" and rowWidth or 0) + x end
+    function text:SetPoint(point, relative, _, x)
+        if point == "LEFT" then self.left = relative end
+        if point == "RIGHT" then self.right = (relative.LEFT or relative.RIGHT - relative.width) + x end
+    end
+    restore:InitFrame({
+        Init = noop, Text = text, Button = button, Tooltip = { SetPoint = noop },
+        DisplayEnabled = noop, cbrHandles = { SetOnValueChangedCallback = noop },
+    })
+    local buttonLeft = button.LEFT or button.RIGHT - button.width
+    assert(text.right - text.left >= #restoreLabel * 8, "marker label would be clipped")
+    assert(text.right < buttonLeft and buttonLeft + button.width <= rowWidth)
+end)
+
 test("each line and its Reset button follow Breaks and the matching announcement", function()
     local w = new()
     local function check(row, enabled)
@@ -4694,4 +4718,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 279)
+report("Settings and messaging scenarios", 280)

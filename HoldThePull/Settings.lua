@@ -413,8 +413,9 @@ local function actionButton(name, click, tooltip, label)
         row:Init(self)
         local width = label and 65 or (name == L.resetSettings and 250 or 125)
         row.Button:SetWidth(math.max(width, row.Button:GetFontString():GetUnboundedStringWidth() + 24))
-        row.Button:SetPoint("LEFT", row, "LEFT", label and 197 or 5, 0)
         if label then
+            row.Button:ClearAllPoints()
+            row.Button:SetPoint("RIGHT", row, "RIGHT", -20, 0)
             row.Text:SetWordWrap(true)
             row.Text:SetPoint("LEFT", 20, 0)
             row.Text:SetPoint("RIGHT", row.Button, "LEFT", -60, 0)
@@ -425,6 +426,7 @@ local function actionButton(name, click, tooltip, label)
             refresh()
             row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh)
         else
+            row.Button:SetPoint("LEFT", row, "LEFT", 5, 0)
             row.Text:SetText("")
             row.Tooltip:Hide()
             if name == L.resetSettings then
