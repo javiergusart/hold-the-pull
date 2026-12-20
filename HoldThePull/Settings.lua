@@ -84,8 +84,14 @@ local function changed(key, deferMarks)
     end
 end
 
+local function resetBlocked()
+    if not access.inCombat() then return false end
+    strings.localMessage(L.resetInCombat)
+    return true
+end
+
 local function resetSettings()
-    if access.inCombat() then return true end
+    if resetBlocked() then return true end
     resetting = true
     addon.discardMessageDrafts()
     local db = HoldThePullDB
@@ -101,7 +107,7 @@ local function resetSettings()
 end
 
 local function confirmReset()
-    if access.inCombat() then return end
+    if resetBlocked() then return end
     StaticPopupDialogs.HOLDTHEPULL_RESET = {
         text = L.resetConfirm, button1 = L.resetMessage, button2 = CANCEL,
         OnAccept = resetSettings, hideOnEscape = true, whileDead = true, fullScreenCover = true,

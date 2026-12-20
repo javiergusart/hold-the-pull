@@ -36,6 +36,7 @@ local enUS = {
     bannerSounds = "Sound",
     bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
     resetSettings = "Reset HoldThePull to Default Settings",
+    resetInCombat = "You can reset your settings after combat.",
     resetConfirm = "Reset all HoldThePull settings to their defaults?"
         .. "\n\nYou'll lose your custom chat lines and spell choice. HoldThePull will resume."
         .. " Your minimap button will stay in place.",

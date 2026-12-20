@@ -802,6 +802,30 @@ test("General shows Paused through toggles, row reuse and a settings reset", fun
     assert(not notice.shown)
 end)
 
+test("Reset explains in private chat when combat blocks the button or its confirmation", function()
+    local w = new({ enabled = false, doneMessage = "Ready." })
+    local reset = settings.findRow(w.option, resetLabel).buttonClick
+    local note = noticePrefix .. "You can reset your settings after combat.|r"
+    local dialog
+    w.api.StaticPopup_Show = function(name) dialog = w.api.StaticPopupDialogs[name] end
+    setCombat(w, true)
+    reset()
+    expect(w.printed, note)
+    assert(not dialog)
+    setCombat(w, false)
+    reset()
+    assert(dialog)
+    setCombat(w, true)
+    assert(dialog.OnAccept())
+    expect(w.printed, note, note)
+    setCombat(w, false)
+    assert(not w.api.HoldThePullDB.enabled and w.api.HoldThePullDB.doneMessage == "Ready.")
+    dialog.OnAccept()
+    assert(w.api.HoldThePullDB.enabled and w.api.HoldThePullDB.doneMessage == done)
+    expect(w.printed, note, note)
+    expect(w.chat)
+end)
+
 test("bottom Reset restores the page and discarded edits stay gone after reload", function()
     local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = true,
         dungeons = false, bannerOpenWorld = false, announceOutOfMana = true, watchedSpell = "Flash Heal",
@@ -4666,4 +4690,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 278)
+report("Settings and messaging scenarios", 279)
