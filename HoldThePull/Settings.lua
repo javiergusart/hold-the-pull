@@ -97,8 +97,8 @@ local function resetSettings()
     local db = HoldThePullDB
     db.enabled = true
     refreshPausedNotice()
-    -- On a non-mana class the proxy already reads false, even for a saved true.
-    db.announceOutOfMana = false
+    -- On a non-mana class the proxy can't write the shared preference.
+    db.announceOutOfMana = true
     for _, setting in pairs(registered) do setting:SetValueToDefault() end
     resetting = false
     addon.minimap.refresh()

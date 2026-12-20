@@ -86,7 +86,7 @@ enUS.sections = {
     },
     { name = "Breaks",
         { "breaksEnabled", true, "Enable Breaks",
-            "Everyone in your party or raid can read the messages you choose here. Mana chat starts off."
+            "Everyone in your party or raid can read the messages you choose here."
                 .. " Banners work separately. Both stay quiet when you're solo."
                 .. " Messages go out right away in ordinary fights. During a dungeon or raid boss fight,"
                 .. " Forever can block them. " .. blockedNotice },
@@ -105,7 +105,7 @@ enUS.sections = {
             "Tell your group once if a fight starts during a break you announced in chat."
                 .. " If the game blocks chat, skip the message." },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
-        { "announceOutOfMana", false, "Announce When Out of Mana",
+        { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
                 .. " When chat reopens, send a blocked alert only if you still lack mana for your chosen spell."
                 .. " With Any Spell, you must still be under about 30% mana. Banners work even with chat off." },

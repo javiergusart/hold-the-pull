@@ -49,7 +49,7 @@ end
 
 local booleanDefaults = {
     enabled = true, breaksEnabled = true, meals = true, ready = true, showWhatsNew = true,
-    announceInterrupted = true, announceOutOfMana = false, bannersEnabled = true,
+    announceInterrupted = true, announceOutOfMana = true, bannersEnabled = true,
     ownHold = true, ownDone = true, ownInterrupted = true, ownMana = true,
     shareHold = true, shareDone = true, shareInterrupted = true, shareMana = true,
     groupHold = true, groupDone = true, groupInterrupted = true, groupMana = true,
@@ -67,7 +67,7 @@ prove("S1 saved settings shape and defaults", function(check)
     local function recordLookup(spell)
         if type(spell) == "string" then lookedUpName = true end
     end
-    local w = client.new({ keepMarkIcons = true, watchedSpell = "Renew", announceOutOfMana = true,
+    local w = client.new({ keepMarkIcons = true, watchedSpell = "Renew", announceOutOfMana = false,
         outOfManaMessage = "Need mana.", minimap = { hide = true, minimapPos = 42 } }, function(world)
         world.api.C_Spell.GetSpellInfo = recordLookup
         world.api.C_Spell.GetSpellName = recordLookup
@@ -77,8 +77,8 @@ prove("S1 saved settings shape and defaults", function(check)
     check(not w.option.settings.raidWarning, "the old raid warning switch stays hidden")
     check(w.option.settings.keepMarkIcons:GetValue() == true, "keep the saved mark icon preference")
     check(not lookedUpName, "loading a saved spell never looks it up by name")
-    check(saved.watchedSpell == "Renew" and saved.announceOutOfMana == true,
-        "loading a saved name preserves Highest Rank and the opt-in")
+    check(saved.watchedSpell == "Renew" and saved.announceOutOfMana == false,
+        "loading a saved name preserves Highest Rank and the opt-out")
     check(saved.outOfManaMessage == "Need mana.")
     check(saved.minimap.hide and saved.minimap.minimapPos == 42)
     for _, root in ipairs({ absent, false, 0, "", {} }) do

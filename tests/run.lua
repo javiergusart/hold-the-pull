@@ -93,7 +93,7 @@ test("native settings are in their approved sections with their labels and defau
         { "doneMessage", "Done Chat Line", done },
         { "announceInterrupted", "Announce When Interrupted", true },
         { "interruptedMessage", "Interrupted Chat Line", "Break interrupted, back in the fight." },
-        { "announceOutOfMana", "Announce When Out of Mana", false },
+        { "announceOutOfMana", "Announce When Out of Mana", true },
         { "outOfManaMessage", "Out of Mana Chat Line", outOfMana },
         { "watchedSpell", "Mana Check Spell", "" },
         "Banners",
@@ -303,7 +303,7 @@ test("each line and its Reset button follow Breaks and the matching announcement
     end
 end)
 
-test("out of mana starts off with Any Spell for all nine classes", function()
+test("out of mana starts on with Any Spell for mana classes and stays unavailable for warriors and rogues", function()
     for class, available in pairs({
         Priest = true, Druid = true, Paladin = true, Shaman = true,
         Hunter = true, Mage = true, Rogue = false, Warlock = true, Warrior = false,
@@ -312,17 +312,17 @@ test("out of mana starts off with Any Spell for all nine classes", function()
             world.api.UnitClass = function() return class, class:upper() end
         end)
         local db, options = w.api.HoldThePullDB, w.option.settings
-        assert(db.announceOutOfMana == false and db.watchedSpell == "", class)
-        assert(options.announceOutOfMana:GetValue() == false and options.watchedSpell:GetValue() == "", class)
+        assert(db.announceOutOfMana == true and db.watchedSpell == "", class)
+        assert(options.announceOutOfMana:GetValue() == available and options.watchedSpell:GetValue() == "", class)
         local spell = settings.findRow(w.option, "Mana Check Spell")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
         local first = spell.choices()[1]
         assert(first.id == "" and first.label == "Any Spell", class)
-        assert(line.parent.predicate() == available and not line.predicate(), class)
+        assert(line.parent.predicate() == available and line.predicate() == available, class)
         assert(spell.predicate() == available, class)
         if available then
-            w:set("announceOutOfMana", true)
-            assert(spell.predicate() and line.predicate(), class)
+            w:set("announceOutOfMana", false)
+            assert(spell.predicate() and not line.predicate(), class)
         end
     end
 end)
@@ -852,7 +852,7 @@ end)
 
 test("bottom Reset restores the page and discarded edits stay gone after reload", function()
     local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = true,
-        dungeons = false, bannerOpenWorld = false, announceOutOfMana = true, watchedSpell = "Flash Heal",
+        dungeons = false, bannerOpenWorld = false, announceOutOfMana = false, watchedSpell = "Flash Heal",
         message = "Wait.", doneMessage = "Ready.", interruptedMessage = "Fight.", outOfManaMessage = "Mana.",
         thankBuffers = true, thankOpenWorld = false, tankHealerMarks = true, tankMarker = 8, healerMarker = 1,
         markRaids = false, keepMarkIcons = true, minimap = { hide = true, minimapPos = 90 } })
@@ -1563,7 +1563,7 @@ test("out of mana posts immediately during a trash fight", function()
 end)
 
 test("out of mana can post immediately after a break interruption in the same fight", function()
-    local w = manaWorld({ announceOutOfMana = true })
+    local w = manaWorld()
     w:buffs(w:drink())
     w.aurasSecret = true
     setCombat(w, true)
@@ -1754,6 +1754,7 @@ test("Any Spell remembers a mana alert across reloads until reset or a fresh log
     expect(w.markers)
     settings.findRow(w.option, resetLabel).buttonClick()
     w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
     expect(w.warnings, "Mira is out of mana.")
 
     w = manaWorld(saved, {})
@@ -1790,6 +1791,12 @@ test("out of mana stays quiet on warriors and rogues without erasing saved choic
         assert(db.announceOutOfMana == true and db.watchedSpell == "Lesser Heal", class)
         assert(w:manaError(insufficientMana) == nil)
         expect(w.chat)
+
+        local muted = manaWorld({ announceOutOfMana = false }, {}, class)
+        assert(muted.api.HoldThePullDB.announceOutOfMana == false, class)
+        settings.findRow(muted.option, resetLabel).buttonClick()
+        assert(muted.option.settings.announceOutOfMana:GetValue() == false, class)
+        assert(muted.api.HoldThePullDB.announceOutOfMana == true, class)
     end
 end)
 
@@ -1969,7 +1976,7 @@ test("out of mana reports a lost chat warning once on a drink, a new fight or gr
 end)
 
 test("a blocked mana alert with an unreadable roster gives one private notice", function()
-    local w = manaWorld({ ownMana = false, watchedSpell = "Lesser Heal" })
+    local w = manaWorld({ announceOutOfMana = false, ownMana = false, watchedSpell = "Lesser Heal" })
     w.roster.party1 = { secret }
     w.locked = true
     w:manaError(insufficientMana)
@@ -1982,7 +1989,7 @@ end)
 
 test("out of mana drops a disabled, muted, reset or changed spell warning silently", function()
     for _, key in ipairs({ "enabled", "shareMana", "reset", "watchedSpell" }) do
-        local w = manaWorld()
+        local w = manaWorld({ announceOutOfMana = key ~= "shareMana" })
         w.locked = true
         w:manaError(insufficientMana)
         if key == "reset" then settings.findRow(w.option, resetLabel).buttonClick()
@@ -1991,6 +1998,7 @@ test("out of mana drops a disabled, muted, reset or changed spell warning silent
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(w.printed)
+        expect(w.chat)
         expect(w.markers)
     end
 end)
