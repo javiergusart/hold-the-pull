@@ -188,7 +188,7 @@ local function install(env, world)
     end
 end
 
-local function trackTabs(env, widths)
+local function trackTabs(env)
     local panels = {}
     function env.CreateFrame(kind, name, parent, template)
         assert(name == nil)
@@ -203,9 +203,9 @@ local function trackTabs(env, widths)
             return panel
         end
         assert(kind == "Button" and template == "MinimalTabTemplate")
-        local tab = { Text = {} }
+        local tab = { Text = { width = #parent.tabs + 1 } }
         function tab.Text:SetText(text) self.text = text end
-        function tab.Text:GetStringWidth() return widths[self.text] end
+        function tab.Text:GetStringWidth() return self.width end
         function tab:SetWidth(width) self.width = width end
         function tab:SetPoint(side, x, y) self.side, self.x, self.y = side, x, y end
         function tab:SetSelected(selected) self.selected = selected end

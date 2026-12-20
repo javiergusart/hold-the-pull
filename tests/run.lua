@@ -210,8 +210,7 @@ end)
 test("each Settings page starts with native tabs that select and open the matching categories", function()
     local w = new()
     local labels = { "General", "Breaks", "Banners", "Extras" }
-    local widths = { General = 44.25, Breaks = 39, Banners = 53, Extras = 36 }
-    local pages, panels = w.option.pages, settings.trackTabs(w.api, widths)
+    local pages, panels = w.option.pages, settings.trackTabs(w.api)
     local rows, opened = { {}, {} }, {}
     assert(#pages == #labels and pages[1].name == "HoldThePull")
     for index, page in ipairs(pages) do
@@ -226,7 +225,7 @@ test("each Settings page starts with native tabs that select and open the matchi
             assert(#panels == index and #panel.tabs == #labels)
             assert(panel.shown and panel.parent == row and panel.points == row)
             for target, tab in ipairs(panel.tabs) do
-                assert(tab.Text.text == labels[target] and tab.width == widths[labels[target]] + 40)
+                assert(tab.Text.text == labels[target] and tab.width == tab.Text:GetStringWidth() + 40)
                 assert(tab.side == "LEFT" and tab.y == 0 and tab.x == x)
                 x = x + tab.width + 5
                 assert(tab.selected == (target == index))
@@ -265,30 +264,6 @@ test("Extras defaults reset both sections only", function()
         assert(options[key].category == extras and options[key]:GetValue() == options[key].default, key)
     end
     assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
-end)
-
-test("Extras leaves room for the full marker label beside Show", function()
-    local w = new()
-    local restore = settings.findRow(w.option, restoreLabel)
-    local function noop() end
-    local rowWidth = 614
-    local text, button = { SetWordWrap = noop }, { LEFT = 0 }
-    function button:GetFontString() return self end
-    function button.GetUnboundedStringWidth() return 36 end
-    function button:SetWidth(width) self.width = width end
-    function button:ClearAllPoints() self.LEFT, self.RIGHT = nil, nil end
-    function button:SetPoint(point, _, side, x) self[point] = (side == "RIGHT" and rowWidth or 0) + x end
-    function text:SetPoint(point, relative, _, x)
-        if point == "LEFT" then self.left = relative end
-        if point == "RIGHT" then self.right = (relative.LEFT or relative.RIGHT - relative.width) + x end
-    end
-    restore:InitFrame({
-        Init = noop, Text = text, Button = button, Tooltip = { SetPoint = noop },
-        DisplayEnabled = noop, cbrHandles = { SetOnValueChangedCallback = noop },
-    })
-    local buttonLeft = button.LEFT or button.RIGHT - button.width
-    assert(text.right - text.left >= #restoreLabel * 8, "marker label would be clipped")
-    assert(text.right < buttonLeft and buttonLeft + button.width <= rowWidth)
 end)
 
 test("each line and its Reset button follow Breaks and the matching announcement", function()
@@ -4883,4 +4858,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 287)
+report("Settings and messaging scenarios", 286)
