@@ -255,42 +255,43 @@ local bannerColumns = {
     { "holdSound", "doneSound", "interruptedSound", "manaSound" },
 }
 
+local function hasLocation(section)
+    for i = 2, 4 do
+        if registered[section[i][1]]:GetValue() then return true end
+    end
+    return false
+end
+
 local function linkControls(rows)
-    local function link(parent, keys)
-        local function enabled()
-            return registered[parent]:GetValue()
-        end
-        for _, key in ipairs(keys) do
-            rows[key]:SetParentInitializer(rows[parent], enabled)
+    local function link(parent, key)
+        rows[key]:SetParentInitializer(rows[parent], function() return registered[parent]:GetValue() end)
+    end
+
+    local function linkSection(section)
+        local feature = section[1][1]
+        local function enabled() return registered[feature]:GetValue() and hasLocation(section) end
+        for i = 2, 4 do link(feature, section[i][1]) end
+        for i = 5, #section do
+            local key = section[i][1]
+            if key ~= "watchedSpell" then
+                local row = rows[key]
+                if section.extra then row:SetParentInitializer(rows[feature]) end
+                row:AddModifyPredicate(enabled)
+                for j = 1, 4 do row:AddEvaluateStateCVar(registered[section[j][1]]:GetVariable()) end
+            end
         end
     end
 
-    local function requireFeature(feature, keys)
-        local setting = registered[feature]
-        local function enabled() return setting:GetValue() end
-        for _, key in ipairs(keys) do
-            rows[key]:AddModifyPredicate(enabled)
-            rows[key]:AddEvaluateStateCVar(setting:GetVariable())
-        end
+    for _, section in ipairs(L.sections) do
+        if not section.heading then linkSection(section) end
     end
-
-    link("breaksEnabled", { "dungeons", "raids", "openWorld" })
-    requireFeature("breaksEnabled", { "meals", "message", "ready", "doneMessage", "announceInterrupted",
-        "interruptedMessage", "announceOutOfMana", "outOfManaMessage" })
-    link("meals", { "message" })
-    link("ready", { "doneMessage" })
-    link("announceInterrupted", { "interruptedMessage" })
+    link("meals", "message")
+    link("ready", "doneMessage")
+    link("announceInterrupted", "interruptedMessage")
     rows.announceOutOfMana:AddModifyPredicate(addon.power.canWatch)
-    link("announceOutOfMana", { "outOfManaMessage" })
+    link("announceOutOfMana", "outOfManaMessage")
     rows.watchedSpell:AddModifyPredicate(addon.power.canWatch)
-
-    link("bannersEnabled", { "bannerDungeons", "bannerRaids", "bannerOpenWorld" })
-    for _, column in ipairs(bannerColumns) do
-        requireFeature("bannersEnabled", column)
-    end
-    link("thankBuffers", { "thankDungeons", "thankRaids", "thankOpenWorld" })
-    link("tankHealerMarks", { "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker",
-        "keepMarkIcons", "restoreMarks" })
+    link("tankHealerMarks", "restoreMarks")
 end
 
 local function divider(frame, y, right)
@@ -303,10 +304,10 @@ local function divider(frame, y, right)
 end
 
 -- The list pools the outer frame. Each group keeps its own native controls.
-local function checkGroup(name, feature, height)
+local function checkGroup(name, section, height, requireLocation)
     local group = Settings.CreateElementInitializer("BackdropTemplate", { name = name })
-    local cells, labels = {}, {}
-    local panel, callback
+    local cells, labels, callbacks = {}, {}, {}
+    local panel
     group:AddSearchTags(name)
     function group.GetExtent() return height end
 
@@ -336,7 +337,8 @@ local function checkGroup(name, feature, height)
     end
 
     local function refresh()
-        local color = feature:GetValue() and NORMAL_FONT_COLOR or GRAY_FONT_COLOR
+        local enabled = registered[section[1][1]]:GetValue() and (not requireLocation or hasLocation(section))
+        local color = enabled and NORMAL_FONT_COLOR or GRAY_FONT_COLOR
         for _, label in ipairs(labels) do label:SetTextColor(color:GetRGB()) end
     end
 
@@ -355,11 +357,14 @@ local function checkGroup(name, feature, height)
             end
         end
         refresh()
-        callback = Settings.SetOnValueChangedCallback(feature:GetVariable(), refresh)
+        for i = 1, requireLocation and 4 or 1 do
+            local variable = registered[section[i][1]]:GetVariable()
+            callbacks[i] = Settings.SetOnValueChangedCallback(variable, refresh)
+        end
         panel:Show()
     end
     function group.Resetter()
-        callback:Unregister()
+        for _, callback in ipairs(callbacks) do callback:Unregister() end
         for _, cell in ipairs(cells) do cell:Release() end
         panel:Hide()
         panel:ClearAllPoints()
@@ -370,7 +375,7 @@ end
 local function locations(rows, section)
     local padding = section.preview and 16 or 0
     local name = section.extra and section.name .. " - " .. L.worksIn or L.worksIn
-    local group = checkGroup(name, registered[section[1][1]], 35 + 2 * padding)
+    local group = checkGroup(name, section, 35 + 2 * padding)
     if section.extra then group:SetParentInitializer(rows[section[1][1]]) end
     group:AddSearchTags(section.name)
     for i = 2, 4 do group:AddSearchTags(section[i][3]) end
@@ -384,7 +389,7 @@ local function locations(rows, section)
 end
 
 local function bannerGrid(rows, section)
-    local group = checkGroup(L.bannerSounds, registered.bannersEnabled, 226)
+    local group = checkGroup(L.bannerSounds, section, 226, true)
     group:AddSearchTags(section.name)
     for _, column in ipairs(bannerColumns) do
         if column.heading then group:AddSearchTags(section[column.heading][1]) end

@@ -394,6 +394,65 @@ end)
 
 settings.testMessageRows(test, client)
 
+local function available(w, key)
+    local setting = check(w.option.settings[key], key)
+    for _, row in ipairs(w.option.rows) do
+        if row.setting == setting or row.data and row.data.setting == setting then
+            return not row.predicate or row.predicate()
+        end
+    end
+    error("Missing control for " .. key)
+end
+
+test("Works In leaves each location usable when the last one is cleared", function()
+    local w = client.new({ meals = true, ready = true, announceInterrupted = true, announceOutOfMana = true,
+        keepMarkIcons = true, tankMarker = 8 })
+    for feature, locations in pairs({
+        breaksEnabled = { "dungeons", "raids", "openWorld" },
+        bannersEnabled = { "bannerDungeons", "bannerRaids", "bannerOpenWorld" },
+        thankBuffers = { "thankDungeons", "thankRaids", "thankOpenWorld" },
+        tankHealerMarks = { "markDungeons", "markRaids", "markOpenWorld" },
+    }) do
+        w:set(feature, true)
+        for _, key in ipairs(locations) do w:set(key, false) end
+        check(available(w, feature), feature)
+        for _, key in ipairs(locations) do check(available(w, key), key) end
+    end
+    local restore = settings.findRow(w.option, w.addon.strings.enUS.restoreMarks)
+    check(restore.predicate())
+    for _, enabled in ipairs({ false, true }) do
+        w:set("raids", enabled)
+        for _, key in ipairs({ "meals", "message", "ready", "doneMessage", "announceInterrupted",
+            "interruptedMessage", "announceOutOfMana", "outOfManaMessage" }) do
+            check(available(w, key) == enabled, key)
+        end
+        w:set("markOpenWorld", enabled)
+        for _, key in ipairs({ "tankMarker", "healerMarker", "keepMarkIcons" }) do
+            check(available(w, key) == enabled, key)
+        end
+    end
+    local db = w.api.HoldThePullDB
+    check(db.announceOutOfMana and db.keepMarkIcons and db.tankMarker == 8)
+end)
+
+test("Works In gates the banner grid but individual banner choices never disable Sound", function()
+    local w = client.new({ bannersEnabled = true, bannerDungeons = true, bannerRaids = false,
+        bannerOpenWorld = false, manaSound = true })
+    for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
+        for _, prefix in ipairs({ "own", "share", "group" }) do w:set(prefix .. kind, false) end
+    end
+    for _, enabled in ipairs({ true, false, true }) do
+        w:set("bannerDungeons", enabled)
+        for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
+            for _, prefix in ipairs({ "own", "share", "group" }) do
+                check(available(w, prefix .. kind) == enabled, prefix .. kind)
+            end
+            check(available(w, kind:lower() .. "Sound") == enabled, kind)
+        end
+    end
+    check(w.api.HoldThePullDB.manaSound and not w.api.HoldThePullDB.groupMana)
+end)
+
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
@@ -621,4 +680,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 278)
+report("Group properties (seed " .. seed .. ")", 280)
