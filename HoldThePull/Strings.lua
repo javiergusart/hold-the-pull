@@ -43,9 +43,8 @@ local enUS = {
         .. " Your minimap button will stay in place.",
     resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
         .. " This resumes the addon and keeps your minimap button in place.",
-    hideMark = "Hide this icon",
-    hideAllMarks = "Hide all icons",
-    marksHint = "Hide until you leave or reload",
+    hideMark = "Hide this marker",
+    hideAllMarks = "Hide all markers",
     addonDisabled = "Type /htp toggle to resume first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "/htp marks works only in a party. In raids, icons show roles.",
@@ -112,8 +111,9 @@ enUS.sections = {
                 .. " With Any Spell, you must still be under about 30% mana. Banners work even with chat off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
-            'Any Spell uses the game\'s "Not enough mana" message.'
-                .. " Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks."
+            'Any Spell alerts whenever any spell fails with "Not enough mana".'
+                .. " Pick a spell to alert only when any spell fails for lack of mana and you also lack mana"
+                .. " for the spell you picked (you don't have to press that spell). Highest Rank follows new ranks."
                 .. " Your characters share this choice. If you use mana, you can change it when a mana alert"
                 .. " is on in at least one location for chat, Show to me or Send to group."
                 .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },

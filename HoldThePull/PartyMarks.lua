@@ -72,7 +72,6 @@ local function openMenu(button)
     if addon.access.inCombat() then return end
     local guid = memberID(button:GetAttribute("unit"))
     MenuUtil.CreateContextMenu(button, function(_, menu)
-        menu:CreateTitle(L.marksHint)
         if guid then
             menu:CreateButton(L.hideMark, function()
                 if addon.access.inCombat() then return end
