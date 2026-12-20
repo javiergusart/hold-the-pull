@@ -6,7 +6,7 @@ local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
 local partyMarkers, clicked = {}, {}
 local resetPending = false
 local hidden, hideAll = {}, false
-local party, raidLayer
+local party, partyLayer, partyClicks, raidLayer
 local raidIcons = {}
 
 local function markerFor(unit, raid)
@@ -126,19 +126,15 @@ local function createButton(parent, icon)
 end
 
 local function setupParty()
-    local clicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
-    clicks:SetAllPoints(UIParent)
-    clicks:SetFrameStrata("MEDIUM")
-    RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
+    partyClicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
+    partyClicks:SetAllPoints(UIParent)
+    partyClicks:SetFrameStrata("MEDIUM")
+    RegisterStateDriver(partyClicks, "visibility", "[combat] hide; show")
 
     -- Compact party members and their aura overlays draw in LOW.
-    local art = CreateFrame("Frame", nil, UIParent)
-    art:SetAllPoints(UIParent)
-    art:SetFrameStrata("MEDIUM")
-    for _, member in ipairs(party.memberUnitFrames) do
-        local icon = art:CreateTexture(nil, "OVERLAY")
-        partyMarkers[member] = { icon = icon, button = createButton(clicks, icon) }
-    end
+    partyLayer = CreateFrame("Frame", nil, UIParent)
+    partyLayer:SetAllPoints(UIParent)
+    partyLayer:SetFrameStrata("MEDIUM")
     party:HookScript("OnShow", sync)
     party:HookScript("OnHide", sync)
     hooksecurefunc(party, "RefreshMembers", sync)
@@ -155,7 +151,13 @@ function sync()
     end
     local active = markersEnabled() and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
-    for member, row in pairs(partyMarkers) do
+    for _, member in ipairs(party.memberUnitFrames) do
+        local row = partyMarkers[member]
+        if not row then
+            row = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
+            partyMarkers[member] = row
+            if combat then placeMarker(member, row.icon) end
+        end
         local icon, unit = row.icon, member.unit
         local marker = active and member:IsVisible() and unit and markerFor(unit)
         local guid = marker and memberID(unit)
@@ -169,7 +171,8 @@ function sync()
             icon:Hide()
         end
         if not combat then
-            local button = row.button
+            local button = row.button or createButton(partyClicks, icon)
+            row.button = button
             placeMarker(member, icon)
             placeMarker(member, button)
             if show then
@@ -210,7 +213,7 @@ local function toggle()
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
     if not markersEnabled() then return end
     for _, row in pairs(partyMarkers) do
-        if row.button:IsShown() then return hideAllIcons() end
+        if row.button and row.button:IsShown() then return hideAllIcons() end
     end
     restore()
 end
