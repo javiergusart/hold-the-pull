@@ -20,13 +20,17 @@ local function markerFor(unit, raid)
     return key and HoldThePullDB[key]
 end
 
+local function missingAnchorValue(value)
+    return addon.isSecret(value) or value == nil
+end
+
 local function placeMarker(member, icon, button)
     local role = member.roleIcon
     -- Secure buttons need a frame anchor. Forever keeps the role height when it collapses the width.
     local corner, _, _, x, y = role:GetPoint()
-    if addon.isSecret(corner) or not corner then return end
+    if missingAnchorValue(corner) or missingAnchorValue(x) or missingAnchorValue(y) then return end
     local height = role:GetHeight()
-    if addon.isSecret(x) or addon.isSecret(y) or addon.isSecret(height) then return end
+    if missingAnchorValue(height) then return end
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
     x, y = x + offset, y - height - 2
