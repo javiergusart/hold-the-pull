@@ -52,7 +52,7 @@ local enUS = {
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Outside combat, bring back hidden party icons wherever markers are on.",
+    restoreMarksTooltip = "Between fights, bring back hidden party and raid icons wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
         .. "\nIn combat, both actions wait until the fight ends.",
@@ -175,9 +175,10 @@ enUS.sections = {
     { name = "Tank & Healer Markers", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
-            return ("If you use raid frames for your party, the icons show %s for tanks and %s for healers."
-                .. " Between fights, left-click an icon to request a mark or right-click to hide icons."
-                .. " If allowed, the new mark replaces the old one. In a raid group, icons only show roles.")
+            return ("Use raid frames in parties and raids to see %s for tanks and %s for healers."
+                .. " Between fights, right-click an icon to hide it or hide all icons."
+                .. " In a party, you can also left-click to request a mark. If allowed, it replaces the old one."
+                .. " In combat, you can see the icons but can't click them.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
