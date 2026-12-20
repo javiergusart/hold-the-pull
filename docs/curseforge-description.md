@@ -18,11 +18,11 @@ All three start on. **Done** and **Interrupted** only post in chat if you announ
 
 ## Out of Mana
 
-If your class uses mana, the **Out of mana** banner appears when a spell fails for lack of mana, even in a fight. The banner starts on and the chat message starts off.
+If your class uses mana, the **Out of mana** banner appears when a spell fails for lack of mana, even in a fight. Both the banner and the chat message start on.
 
-For group chat, turn on **Announce When Out of Mana** under **Breaks**. It uses the same **Works In** choices as break chat.
+To turn off the chat message, uncheck **Announce When Out of Mana** under **Breaks**. It uses the same **Works In** choices as break chat.
 
-On the **Breaks** page, **Mana Check Spell** applies to chat and banners. You can change it even with **Enable Breaks** off.
+On **Breaks**, **Mana Check Spell** applies to chat and banners. You can change it while at least one of your own mana alerts is on. Warriors and Rogues can still see and hear mana alerts from their group.
 
 - **Any Spell** is the default. The game's "Not enough mana" message triggers the alert.
 - Pick a spell to limit alerts to times when you also lack mana for that spell.
@@ -48,14 +48,14 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 
 **Enable Banners** starts on and works in a party or raid even with **Enable Breaks** off. The **Banners** page has its own **Works In** row, so you can choose different places for chat and banners.
 
-Find the event on the left and check the boxes you want in its row. The first three boxes in each row start checked. You can share **Done** or **Interrupted** even if you don't share **Hold the pull**.
+Find the event on the left and check the boxes you want in its row. All four boxes in each row start checked. You can share **Done** or **Interrupted** even if you don't share **Hold the pull**.
 
 - **Show to me** displays your own banners right away, even in combat or with sharing off. Your **Hold the pull** banner disappears when you finish your break or a fight cuts it short. Leaving the group or dying clears it too. Pausing clears it if the addon hasn't sent it to your group yet.
 - **Send to group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group.
 - **Show from group** displays banners other players share with you. When a player's **Done** or **Interrupted** banner arrives, it clears their **Hold the pull** banner.
-- **Sound** applies to both your banners and your group's. Only **Hold the pull** starts with sound on.
+- **Sound** applies to both your banners and your group's. You can mute each alert separately.
 
-Click **Preview Banner** for a sample only you can see. It uses the **Hold the pull** banner sound setting, even solo, paused or with banners off. During a fight, you'll see a reminder to try again afterward.
+Click **Preview Banner** for a demo only you can see. It works even when you're solo, the addon is paused, banners are off or all three locations are unchecked. It uses the **Hold the pull** sound setting. During a fight, you'll see a reminder to try again afterward.
 
 ### During a fight
 
@@ -73,7 +73,7 @@ You won't get a notice if you mute or turn off the alert or reset your settings.
 
 ## Make the chat lines yours
 
-On the **Breaks** page, turn on **Enable Breaks** and the announcement you want to edit. Change the chat line below it. Eating and drinking share one line. Your edits don't change banners.
+On **Breaks**, turn on **Enable Breaks**, choose at least one location and turn on the announcement you want to edit. Change the chat line below it. Eating and drinking share one line. Your edits don't change banners.
 
 - **Break Chat Line** defaults to `Hold the pull, eating/drinking.` The opening words `Hold the pull` stay fixed. Edit the rest or clear it to send `Hold the pull.`
 - **Done Chat Line** defaults to `Done eating/drinking, ready.`
@@ -94,25 +94,27 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 
 **Enable Tank & Healer Markers** starts off. Turn it on to see a square for each assigned tank and a triangle for each assigned healer. Use **Tank Marker** and **Healer Marker** to change the icons. They show assigned roles, even if a player has a different mark.
 
-**In a party**, use raid frames to see the markers just below the role icons at any frame size. They stay visible up close and update during a fight when someone joins, changes roles or moves in the party list. You can click them only between fights.
+In parties and raids, markers sit just below the role icons on raid frames. They follow players who join, change roles or move in the list. During a fight, you can see the icons but can't click them.
 
-- Left-click an icon to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The icon hides after you click unless **Always Show Markers on Frames** is on. The addon can't tell whether the mark took effect.
-- Right-click an icon and choose **Hide this icon** or **Hide all icons**. The icons stay hidden even if someone else leaves or changes roles. Leaving the group completely or reloading your interface clears your choices.
+- Between fights, left-click a **party** icon to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The icon hides after you click unless **Always Show Markers on Frames** is on. The addon can't tell whether the mark took effect.
+- Between fights, right-click a **party or raid** icon and choose **Hide this icon** or **Hide all icons**. The icons stay hidden even if someone else leaves or changes roles. Leaving the group completely or reloading your interface clears your choices.
 - Type `/htp marks` to hide all party icons or bring them back if none are showing. This works only where you've enabled markers. During a fight, you'll see a reminder to try again afterward.
-- To restore all hidden party icons between fights, open **Extras** and click **Show** beside **Bring Back Hidden Markers on Frames**.
+- To restore hidden party or raid icons between fights, open **Extras** and click **Show** beside **Bring Back Hidden Markers on Frames**.
 
-**In a raid**, markers sit just below the role icons and follow players as they change places during a fight. You can't click raid icons. **Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
+**Raids** under **Works In** means raid instances. For a raid group outdoors, use **Open World**.
 
 ## Settings and shortcuts
 
-![Settings with all features turned on. Mana chat, thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/919f8579a26ef41985c9d83252a611276f93eda3/docs/images/hold-the-pull-settings.png)
+![Settings with all features turned on. Thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/919f8579a26ef41985c9d83252a611276f93eda3/docs/images/hold-the-pull-settings.png)
 
-*This illustration shows every feature turned on. Mana chat, thanks and markers start off.*
+*This illustration shows every feature turned on. Thanks and markers start off.*
 
-Type `/htp` or `/holdthepull` to open the main **HoldThePull** page. Click **Breaks**, **Banners** or **Extras** there or in the list on the left. **Extras** contains **Thank Buffers** and **Tank & Healer Markers**. Each feature has its own **Works In** row. **Dungeons**, **Raids** and **Open World** all start checked. None of these features run in battlegrounds.
+Type `/htp` or `/holdthepull` to open **HoldThePull**. Use the tabs at the top of any page to switch between **General**, **Breaks**, **Banners** and **Extras**. **Extras** contains **Thank Buffers** and **Tank & Healer Markers**.
+
+Each feature has its own **Works In** row. **Dungeons**, **Raids** and **Open World** all start checked. Uncheck all three to turn that feature off everywhere. You can still preview a banner or bring back hidden icons. None of these features run in battlegrounds.
 
 - `/htp help` lists the commands. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward. Requests to open Settings or use `/htp toggle` wait until the fight ends.
-- `/htp toggle` pauses or resumes alerts, banners, thanks and markers together. If you already announced a break in chat, **Announce When Done** and **Announce When Interrupted** can still send a final chat line while paused.
+- `/htp toggle` pauses or resumes alerts, banners, thanks and markers together. When **General** shows **Paused**, you can still edit your settings. If you already announced a break in chat, **Announce When Done** and **Announce When Interrupted** can still send a final chat line while paused.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. In combat, both actions wait until the fight ends. Reload your UI after hiding the compartment shortcut.
 - **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
 
@@ -120,9 +122,9 @@ Only you see chat notices with the gold `HoldThePull:` prefix and salmon text. W
 
 ### Reset all settings
 
-Between fights, open the main **HoldThePull** page and click **Reset HoldThePull to Default Settings**.
+Between fights, open **General** and click **Reset HoldThePull to Default Settings**.
 
-If a fight starts while you're deciding, you can still confirm the reset after the fight.
+If you try to reset during a fight, a chat message reminds you to wait. You can confirm an open reset after the fight.
 
 - Click **Reset** between fights to restore all defaults, including your chat lines, spell and marker choices. This discards drafts, cancels any pending mana alert and resumes the addon. Your minimap button stays in place.
 - Click **Cancel** or press Escape to keep your settings.
@@ -148,7 +150,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** alerts. If a blocked alert is still on but never goes out, you get a private chat notice.
 - **Mana.** A spell has to fail for lack of mana to trigger an alert. Picking a **Mana Check Spell** adds a second check. You must also lack mana for that spell.
 - **When chat reopens.** The addon retries Hold the pull only if you're still eating or drinking. It sends Out of mana only if you still lack mana for your chosen spell. With Any Spell, it sends the alert only if you're still under about 30% mana.
-- **Tank & Healer Markers.** Icons show assigned roles. Party icons update during combat. Between fights, left-click a party icon to ask for a mark. The addon can't tell whether it landed. Raid icons only show roles.
+- **Tank & Healer Markers.** Icons show assigned roles. Between fights, right-click a party or raid icon to hide it. Only party icons let you left-click to request a mark. The addon can't tell whether it landed.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. It skips the thank if none of that player's new buffs are left.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
 - **Settings.** The one-time reset when you upgrade to 1.3.0 includes your minimap button position. A manual reset on the main **HoldThePull** page leaves the button in place.
@@ -160,15 +162,15 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **A fresh start for everyone**
 
 - Before you update, copy any custom chat lines you want to keep. The first time you load 1.3.0, all your settings reset to the defaults for the new layout. This happens once per account.
-- This includes chat lines, spell choice, sounds and minimap button position. If you paused the addon, it resumes. Break chat and banners start on. Mana chat, automatic thanks and markers start off.
+- This includes chat lines, spell choice, sounds and minimap button position. If you paused the addon, it resumes. Break and mana messages, banners and all four sounds start on. Automatic thanks and markers start off.
 - Type /htp to set up your alerts again. Changes you make in 1.3.0 stay saved.
 
 **Where to find your settings**
 
-- Look for HoldThePull in Settings. Show What's New, Show Minimap Button and Show in Addon Compartment moved from General and Access to the main page.
-- Open Breaks, Banners or Extras from the main page or the list on the left. Breaks combines Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.
+- Look for HoldThePull in Settings. Use the tabs at the top of any page to switch between General, Breaks, Banners and Extras. General shows Paused when you pause the addon. You can still change your settings.
+- General has Show What's New, Show Minimap Button and Show in Addon Compartment. Breaks combines Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.
 - Where It's Active is now a separate Works In row for each feature. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
-- Search Settings by feature name to find its Works In row. Use Defaults on Extras to reset both sections.
+- Search Settings by feature name to find its Works In row. Clear all three boxes to turn off that feature everywhere. You can still preview a banner or bring back hidden icons. Use Defaults on Extras to reset both sections.
 - Click View Changelog beside Show What's New to open the taller notes window, even with automatic notes turned off.
 
 **Breaks and group chat**
@@ -187,26 +189,26 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Editing your messages**
 
 - Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed. The addon doesn't add your name to chat.
-- Each chat line sits below its announcement. Turn on Enable Breaks and the announcement to edit it. Between fights, click Reset beside a line to restore just that line.
+- Each chat line sits below its announcement. To edit it, turn on Enable Breaks, choose at least one location and turn on the announcement. Between fights, click Reset beside a line to restore just that line.
 - Checkboxes now sit to the left of their labels so the full names fit. Chat lines stay aligned when you reopen Settings, with room for the fixed opening.
 - Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over a long break message to see how much will fit in chat.
 
 **Banners and sounds**
 
 - Enable Banners works even with chat off. Banners look like raid warnings and only players with HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't change banners.
-- Find Hold the pull, Done, Interrupted or Out of mana on the left. Read across to choose what you see, share and hear. The first three boxes in each row start checked. Hover over a heading for help.
+- Find Hold the pull, Done, Interrupted or Out of mana on the left. Read across to choose what you see, share and hear. All four boxes in each row start checked. Hover over a heading for help.
 - Show to me lets you see your own banners in parties and raids without sharing them. Your Hold clears when you finish, enter combat, die or leave the group. Pausing clears a Hold you haven't sent yet.
 - If your party becomes a raid as you start a new meal, the old Hold clears. Switching groups while you drink no longer leaves your Hold on screen after you finish.
 - Send to group replaces Send Banner to Group. Inside an instance, banners go to your instance group if you have one. You can share Done or Interrupted without sharing Hold the pull.
 - Show from group replaces Show Banners From Others. Done and Interrupted name the player whose break ended and clear their Hold, even if Done arrives late.
 - Players on 1.2.2 can still see Hold the pull. Update to 1.3.0 to see all four banners. When a Hold appears in your own chat in place of a banner, it now includes the full opening.
-- Sound replaces Play Sound With Banner. Check each alert you want to hear. Your choice covers your banners and your group's. Only Hold the pull starts with sound on.
+- Sound replaces Play Sound With Banner. Uncheck any alert you want to mute. Your choice covers your banners and your group's.
 - Preview Banner replaces Test. Only you see the sample, even solo, paused or with banners off. It uses your Hold the pull sound setting. During combat, Preview Banner and /htp test ask you to try again after the fight.
 
 **Out of mana**
 
-- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. To tell everyone in chat too, turn on Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
-- On a class that uses mana, Mana Check Spell replaces Key Heal. It works for both chat and banners, even with chat off. The default, Any Spell, uses the game's 'Not enough mana' message.
+- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
+- Mana Check Spell replaces Key Heal. You can change it while any of your own mana alerts are on. Any Spell uses the game's 'Not enough mana' message. Warriors and Rogues can still see and hear their group's mana alerts.
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Your characters share that choice. If you see Previous spell unavailable, learn the missing spell or rank, choose another or select Any Spell to get alerts again.
 - Reloading your interface won't repeat a mana alert. You can send another after you drink, start a new fight, reset your settings or log in again. You won't send one while dead or a ghost.
@@ -223,10 +225,10 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Tank & Healer Markers**
 
 - Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for each assigned healer. Change either icon with Tank Marker or Healer Marker.
-- In raids and parties using raid frames, markers sit just below the role icons at every frame size. They stay visible up close and follow players who join, change roles or move in the list during a fight. You can click party icons only between fights.
+- In raids and parties using raid frames, markers sit just below the role icons at every frame size. They follow players who join, change roles or move in the list. During a fight, you can see the icons but can't click them.
 - Left-click a party icon to request a mark. If the game allows it, the new mark replaces the old one. The icon hides after the click unless Always Show Markers on Frames is on. If the party changes during a fight, a clicked icon waits until the fight ends to reappear.
-- Right-click to hide one or all party icons until you leave the group or reload. Use /htp marks to hide all party icons where markers are on, or bring them back if none are showing.
-- Click Show beside Bring Back Hidden Markers on Frames to restore them between fights. In raids, icons follow assigned tanks and healers even in combat. Raid icons only show roles. You can't click them.
+- Between fights, right-click a party or raid icon to hide one or all icons until you leave the group or reload. In a party, /htp marks hides all icons where markers are on or brings them back if none are showing.
+- To restore hidden party or raid icons between fights, open Extras and click Show beside Bring Back Hidden Markers on Frames.
 
 **Thank Buffers**
 
@@ -240,7 +242,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Left-click either shortcut for Settings. Hover to see what both clicks do. Both clicks, /htp and /htp toggle wait until combat ends. When you resume, you'll see 'HoldThePull: Back on.'
 - Type /htp help for all commands, now including /htp marks. You can also use /holdthepull. Read the notes anytime with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.
-- On the main page, Reset HoldThePull to Default Settings asks you to confirm. If combat starts, the question stays open. Click Reset between fights to restore defaults and resume the addon. Your minimap button stays in place. Click Cancel or press Escape to keep your settings.
+- On General, Reset HoldThePull to Default Settings asks you to confirm. If you try to reset during a fight, a chat message reminds you to wait. Click Reset between fights to restore defaults and resume the addon. Your minimap button stays in place. Click Cancel or press Escape to keep your settings.
 
 **Feedback and bug reports**
 
