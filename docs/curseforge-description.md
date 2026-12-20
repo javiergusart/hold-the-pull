@@ -105,7 +105,7 @@ In parties and raids, markers sit just below the role icons on raid frames. They
 
 ## Settings and shortcuts
 
-![Settings with all features turned on. Thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/919f8579a26ef41985c9d83252a611276f93eda3/docs/images/hold-the-pull-settings.png)
+![Settings with all features turned on. Thanks and markers start off.](https://raw.githubusercontent.com/javiergusart/hold-the-pull/047fd83b5594cd9d5583290d1636b534f5ce3835/docs/images/hold-the-pull-settings.png)
 
 *This illustration shows every feature turned on. Thanks and markers start off.*
 
