@@ -3,11 +3,12 @@ local L = addon.strings.enUS
 local markerKeys = { TANK = "tankMarker", HEALER = "healerMarker" }
 local markerZones = { dungeons = "markDungeons", raids = "markRaids", openWorld = "markOpenWorld" }
 local iconPath = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_"
-local partyMarkers, clicked = {}, {}
+local partyMarkers, raidMarkers = {}, {}
+local clicked = {}
 local resetPending = false
 local hidden, hideAll = {}, false
-local party, partyLayer, partyClicks, raidLayer
-local raidIcons = {}
+local party, partyLayer, partyClicks
+local raidLayer, raidClicks
 
 local function markerFor(unit, raid)
     if raid then
@@ -38,63 +39,27 @@ local function placeMarker(member, icon, button)
     return true
 end
 
-local function prepareRaidIcon(member)
-    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
-    if not raidIcons[member] then
-        raidIcons[member] = raidLayer:CreateTexture(nil, "OVERLAY")
-    end
-end
-
 local function markersEnabled()
     local db = HoldThePullDB
     return db.enabled and db.tankHealerMarks and db[markerZones[addon.channels.zone()]]
 end
 
-local function syncRaid()
-    local enabled = markersEnabled() and IsInRaid() or false
-    local combat = addon.access.inCombat()
-    if not raidLayer and (combat or not enabled) then return end
-    local raid = CompactRaidFrameContainer
-    if not raid then return end
-    if not raidLayer then
-        raidLayer = CreateFrame("Frame", nil, UIParent)
-        raidLayer:SetAllPoints(UIParent)
-        raidLayer:SetFrameStrata(raid:GetFrameStrata())
-        raidLayer:SetFrameLevel(raid:GetFrameLevel() + 5)
-        raid:HookScript("OnShow", syncRaid)
-        raid:HookScript("OnHide", syncRaid)
-        -- Blizzard refreshes the size after separate raid groups finish assigning units.
-        hooksecurefunc(raid, "RefreshSize", syncRaid)
-    end
-    raidLayer:SetShown(enabled)
-    if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
-    local visible = enabled and raid:IsVisible()
-    for member, icon in pairs(raidIcons) do
-        local marker = visible and member:IsVisible() and member.unit and markerFor(member.unit, true)
-        if marker and placeMarker(member, icon) then
-            icon:SetTexture(iconPath .. marker)
-            icon:Show()
-        else
-            icon:Hide()
-        end
-    end
-end
-
-local sync
+local update
 
 local function hideAllIcons()
     if addon.access.inCombat() then return end
     hideAll = true
-    sync()
+    update()
 end
 
--- Party slots can change when someone leaves. Keep manual hides with the player.
+-- Slots can change when someone leaves. Keep manual hides with the player.
 local function memberID(unit)
     local guid = UnitGUID(unit)
     if not addon.isSecret(guid) then return guid end
 end
 
 local function openMenu(button)
+    if addon.access.inCombat() then return end
     local guid = memberID(button:GetAttribute("unit"))
     MenuUtil.CreateContextMenu(button, function(_, menu)
         menu:CreateTitle(L.marksHint)
@@ -102,23 +67,31 @@ local function openMenu(button)
             menu:CreateButton(L.hideMark, function()
                 if addon.access.inCombat() then return end
                 hidden[guid] = true
-                sync()
+                update()
             end)
         end
         menu:CreateButton(L.hideAllMarks, hideAllIcons)
     end)
 end
 
-local function createButton(parent, icon)
-    local button = CreateFrame("Button", nil, parent, "SecureActionButtonTemplate")
+local function createButton(icon, raid)
+    if raid then
+        local button = CreateFrame("Button", nil, raidClicks)
+        button:RegisterForClicks("RightButtonUp")
+        button:SetPassThroughButtons("LeftButton")
+        button:SetScript("OnClick", openMenu)
+        return button
+    end
+
+    local button = CreateFrame("Button", nil, partyClicks, "SecureActionButtonTemplate")
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
     button:SetAttribute("type1", "raidtarget")
     button:SetAttribute("action", "set")
 
     button:SetScript("PostClick", function(self, mouseButton)
-        if addon.access.inCombat() then return end
         if mouseButton == "RightButton" then return openMenu(self) end
+        if addon.access.inCombat() then return end
         local guid = memberID(self:GetAttribute("unit"))
         if guid then clicked[guid] = self:GetAttribute("marker") end
         if not HoldThePullDB.keepMarkIcons then
@@ -129,29 +102,62 @@ local function createButton(parent, icon)
     return button
 end
 
-local function setupParty()
-    partyClicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
-    partyClicks:SetAllPoints(UIParent)
-    partyClicks:SetFrameStrata("MEDIUM")
-    RegisterStateDriver(partyClicks, "visibility", "[combat] hide; show")
-
-    -- Compact party members and their aura overlays draw in LOW.
-    partyLayer = CreateFrame("Frame", nil, UIParent)
-    partyLayer:SetAllPoints(UIParent)
-    partyLayer:SetFrameStrata("MEDIUM")
-    party:HookScript("OnShow", sync)
-    party:HookScript("OnHide", sync)
-    hooksecurefunc(party, "RefreshMembers", sync)
+local function createLayers(strata, level)
+    local art = CreateFrame("Frame", nil, UIParent)
+    art:SetAllPoints(UIParent)
+    art:SetFrameStrata(strata)
+    local clicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
+    clicks:SetAllPoints(UIParent)
+    clicks:SetFrameStrata(strata)
+    if level then
+        art:SetFrameLevel(level)
+        clicks:SetFrameLevel(level)
+    end
+    RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
+    return art, clicks
 end
 
-function sync()
+local function syncMember(member, row, active, combat, raid)
+    local icon, unit = row.icon, member.unit
+    local marker = active and member:IsVisible() and unit and markerFor(unit, raid)
+    local guid = marker and memberID(unit)
+    local clickedMarker = not raid and clicked[guid]
+    local show = marker and not hidden[guid]
+        and (HoldThePullDB.keepMarkIcons or not clickedMarker or (not combat and clickedMarker ~= marker))
+    local button
+    if not combat then
+        if show and not row.button then row.button = createButton(icon, raid) end
+        button = row.button
+    end
+    if (show or not raid) and (not combat or not row.placed) then
+        row.placed = placeMarker(member, icon, button)
+    end
+    if show and row.placed then
+        icon:SetTexture(iconPath .. marker)
+        icon:Show()
+        if button then
+            button:SetAttribute("unit", unit)
+            if not raid then button:SetAttribute("marker", marker) end
+            button:Show()
+        end
+    else
+        icon:Hide()
+        if button then button:Hide() end
+    end
+end
+
+local function syncParty()
     local db = HoldThePullDB
     local combat = addon.access.inCombat()
     if not party then
         if combat or not db.tankHealerMarks then return end
         party = CompactPartyFrame
         if not party then return end
-        setupParty()
+        -- Compact party members and their aura overlays draw in LOW.
+        partyLayer, partyClicks = createLayers("MEDIUM")
+        party:HookScript("OnShow", syncParty)
+        party:HookScript("OnHide", syncParty)
+        hooksecurefunc(party, "RefreshMembers", syncParty)
     end
     local active = markersEnabled() and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
@@ -161,43 +167,44 @@ function sync()
             row = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
             partyMarkers[member] = row
         end
-        if not combat and not row.button then
-            row.button = createButton(partyClicks, row.icon)
-        end
-        if not combat or not row.placed then
-            row.placed = placeMarker(member, row.icon, not combat and row.button)
-        end
-        local icon, unit = row.icon, member.unit
-        local marker = active and row.placed and member:IsVisible() and unit and markerFor(unit)
-        local guid = marker and memberID(unit)
-        local clickedMarker = clicked[guid]
-        local show = marker and not hidden[guid]
-            and (db.keepMarkIcons or not clickedMarker or (not combat and clickedMarker ~= marker))
-        if show then
-            icon:SetTexture(iconPath .. marker)
-            icon:Show()
-        else
-            icon:Hide()
-        end
-        if not combat then
-            local button = row.button
-            if show then
-                button:SetAttribute("unit", unit)
-                button:SetAttribute("marker", marker)
-                button:Show()
-            else
-                button:Hide()
-            end
-        end
+        syncMember(member, row, active, combat, false)
     end
 end
 
-local function update(reset)
+local function prepareRaidIcon(member)
+    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
+    if not raidMarkers[member] then
+        raidMarkers[member] = { icon = raidLayer:CreateTexture(nil, "OVERLAY") }
+    end
+end
+
+local function syncRaid()
+    local enabled = markersEnabled() and IsInRaid() or false
+    local combat = addon.access.inCombat()
+    if not raidLayer and (combat or not enabled) then return end
+    local raid = CompactRaidFrameContainer
+    if not raid then return end
+    if not raidLayer then
+        raidLayer, raidClicks = createLayers(raid:GetFrameStrata(), raid:GetFrameLevel() + 5)
+        raid:HookScript("OnShow", syncRaid)
+        raid:HookScript("OnHide", syncRaid)
+        -- Blizzard refreshes the size after separate raid groups finish assigning units.
+        hooksecurefunc(raid, "RefreshSize", syncRaid)
+    end
+    raidLayer:SetShown(enabled)
+    if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
+    local active = enabled and not hideAll and raid:IsVisible()
+    for member, row in pairs(raidMarkers) do
+        syncMember(member, row, active, combat, true)
+    end
+end
+
+function update(reset)
     if resetPending or (reset and next(clicked)) then
         resetPending = addon.access.inCombat()
         if not resetPending then clicked = {} end
     end
-    sync()
+    syncParty()
     syncRaid()
 end
 
@@ -209,7 +216,7 @@ end
 local function restore()
     if addon.access.inCombat() then return addon.strings.localMessage(L.marksCombat) end
     hidden, hideAll, clicked = {}, false, {}
-    sync()
+    update()
 end
 
 local function toggle()
@@ -226,5 +233,5 @@ end
 
 addon.partyMarks = {
     update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath,
-    syncParty = sync, restore = restore, toggle = toggle,
+    syncParty = syncParty, restore = restore, toggle = toggle,
 }

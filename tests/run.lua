@@ -4601,11 +4601,67 @@ test("party marks, their click targets and raid icons sit below the role on eith
         raid.api.CompactRaidFrameContainer:RefreshSize()
         party:RefreshMembers()
         assert(raidMember.picture == icon and icon.shown and member.picture.shown and member.button.shown)
-        for _, marker in ipairs({ icon, member.picture, member.button }) do
+        assert(raidMember.button.shown)
+        for _, marker in ipairs({ icon, raidMember.button, member.picture, member.button }) do
             expect(marker.anchor, "TOP", right and "TOPRIGHT" or "TOPLEFT", right and -11.5 or 11.5, -21)
             assert(marker.width == 11 and marker.height == 11)
         end
     end
+end)
+
+test("raid icons pass left clicks through and offer the hide menu only outside combat", function()
+    local w = new({ tankHealerMarks = true })
+    local member = raidFrame(w, { raid2 = "TANK" })
+    local button = assert(member.button)
+    assert(not button:GetAttribute("type1") and not button:Click("LeftButton"))
+    assert(not w.menu and w:marker(member) == 6)
+    assert(button:Click("RightButton"))
+    local menu = w.menu
+    w.menu = nil
+    setCombat(w, true)
+    assert(w:marker(member) == 6)
+    assert(not button:Click("RightButton") and not button:Click("LeftButton") and not w.menu)
+    menu["Hide this icon"]()
+    menu["Hide all icons"]()
+    assert(w:marker(member) == 6)
+    setCombat(w, false)
+    assert(w:marker(member) == 6 and button:Click("RightButton"))
+    w.menu["Hide this icon"]()
+    assert(not w:marker(member) and not button:Click("RightButton"))
+end)
+
+test("raid hides follow the player and Settings brings all icons back while /htp marks stays party only", function()
+    local w = new({ tankHealerMarks = true })
+    local first, second = compactRaidMember("raid2"), compactRaidMember("raid3")
+    raidFrame(w, { raid2 = "TANK", raid3 = "HEALER" }, { first, second })
+    assert(first.button:Click("RightButton"))
+    w.menu["Hide this icon"]()
+    assert(not w:marker(first) and w:marker(second) == 4)
+    first.unit, second.unit = second.unit, first.unit
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(w:marker(first) == 4 and not w:marker(second))
+    assert(first.button:Click("RightButton"))
+    w.menu["Hide all icons"]()
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not w:marker(first) and not w:marker(second))
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, noticePrefix .. "/htp marks works only in a party. In raids, icons show roles.|r")
+    assert(not w:marker(first) and not w:marker(second))
+    local restore = settings.findRow(w.option, restoreLabel).buttonClick
+    setCombat(w, true)
+    restore()
+    setCombat(w, false)
+    assert(not w:marker(first) and not w:marker(second))
+    restore()
+    assert(w:marker(first) == 4 and w:marker(second) == 6)
+    assert(first.button:Click("RightButton"))
+    w.menu["Hide this icon"]()
+    assert(not w:marker(first) and w:marker(second) == 6)
+    w.group = nil
+    w:event("GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(w:marker(first) == 4 and w:marker(second) == 6)
 end)
 
 test("raid frame markers follow the location even in an open world raid group", function()
@@ -4661,6 +4717,8 @@ test("a raid frame added during combat gets its healer icon on the existing over
     w.api.CompactRaidFrameContainer:RefreshSize()
     assert(w:marker(member) == 4)
     expect(member.picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
+    setCombat(w, false)
+    assert(member.button:Click("RightButton") and w.menu["Hide this icon"])
 end)
 
 test("raid icons follow new occupants of the same frame during combat", function()
@@ -4779,4 +4837,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 283)
+report("Settings and messaging scenarios", 285)
