@@ -97,7 +97,7 @@ local function createButton(icon, raid)
         if mouseButton == "RightButton" then return openMenu(self) end
         if addon.access.inCombat() then return end
         local guid = memberID(self:GetAttribute("unit"))
-        if guid then clicked[guid] = self:GetAttribute("marker") end
+        if guid then clicked[guid] = { marker = self:GetAttribute("marker") } end
         if not HoldThePullDB.keepMarkIcons then
             self:Hide()
             icon:Hide()
@@ -125,9 +125,9 @@ local function syncMember(member, row, active, combat, raid)
     local icon, unit = row.icon, member.unit
     local marker = active and member:IsVisible() and unit and markerFor(unit, raid)
     local guid = marker and memberID(unit)
-    local clickedMarker = not raid and clicked[guid]
-    local show = marker and not hidden[guid]
-        and (HoldThePullDB.keepMarkIcons or not clickedMarker or (not combat and clickedMarker ~= marker))
+    local click = not raid and clicked[guid]
+    local replacement = click and click.marker ~= marker and (not combat or click.shownReplacement == marker)
+    local show = marker and not hidden[guid] and (HoldThePullDB.keepMarkIcons or not click or replacement)
     local button
     if not combat then
         if show and not row.button then row.button = createButton(icon, raid) end
@@ -139,6 +139,7 @@ local function syncMember(member, row, active, combat, raid)
     if show and row.placed then
         icon:SetTexture(iconPath .. marker)
         icon:Show()
+        if replacement then click.nextReplacement = marker end
         if button then
             button:SetAttribute("unit", unit)
             if not raid then button:SetAttribute("marker", marker) end
@@ -176,6 +177,10 @@ function syncParty()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
     for member, row in pairs(partyMarkers) do
         syncMember(member, row, active, combat, false)
+    end
+    -- Keep only replacements shown this refresh, even if players changed rows.
+    for _, click in pairs(clicked) do
+        click.shownReplacement, click.nextReplacement = click.nextReplacement, nil
     end
 end
 

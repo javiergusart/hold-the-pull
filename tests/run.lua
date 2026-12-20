@@ -4396,6 +4396,17 @@ test("a replacement healer gets an icon while the clicked player stays hidden in
     assert(w:marker(2) == 6)
 end)
 
+test("a party marker changed in Settings stays visible through a roster update in combat", function()
+    local w, icons = markedParty()
+    assert(icons.party1:Click("LeftButton"))
+    assert(not w:marker(2))
+    w:set("tankMarker", 8)
+    assert(w:marker(2) == 8)
+    setCombat(w, true)
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(w:marker(2) == 8)
+end)
+
 test("party marks update when roles change during combat", function()
     local w, icons = markedParty()
     setCombat(w, true)
@@ -4858,4 +4869,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 286)
+report("Settings and messaging scenarios", 287)
