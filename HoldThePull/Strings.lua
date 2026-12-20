@@ -113,7 +113,8 @@ enUS.sections = {
         { "watchedSpell", "", "Mana Check Spell",
             'Any Spell uses the game\'s "Not enough mana" message.'
                 .. " Pick a spell to warn only if you also lack mana for it. Highest Rank follows new ranks."
-                .. " Your characters share this choice for chat and banners. You can change it with chat off."
+                .. " Your characters share this choice. If you use mana, you can change it when a mana alert"
+                .. " is on in at least one location for chat, Show to me or Send to group."
                 .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
     },
     { name = "Banners", preview = true,

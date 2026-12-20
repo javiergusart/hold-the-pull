@@ -61,7 +61,11 @@ local function install(env, world)
             self.parent = assert(parent)
             if predicate then self:AddModifyPredicate(predicate) end
         end
-        function row.AddEvaluateStateCVar(_, variable) assert(type(variable) == "string") end
+        function row:AddEvaluateStateCVar(variable)
+            assert(type(variable) == "string")
+            self.evaluateOn = self.evaluateOn or {}
+            self.evaluateOn[variable] = true
+        end
         return row
     end
 

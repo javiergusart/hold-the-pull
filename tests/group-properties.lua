@@ -453,6 +453,55 @@ test("Works In gates the banner grid but individual banner choices never disable
     check(w.api.HoldThePullDB.manaSound and not w.api.HoldThePullDB.groupMana)
 end)
 
+test("Warriors and Rogues can receive mana banners and choose their sound without losing saved alerts", function()
+    for _, class in ipairs({ "Warrior", "Rogue" }) do
+        local w = client.new({ breaksEnabled = true, openWorld = true, bannersEnabled = true, bannerRaids = true,
+            announceOutOfMana = true, outOfManaMessage = "Need mana.", ownMana = true, shareMana = true,
+            watchedSpell = "Lesser Heal" }, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+        end)
+        for _, key in ipairs({ "announceOutOfMana", "outOfManaMessage", "ownMana", "shareMana", "watchedSpell" }) do
+            check(not available(w, key), class .. " " .. key)
+        end
+        check(available(w, "groupMana") and available(w, "manaSound"), class)
+        local db = w.api.HoldThePullDB
+        check(db.announceOutOfMana and db.ownMana and db.shareMana, class)
+        check(db.outOfManaMessage == "Need mana." and db.watchedSpell == "Lesser Heal", class)
+    end
+end)
+
+test("Mana Check Spell follows outgoing chat and banner alerts across Works In changes", function()
+    local w = client.new({ breaksEnabled = true, dungeons = false, raids = false, openWorld = false,
+        bannersEnabled = true, bannerDungeons = false, bannerRaids = false, bannerOpenWorld = false,
+        announceOutOfMana = true, ownMana = true, shareMana = true, groupMana = true, manaSound = true,
+        watchedSpell = "Flash Heal" })
+    local spell = settings.findRow(w.option, "Mana Check Spell")
+    local enabled = spell.predicate()
+    check(not enabled)
+    local function change(key, value, expected)
+        w:set(key, value)
+        if spell.evaluateOn[w.option.settings[key]:GetVariable()] then enabled = spell.predicate() end
+        check(enabled == expected, key)
+    end
+    for _, key in ipairs({ "dungeons", "raids", "openWorld", "bannerDungeons", "bannerRaids", "bannerOpenWorld" }) do
+        change(key, true, true)
+        change(key, false, false)
+    end
+    change("openWorld", true, true)
+    change("breaksEnabled", false, false)
+    change("bannerRaids", true, true)
+    change("ownMana", false, true)
+    change("shareMana", false, false)
+    change("ownMana", true, true)
+    change("bannersEnabled", false, false)
+    change("breaksEnabled", true, true)
+    change("announceOutOfMana", false, false)
+    change("bannersEnabled", true, true)
+    change("ownMana", false, false)
+    change("shareMana", true, true)
+    check(w.api.HoldThePullDB.watchedSpell == "Flash Heal")
+end)
+
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
@@ -680,4 +729,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 280)
+report("Group properties (seed " .. seed .. ")", 282)

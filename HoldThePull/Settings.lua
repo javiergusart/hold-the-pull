@@ -263,6 +263,8 @@ local function hasLocation(section)
 end
 
 local function linkControls(rows)
+    local active = {}
+    local spell = rows.watchedSpell
     local function link(parent, key)
         rows[key]:SetParentInitializer(rows[parent], function() return registered[parent]:GetValue() end)
     end
@@ -270,6 +272,11 @@ local function linkControls(rows)
     local function linkSection(section)
         local feature = section[1][1]
         local function enabled() return registered[feature]:GetValue() and hasLocation(section) end
+        local function watch(row)
+            for i = 1, 4 do row:AddEvaluateStateCVar(registered[section[i][1]]:GetVariable()) end
+        end
+        active[feature] = enabled
+        if feature == "breaksEnabled" or feature == "bannersEnabled" then watch(spell) end
         for i = 2, 4 do link(feature, section[i][1]) end
         for i = 5, #section do
             local key = section[i][1]
@@ -277,7 +284,7 @@ local function linkControls(rows)
                 local row = rows[key]
                 if section.extra then row:SetParentInitializer(rows[feature]) end
                 row:AddModifyPredicate(enabled)
-                for j = 1, 4 do row:AddEvaluateStateCVar(registered[section[j][1]]:GetVariable()) end
+                watch(row)
             end
         end
     end
@@ -288,10 +295,18 @@ local function linkControls(rows)
     link("meals", "message")
     link("ready", "doneMessage")
     link("announceInterrupted", "interruptedMessage")
-    rows.announceOutOfMana:AddModifyPredicate(addon.power.canWatch)
     link("announceOutOfMana", "outOfManaMessage")
-    rows.watchedSpell:AddModifyPredicate(addon.power.canWatch)
     link("tankHealerMarks", "restoreMarks")
+
+    for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
+        rows[key]:AddModifyPredicate(addon.power.canWatch)
+        spell:AddEvaluateStateCVar(registered[key]:GetVariable())
+    end
+    spell:AddModifyPredicate(addon.power.canWatch)
+    spell:AddModifyPredicate(function()
+        return active.breaksEnabled() and registered.announceOutOfMana:GetValue()
+            or active.bannersEnabled() and (registered.ownMana:GetValue() or registered.shareMana:GetValue())
+    end)
 end
 
 local function divider(frame, y, right)
