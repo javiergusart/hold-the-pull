@@ -284,7 +284,6 @@ local function classifyDrinks(seen, slots, retired, expired)
             or (slot.spell > 0 and not witnesses.spells[0] and (not witnesses.spells[slot.spell]
                 or (id and witnesses.spells[slot.spell] == bound[slot.spell])))) then
             freshSlots[slot] = true
-            observeAura(seen, "drink", id, slot.expires, slot.spell, 1)
         elseif not id then
             anonymous = anonymous + 1
         else
@@ -310,25 +309,6 @@ local function classifyDrinks(seen, slots, retired, expired)
         end
         local newSpells = math.max(0, unmatched - (witnesses.spells[0] or 0))
         survivors = math.min(total - newSpells, possible, witnesses.limit or witnesses.size)
-        local excess = total - survivors
-        if excess > 0 then
-            observeAura(seen, "drink", nil, nil, 0, excess)
-            accounted[false] = true
-        else
-            for _, slot in ipairs(slots) do
-                if not freshSlots[slot] then accounted[slot.id or false] = true end
-            end
-        end
-    else
-        for _, slot in ipairs(slots) do
-            if not accounted[slot.id or false] and (slot.id or masked == 0) then
-                observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1)
-            end
-        end
-        if masked > 0 then
-            accounted[false] = true
-            if anonymous > masked then observeAura(seen, "drink", nil, nil, 0, anonymous - masked) end
-        end
     end
     return accounted, survivors
 end
@@ -384,7 +364,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
     if not groups then return end
     local kept = { ids = {}, count = 0, byID = {}, zone = record.zone }
     local narrowed = { size = 0, spells = {}, byID = kept.byID, expired = witness.expired }
-    local accounted = {}
     local possible, count, totalSurvivors, missingIDs = {}, 0, 0, 0
     local missingUnbound, spareMasks, maskedWithoutSpell = 0, 0, 0
     local anonymous = aura and aura.anonymous or {}
@@ -411,7 +390,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
             if group.conditional and group.conditional[id] then conditional = conditional + 1 end
             if group.ids[id] then
                 exact = exact + 1
-                accounted[id] = true
             elseif pool == 0 or excluded(id, spell) or (witness.byID and witness.byID[id])
                 or (group.possible and not group.possible[id]) then
                 local reading = aura.ids[id]
@@ -440,7 +418,6 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
         local excess = exact + distinct + hidden - survivors
         totalSurvivors = totalSurvivors + survivors
         if excess > conditional then observeAura(eligible, "drink", nil, nil, spell, excess - conditional) end
-        if (hidden > 0 or excess > 0) and survivors > exact then accounted[false] = true end
         local unbound = unclear and pool or math.min(pool, distinct + hidden)
         if not unclear and excess == 0 then
             for id in pairs(group.named) do
@@ -448,7 +425,7 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
                     and not (witness.byID and witness.byID[id]) and pool > 0 and not excluded(id, spell)
                     and (not group.possible or group.possible[id]) then
                     kept.ids[id], kept.byID[id], keptIDs = true, spell, keptIDs + 1
-                    accounted[id], unbound = true, unbound - 1
+                    unbound = unbound - 1
                 end
             end
         end
@@ -485,7 +462,7 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
         -- These IDs fit their spells separately, but compete for the same remaining slots.
         for id, spell in pairs(kept.byID) do
             if not record.ids[id] and not (witness.revealed and witness.revealed.ids[id]) then
-                kept.ids[id], kept.byID[id], accounted[id] = nil, nil, nil
+                kept.ids[id], kept.byID[id] = nil, nil
                 kept.count, count = kept.count - 1, count + 1
                 if count <= 255 then addChoice(possible, id, spell) end
             end
@@ -497,11 +474,10 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
         local survivors = math.min(totalSurvivors, visibleLimit, remaining)
         if remaining > survivors then
             observeAura(eligible, "drink", nil, nil, 0, remaining - survivors)
-            if survivors > 0 then accounted[false] = true end
         end
         if not unclear then limit = survivors end
     end
-    if narrowed.size == 0 or limit == 0 then return true, nil, accounted end
+    if narrowed.size == 0 or limit == 0 then return true, nil end
     -- Losing a bound ID cannot discharge an unbound member of the same group.
     local retainedCapacity = math.min(limit, narrowed.size)
     if retainedCapacity + (unclear and 0 or missingIDs) == (witness.limit or witness.size) then
@@ -522,20 +498,7 @@ local function matchDrinkGroup(record, aura, expired, unclear, fresh)
     if fresh or narrowed.revealed or narrowed.size > kept.count or narrowed.limits or narrowed.limit then
         kept.slots = narrowed
     end
-    return true, kept, accounted
-end
-
-local function possibleSurvivors(accounted, slots)
-    if accounted and accounted[false] then
-        local observed = {}
-        for _, slot in ipairs(slots) do
-            if not (slot.id and accounted[slot.id]) then
-                observeAura(observed, "drink", slot.id, slot.expires, slot.spell, 1)
-            end
-        end
-        accounted[false] = observed.drink
-    end
-    return accounted
+    return true, kept
 end
 
 local function readDelta(update, observation, occupiedIDs)
@@ -782,8 +745,7 @@ end
 
 local function filterRetired(seen, _, slots, expiredDrinks)
     if not slots or not slots[1] then return end
-    local seenRetired, survivors = classifyDrinks(seen, slots, nil, expiredDrinks)
-    return possibleSurvivors(seenRetired, slots), survivors
+    classifyDrinks(seen, slots, nil, expiredDrinks)
 end
 
 addon.auras = { mealPrefix = mealPrefix,
