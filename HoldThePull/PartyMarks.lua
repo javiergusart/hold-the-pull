@@ -7,7 +7,7 @@ local partyMarkers, raidMarkers = {}, {}
 local clicked = {}
 local resetPending = false
 local hidden, hideAll = {}, false
-local party, partyLayer, partyClicks
+local party, partyClicks
 local raidLayer, raidClicks
 
 local function markerFor(unit, raid)
@@ -150,29 +150,39 @@ local function syncMember(member, row, active, combat, raid)
     end
 end
 
-local function syncParty()
-    local db = HoldThePullDB
+local syncParty
+
+local function setupParty()
+    -- Compact party members and their aura overlays draw in LOW.
+    local layer
+    layer, partyClicks = createLayers("MEDIUM")
+    for _, member in ipairs(party.memberUnitFrames) do
+        partyMarkers[member] = { icon = layer:CreateTexture(nil, "OVERLAY") }
+    end
+    party:HookScript("OnShow", syncParty)
+    party:HookScript("OnHide", syncParty)
+    hooksecurefunc(party, "RefreshMembers", syncParty)
+end
+
+function syncParty()
     local combat = addon.access.inCombat()
     if not party then
-        if combat or not db.tankHealerMarks then return end
+        if combat or not HoldThePullDB.tankHealerMarks then return end
         party = CompactPartyFrame
         if not party then return end
-        -- Compact party members and their aura overlays draw in LOW.
-        partyLayer, partyClicks = createLayers("MEDIUM")
-        party:HookScript("OnShow", syncParty)
-        party:HookScript("OnHide", syncParty)
-        hooksecurefunc(party, "RefreshMembers", syncParty)
+        setupParty()
     end
     local active = markersEnabled() and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
         and not EditModeManagerFrame:ArePartyFramesForcedShown()
-    for _, member in ipairs(party.memberUnitFrames) do
-        local row = partyMarkers[member]
-        if not row then
-            row = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
-            partyMarkers[member] = row
-        end
+    for member, row in pairs(partyMarkers) do
         syncMember(member, row, active, combat, false)
     end
+end
+
+local function initParty()
+    hooksecurefunc("CompactPartyFrame_Generate", syncParty)
+    _G.PartyFrame:HookScript("OnShow", syncParty)
+    syncParty()
 end
 
 local function prepareRaidIcon(member)
@@ -237,5 +247,5 @@ end
 
 addon.partyMarks = {
     update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath,
-    syncParty = syncParty, restore = restore, toggle = toggle,
+    initParty = initParty, restore = restore, toggle = toggle,
 }

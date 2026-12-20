@@ -154,7 +154,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     comms.registerEvents(frame)
     runtime.registerEvents(frame)
     settings.register()
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.syncParty)
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.initParty)
     addon.minimap.refresh()
     startup.loaded = true
     enterWorld()
