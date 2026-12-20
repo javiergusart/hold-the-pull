@@ -19,26 +19,30 @@ local function markerFor(unit, raid)
     return key and HoldThePullDB[key]
 end
 
-local function placeMarker(member, region)
-    local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
-    region:SetSize(size, size)
+local function placeMarker(member, icon, button)
     local role = member.roleIcon
     -- Secure buttons need a frame anchor. Forever keeps the role height when it collapses the width.
     local corner, _, _, x, y = role:GetPoint()
+    if addon.isSecret(corner) or not corner then return end
     local height = role:GetHeight()
-    if addon.isSecret(corner) or addon.isSecret(x) or addon.isSecret(y) or addon.isSecret(height) then return end
+    if addon.isSecret(x) or addon.isSecret(y) or addon.isSecret(height) then return end
+    local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
-    region:SetPoint("TOP", member, corner, x + offset, y - height - 2)
+    x, y = x + offset, y - height - 2
+    icon:SetSize(size, size)
+    icon:SetPoint("TOP", member, corner, x, y)
+    if button then
+        button:SetSize(size, size)
+        button:SetPoint("TOP", member, corner, x, y)
+    end
+    return true
 end
 
 local function prepareRaidIcon(member)
     if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
-    local icon = raidIcons[member]
-    if not icon then
-        icon = raidLayer:CreateTexture(nil, "OVERLAY")
-        raidIcons[member] = icon
+    if not raidIcons[member] then
+        raidIcons[member] = raidLayer:CreateTexture(nil, "OVERLAY")
     end
-    placeMarker(member, icon)
 end
 
 local function markersEnabled()
@@ -67,7 +71,7 @@ local function syncRaid()
     local visible = enabled and raid:IsVisible()
     for member, icon in pairs(raidIcons) do
         local marker = visible and member:IsVisible() and member.unit and markerFor(member.unit, true)
-        if marker then
+        if marker and placeMarker(member, icon) then
             icon:SetTexture(iconPath .. marker)
             icon:Show()
         else
@@ -156,10 +160,15 @@ function sync()
         if not row then
             row = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
             partyMarkers[member] = row
-            if combat then placeMarker(member, row.icon) end
+        end
+        if not combat and not row.button then
+            row.button = createButton(partyClicks, row.icon)
+        end
+        if not combat or not row.placed then
+            row.placed = placeMarker(member, row.icon, not combat and row.button)
         end
         local icon, unit = row.icon, member.unit
-        local marker = active and member:IsVisible() and unit and markerFor(unit)
+        local marker = active and row.placed and member:IsVisible() and unit and markerFor(unit)
         local guid = marker and memberID(unit)
         local clickedMarker = clicked[guid]
         local show = marker and not hidden[guid]
@@ -171,10 +180,7 @@ function sync()
             icon:Hide()
         end
         if not combat then
-            local button = row.button or createButton(partyClicks, icon)
-            row.button = button
-            placeMarker(member, icon)
-            placeMarker(member, button)
+            local button = row.button
             if show then
                 button:SetAttribute("unit", unit)
                 button:SetAttribute("marker", marker)
