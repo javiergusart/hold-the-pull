@@ -176,7 +176,7 @@ class ChangelogSectionTest(unittest.TestCase):
         workflow = yaml.safe_load(raw)
         release_run = next(
             step["run"]
-            for step in workflow["jobs"]["package"]["steps"]
+            for step in workflow["jobs"]["release"]["steps"]
             if step.get("name") == "Create a GitHub Release"
         )
         notes_run = next(
