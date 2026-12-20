@@ -2712,8 +2712,7 @@ local peerHold = "Hold the pull, Mira is eating/drinking."
 local peerDone = "Mira is done eating/drinking, ready."
 
 local function expectPeerFinish(peer)
-    expect(peer.warnings, peerHold, peerDone)
-    expect(peer.sounds, 8959)
+    client.expectAudibleBanners(peer, peerHold, peerDone)
 end
 
 local function markerOnly(route)
@@ -2769,7 +2768,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 expect(peer.warnings, peerHold, peerDone)
                 w:power(100)
                 relayMarkers(w, peer, w.now, relayed)
-                expect(peer.sounds, 8959)
+                expect(peer.sounds, 8959, 8959)
                 expect(w.markers, route .. " F1:" .. id)
             end)
     end
@@ -2789,9 +2788,8 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         assert(nextID ~= id)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
-        expect(peer.warnings, peerHold, peerHold, peerDone)
+        client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
         expect(w.markers, route .. " D3:" .. nextID .. ":0", route .. " F1:" .. nextID)
-        expect(peer.sounds, 8959, 8959)
     end)
 
     for _, first in ipairs({ "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
@@ -2818,8 +2816,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             expect(peer.warnings, peerHold, peerHold)
             clearAurasNextFrame(w)
             relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold, peerHold, peerDone)
-            expect(peer.sounds, 8959, 8959)
+            client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
         end)
     end
 
@@ -2857,8 +2854,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             relayMarkers(w, peer, w.now, relayed)
             assert(w.markers[#w.markers] == route .. " F1:" .. id)
             if scenario.gap then
-                expect(peer.warnings, peerHold, peerHold, peerDone)
-                expect(peer.sounds, 8959, 8959)
+                client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
             else
                 expectPeerFinish(peer)
             end
@@ -2977,17 +2973,15 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 expect(peer.warnings, peerHold)
                 if evidence == "Food only" then clearAurasNextFrame(w) end
                 relayed = relayMarkers(w, peer, w.now, relayed)
-                if evidence == "Food only" then expect(peer.warnings, peerHold, peerDone)
-                else
+                if evidence ~= "Food only" then
                     expect(peer.warnings, peerHold)
                     w.secretIndex = nil
                     w:buffs(drink, food)
                     w:power(100)
                     clearAurasNextFrame(w)
                     relayMarkers(w, peer, w.now, relayed)
-                    expect(peer.warnings, peerHold, peerDone)
                 end
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
             end)
         end
     end
@@ -3556,8 +3550,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                     w:buffs()
                 end
                 relayMarkers(w, peer, w.now, relayed)
-                expect(peer.warnings, peerHold, peerDone)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
                 expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
             end)
         end
@@ -4061,8 +4054,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:buffs()
                 w:advance(1)
                 relayMarkers(w, peer, w.now, relayed)
-                expect(peer.warnings, peerHold, peerDone)
-                expect(peer.sounds, 8959)
+                expectPeerFinish(peer)
             end
         end)
     end

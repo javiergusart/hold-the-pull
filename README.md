@@ -185,9 +185,9 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | Banners / Show from group | **Interrupted** | On | See when combat interrupts a group member's break. |
 | Banners / Show from group | **Out of mana** | On | See when a group member lacks the mana to cast a spell. |
 | Banners / Sound | **Hold the pull** | On | Play a sound for every Hold the pull banner you see, including the preview. |
-| Banners / Sound | **Done** | Off | Play a sound whenever you see a Done banner. |
-| Banners / Sound | **Interrupted** | Off | Play a sound whenever you see an Interrupted banner. |
-| Banners / Sound | **Out of mana** | Off | Play a sound whenever you see an Out of mana banner. |
+| Banners / Sound | **Done** | On | Play a sound whenever you see a Done banner. |
+| Banners / Sound | **Interrupted** | On | Play a sound whenever you see an Interrupted banner. |
+| Banners / Sound | **Out of mana** | On | Play a sound whenever you see an Out of mana banner. |
 | Banners | **Preview Banner** | Button | See a sample banner just for you, even solo or with banners off. It uses the sound setting for the Hold the pull banner. In combat, try again after the fight. |
 | Thank Buffers | **Enable Thank Buffers** | Off | Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs from standing nearby. It waits five minutes before thanking the same player again. |
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |

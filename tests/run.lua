@@ -111,8 +111,8 @@ test("native settings are in their approved sections with their labels and defau
         { "groupHold", "Hold the pull", true }, { "groupDone", "Done", true },
         { "groupInterrupted", "Interrupted", true }, { "groupMana", "Out of mana", true },
         "Sound",
-        { "holdSound", "Hold the pull", true }, { "doneSound", "Done", false },
-        { "interruptedSound", "Interrupted", false }, { "manaSound", "Out of mana", false },
+        { "holdSound", "Hold the pull", true }, { "doneSound", "Done", true },
+        { "interruptedSound", "Interrupted", true }, { "manaSound", "Out of mana", true },
         { "Preview Banner", "Preview Banner" },
         "Extras",
         "Thank Buffers",
@@ -851,7 +851,8 @@ test("Reset explains in private chat when combat blocks the button or its confir
 end)
 
 test("bottom Reset restores the page and discarded edits stay gone after reload", function()
-    local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = true,
+    local w = new({ enabled = false, bannersEnabled = false, holdSound = false, doneSound = false,
+        interruptedSound = false, manaSound = false,
         dungeons = false, bannerOpenWorld = false, announceOutOfMana = false, watchedSpell = "Flash Heal",
         message = "Wait.", doneMessage = "Ready.", interruptedMessage = "Fight.", outOfManaMessage = "Mana.",
         thankBuffers = true, thankOpenWorld = false, tankHealerMarks = true, tankMarker = 8, healerMarker = 1,
@@ -1571,7 +1572,7 @@ test("out of mana can post immediately after a break interruption in the same fi
     expect(w.chat, "PARTY " .. hold, interrupted)
     w:manaError(affordable)
     expect(w.chat, "PARTY " .. hold, interrupted, "PARTY " .. outOfMana)
-    expect(w.warnings, ownBanner, miraInterrupted, "Mira is out of mana.")
+    client.expectAudibleBanners(w, ownBanner, miraInterrupted, "Mira is out of mana.")
 end)
 
 test("out of mana posts once for ten failed casts in one fight and resets for the next fight", function()
@@ -2153,8 +2154,7 @@ for _, row in ipairs(zoneCases) do
         expect(sender.markers, channel .. " " .. start, channel .. " " .. nextStart, channel .. " " .. finish)
         peer:receive(finish, "Lin")
         peer:receive(finish, "Lin")
-        expect(peer.warnings, warning, warning, linDone)
-        expect(peer.sounds, 8959, 8959)
+        client.expectAudibleBanners(peer, warning, warning, linDone)
         expect(sender.chat)
         expect(sender.printed)
     end)
@@ -3105,13 +3105,11 @@ test("own banners appear once per grouped meal without chat or a group send", fu
         w:nextFrame()
         w:buffs(w:drink())
         w:buffs()
-        expect(w.warnings, ownBanner, miraDone)
-        expect(w.sounds, 8959)
+        client.expectAudibleBanners(w, ownBanner, miraDone)
         w:buffs(w:food())
         w:nextFrame()
         w:buffs()
-        expect(w.warnings, ownBanner, miraDone, ownBanner, miraDone)
-        expect(w.sounds, 8959, 8959)
+        client.expectAudibleBanners(w, ownBanner, miraDone, ownBanner, miraDone)
         expect(w.chat)
         expect(w.markers)
     end
@@ -3132,8 +3130,7 @@ test("resuming during a drink does not repeat a local-only banner or its sound",
     w:nextFrame()
     w:buffs()
     w:buffs(w:food())
-    expect(w.warnings, ownBanner, miraDone, ownBanner)
-    expect(w.sounds, 8959, 8959)
+    client.expectAudibleBanners(w, ownBanner, miraDone, ownBanner)
 end)
 
 test("others' banners still appear with both own display and sending off", function()
@@ -3239,8 +3236,7 @@ for _, identical in ipairs({ false, true }) do
         w:advance(6)
         expect(w.chat, unpack(expected))
         expect(w.markers, unpack(markers))
-        expect(w.warnings, ownBanner, miraDone, ownBanner, miraDone, ownBanner, miraDone)
-        expect(w.sounds, 8959, 8959, 8959)
+        client.expectAudibleBanners(w, ownBanner, miraDone, ownBanner, miraDone, ownBanner, miraDone)
     end)
 end
 
@@ -3318,7 +3314,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             or " Hold gets a silent same-route Done"
         test(origin .. scenario, function()
             local sender = new({ breaksEnabled = false }, function(w) w.group = origin end)
-            local peer = new(nil, function(w)
+            local peer = new({ doneSound = false }, function(w)
                 w.group = origin
                 w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
                 w.roster.raid1, w.roster.raid2 = { "Lin" }, { "Mira" }
@@ -3418,8 +3414,7 @@ test("custom Hold equal to Done sends two identical chat lines and one recipient
     local finish = "F1:" .. id
     expect(sender.markers, "PARTY " .. start, "PARTY " .. finish)
     peer:receive(finish, "Mira")
-    expect(peer.warnings, warning, miraDone)
-    expect(peer.sounds, 8959)
+    client.expectAudibleBanners(peer, warning, miraDone)
 end)
 
 test("turning sharing back on skips a Done that happened with banner sharing off", function()
@@ -3586,8 +3581,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:nextFrame()
             w:buffs()
             expect(w.chat, channel .. " " .. message, channel .. " " .. message)
-            expect(w.warnings, ownBanner, miraDone)
-            expect(w.sounds, 8959)
+            client.expectAudibleBanners(w, ownBanner, miraDone)
             local id = assert(attempts[1]:match("^" .. channel .. " D3:(%x+):0$"))
             if rejected == "D3" then
                 expect(attempts, channel .. " D3:" .. id .. ":0")
@@ -3743,14 +3737,13 @@ test("only incoming Holds use the sender interval through its expiry", function(
     w:advance(10)
     w:receive("F1:a2", "Lin")
     w:receive("D3:a3", "Lin")
-    expect(w.warnings, warning, linDone, warning, linDone, warning)
-    expect(w.sounds, 8959, 8959, 8959)
+    client.expectAudibleBanners(w, warning, linDone, warning, linDone, warning)
 end)
 
 test("incoming Done shows once and silently at 2 and 9.5 seconds after Hold", function()
     local warning = "Hold the pull, Lin is eating/drinking."
     for _, elapsed in ipairs({ 2, 9.5 }) do
-        local w = new(nil, function(world)
+        local w = new({ doneSound = false }, function(world)
             world.api.C_EventUtils.IsEventValid = function(event)
                 return event ~= "CHAT_MSG_PARTY" and event ~= "CHAT_MSG_RAID"
             end
@@ -3788,8 +3781,7 @@ test("an incoming Done inside the Hold interval displays once during combat", fu
     w:receive("F1:a2", "Lin")
     setCombat(w, false)
     w:receive("D3:a3", "Lin")
-    expect(w.warnings, warning, linDone, warning, linDone, warning)
-    expect(w.sounds, 8959, 8959, 8959)
+    client.expectAudibleBanners(w, warning, linDone, warning, linDone, warning)
 end)
 
 test("current and legacy Hold markers show the same plain banner", function()
@@ -3810,7 +3802,7 @@ test("Done, Interrupted and Out of mana banners follow the viewer's surname pref
         w:receive("F2:a1", "Paz Other")
         w:receive("I2:a2", "Paz Other")
         w:receive("M1:a3", "Paz Other")
-        expect(w.warnings, name .. " is done eating/drinking, ready.",
+        client.expectAudibleBanners(w, name .. " is done eating/drinking, ready.",
             name .. "'s break was interrupted, back in the fight.", name .. " is out of mana.")
     end
 end)
@@ -3843,7 +3835,7 @@ for _, row in ipairs(zoneCases) do
             w:advance(10)
             w:receive("F1:a1", "Lin")
             expect(messages, line:format(warning), line:format(linDone))
-            expect(w.sounds, 8959)
+            expect(w.sounds, 8959, 8959)
 
             w:advance(10)
             w:receive("D3:a2", "Lin")
@@ -3855,7 +3847,7 @@ for _, row in ipairs(zoneCases) do
             w:receive("F1:a3", "Lin")
             expect(messages, line:format(warning), line:format(linDone), line:format(warning))
             expect(unused)
-            expect(w.sounds, 8959, 8959)
+            expect(w.sounds, 8959, 8959, 8959)
         end
     end)
 end
@@ -3893,8 +3885,7 @@ test("recipient Done requires the displayed Hold's sender, route and ID", functi
     expect(w.warnings, warning)
     w.group = "PARTY"
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning, linDone)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, warning, linDone)
 end)
 
 test("a new Hold in combat replaces the previous Hold and only its Done displays", function()
@@ -3909,14 +3900,12 @@ test("a new Hold in combat replaces the previous Hold and only its Done displays
     w:receive("F1:a1", "Lin")
     expect(w.warnings, warning, warning, linDone)
     setCombat(w, false)
-    expect(w.warnings, warning, warning, linDone)
-    expect(w.sounds, 8959, 8959)
+    client.expectAudibleBanners(w, warning, warning, linDone)
     w:advance(10)
     w:receive("D3:b2", "Lin")
     w:advance(10)
     w:receive("F1:b2", "Lin")
-    expect(w.warnings, warning, warning, linDone, warning, linDone)
-    expect(w.sounds, 8959, 8959, 8959)
+    client.expectAudibleBanners(w, warning, warning, linDone, warning, linDone)
 end)
 
 test("recipient fallback arms Done only when it prints the Hold", function()
@@ -3932,7 +3921,7 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     w:advance(10)
     w:receive("F1:a1", "Lin")
     expect(w.printed, noticePrefix .. "Hold the pull, Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
-    expect(w.sounds, 8959)
+    expect(w.sounds, 8959, 8959)
 end)
 
 test("recipients see each sender's Done once during combat", function()
@@ -3952,9 +3941,9 @@ test("recipients see each sender's Done once during combat", function()
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
     w:receive("F1:b1", "Lin")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", linDone, "Hold the pull, Lin is eating/drinking.",
-        "Hold the pull, Paz Other is eating/drinking.", linDone, "Paz Other is done eating/drinking, ready.")
-    expect(w.sounds, 8959, 8959, 8959)
+    client.expectAudibleBanners(w, "Hold the pull, Lin is eating/drinking.", linDone,
+        "Hold the pull, Lin is eating/drinking.", "Hold the pull, Paz Other is eating/drinking.",
+        linDone, "Paz Other is done eating/drinking, ready.")
 end)
 
 local function prepareCombatDone(channel)
@@ -4003,8 +3992,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         peer:receive(finish, "Mira")
         expect(peer.warnings, warning, miraDone, warning)
         setCombat(peer, false)
-        expect(peer.warnings, warning, miraDone, warning)
-        expect(peer.sounds, 8959, 8959)
+        client.expectAudibleBanners(peer, warning, miraDone, warning)
     end)
 
     test("recipient combat " .. channel .. " shows Done once before combat ends", function()
@@ -4020,8 +4008,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         assert(#peer.markers == 1 and peer.markers[1]:match("^" .. channel .. " D3:%x+:0$"))
 
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, warning, miraDone, senderWarning)
-        expect(peer.sounds, 8959, 8959)
+        client.expectAudibleBanners(peer, warning, miraDone, senderWarning)
         expect(peer.printed)
     end)
 end
@@ -4172,7 +4159,7 @@ test("default alerts send Hold and both banners immediately and announce the fin
         w:buffs()
         w:advance(3)
         expect(w.chatSentAt, 0, at)
-        expect(w.warnings, ownBanner, finish == "combat" and miraInterrupted or miraDone)
+        client.expectAudibleBanners(w, ownBanner, finish == "combat" and miraInterrupted or miraDone)
     end
 end)
 
@@ -4655,13 +4642,13 @@ test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", functi
 end)
 
 test("combat banners use the chat triggers even with both chat lines off", function()
-    local w = new({ announceInterrupted = false, announceOutOfMana = false,
-        interruptedSound = true, manaSound = true, holdSound = false })
+    local w = new({ announceInterrupted = false, announceOutOfMana = false, holdSound = false })
     w:buffs(w:drink())
     w:nextFrame()
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
     setCombat(w, true)
     expect(w.warnings, ownBanner, miraInterrupted)
+    expect(w.sounds, 8959)
     assert(w.markers[2] == "PARTY I1:" .. id)
     w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
     expect(w.chat, "PARTY " .. hold)
@@ -4669,7 +4656,7 @@ test("combat banners use the chat triggers even with both chat lines off", funct
     expect(w.sounds, 8959, 8959)
     assert(#w.markers == 3 and w.markers[3]:match("^PARTY M1:%x+$"))
 
-    local peer = new({ groupHold = false })
+    local peer = new({ groupHold = false, interruptedSound = false, manaSound = false })
     setCombat(peer, true)
     for _, packet in ipairs(w.markers) do peer:receive(packet:match("^PARTY (.+)$"), "Lin") end
     expect(peer.warnings, "Lin's break was interrupted, back in the fight.", "Lin is out of mana.")

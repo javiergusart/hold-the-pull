@@ -350,6 +350,13 @@ local function expect(actual, ...)
     end
 end
 
+local function expectAudibleBanners(w, ...)
+    expect(w.warnings, ...)
+    local sounds = {}
+    for index in ipairs({ ... }) do sounds[index] = 8959 end
+    expect(w.sounds, unpack(sounds))
+end
+
 local function suite(selection)
     local registered, passed = 0, 0
     return function(name, run)
@@ -376,7 +383,7 @@ end
 
 return {
     new = current, fromSave = client, setSpellBook = setSpellBook,
-    assert = scenarioAssert, expect = expect, suite = suite,
+    assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     secret = secret, hold = hold, done = done,
 }

@@ -167,9 +167,8 @@ test("198d4bf namesake Hold intervals and Done belong to the full roster identit
                 expect(w.warnings, firstBanner, secondBanner)
                 w:receive("F1:b1", b)
                 w:receive("F1:a1", a)
-                expect(w.warnings, firstBanner, secondBanner,
+                client.expectAudibleBanners(w, firstBanner, secondBanner,
                     doneText(w.showSurname and b or first), doneText(w.showSurname and a or first))
-                expect(w.sounds, 8959, 8959)
             end
         end
     end
@@ -325,8 +324,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w:receive("D3:a3", "Lin")
         w:advance(10)
         w:receive("F1:a3", "Lin")
-        expect(w.warnings, hold, pazHold, pazDone, hold, done)
-        expect(w.sounds, 8959, 8959, 8959)
+        client.expectAudibleBanners(w, hold, pazHold, pazDone, hold, done)
     end)
 
     test(event .. " retires open and queued state when the current roster excludes the senders", function()
@@ -363,8 +361,7 @@ test("an instance leave and an incomplete home roster preserve a long open Hold"
     w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
     w:event("GROUP_ROSTER_UPDATE")
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, hold, done)
 end)
 
 test("a sender leaving the roster preserves another sender's Hold", function()
@@ -377,8 +374,7 @@ test("a sender leaving the roster preserves another sender's Hold", function()
     w:advance(10)
     w:receive("F1:a1", "Lin")
     w:receive("F1:a2", "Paz Other")
-    expect(w.warnings, hold, pazHold, pazDone)
-    expect(w.sounds, 8959, 8959)
+    client.expectAudibleBanners(w, hold, pazHold, pazDone)
 end)
 
 local function queueDone(w)
@@ -420,11 +416,8 @@ local function savedHold(channel, home, finished)
     if finished then
         peer.combat = true
         peer:receive("F1:" .. id, "Lin")
-        expect(peer.warnings, hold, done)
-    else
-        expect(peer.warnings, hold)
     end
-    expect(peer.sounds, 8959)
+    client.expectAudibleBanners(peer, hold, finished and done or nil)
     peer:event("PLAYER_LOGOUT")
     return copySave(peer.api.HoldThePullDB), "F1:" .. id, payload
 end
@@ -458,13 +451,12 @@ test("41ba0a2 open Hold survives reload before the original sender finishes", fu
     peer:receive(finish, "Lin")
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
-    expect(peer.warnings, done)
-    expect(peer.sounds)
+    client.expectAudibleBanners(peer, done)
 end)
 
 for _, finished in ipairs({ false, true }) do
     local arrival = finished and "before" or "after"
-    test("41ba0a2 silent Done in combat when F1 arrives " .. arrival .. " reload", function()
+    test("41ba0a2 Done sounds once in combat when F1 arrives " .. arrival .. " reload", function()
         local random = generator()
         local home = "Party-" .. random(10000)
         local db, finish, payload = savedHold("RAID", home, finished)
@@ -479,12 +471,10 @@ for _, finished in ipairs({ false, true }) do
         expect(peer.warnings, unpack(expected))
         peer.combat = false
         peer:event("PLAYER_REGEN_ENABLED")
-        expect(peer.warnings, unpack(expected))
-        expect(peer.sounds)
+        client.expectAudibleBanners(peer, unpack(expected))
         peer:receive(payload, "Lin")
         peer:receive(finish, "Lin")
-        expect(peer.warnings, unpack(expected))
-        expect(peer.sounds)
+        client.expectAudibleBanners(peer, unpack(expected))
     end)
 end
 
@@ -524,8 +514,7 @@ test("receiver reload waits for a readable roster and still matches a sender who
     expect(peer.warnings)
     peer.roster.party1, peer.roster.party2 = peer.roster.party2, { "Lin" }
     peer:receive(finish, "Lin")
-    expect(peer.warnings, done)
-    expect(peer.sounds)
+    client.expectAudibleBanners(peer, done)
 end)
 
 test("receiver reload retires a queued Done when the zone or settings block banners", function()
@@ -593,8 +582,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             peer:advance(finishedAt)
             peer:receive(finish, "Lin")
             peer:receive(payload, "Lin")
-            expect(peer.warnings, hold, done)
-            expect(peer.sounds, 8959)
+            client.expectAudibleBanners(peer, hold, done)
             peer:advance(logoutAt - finishedAt)
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w)
@@ -615,8 +603,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(peer.warnings)
             peer:receive(payload, "Lin")
             peer:receive(finish, "Lin")
-            expect(peer.warnings, hold, done)
-            expect(peer.sounds, 8959)
+            client.expectAudibleBanners(peer, hold, done)
         end)
     end
 end
@@ -642,8 +629,7 @@ test("receiver reload restores a late sender's finished Hold alongside another s
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
     peer:receive(finish, "Paz Other")
-    expect(peer.warnings, pazDone)
-    expect(peer.sounds)
+    client.expectAudibleBanners(peer, pazDone)
 end)
 
 test("ac3b93b learning the home keeps live replay and saves only named-group Holds", function()
@@ -685,7 +671,7 @@ test("receiver reload retains the sender's remaining capacity for distinct Holds
         payload = assert(sender.markers[index * 2 - 1]:match("^PARTY (D3:%x+:0)$"))
         finish = assert(sender.markers[index * 2]:match("^PARTY (F1:%x+)$"))
         if index == 16 then
-            assert(#peer.sounds == 15 and #peer.warnings == 30)
+            assert(#peer.sounds == 30 and #peer.warnings == 30)
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w)
                 w.serverNow, w.reloading = peer.serverNow + 2, true
@@ -695,13 +681,11 @@ test("receiver reload retains the sender's remaining capacity for distinct Holds
         peer:receive(payload, "Lin")
         peer:receive(finish, "Lin")
     end
-    expect(peer.warnings, hold, done)
-    expect(peer.sounds, 8959)
+    client.expectAudibleBanners(peer, hold, done)
     peer:advance(8)
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
-    expect(peer.warnings, hold, done, hold, done)
-    expect(peer.sounds, 8959, 8959)
+    client.expectAudibleBanners(peer, hold, done, hold, done)
 end)
 
 test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold repeats", function()
@@ -731,13 +715,7 @@ test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold 
         fresh:event("GROUP_JOINED", 1, "Party-A")
         fresh:receive(first, "Lin")
         fresh:receive(secondDone, "Lin")
-        if elapsed < 8 then
-            expect(fresh.warnings, done)
-            expect(fresh.sounds)
-        else
-            expect(fresh.warnings, hold)
-            expect(fresh.sounds, 8959)
-        end
+        client.expectAudibleBanners(fresh, elapsed < 8 and done or hold)
     end
 end)
 
@@ -753,8 +731,7 @@ test("receiver reload pairs a Finish with a Hold received in combat", function()
     peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
     peer:event("GROUP_JOINED", 1, "Party-A")
     peer:receive("F1:" .. id, "Lin")
-    expect(peer.warnings, done)
-    expect(peer.sounds)
+    client.expectAudibleBanners(peer, done)
 end)
 
 test("receiver reload after an interrupted login cannot recover an earlier session's Hold", function()
@@ -807,8 +784,7 @@ test("a new Hold follows the previous Done in combat without replay after combat
     expect(w.warnings, hold, done, hold)
     w.combat = false
     w:event("PLAYER_REGEN_ENABLED")
-    expect(w.warnings, hold, done, hold)
-    expect(w.sounds, 8959, 8959)
+    client.expectAudibleBanners(w, hold, done, hold)
 end)
 
 for _, queued in ipairs({ false, true }) do
@@ -830,8 +806,7 @@ for _, queued in ipairs({ false, true }) do
         w:receive("D3:a2", "Lin")
         w:advance(10)
         w:receive("F1:a2", "Lin")
-        expect(w.warnings, hold, hold, done)
-        expect(w.sounds, 8959, 8959)
+        client.expectAudibleBanners(w, hold, hold, done)
     end)
 end
 
@@ -870,8 +845,7 @@ for _, reading in ipairs({
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, done)
         w:receive("F1:a1", "Lin")
-        expect(w.warnings, hold, done)
-        expect(w.sounds, 8959)
+        client.expectAudibleBanners(w, hold, done)
     end)
 end
 
@@ -902,8 +876,7 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
         inHome, inInstance, homeRaid, w.combat = true, false, false, false
         w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
-        expect(w.warnings, pazHold, hold, done)
-        expect(w.sounds, 8959, 8959)
+        client.expectAudibleBanners(w, pazHold, hold, done)
     end
 end)
 
@@ -927,8 +900,7 @@ for _, transition in ipairs({ { "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD",
         w:advance(10)
         w:receive("F1:a2", "Lin")
         w:receive("F1:a2", "Lin")
-        expect(w.warnings, hold, hold, done)
-        expect(w.sounds, 8959, 8959)
+        client.expectAudibleBanners(w, hold, hold, done)
     end)
 
     test(transition[2] .. " preserves an open Hold when membership is unreadable", function()
@@ -942,8 +914,7 @@ for _, transition in ipairs({ { "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD",
         w.api.IsInGroup = inGroup
         w:advance(10)
         w:receive("F1:a1", "Lin")
-        expect(w.warnings, hold, done)
-        expect(w.sounds, 8959)
+        client.expectAudibleBanners(w, hold, done)
     end)
 end
 
@@ -970,8 +941,7 @@ test("an unreadable zone pauses a queued Done", function()
     expect(w.warnings, hold)
     w.zone = "none"
     w:event("GROUP_ROSTER_UPDATE")
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, hold, done)
 end)
 
 for _, scenario in ipairs({
@@ -1026,7 +996,7 @@ for _, scenario in ipairs({
             peer:receive(assert(sender.markers[2 * round - 1]:match("^PARTY (.+)$")), caster)
             peer:advance(10)
             peer:receive(assert(sender.markers[2 * round]:match("^PARTY (.+)$")), caster)
-            assert(#peer.sounds == sounds + 1)
+            assert(#peer.sounds == sounds + 2)
             assert(#peer.warnings == warnings + 2 and peer.warnings[warnings + 2] == doneText(caster))
         end
         for round, at in ipairs({ 0, 20, 40 }) do
@@ -1260,8 +1230,7 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             sender:event("GROUP_ROSTER_UPDATE")
             sender:event("ADDON_RESTRICTION_STATE_CHANGED")
             sender:advance(6)
-            expect(peer.warnings, hold, pazHold, linInterrupted)
-            expect(peer.sounds, 8959, 8959)
+            client.expectAudibleBanners(peer, hold, pazHold, linInterrupted)
             expect(peer.printed)
             expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
             if chatEnabled then
@@ -1339,8 +1308,7 @@ test("interruption hides just the matching player's native Hold", function()
     w:receive("I1:a1", "Lin")
     w:receive("F1:a1", "Lin")
     assert(lin.hidden and not paz.hidden and not other.hidden)
-    expect(w.warnings, hold, pazHold, linInterrupted)
-    expect(w.sounds, 8959, 8959)
+    client.expectAudibleBanners(w, hold, pazHold, linInterrupted)
 end)
 
 test("Done hides the matching Hold in combat and a later interruption leaves Done visible", function()
@@ -1355,8 +1323,7 @@ test("Done hides the matching Hold in combat and a later interruption leaves Don
     w:receive("I1:a1", "Lin")
     assert(not other.hidden and not frame.slots[3].hidden)
     client.setCombat(w, false)
-    expect(w.warnings, hold, done)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, hold, done)
 end)
 
 test("interruption leaves a newer native warning in a reused Hold slot", function()
@@ -1368,8 +1335,7 @@ test("interruption leaves a newer native warning in a reused Hold slot", functio
     w:receive("I1:a1", "Lin")
     w:receive("F1:a1", "Lin")
     assert(not slot.hidden)
-    expect(w.warnings, hold, linInterrupted)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
 test("interruption ignores native slots when AddMessage does not identify exactly one warning", function()
@@ -1384,8 +1350,7 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     w:receive("I1:a1", "Lin")
     w:receive("F1:a1", "Lin")
     assert(not frame.slots[1].hidden and not frame.slots[2].hidden)
-    expect(w.warnings, hold, linInterrupted)
-    expect(w.sounds, 8959)
+    client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
 report("Roster security scenarios", 108)

@@ -142,8 +142,7 @@ return function(test, property, client, immediate, namedHome)
             expect(peer.chat)
         end
         expect(peer.finishes, id)
-        expect(peer.warnings, banner, id and doneBanner or nil)
-        expect(peer.sounds, 8959)
+        client.expectAudibleBanners(peer, banner, id and doneBanner or nil)
     end
 
     for _, channel in ipairs({ "PARTY", "RAID" }) do
@@ -328,8 +327,7 @@ return function(test, property, client, immediate, namedHome)
                 w:advance(0.625)
                 w:buffs()
                 assert(w.markers[3] == channel .. " F1:" .. idB)
-                expect(b.warnings, banner, doneBanner)
-                expect(b.sounds, 8959)
+                client.expectAudibleBanners(b, banner, doneBanner)
                 w:advance(1.125)
                 w.locked, w.peer = client.secret, a
                 w:event("GROUP_LEFT", 1, "B")

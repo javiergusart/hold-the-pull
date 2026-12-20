@@ -361,20 +361,19 @@ local function receiver(elapsed, first, second)
     w:receive(finish, "Mira")
     local banner = "Hold the pull, Mira is eating/drinking."
     local doneBanner = "Mira is done eating/drinking, ready."
-    local expected, sounds = { banner, doneBanner }, 1
-    client.expect(w.warnings, unpack(expected))
-    client.expect(w.sounds, 8959)
+    local expected = { banner, doneBanner }
+    client.expectAudibleBanners(w, unpack(expected))
     w:advance(elapsed)
     local eligible, armed = elapsed >= 10, false
     for _, action in ipairs({ first, second }) do
         w:receive(action == "D3" and packet or finish, "Mira")
         if action == "D3" and eligible then
-            expected[#expected + 1], sounds = banner, sounds + 1
+            expected[#expected + 1] = banner
             eligible, armed = false, true
         elseif action == "F1" and armed then
             expected[#expected + 1], armed = doneBanner, false
         end
-        assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == sounds,
+        assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == #expected,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
     end
 end
@@ -390,4 +389,4 @@ for _, elapsed in ipairs({ 9.99, 10, 10.01 }) do
 end
 assert(replays == 12, "B7 replay coverage changed")
 print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone stays silent")
-print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 2 sounds")
+print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 4 sounds")

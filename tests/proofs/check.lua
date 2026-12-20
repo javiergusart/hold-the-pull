@@ -53,7 +53,7 @@ local booleanDefaults = {
     ownHold = true, ownDone = true, ownInterrupted = true, ownMana = true,
     shareHold = true, shareDone = true, shareInterrupted = true, shareMana = true,
     groupHold = true, groupDone = true, groupInterrupted = true, groupMana = true,
-    holdSound = true, doneSound = false, interruptedSound = false, manaSound = false,
+    holdSound = true, doneSound = true, interruptedSound = true, manaSound = true,
     dungeons = true, raids = true, openWorld = true,
     bannerDungeons = true, bannerRaids = true, bannerOpenWorld = true,
     tankHealerMarks = false, keepMarkIcons = false,
@@ -352,7 +352,8 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 end
                 w:receive("F1:" .. id, sender, channel)
             end
-            check(#w.sounds == holds and #w.warnings == holds + finishes, table.concat(trace, ", "))
+            local expected = holds + finishes
+            check(#w.sounds == expected and #w.warnings == expected, table.concat(trace, ", "))
             local done = 0
             for _, line in ipairs(w.warnings) do if line == linDone then done = done + 1 end end
             check(done == finishes)
@@ -372,10 +373,10 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
         w.api.HoldThePullDB.bannerOpenWorld = enabledOnRecovery
         w:event("PLAYER_REGEN_ENABLED")
         local expected = enabledOnRecovery and 2 or 1
-        check(#w.warnings == expected and #w.sounds == 1
+        check(#w.warnings == expected and #w.sounds == expected
             and (not enabledOnRecovery or w.warnings[2] == linDone), "recovery after one F1")
         w:receive("F1:a", "Lin")
-        check(#w.warnings == expected and #w.sounds == 1, "duplicate F1 stays silent")
+        check(#w.warnings == expected and #w.sounds == expected, "duplicate F1 stays silent")
     end)
 end)
 

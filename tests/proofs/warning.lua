@@ -461,13 +461,13 @@ local function banners()
             peer:receive(finish, "Mira")
             peer:receive(finish, "Mira")
             local expected = mode ~= "disabled" and 2 or 1
-            check("W08", mode .. " finish before combat ends", #peer.warnings == expected and #peer.sounds == 1)
+            check("W08", mode .. " finish before combat ends", #peer.warnings == expected and #peer.sounds == expected)
             peer.combat = false
             peer:event("PLAYER_REGEN_ENABLED")
             peer:event("PLAYER_REGEN_ENABLED")
             peer:set("groupDone", true)
             peer:receive(finish, "Mira")
-            check("W08", mode .. " final silent Done", #peer.warnings == expected and #peer.sounds == 1
+            check("W08", mode .. " duplicate Done stays silent", #peer.warnings == expected and #peer.sounds == expected
                 and (expected == 1 or (peer.warnings[2] == doneBanner and durations[2] == 5)))
             cases = cases + 1
         end
