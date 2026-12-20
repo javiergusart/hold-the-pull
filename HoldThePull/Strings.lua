@@ -29,6 +29,7 @@ local enUS = {
     previewTooltip = "See a sample banner just for you, even solo or with banners off."
         .. " It uses the sound setting for the Hold the pull banner. In combat, try again after the fight.",
     worksIn = "Works In",
+    general = "General",
     extras = "Extras",
     viewChangelog = "View Changelog",
     bannerSounds = "Sound",

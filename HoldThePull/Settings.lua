@@ -420,11 +420,43 @@ local function actionButton(name, click, tooltip, label)
     return initializer
 end
 
+-- Only the active layout shows the tab strip. The list can reuse its row for other controls.
+local function addTabs(pages, layout, category, name)
+    pages[#pages + 1] = { category = category, name = name }
+    local initializer = Settings.CreateElementInitializer("BackdropTemplate", {})
+    function initializer.GetExtent() return 37 end
+    function initializer.InitFrame(_, row)
+        for index, page in ipairs(pages) do
+            local tab = page.tab
+            if not tab then
+                tab = CreateFrame("Button", nil, row, "MinimalTabTemplate")
+                tab.Text:SetText(page.name)
+                tab:SetWidth(145)
+                tab:SetScript("OnClick", function() Settings.OpenToCategory(page.category:GetID()) end)
+                page.tab = tab
+            end
+            tab:SetParent(row)
+            tab:SetPoint("LEFT", 5 + (index - 1) * 150, 0)
+            tab:SetSelected(page.category == category)
+            tab:SetEnabled(page.category ~= category)
+            tab:Show()
+        end
+    end
+    function initializer.Resetter()
+        for _, page in ipairs(pages) do
+            page.tab:Hide()
+            page.tab:ClearAllPoints()
+        end
+    end
+    layout:AddMirroredInitializer(initializer)
+end
+
 local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
-    local rows, extras, extraLayout = {}
+    local rows, pages, extras, extraLayout = {}, {}
+    addTabs(pages, main, parent, L.general)
     for _, section in ipairs(L.sections) do
         local category, layout = parent, main
         if section.extra and extras then
@@ -432,7 +464,7 @@ local function register()
         elseif not section.heading then
             local name = section.extra and L.extras or section.name
             category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
-            main:AddInitializer(actionButton(name, function() Settings.OpenToCategory(category:GetID()) end))
+            addTabs(pages, layout, category, name)
             if section.extra then extras, extraLayout = category, layout end
         end
         if section.extra then layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name)) end

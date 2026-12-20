@@ -82,7 +82,6 @@ test("native settings are in their approved sections with their labels and defau
         "HoldThePull",
         { "showWhatsNew", "Show What's New", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
-        { "Breaks", "Breaks" }, { "Banners", "Banners" }, { "Extras", "Extras" },
         { resetLabel, resetLabel },
         "Breaks",
         { "breaksEnabled", "Enable Breaks", true },
@@ -208,16 +207,36 @@ test("native settings are in their approved sections with their labels and defau
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
 end)
 
-test("main page buttons open each page and Extras defaults reset both sections only", function()
+test("each Settings page starts with native tabs that select and open the matching categories", function()
+    local w = new()
+    local pages, tabs = w.option.pages, settings.trackTabs(w.api)
+    local labels = { "General", "Breaks", "Banners", "Extras" }
+    local rows, opened = { {}, {} }, {}
+    assert(#pages == #labels and pages[1].name == "HoldThePull")
+    for index, page in ipairs(pages) do
+        if index > 1 then assert(page.name == labels[index]) end
+        local initializer, row = page.layout[1], rows[index % 2 + 1]
+        initializer:InitFrame(row)
+        expect(w.openedCategories, unpack(opened))
+        assert(#tabs == #labels)
+        for target, tab in ipairs(tabs) do
+            assert(tab.shown and tab.parent == row and tab.Text.text == labels[target])
+            assert(tab.selected == (target == index))
+            assert(tab.side == "LEFT" and tab.y == 0 and tab.width > 0)
+            if target > 1 then assert(tab.x >= tabs[target - 1].x + tabs[target - 1].width) end
+            tab:Click()
+            if target ~= index then opened[#opened + 1] = pages[target]:GetID() end
+            expect(w.openedCategories, unpack(opened))
+        end
+        initializer:Resetter(row)
+        for _, tab in ipairs(tabs) do assert(not tab.shown) end
+    end
+end)
+
+test("Extras defaults reset both sections only", function()
     local w = new({ thankBuffers = true, thankRaids = false, tankHealerMarks = true, markDungeons = false,
         tankMarker = 8, healerMarker = 1, keepMarkIcons = true, breaksEnabled = false, holdSound = false })
     local pages, options = w.option.pages, w.option.settings
-    assert(#pages == 4)
-    for index, name in ipairs({ "Breaks", "Banners", "Extras" }) do
-        assert(pages[index + 1].name == name)
-        settings.findRow(pages[1], name).buttonClick()
-    end
-    expect(w.openedCategories, pages[2]:GetID(), pages[3]:GetID(), pages[4]:GetID())
     local extras, groups = pages[4], {}
     for _, row in ipairs(extras.rows) do
         if row.initializer then
@@ -4619,4 +4638,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 276)
+report("Settings and messaging scenarios", 277)

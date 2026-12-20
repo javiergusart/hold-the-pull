@@ -154,9 +154,6 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | HoldThePull | **View Changelog** | Button | Open the current update notes. |
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | HoldThePull | **Show in Addon Compartment** | On | List HoldThePull in the numbered menu beside the minimap. If you turn this off, reload your interface to hide it. |
-| HoldThePull | **Breaks** | Button | Open break and mana chat settings. |
-| HoldThePull | **Banners** | Button | Open banner and sound settings. |
-| HoldThePull | **Extras** | Button | Open Thank Buffers and Tank & Healer Markers. |
 | HoldThePull | **Reset HoldThePull to Default Settings** | Button | Outside combat, restore all defaults, including chat lines and your spell choice. This resumes the addon and keeps your minimap button in place. |
 | Breaks | **Enable Breaks** | On | Everyone in your party or raid can read the messages you choose here. Mana chat starts off. Banners work separately. Both stay quiet when you're solo. Messages go out right away in ordinary fights. During a dungeon or raid boss fight, Forever can block them. While alerts are on, you get one private chat notice if neither the chat line nor the shared banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if you mute or turn off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice for a waiting mana alert. |
 | Breaks / Works In | **Dungeons** | On | Use your selected chat messages in dungeons. |

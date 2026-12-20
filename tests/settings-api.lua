@@ -78,6 +78,10 @@ local function install(env, world)
         pages[#pages + 1] = page
         rows[#rows + 1] = { kind = "header", name = name }
         function layout:EnumerateInitializers() return ipairs(self) end
+        function layout:AddMirroredInitializer(row)
+            -- Mirrored rows appear in the layout without adding another searchable option.
+            self[#self + 1] = row
+        end
         function layout:AddInitializer(row)
             self[#self + 1] = row
             if not row.populate then
@@ -174,6 +178,28 @@ local function install(env, world)
     env.CreateSettingsButtonInitializer = function(name, buttonText, buttonClick, tooltip)
         return makeInitializer({ name = name, buttonText = buttonText, buttonClick = buttonClick, tooltip = tooltip })
     end
+end
+
+local function trackTabs(env)
+    local tabs = {}
+    function env.CreateFrame(kind, _, parent, template)
+        assert(kind == "Button" and template == "MinimalTabTemplate")
+        local tab = { Text = {}, parent = parent, shown = true, enabled = true, selected = false }
+        function tab.Text:SetText(text) self.text = text end
+        function tab:SetParent(row) self.parent = row end
+        function tab:SetWidth(width) self.width = width end
+        function tab:SetPoint(side, x, y) self.side, self.x, self.y = side, x, y end
+        function tab:ClearAllPoints() self.side, self.x, self.y = nil, nil, nil end
+        function tab:SetSelected(selected) self.selected = selected end
+        tab.SetEnabled = setEnabled
+        function tab:SetScript(name, handler) self[name] = handler end
+        function tab:Click() if self.enabled then self:OnClick() end end
+        function tab:Show() self.shown = true end
+        function tab:Hide() self.shown = false end
+        tabs[#tabs + 1] = tab
+        return tab
+    end
+    return tabs
 end
 
 local function rowName(row)
@@ -314,5 +340,5 @@ local function testMessageRows(test, client)
     end)
 end
 
-return { install = install, createMessageRow = createMessageRow, rowName = rowName, findRow = findRow,
-    testMessageRows = testMessageRows }
+return { install = install, trackTabs = trackTabs, createMessageRow = createMessageRow, rowName = rowName,
+    findRow = findRow, testMessageRows = testMessageRows }
