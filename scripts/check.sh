@@ -106,6 +106,7 @@ case "$#:${1-}" in
         wait "$proof_pid"
         wait "$lint_pid"
         trap - EXIT
+        lua5.1 scripts/benchmark-events.lua 2
         ;;
     1:--proofs)
         require_command lua5.1
