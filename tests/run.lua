@@ -4417,6 +4417,24 @@ test("party marks are ready for the first dungeon fight with open world markers 
     assert(members[2].button:Click("LeftButton"))
 end)
 
+test("party marks appear on member frames created after setup", function()
+    for _, combat in ipairs({ false, true }) do
+        local w = new()
+        installPartyFrames(w)
+        local party = w.api.CompactPartyFrame
+        local members = party.memberUnitFrames
+        party.memberUnitFrames = {}
+        w:set("tankHealerMarks", true)
+        if combat then setCombat(w, true) end
+        party.memberUnitFrames = members
+        party:RefreshMembers()
+        assert(w:marker(2) == 6 and w:marker(3) == 4)
+        if combat then setCombat(w, false) end
+        assert(members[2].button:Click("LeftButton") and not w:marker(2))
+        assert(members[3].button:Click("RightButton") and w.menu["Hide this icon"])
+    end
+end)
+
 test("party marks show a healer who joins during combat", function()
     local w = markedParty()
     local slot = w.api.CompactPartyFrame.memberUnitFrames[4]
@@ -4713,4 +4731,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 280)
+report("Settings and messaging scenarios", 281)
