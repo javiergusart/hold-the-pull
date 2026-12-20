@@ -209,28 +209,38 @@ end)
 
 test("each Settings page starts with native tabs that select and open the matching categories", function()
     local w = new()
-    local pages, tabs = w.option.pages, settings.trackTabs(w.api)
     local labels = { "General", "Breaks", "Banners", "Extras" }
+    local widths = { General = 44.25, Breaks = 39, Banners = 53, Extras = 36 }
+    local pages, panels = w.option.pages, settings.trackTabs(w.api, widths)
     local rows, opened = { {}, {} }, {}
     assert(#pages == #labels and pages[1].name == "HoldThePull")
     for index, page in ipairs(pages) do
         if index > 1 then assert(page.name == labels[index]) end
-        local initializer, row = page.layout[1], rows[index % 2 + 1]
-        initializer:InitFrame(row)
-        expect(w.openedCategories, unpack(opened))
-        assert(#tabs == #labels)
-        for target, tab in ipairs(tabs) do
-            assert(tab.shown and tab.parent == row and tab.Text.text == labels[target])
-            assert(tab.selected == (target == index))
-            assert(tab.side == "LEFT" and tab.y == 0 and tab.width > 0)
-            if target > 1 then assert(tab.x >= tabs[target - 1].x + tabs[target - 1].width) end
-            tab:Click()
-            if target ~= index then opened[#opened + 1] = pages[target]:GetID() end
+        local initializer = page.layout[1]
+        assert(initializer.template == "BackdropTemplate" and initializer:GetExtent() == 40)
+        assert(not initializer:GetName() and not next(initializer.tags))
+        for pass, row in ipairs(rows) do
+            initializer:InitFrame(row)
             expect(w.openedCategories, unpack(opened))
+            local panel, x = panels[index], 5
+            assert(#panels == index and #panel.tabs == #labels)
+            assert(panel.shown and panel.parent == row and panel.points == row)
+            for target, tab in ipairs(panel.tabs) do
+                assert(tab.Text.text == labels[target] and tab.width == widths[labels[target]] + 40)
+                assert(tab.side == "LEFT" and tab.y == 0 and tab.x == x)
+                x = x + tab.width + 5
+                assert(tab.selected == (target == index))
+                if pass == 2 then
+                    tab:Click()
+                    if target ~= index then opened[#opened + 1] = pages[target]:GetID() end
+                    expect(w.openedCategories, unpack(opened))
+                end
+            end
+            initializer:Resetter(row)
+            assert(not panel.shown and not panel.points)
         end
-        initializer:Resetter(row)
-        for _, tab in ipairs(tabs) do assert(not tab.shown) end
     end
+    assert(#opened == 12)
 end)
 
 test("Extras defaults reset both sections only", function()

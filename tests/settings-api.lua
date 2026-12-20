@@ -82,12 +82,9 @@ local function install(env, world)
         pages[#pages + 1] = page
         rows[#rows + 1] = { kind = "header", name = name }
         function layout:EnumerateInitializers() return ipairs(self) end
-        function layout:AddMirroredInitializer(row)
-            -- Mirrored rows appear in the layout without adding another searchable option.
-            self[#self + 1] = row
-        end
         function layout:AddInitializer(row)
             self[#self + 1] = row
+            if not row:GetName() then return end
             if not row.populate then
                 rows[#rows + 1] = row
                 return
@@ -184,26 +181,33 @@ local function install(env, world)
     end
 end
 
-local function trackTabs(env)
-    local tabs = {}
-    function env.CreateFrame(kind, _, parent, template)
+local function trackTabs(env, widths)
+    local panels = {}
+    function env.CreateFrame(kind, name, parent, template)
+        assert(name == nil)
+        if kind == "Frame" then
+            local panel = { parent = parent, tabs = {}, shown = true }
+            function panel:SetParent(row) self.parent = row end
+            function panel:SetAllPoints(row) self.points = row end
+            function panel:ClearAllPoints() self.points = nil end
+            function panel:Show() self.shown = true end
+            function panel:Hide() self.shown = false end
+            panels[#panels + 1] = panel
+            return panel
+        end
         assert(kind == "Button" and template == "MinimalTabTemplate")
-        local tab = { Text = {}, parent = parent, shown = true, enabled = true, selected = false }
+        local tab = { Text = {} }
         function tab.Text:SetText(text) self.text = text end
-        function tab:SetParent(row) self.parent = row end
+        function tab.Text:GetStringWidth() return widths[self.text] end
         function tab:SetWidth(width) self.width = width end
         function tab:SetPoint(side, x, y) self.side, self.x, self.y = side, x, y end
-        function tab:ClearAllPoints() self.side, self.x, self.y = nil, nil, nil end
         function tab:SetSelected(selected) self.selected = selected end
-        tab.SetEnabled = setEnabled
-        function tab:SetScript(name, handler) self[name] = handler end
-        function tab:Click() if self.enabled then self:OnClick() end end
-        function tab:Show() self.shown = true end
-        function tab:Hide() self.shown = false end
-        tabs[#tabs + 1] = tab
+        function tab:SetScript(script, handler) self[script] = handler end
+        function tab:Click() self:OnClick() end
+        parent.tabs[#parent.tabs + 1] = tab
         return tab
     end
-    return tabs
+    return panels
 end
 
 local function rowName(row)

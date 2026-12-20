@@ -466,35 +466,39 @@ local function actionButton(name, click, tooltip, label)
     return initializer
 end
 
--- Only the active layout shows the tab strip. The list can reuse its row for other controls.
+-- Each layout keeps its own tabs when the list reuses the outer row.
 local function addTabs(pages, layout, category, name)
     pages[#pages + 1] = { category = category, name = name }
     local initializer = Settings.CreateElementInitializer("BackdropTemplate", {})
-    function initializer.GetExtent() return 37 end
+    local tabs, panel = {}
+    function initializer.GetExtent() return 40 end
     function initializer.InitFrame(_, row)
-        for index, page in ipairs(pages) do
-            local tab = page.tab
-            if not tab then
-                tab = CreateFrame("Button", nil, row, "MinimalTabTemplate")
+        if not panel then
+            panel = CreateFrame("Frame", nil, row)
+            local x = 5
+            for index, page in ipairs(pages) do
+                local tab = CreateFrame("Button", nil, panel, "MinimalTabTemplate")
                 tab.Text:SetText(page.name)
-                tab:SetWidth(145)
-                tab:SetScript("OnClick", function() Settings.OpenToCategory(page.category:GetID()) end)
-                page.tab = tab
+                local width = tab.Text:GetStringWidth() + 40
+                tab:SetWidth(width)
+                tab:SetPoint("LEFT", x, 0)
+                x = x + width + 5
+                tab:SetScript("OnClick", function()
+                    if page.category ~= category then Settings.OpenToCategory(page.category:GetID()) end
+                end)
+                tabs[index] = tab
             end
-            tab:SetParent(row)
-            tab:SetPoint("LEFT", 5 + (index - 1) * 150, 0)
-            tab:SetSelected(page.category == category)
-            tab:SetEnabled(page.category ~= category)
-            tab:Show()
         end
+        panel:SetParent(row)
+        panel:SetAllPoints(row)
+        for index, tab in ipairs(tabs) do tab:SetSelected(pages[index].category == category) end
+        panel:Show()
     end
     function initializer.Resetter()
-        for _, page in ipairs(pages) do
-            page.tab:Hide()
-            page.tab:ClearAllPoints()
-        end
+        panel:Hide()
+        panel:ClearAllPoints()
     end
-    layout:AddMirroredInitializer(initializer)
+    layout:AddInitializer(initializer)
 end
 
 local function register()
@@ -532,7 +536,9 @@ local function register()
             layout:AddInitializer(rows.restoreMarks)
         end
     end
-    for _, initializer in extraLayout:EnumerateInitializers() do initializer:AddSearchTags(L.extras) end
+    for index, initializer in extraLayout:EnumerateInitializers() do
+        if index > 1 then initializer:AddSearchTags(L.extras) end
+    end
     main:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
     linkControls(rows)
     Settings.RegisterAddOnCategory(parent)
