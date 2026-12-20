@@ -4435,6 +4435,27 @@ test("party marks appear on member frames created after setup", function()
     end
 end)
 
+test("party marks skip a missing or secret anchor and keep updating other frames", function()
+    local w = markedParty()
+    local party = w.api.CompactPartyFrame
+    local tank = party.memberUnitFrames[2]
+    local role = tank.roleIcon
+    for _, missingAnchor in ipairs({
+        { GetPoint = function() end, GetHeight = role.GetHeight },
+        { GetPoint = function() return "TOPLEFT", tank, "TOPLEFT", secret, -2 end, GetHeight = role.GetHeight },
+        { GetPoint = role.GetPoint, GetHeight = function() return secret end },
+    }) do
+        tank.roleIcon = missingAnchor
+        w.roles.party2 = "TANK"
+        party:RefreshMembers()
+        assert(not w:marker(2) and not tank.button:Click("LeftButton"))
+        assert(w:marker(3) == 6)
+        tank.roleIcon, w.roles.party2 = role, "HEALER"
+        party:RefreshMembers()
+        assert(w:marker(2) == 6 and tank.button.shown and w:marker(3) == 4)
+    end
+end)
+
 test("party marks show a healer who joins during combat", function()
     local w = markedParty()
     local slot = w.api.CompactPartyFrame.memberUnitFrames[4]
@@ -4731,4 +4752,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 281)
+report("Settings and messaging scenarios", 282)
