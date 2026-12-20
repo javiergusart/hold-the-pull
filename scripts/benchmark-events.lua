@@ -144,7 +144,7 @@ bench("aura-biscuit", function()
 end)
 
 local function packets(accepted)
-    local w = client.new({ holdSound = false })
+    local w = client.new({ holdSound = false, doneSound = false })
     local prefix = accepted and "HoldPull" or "Other"
     local startMessage = w.addon.strings.warningMessage("Lin", "Hold")
     local finishMessage = w.addon.strings.warningMessage("Lin", "Done")
@@ -166,7 +166,7 @@ bench("packet-foreign-prefix", function() return packets(false) end)
 
 local function groupClient(raid)
     local slots = raid and 40 or 5
-    local w = client.new(nil, function(world)
+    local w = client.new({ doneSound = false }, function(world)
         world.group = raid and "RAID" or "PARTY"
         world.api.GetNumGroupMembers = function() return slots end
         for i = 2, slots do world.roster[raid and "raid" .. i or "party" .. (i - 1)] = { "Member" .. i } end
