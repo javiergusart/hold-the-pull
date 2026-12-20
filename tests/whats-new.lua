@@ -842,7 +842,7 @@ local function assertNotesLayout(scroll)
     end
     client.expect(headings,
         "A fresh start for everyone", "Where to find your settings", "Breaks and group chat",
-        "Editing your messages", "Banners and sounds", "Out of mana", "Ordinary fights and boss fights",
+        "Editing your messages", "Banners and sounds", "Out of Mana", "Ordinary fights and boss fights",
         "Tank & Healer Markers", "Thank Buffers", "Shortcuts and reset", "Feedback and bug reports")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()

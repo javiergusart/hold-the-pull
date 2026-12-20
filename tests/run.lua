@@ -101,18 +101,18 @@ test("native settings are in their approved sections with their labels and defau
         "Works In",
         { "bannerDungeons", "Dungeons", true }, { "bannerRaids", "Raids", true },
         { "bannerOpenWorld", "Open World", true },
-        "Show to me",
-        { "ownHold", "Hold the pull", true }, { "ownDone", "Done", true },
-        { "ownInterrupted", "Interrupted", true }, { "ownMana", "Out of mana", true },
-        "Send to group",
-        { "shareHold", "Hold the pull", true }, { "shareDone", "Done", true },
-        { "shareInterrupted", "Interrupted", true }, { "shareMana", "Out of mana", true },
-        "Show from group",
-        { "groupHold", "Hold the pull", true }, { "groupDone", "Done", true },
-        { "groupInterrupted", "Interrupted", true }, { "groupMana", "Out of mana", true },
+        "Show to Me",
+        { "ownHold", "Hold the Pull", true }, { "ownDone", "Done", true },
+        { "ownInterrupted", "Interrupted", true }, { "ownMana", "Out of Mana", true },
+        "Send to Group",
+        { "shareHold", "Hold the Pull", true }, { "shareDone", "Done", true },
+        { "shareInterrupted", "Interrupted", true }, { "shareMana", "Out of Mana", true },
+        "Show from Group",
+        { "groupHold", "Hold the Pull", true }, { "groupDone", "Done", true },
+        { "groupInterrupted", "Interrupted", true }, { "groupMana", "Out of Mana", true },
         "Sound",
-        { "holdSound", "Hold the pull", true }, { "doneSound", "Done", true },
-        { "interruptedSound", "Interrupted", true }, { "manaSound", "Out of mana", true },
+        { "holdSound", "Hold the Pull", true }, { "doneSound", "Done", true },
+        { "interruptedSound", "Interrupted", true }, { "manaSound", "Out of Mana", true },
         { "Preview Banner", "Preview Banner" },
         "Extras",
         "Thank Buffers",
@@ -1293,7 +1293,7 @@ test("local slash commands, minimap button, and one compartment entry", function
             .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
             .. " Announced breaks can still finish.|r"
             .. "\n|cffFF9C85  Settings and toggle wait until combat ends.|r"
-            .. "\n|cffFF9C85- /htp marks hides or restores all party icons outside combat where markers are on.|r"
+            .. "\n|cffFF9C85- /htp marks hides or restores all party markers outside combat where markers are on.|r"
             .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
             .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
         noticePrefix .. "Back on.|r")
@@ -1676,7 +1676,7 @@ test("out of mana stays silent when only a lower rank of the selected spell is l
         { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
     }, "Mage")
     local choice = settings.findRow(w.option, "Mana Check Spell").choices()[2]
-    assert(choice.id == "205" and choice.label == "Previous spell unavailable")
+    assert(choice.id == "205" and choice.label == "Previous Spell Unavailable")
     assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
 end)
@@ -1696,10 +1696,10 @@ test("out of mana retries empty login costs after two seconds without a spell ch
         { spellID = 2050, name = "Lesser Heal" },
     })
     local choices = settings.findRow(w.option, "Mana Check Spell").choices
-    assert(choices()[2].label == "Previous spell unavailable")
+    assert(choices()[2].label == "Previous Spell Unavailable")
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
     w:advance(1.5)
-    assert(choices()[2].label == "Previous spell unavailable")
+    assert(choices()[2].label == "Previous Spell Unavailable")
     expect(w.chat)
     w:advance(0.5)
     assert(choices()[2].id == "Lesser Heal")
@@ -1716,7 +1716,7 @@ test("out of mana defers a spellbook change until combat ends", function()
         { spellID = 139, name = "Renew", cost = 30 },
     })
     w:event("SPELLS_CHANGED")
-    assert(choices()[2].label == "Previous spell unavailable")
+    assert(choices()[2].label == "Previous Spell Unavailable")
     expect(w.chat)
     setCombat(w, false)
     assert(choices()[3].id == "Renew")
@@ -3812,7 +3812,7 @@ test("current and legacy Hold markers show the same plain banner", function()
     end
 end)
 
-test("Done, Interrupted and Out of mana banners follow the viewer's surname preference", function()
+test("Done, Interrupted and Out of Mana banners follow the viewer's surname preference", function()
     for _, showSurname in ipairs({ false, true }) do
         local w = new()
         w.regionalNames, w.showSurname = true, showSurname
@@ -4401,7 +4401,7 @@ test("a clicked party marker stays hidden through role and roster updates until 
     assert(w:marker(2) == 6 and icons.party1.shown)
 end)
 
-test("a replacement healer gets an icon while the clicked player stays hidden in combat", function()
+test("a replacement healer gets a marker while the clicked player stays hidden in combat", function()
     local w, icons = markedParty()
     local guids = { party1 = "Player-1-00000002", party2 = "Player-1-00000003" }
     w.api.UnitGUID = function(unit) return guids[unit] or unit end
@@ -4684,7 +4684,7 @@ test("party markers and click targets fit short frames with 200% buff icons", fu
     check(secret, 22)
 end)
 
-test("raid icons pass left clicks through and offer the hide menu only outside combat", function()
+test("raid markers pass left clicks through and offer the hide menu only outside combat", function()
     local w = new({ tankHealerMarks = true })
     local member = raidFrame(w, { raid2 = "TANK" })
     local button = assert(member.button)
@@ -4705,7 +4705,7 @@ test("raid icons pass left clicks through and offer the hide menu only outside c
     assert(not w:marker(member) and not button:Click("RightButton"))
 end)
 
-test("raid hides follow the player and Settings brings all icons back while /htp marks stays party only", function()
+test("raid hides follow the player and Settings brings all markers back while /htp marks stays party only", function()
     local w = new({ tankHealerMarks = true })
     local first, second = compactRaidMember("raid2"), compactRaidMember("raid3")
     raidFrame(w, { raid2 = "TANK", raid3 = "HEALER" }, { first, second })

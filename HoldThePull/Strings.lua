@@ -16,11 +16,11 @@ local enUS = {
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
         .. " Announced breaks can still finish.\n  Settings and toggle wait until combat ends."
-        .. "\n- /htp marks hides or restores all party icons outside combat where markers are on."
+        .. "\n- /htp marks hides or restores all party markers outside combat where markers are on."
         .. "\n- /htp whatsnew opens What's New, even during a fight."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
     anySpell = "Any Spell",
-    unavailableSpell = "Previous spell unavailable",
+    unavailableSpell = "Previous Spell Unavailable",
     highestRank = "Highest Rank",
     spellWithRank = "%s (%s)",
     resetMessage = "Reset",
@@ -28,7 +28,7 @@ local enUS = {
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
     previewTooltip = "Try a demo banner just for you, even when you're solo. It works with banners off"
-        .. " or with no locations checked under Works In. It uses your Hold the pull sound setting."
+        .. " or with no locations checked under Works In. It uses your Hold the Pull sound setting."
         .. " If you're in combat, try again after the fight.",
     worksIn = "Works In",
     general = "General",
@@ -51,7 +51,7 @@ local enUS = {
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Between fights, bring back hidden party and raid icons wherever markers are on.",
+    restoreMarksTooltip = "Between fights, bring back hidden party and raid markers wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
         .. "\nIn combat, both actions wait until the fight ends.",
@@ -115,7 +115,7 @@ enUS.sections = {
                 .. " Pick a spell to alert only when any spell fails for lack of mana and you also lack mana"
                 .. " for the spell you picked (you don't have to press that spell). Highest Rank follows new ranks."
                 .. " Your characters share this choice. If you use mana, you can change it when a mana alert"
-                .. " is on in at least one location for chat, Show to me or Send to group."
+                .. " is on in at least one location for chat, Show to Me or Send to Group."
                 .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
     },
     { name = "Banners", preview = true,
@@ -125,43 +125,43 @@ enUS.sections = {
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
-        own = { "Show to me",
+        own = { "Show to Me",
             "In a group, see your own banners right away, even if sharing is off or a boss fight blocks it." },
-        { "ownHold", true, "Hold the pull",
+        { "ownHold", true, "Hold the Pull",
             "See a banner when you start eating or drinking. It clears when your break ends, combat starts,"
                 .. " you leave the group or you die. Pausing clears it if HoldThePull hasn't told your group yet." },
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
-        { "ownMana", true, "Out of mana",
+        { "ownMana", true, "Out of Mana",
             "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
-        share = { "Send to group",
+        share = { "Send to Group",
             "Share banners with group members who use HoldThePull, even with chat off."
                 .. " In ordinary fights, chat and shared banners go out right away."
                 .. " During a dungeon or raid boss fight, Forever can block both. " .. blockedNotice },
-        { "shareHold", true, "Hold the pull",
+        { "shareHold", true, "Hold the Pull",
             "Share a banner when you start eating or drinking."
                 .. " If sharing is blocked, HoldThePull tries again only while you're still on break." },
         { "shareDone", true, "Done",
             "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
         { "shareInterrupted", true, "Interrupted",
             "Share a banner when combat interrupts your break. Skip it if sharing is blocked." },
-        { "shareMana", true, "Out of mana",
+        { "shareMana", true, "Out of Mana",
             "Share a banner when a spell fails for lack of mana."
                 .. " After a block, share it only if you still lack mana for your chosen spell."
                 .. " With Any Spell, you must still be under about 30% mana. This works even with chat off." },
-        group = { "Show from group",
+        group = { "Show from Group",
             "See the banners your group shares with HoldThePull, even if you don't share yours." },
-        { "groupHold", true, "Hold the pull",
+        { "groupHold", true, "Hold the Pull",
             "See when a group member starts eating or drinking."
                 .. " Their banner clears when HoldThePull receives Done or Interrupted." },
         { "groupDone", true, "Done", "See when a group member finishes a break or moves away." },
         { "groupInterrupted", true, "Interrupted", "See when combat interrupts a group member's break." },
-        { "groupMana", true, "Out of mana", "See when a group member lacks the mana to cast a spell." },
-        { "holdSound", true, "Hold the pull",
-            "Play a sound for every Hold the pull banner you see, including the preview." },
+        { "groupMana", true, "Out of Mana", "See when a group member lacks the mana to cast a spell." },
+        { "holdSound", true, "Hold the Pull",
+            "Play a sound for every Hold the Pull banner you see, including the preview." },
         { "doneSound", true, "Done", "Play a sound whenever you see a Done banner." },
         { "interruptedSound", true, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
-        { "manaSound", true, "Out of mana", "Play a sound whenever you see an Out of mana banner." },
+        { "manaSound", true, "Out of Mana", "Play a sound whenever you see an Out of Mana banner." },
     },
     { name = "Thank Buffers", extra = true,
         { "thankBuffers", false, "Enable Thank Buffers",
@@ -176,9 +176,9 @@ enUS.sections = {
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("Use raid frames in parties and raids to see %s for tanks and %s for healers."
-                .. " Between fights, right-click an icon to hide it or hide all icons."
+                .. " Between fights, right-click a marker to hide it or hide all markers."
                 .. " In a party, you can also left-click to request a mark. If allowed, it replaces the old one."
-                .. " In combat, you can see the icons but can't click them.")
+                .. " In combat, you can see the markers but can't click them.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
@@ -187,7 +187,7 @@ enUS.sections = {
         { "tankMarker", 6, "Tank Marker", "Choose the icon for players assigned to tank." },
         { "healerMarker", 4, "Healer Marker", "Choose the icon for players assigned to heal." },
         { "keepMarkIcons", false, "Always Show Markers on Frames",
-            "Keep party icons visible after a left-click. In combat, you can see the icons but can't click them." },
+            "Keep party markers visible after a left-click. In combat, you can see the markers but can't click them." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
