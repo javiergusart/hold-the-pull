@@ -435,11 +435,10 @@ local function actionButton(name, click, tooltip, label)
         local width = label and 65 or (name == L.resetSettings and 250 or 125)
         row.Button:SetWidth(math.max(width, row.Button:GetFontString():GetUnboundedStringWidth() + 24))
         if label then
-            row.Button:ClearAllPoints()
-            row.Button:SetPoint("RIGHT", row, "RIGHT", -20, 0)
-            row.Text:SetWordWrap(true)
+            row.Text:ClearAllPoints()
             row.Text:SetPoint("LEFT", 20, 0)
-            row.Text:SetPoint("RIGHT", row.Button, "LEFT", -60, 0)
+            row.Button:ClearAllPoints()
+            row.Button:SetPoint("LEFT", row.Text, "RIGHT", 18, 0)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
                 row:DisplayEnabled(registered.tankHealerMarks:GetValue())
@@ -458,7 +457,7 @@ local function actionButton(name, click, tooltip, label)
     end
     function initializer.Resetter(_, row)
         if row.HoldThePullRule then row.HoldThePullRule:Hide() end
-        row.Text:SetWordWrap(false)
+        if label then row.Text:ClearAllPoints() end
         row.Tooltip:SetPoint("BOTTOMRIGHT", row, "BOTTOM", -80, 0)
         row.Button:ClearAllPoints()
         row.Button:SetWidth(200)

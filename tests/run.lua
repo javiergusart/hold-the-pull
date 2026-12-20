@@ -266,6 +266,30 @@ test("Extras defaults reset both sections only", function()
     assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
 end)
 
+test("Extras places Show beside the marker label and clears the layout on reuse", function()
+    local restore = settings.findRow(new().option, restoreLabel)
+    local function noop() end
+    local function setPoint(self, point, ...) self[point] = { ... } end
+    local function clear(self) self.LEFT, self.RIGHT = nil, nil end
+    local text = { SetPoint = setPoint, ClearAllPoints = clear, RIGHT = true }
+    local button = { SetPoint = setPoint, ClearAllPoints = clear }
+    function text:SetWordWrap(wrap) self.wrap = wrap end
+    function button:GetFontString() return self end
+    function button.GetUnboundedStringWidth() return 36 end
+    function button:SetWidth(width) self.width = width end
+    local row = {
+        Init = noop, Release = noop, Text = text, Button = button, Tooltip = { SetPoint = setPoint },
+        DisplayEnabled = noop, cbrHandles = { SetOnValueChangedCallback = noop },
+    }
+    restore:InitFrame(row)
+    local target, side, gap = unpack(button.LEFT or {})
+    assert(target == text and side == "RIGHT" and gap >= 16 and gap <= 20 and not button.RIGHT
+        and text.LEFT and not text.RIGHT and not text.wrap, "Show must sit beside the full marker label")
+    restore:Resetter(row)
+    assert(not text.LEFT and not button.LEFT and button.width == 200
+        and row.Tooltip.BOTTOMRIGHT[1] == row and row.Tooltip.BOTTOMRIGHT[2] == "BOTTOM")
+end)
+
 test("each line and its Reset button follow Breaks and the matching announcement", function()
     local w = new()
     local function check(row, enabled)
@@ -4888,4 +4912,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 288)
+report("Settings and messaging scenarios", 289)
