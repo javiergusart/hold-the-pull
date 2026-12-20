@@ -111,7 +111,7 @@ local changes = {
         "Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.",
         "While alerts are on, you get one private chat notice if Forever blocks an alert and neither"
             .. " the chat line nor the shared banner goes out. The notice can appear even during the block."
-            .. " You won't get a notice if you mute or turn off the alert or reset your settings. Changing"
+            .. " You won't get a notice if you turn off the alert or reset your settings. Changing"
             .. " your Mana Check Spell also cancels the notice for a waiting mana alert.",
         "Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example,"
             .. " 'HoldThePull: Your Out of mana warning was blocked and didn't go out.'" },

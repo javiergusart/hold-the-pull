@@ -70,7 +70,7 @@ local enUS = {
 }
 
 local blockedNotice = "While alerts are on, you get one private chat notice if neither the chat line nor the shared"
-    .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if you mute or turn"
+    .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if you turn"
     .. " off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice"
     .. " for a waiting mana alert."
 
