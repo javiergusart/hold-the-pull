@@ -193,14 +193,14 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | Thank Buffers / Works In | **Dungeons** | On | Thank players who buff you in dungeons. |
 | Thank Buffers / Works In | **Raids** | On | Thank players who buff you in raid instances. |
 | Thank Buffers / Works In | **Open World** | On | Thank players who buff you outside instances. |
-| Tank & Healer Markers | **Enable Tank & Healer Markers** | Off | If you use raid frames for your party, the icons show Square for tanks and Triangle for healers. Between fights, left-click an icon to request a mark or right-click to hide icons. If allowed, the new mark replaces the old one. In a raid group, icons only show roles. |
+| Tank & Healer Markers | **Enable Tank & Healer Markers** | Off | Use raid frames in parties and raids to see Square for tanks and Triangle for healers. Between fights, right-click an icon to hide it or hide all icons. In a party, you can also left-click to request a mark. If allowed, it replaces the old one. In combat, you can see the icons but can't click them. |
 | Tank & Healer Markers / Works In | **Dungeons** | On | Show tank and healer markers in dungeons. |
 | Tank & Healer Markers / Works In | **Raids** | On | Show tank and healer markers in raid instances. |
 | Tank & Healer Markers / Works In | **Open World** | On | Show tank and healer markers outside instances. |
 | Tank & Healer Markers | **Tank Marker** | Square | Choose the icon for players assigned to tank. |
 | Tank & Healer Markers | **Healer Marker** | Triangle | Choose the icon for players assigned to heal. |
 | Tank & Healer Markers | **Always Show Markers on Frames** | Off | Keep party icons visible after a left-click. In combat, you can see the icons but can't click them. |
-| Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Outside combat, bring back hidden party icons wherever markers are on. |
+| Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Between fights, bring back hidden party and raid icons wherever markers are on. |
 
 </details>
 
