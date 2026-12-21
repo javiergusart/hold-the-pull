@@ -53,9 +53,18 @@ local function refreshProfileList()
     notify("profileID")
 end
 
+local lastCanWatch
 local function refreshSpells()
     refreshing = true
-    for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana", "watchedSpell" }) do notify(key) end
+    -- Notifying an unchanged checkbox plays its click sound.
+    local canWatch = addon.power.canWatch()
+    if canWatch ~= lastCanWatch then
+        lastCanWatch = canWatch
+        notify("announceOutOfMana")
+        notify("ownMana")
+        notify("shareMana")
+    end
+    notify("watchedSpell")
     refreshing = nil
 end
 

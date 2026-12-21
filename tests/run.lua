@@ -391,6 +391,12 @@ test("Mana Check Spell adds an exact rank when the spell text arrives", function
     local w = new(nil, function(world)
         client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 } })
     end)
+    local function checkboxUpdates()
+        local s = w.option.settings
+        return s.announceOutOfMana.notifications + s.ownMana.notifications + s.shareMana.notifications
+    end
+    local before = checkboxUpdates()
+    w:event("SPELLS_CHANGED")
     local choices = settings.findRow(w.option, "Mana Check Spell").choices
     local entries = choices()
     assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
@@ -398,6 +404,7 @@ test("Mana Check Spell adds an exact rank when the spell text arrives", function
     local notifications = w.option.settings.watchedSpell.notifications
     w:event("SPELL_TEXT_UPDATE", 2050)
     assert(w.option.settings.watchedSpell.notifications > notifications)
+    assert(checkboxUpdates() == before, "Unexpected mana checkbox updates: " .. (checkboxUpdates() - before))
     entries = choices()
     assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
