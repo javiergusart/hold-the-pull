@@ -37,12 +37,19 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
 end)
 
 test("the README lists the registered controls in order with their displayed defaults", function()
-    local option = new().option
+    local w = new()
+    local option, panels = w.option, settings.trackTabs(w.api)
     local expected, section = {}
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
             if not row.group then section = label end
+        elseif row.template == "BackdropTemplate" then
+            row:InitFrame({})
+            for _, button in ipairs(panels[1].buttons) do
+                expected[#expected + 1] = section .. " | " .. button .. " | Button"
+            end
+            row:Resetter()
         else
             local setting = row.setting or (row.data and row.data.setting)
             local default = setting and setting:GetValue()

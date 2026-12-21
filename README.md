@@ -178,7 +178,9 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
 | HoldThePull | **Profile** | Default | Choose a profile for this character. Changes apply to every character using that profile. |
-| HoldThePull | **New** | Button | Copy the active profile and switch to the copy. The same row has **Rename** and **Delete** for profiles you create. |
+| HoldThePull | **New** | Button | Copy the active profile and switch to the copy. |
+| HoldThePull | **Rename** | Button | Change a profile's name for everyone using it. You can't rename Default. |
+| HoldThePull | **Delete** | Button | Confirm to delete a profile and return its characters to Default. You can't delete Default. |
 | HoldThePull | **Show What's New** | On | Show update notes between fights in the open world when Settings and the game menu are closed. Turning this off skips the current update's notes. Type /htp whatsnew to read them anytime. |
 | HoldThePull | **View Changelog** | Button | Open the current update notes. |
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |

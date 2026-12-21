@@ -244,7 +244,7 @@ local function trackTabs(env)
     function env.CreateFrame(kind, name, parent, template)
         assert(name == nil)
         if kind == "Frame" then
-            local panel = { parent = parent, tabs = {}, shown = true }
+            local panel = { parent = parent, tabs = {}, buttons = {}, shown = true }
             function panel:SetParent(row) self.parent = row end
             function panel:SetAllPoints(row) self.points = row end
             function panel:ClearAllPoints() self.points = nil end
@@ -260,7 +260,10 @@ local function trackTabs(env)
         end
         if template == "UIPanelButtonTemplate" then
             local button = { SetPoint = noop, SetSize = noop, SetEnabled = setEnabled }
-            function button.SetText(_, label) parent[label] = button end
+            function button.SetText(_, label)
+                parent[label] = button
+                parent.buttons[#parent.buttons + 1] = label
+            end
             function button:GetFontString() return self end
             function button.GetUnboundedStringWidth() return 40 end
             function button:SetScript(script, handler) self[script] = handler end
