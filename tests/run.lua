@@ -5,7 +5,7 @@ local assert = client.assert
 local new, expect, hold, done, secret = client.new, client.expect, client.hold, client.done, client.secret
 local holdPrefix = "Hold the pull, "
 local outOfMana = "Out of mana, need a drink."
-local resetLabel = "Reset HoldThePull to Default Settings"
+local resetLabel = "Reset Active Profile"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
 local pausedNotice = noticePrefix
@@ -31,6 +31,8 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     end
     expect(iconTextures, "Interface\\AddOns\\HoldThePull\\Media\\icon")
     assert(body:match("\n## SavedVariables: HoldThePullDB\n") and not body:match("|c%x%x%x%x%x%x%x%x"))
+    assert(body:match("\n## SavedVariablesPerCharacter: HoldThePullCharDB\n"))
+    assert(body:match("\nProfiles%.lua\nSettings%.lua\n"))
     assert(not body:lower():find("addoncompartmentfunc", 1, true))
 end)
 
@@ -43,7 +45,7 @@ test("the README lists the registered controls in order with their displayed def
             if not row.group then section = label end
         else
             local setting = row.setting or (row.data and row.data.setting)
-            local default = setting and setting.default
+            local default = setting and setting:GetValue()
             local shown
             if not setting then
                 shown = "Button"
@@ -84,6 +86,7 @@ test("native settings are in their approved sections with their labels and defau
     local w = new()
     local approved = {
         "HoldThePull",
+        { "profileID", "Profile", 1 }, { "New" },
         { "showWhatsNew", "Show What's New", true },
         { "minimap", "Show Minimap Button", true }, { "showCompartment", "Show in Addon Compartment", true },
         { resetLabel, resetLabel },
@@ -140,36 +143,43 @@ test("native settings are in their approved sections with their labels and defau
         local row = option.rows[index]
         if type(expected) == "string" then
             assert(row.kind == "header" and row.name == expected, expected)
+        elseif expected[1] == "New" then
+            assert(row.data.name == "New")
         elseif row.buttonText and not row.setting then
             assert(row.name == expected[1] and row.buttonText == expected[2])
         else
             local key, label, default = unpack(expected)
             local setting = option.settings[key]
             assert(setting and setting == (row.setting or row.data.setting), key)
-            assert(setting.label == label and setting.default == default and setting:GetValue() == default, key)
+            assert(setting.label == label and setting:GetValue() == default, key)
             controls[key] = row
         end
     end
     for key, setting in pairs(option.settings) do
-        local control = controls[key] or settings.findRow(option, setting.label)
-        local tooltip = control.tooltip or control.data.tooltip
-        if type(tooltip) == "function" then tooltip = tooltip() end
-        assert(type(tooltip) == "string" and tooltip:find("%S"), key)
-        if key == "watchedSpell" then
-            local entries = control.choices()
-            assert(control.kind == "dropdown" and #entries == 1)
-            assert(entries[1].id == "" and entries[1].label == "Any Spell")
-        elseif key == "tankMarker" or key == "healerMarker" then
-            local entries = control.choices()
-            assert(control.kind == "dropdown" and #entries == 8, key)
-            for id, entry in ipairs(entries) do
-                local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
-                assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
+        assert(setting.default == nil, key)
+        if key ~= "enabled" then
+            local control = controls[key] or settings.findRow(option, setting.label)
+            local tooltip = control.tooltip or control.data.tooltip
+            if type(tooltip) == "function" then tooltip = tooltip() end
+            assert(type(tooltip) == "string" and tooltip:find("%S"), key)
+            if key == "watchedSpell" then
+                local entries = control.choices()
+                assert(control.kind == "dropdown" and #entries == 1)
+                assert(entries[1].id == "" and entries[1].label == "Any Spell")
+            elseif key == "tankMarker" or key == "healerMarker" then
+                local entries = control.choices()
+                assert(control.kind == "dropdown" and #entries == 8, key)
+                for id, entry in ipairs(entries) do
+                    local icon = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. id .. ":16|t "
+                    assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
+                end
+            elseif key == "profileID" then
+                assert(control.reinitializeOnValueChanged and control.choices()[1].label == "Default")
+            elseif type(setting:GetValue()) == "string" then
+                assert(control.template == "SettingsListElementTemplate")
+            else
+                assert(control.kind == "checkbox")
             end
-        elseif type(setting.default) == "string" then
-            assert(control.template == "SettingsListElementTemplate")
-        else
-            assert(control.kind == "checkbox")
         end
     end
     assert(controls.showWhatsNew.tooltip:find("skips the current update", 1, true))
@@ -260,12 +270,11 @@ test("Extras defaults reset both sections only", function()
         end
     end
     expect(groups, "Thank Buffers - Works In", "Tank & Healer Markers - Works In")
-    for _, setting in pairs(options) do
-        if setting.category == extras then setting:SetValueToDefault() end
-    end
+    w:defaults(extras)
+    local fresh = new().option.settings
     for _, key in ipairs({ "thankBuffers", "thankDungeons", "thankRaids", "thankOpenWorld", "tankHealerMarks",
         "markDungeons", "markRaids", "markOpenWorld", "tankMarker", "healerMarker", "keepMarkIcons" }) do
-        assert(options[key].category == extras and options[key]:GetValue() == options[key].default, key)
+        assert(options[key].category == extras and options[key]:GetValue() == fresh[key]:GetValue(), key)
     end
     assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
 end)
@@ -324,8 +333,8 @@ test("out of mana starts on with Any Spell for mana classes and stays unavailabl
         local w = new(nil, function(world)
             world.api.UnitClass = function() return class, class:upper() end
         end)
-        local db, options = w.api.HoldThePullDB, w.option.settings
-        assert(db.announceOutOfMana == true and db.watchedSpell == "", class)
+        local db, options = w.addon.profile, w.option.settings
+        assert(db.announceOutOfMana == true and w.addon.character.watchedSpell == "", class)
         assert(options.announceOutOfMana:GetValue() == available and options.watchedSpell:GetValue() == "", class)
         local spell = settings.findRow(w.option, "Mana Check Spell")
         local line = settings.findRow(w.option, "Out of Mana Chat Line")
@@ -341,9 +350,7 @@ test("out of mana starts on with Any Spell for mana classes and stays unavailabl
         local checkbox = {}
         function checkbox:SetValue(value) self.checked = value end
         options.announceOutOfMana.controls[checkbox] = true
-        for _, setting in pairs(options) do
-            if setting.category == w.option.pages[2] then setting:SetValueToDefault() end
-        end
+        w:defaults(w.option.pages[2])
         assert(checkbox.checked == available, class)
         assert(db.announceOutOfMana == true, class)
     end
@@ -742,7 +749,7 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     assert(tooltip:sub(-#fullLine) == fullLine and #fullLine == 255)
     row.Editor:TypeText("|cffffffffWait for mana.|r")
     row.Editor:ClearFocus()
-    assert(w.api.HoldThePullDB.message == holdPrefix .. "Wait for mana.", "blur did not save the cleaned draft")
+    assert(w.addon.profile.message == holdPrefix .. "Wait for mana.", "blur did not save the cleaned draft")
     assert(row.Editor:GetText() == "Wait for mana.")
     w:buffs(w:drink())
     w:nextFrame()
@@ -756,68 +763,235 @@ test("editor applies a custom Hold, saves an open draft on logout, and Reset res
     w:set("meals", false)
     w:event("PLAYER_LOGOUT")
 
-    w = new(w.api.HoldThePullDB, function(clientWorld) clientWorld.reloading = true end)
+    w = new(w.api.HoldThePullDB, function(world) world.reloading = true end, nil, w.api.HoldThePullCharDB)
     row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     assert(row.Editor:GetText() == "Wait for the healer.")
     assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal" and not w.option.settings.meals:GetValue())
-    w.option.settings.meals:SetValueToDefault()
+    w:set("meals", true)
     assert(w.option.settings.meals:GetValue())
     row.Reset:Click()
-    assert(w.api.HoldThePullDB.message == hold, "Reset click did not save the default message")
+    assert(w.addon.profile.message == hold, "Reset click did not save the default message")
     assert(row.Editor:GetText() == "eating/drinking.")
-    w.option.settings.watchedSpell:SetValueToDefault()
-    assert(w.option.settings.watchedSpell:GetValue() == "")
+    w:defaults(w.option.pages[2])
+    assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
 end)
 
 local function reload(w)
     w:event("PLAYER_LOGOUT")
     return client.fromSave(client.copySave(w.api.HoldThePullDB), function(world)
         world.reloading = true
-    end)
+    end, nil, client.copySave(w.api.HoldThePullCharDB))
 end
 
-test("the first 1.3.0 load restores fresh settings once and keeps caster cooldowns", function()
+test("unversioned and older accounts start clean, including character and runtime data", function()
     local fresh = client.fromSave()
-    local retired = {
-        partyChat = false, raidChat = false, manaDungeons = false, manaRaids = false, manaOpenWorld = false,
-        showOwnBanner = false, sendBanner = false, showBanners = false, mutedHoldSource = "group",
-        sound = false, ownBannerSound = false, otherBannerSound = false, heal = 2061, needMana = true,
-        drinks = false, foods = false, manaPercent = 0, upgradedChatDefaults = true, showMarksInRaids = false,
-        raidWarning = true, chatTime = true, bannerCountdown = true, onlyGrouped = true, fortitude = true,
-    }
-    local saved = client.copySave(retired)
-    for key, setting in pairs(fresh.option.settings) do
-        if type(setting.default) == "boolean" then saved[key] = not setting.default end
-    end
-    saved.lastSeenVersion = "1.3.0"
-    saved.enabled, saved.minimap = false, { hide = true, minimapPos = 90 }
-    saved.tankMarker, saved.healerMarker, saved.watchedSpell = 8, 1, "Flash Heal"
-    saved.message, saved.doneMessage = "Hold the pull. Wait.", "Ready!"
-    saved.interruptedMessage, saved.outOfManaMessage = "Fight!", "Mana!"
-    saved.thankBufferServerCooldowns = { ["lin vale"] = 999900 }
-
-    local w = client.fromSave(saved)
-    local db = w.api.HoldThePullDB
-    for key, setting in pairs(fresh.option.settings) do
-        assert(w.option.settings[key]:GetValue() == setting:GetValue(), key)
-    end
-    assert(db.enabled and db.minimap.minimapPos == fresh.api.HoldThePullDB.minimap.minimapPos)
-    assert(db.thankBufferServerCooldowns["lin vale"] == 999900)
-
-    for _, world in ipairs({ fresh, w }) do
-        for key in pairs(retired) do assert(world.api.HoldThePullDB[key] == nil, key) end
-        world:set("holdSound", false)
-        world:set("doneMessage", "Ready again.")
-        world.api.SlashCmdList.HTP("toggle")
-        local loaded = reload(world)
-        loaded:event("PLAYER_LOGOUT")
-        local login = client.fromSave(client.copySave(loaded.api.HoldThePullDB))
-        for _, nextSession in ipairs({ loaded, login }) do
-            assert(not nextSession.api.HoldThePullDB.enabled and not nextSession.option.settings.holdSound:GetValue())
-            assert(nextSession.option.settings.doneMessage:GetValue() == "Ready again.")
-            for key in pairs(retired) do assert(nextSession.api.HoldThePullDB[key] == nil, key) end
+    for _, version in ipairs({ false, 122, 129, 131 }) do
+        local saved = {
+            settingsVersion = version or nil, enabled = false, watchedSpell = "Flash Heal",
+            message = "Wait.", doneMessage = "Ready!", interruptedMessage = "Fight!", outOfManaMessage = "Mana!",
+            minimap = { hide = true, minimapPos = 90 }, showCompartment = false, showWhatsNew = false,
+            seenVersions = { ["1.2.2"] = true }, lastSeenVersion = "1.2.2", whatsNewWindow = { width = 600 },
+            profiles = { [4] = { name = "Old" } }, profilesVersion = 1, nextProfileID = 5,
+            resumeBreak = { route = "PARTY", finished = false }, midDrinkChannels = { PARTY = true },
+            thankBufferServerCooldowns = { ["lin vale"] = 999900 }, manaSent = true, partyChat = false,
+        }
+        local w = client.fromSave(saved, function(world) world.reloading = true end, nil,
+            { profileID = 4, enabled = false, watchedSpell = "Renew" })
+        local db = w.api.HoldThePullDB
+        for key, setting in pairs(fresh.option.settings) do
+            assert(w.option.settings[key]:GetValue() == setting:GetValue(), key)
         end
+        assert(db.settingsVersion == 130 and db.profilesVersion == 1 and db.nextProfileID == 2)
+        assert(db.profiles[1].name == "Default" and not db.profiles[4] and not next(db.seenVersions))
+        assert(not db.lastSeenVersion and not db.whatsNewWindow and not db.minimap.minimapPos)
+        assert(not db.partyChat and not db.thankBufferServerCooldowns and not db.manaSent)
+        expect(w.chat)
+        expect(w.markers)
     end
+end)
+
+test("flat 130 saves move all 43 values once and keep account history", function()
+    local saved = { settingsVersion = 130, watchedSpell = "Renew", enabled = false,
+        showWhatsNew = false, showCompartment = false, minimap = { hide = true, minimapPos = 90 },
+        seenVersions = { ["1.3.0"] = true }, lastSeenVersion = "1.3.0", whatsNewWindow = { width = 600 } }
+    local expected, count = {}, 0
+    for key, value in pairs(new().addon.profile) do
+        if type(value) == "boolean" then value = not value
+        elseif type(value) == "number" then value = 7
+        else value = key == "message" and "Hold the pull, custom." or "Custom " .. key end
+        saved[key], expected[key], count = value, value, count + 1
+    end
+    assert(count == 43)
+    local w = client.fromSave(saved)
+    for _, world in ipairs({ w, reload(w) }) do
+        local db, char = world.api.HoldThePullDB, world.api.HoldThePullCharDB
+        assert(char.profileID == 1 and char.enabled and char.watchedSpell == "")
+        assert(db.enabled == nil and db.watchedSpell == nil and db.profiles[1].values == world.addon.profile)
+        assert(not db.showWhatsNew and not db.showCompartment and db.minimap.hide and db.minimap.minimapPos == 90)
+        assert(db.seenVersions["1.3.0"] and db.lastSeenVersion == "1.3.0" and db.whatsNewWindow.width == 600)
+        for key, value in pairs(expected) do assert(db[key] == nil and world.addon.profile[key] == value, key) end
+    end
+end)
+
+test("characters share profiles by ID and keep their own spell and Pause after rename and deletion", function()
+    local mage = new({ watchedSpell = "Frostbolt", enabled = false, showWhatsNew = false })
+    mage:set("holdSound", false)
+    local account, character = mage.api.HoldThePullDB, mage.api.HoldThePullCharDB
+    local alt = client.fromSave(account)
+    assert(not alt.addon.profile.holdSound and not alt.option.settings.showWhatsNew:GetValue())
+    assert(alt.addon.character.enabled and alt.addon.character.watchedSpell == "")
+    assert(alt.addon.profiles.create(1, "Raid"))
+    assert(alt.addon.character.profileID == 2 and not alt.addon.profile.holdSound)
+    alt:set("holdSound", true)
+    mage:set("profileID", 2)
+    assert(mage.option.settings.holdSound:GetValue() and not account.profiles[1].values.holdSound)
+    assert(alt.addon.profiles.rename(2, "Quiet"))
+    mage = client.fromSave(account, nil, nil, character)
+    assert(mage.addon.profile == account.profiles[2].values and account.profiles[2].name == "Quiet")
+    assert(alt.addon.profiles.delete(2) and alt.addon.profiles.create(1, "Quiet"))
+    assert(alt.addon.character.profileID == 3 and account.nextProfileID == 4)
+    mage = client.fromSave(account, nil, nil, character)
+    assert(character.profileID == 1 and not character.enabled and character.watchedSpell == "Frostbolt")
+    assert(not mage.addon.profile.holdSound)
+    expect(mage.printed)
+end)
+
+test("profile controls validate names, refresh sorted choices and release pooled rows", function()
+    local w = new()
+    local panels = settings.trackTabs(w.api)
+    local row = settings.findRow(w.option, "New")
+    row:InitFrame({})
+    local panel = panels[1]
+    assert(not panel.Rename.enabled and not panel.Delete.enabled and panel.hint.text:find("Default"))
+    panel.New:OnClick()
+    local box = w.dialog:GetEditBox()
+    assert(box.focused and w.dialog.prompt:find("Default"))
+    for _, name in ipairs({ "", "   ", " dEfAuLt ", "a|b", "a\tb", "x\n", "a\0", "\192\128", ("é"):rep(25) }) do
+        box:SetText(name)
+        box:Enter()
+        assert(not w.dialog:GetButton1():IsEnabled() and w.dialog.shown and w.addon.character.profileID == 1)
+    end
+    box:SetText(("é"):rep(24))
+    box:Enter()
+    assert(not w.dialog.shown and panel.Rename.enabled and panel.Delete.enabled)
+    panel.Rename:OnClick()
+    box = w.dialog:GetEditBox()
+    assert(box.selected and box:GetText() == ("é"):rep(24))
+    box:SetText("  quiet   Raid  ")
+    box:Enter()
+    panel.New:OnClick()
+    box = w.dialog:GetEditBox()
+    box:SetText("QUIET Raid")
+    assert(not w.dialog:GetButton1():IsEnabled() and w.api.GameTooltip:IsOwned(box))
+    box:Escape()
+    assert(not w.dialog.shown and not w.api.GameTooltip:IsOwned(box))
+    local p = w.addon.profiles
+    assert(p.rename(2, "Quiet Raid") and p.create(2, "alpha"))
+    assert(not p.rename(3, "quiet raid") and not p.rename(3, "DEFAULT"))
+    local choices = settings.findRow(w.option, "Profile").choices()
+    expect({ choices[1].label, choices[2].label, choices[3].label }, "Default", "alpha", "Quiet Raid")
+    panel.Delete:OnClick()
+    assert(w.dialog.shown and w.api.HoldThePullDB.profiles[3])
+    w.dialog:GetButton1():Click()
+    assert(not w.api.HoldThePullDB.profiles[3] and not panel.Delete.enabled)
+    assert(not p.delete(1) and not p.rename(1, "Other"))
+    row:Resetter()
+    assert(not panel.shown and not panel.points and not next(w.option.settings.profileID.callbacks))
+    row:InitFrame({})
+    assert(#panels == 1 and panel.shown)
+    row:Resetter()
+end)
+
+test("profile actions reject combat and stale confirmations without queuing a switch", function()
+    local w = new({ ready = false })
+    local p, selector = w.addon.profiles, w.option.settings.profileID
+    assert(p.create(1, "Raid"))
+    local panels = settings.trackTabs(w.api)
+    settings.findRow(w.option, "New"):InitFrame({})
+    panels[1].Delete:OnClick()
+    local stale = w.dialog
+    local before = selector.notifications
+    setCombat(w, true)
+    w:set("profileID", 1)
+    assert(selector.notifications > before + 1 and selector:GetValue() == 2)
+    assert(not p.create(2, "Other") and not p.rename(2, "Renamed") and not p.delete(2))
+    stale:GetButton1():Click()
+    w:defaults()
+    w:defaults(w.option.pages[2])
+    setCombat(w, false)
+    assert(selector:GetValue() == 2 and not w.addon.profile.ready and w.api.HoldThePullDB.nextProfileID == 3)
+    w:set("profileID", 1)
+    stale:GetButton1():Click()
+    assert(w.api.HoldThePullDB.profiles[2].name == "Raid" and selector:GetValue() == 1)
+end)
+
+test("switch saves drafts before cloning and discards deleted edits", function()
+    local w = new()
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
+    local editor, p = row.Editor, w.addon.profiles
+    editor:SetFocus()
+    editor:TypeText("|cffffffffReady!|r")
+    assert(p.create(1, "Raid") and not editor.focused and editor:GetText() == "Ready!")
+    editor:SetFocus()
+    editor:TypeText("Go!")
+    assert(p.rename(2, "Fast") and editor.focused and editor:GetText() == "Go!")
+    w:defaults(w.option.pages[3])
+    w:defaults(w.option.pages[4])
+    assert(editor.focused and editor:GetText() == "Go!")
+    w:set("profileID", 1)
+    assert(editor:GetText() == "Ready!")
+    w:set("profileID", 2)
+    assert(editor:GetText() == "Go!")
+    editor:SetFocus()
+    editor:TypeText("Discard")
+    w:defaults(w.option.pages[2])
+    assert(not editor.focused and editor:GetText() == done)
+    editor:SetFocus()
+    editor:TypeText("Gone")
+    assert(p.delete(2) and editor:GetText() == "Ready!" and not editor.focused)
+    assert(reload(w).addon.profile.doneMessage == "Ready!")
+end)
+
+test("native Defaults apply only to the requested part of the active profile", function()
+    local factory = new().addon.profile
+    for index, count in ipairs({ 0, 12, 20, 11, 43 }) do
+        local w = new({ enabled = false, watchedSpell = "Renew", minimap = { hide = true, minimapPos = 75 },
+            showCompartment = false, showWhatsNew = false, tankMarker = 8 })
+        assert(w.addon.profiles.create(1, "Raid"))
+        local profile, options = w.addon.profile, w.option.settings
+        for key, default in pairs(factory) do
+            if type(default) == "boolean" then w:set(key, not default)
+            elseif type(default) == "number" then w:set(key, 1)
+            else w:set(key, "Custom") end
+        end
+        local page, restored = w.option.pages[index], 0
+        w:defaults(page)
+        for key, default in pairs(factory) do
+            local reset = profile[key] == default
+            assert(reset == (not page or options[key].category == page), key)
+            if reset then restored = restored + 1 end
+        end
+        local db, char = w.api.HoldThePullDB, w.api.HoldThePullCharDB
+        assert(restored == count and db.profiles[1].values.tankMarker == 8)
+        assert(not char.enabled and char.profileID == 2 and char.watchedSpell == "Renew")
+        assert(not db.showCompartment and not db.showWhatsNew and db.minimap.hide and db.minimap.minimapPos == 75)
+    end
+end)
+
+test("profile repair preserves valid preferences and leaves newer schemas untouched", function()
+    local db = { settingsVersion = 130, profilesVersion = 1, nextProfileID = -1, profiles = {
+        [2] = { name = " Raid ", values = { ready = false, tankMarker = 9 } },
+        [4] = { name = "raid", values = { doneMessage = "Go!" } },
+        [5] = { name = "|", values = false }, bad = {},
+    } }
+    local w = client.fromSave(db, nil, nil, { profileID = 2 })
+    assert(not db.profiles.bad and db.profiles[1].name == "Default" and db.nextProfileID == 6)
+    assert(not w.addon.profile.ready and w.addon.profile.tankMarker == 6 and db.profiles[2].name == "Raid")
+    assert(db.profiles[4].name ~= "raid" and db.profiles[4].values.doneMessage == "Go!")
+    assert(db.profiles[5].name ~= db.profiles[4].name and db.profiles[5].values.ready)
+    local future = { settingsVersion = 130, profilesVersion = 2, profiles = "future" }
+    local disabled = client.fromSave(future, nil, function(_, loaded) loaded() end)
+    assert(not disabled.option and #disabled.printed == 1 and future.profiles == "future" and not future.minimap)
 end)
 
 test("General shows Paused through toggles, row reuse and a settings reset", function()
@@ -845,30 +1019,27 @@ test("General shows Paused through toggles, row reuse and a settings reset", fun
     first:InitFrame(row)
     assert(notice.shown)
     settings.findRow(w.option, resetLabel).buttonClick()
-    assert(not notice.shown)
+    assert(notice.shown)
 end)
 
 test("Reset explains in private chat when combat blocks the button or its confirmation", function()
     local w = new({ enabled = false, doneMessage = "Ready." })
     local reset = settings.findRow(w.option, resetLabel).buttonClick
-    local note = noticePrefix .. "You can reset your settings after combat.|r"
-    local dialog
-    w.api.StaticPopup_Show = function(name) dialog = w.api.StaticPopupDialogs[name] end
+    local note = noticePrefix .. "You can change profiles after combat.|r"
+    w.deferReset = true
     setCombat(w, true)
     reset()
     expect(w.printed, note)
-    assert(not dialog)
+    assert(not w.dialog)
     setCombat(w, false)
     reset()
-    assert(dialog)
     setCombat(w, true)
-    assert(dialog.OnAccept())
+    w.dialog:GetButton1():Click()
     expect(w.printed, note, note)
     setCombat(w, false)
-    assert(not w.api.HoldThePullDB.enabled and w.api.HoldThePullDB.doneMessage == "Ready.")
-    dialog.OnAccept()
-    assert(w.api.HoldThePullDB.enabled and w.api.HoldThePullDB.doneMessage == done)
-    expect(w.printed, note, note)
+    assert(w.dialog.shown and not w.addon.character.enabled and w.addon.profile.doneMessage == "Ready.")
+    w.dialog:GetButton1():Click()
+    assert(not w.dialog.shown and not w.addon.character.enabled and w.addon.profile.doneMessage == done)
     expect(w.chat)
 end)
 
@@ -882,7 +1053,7 @@ test("bottom Reset restores the page and discarded edits stay gone after reload"
     local reset = settings.findRow(w.option, resetLabel).buttonClick
     setCombat(w, true)
     reset()
-    assert(not w.api.HoldThePullDB.enabled and w.option.settings.tankMarker:GetValue() == 8)
+    assert(not w.api.HoldThePullCharDB.enabled and w.option.settings.tankMarker:GetValue() == 8)
     setCombat(w, false)
     local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line")).Editor
     editor:SetFocus()
@@ -895,16 +1066,15 @@ test("bottom Reset restores the page and discarded edits stay gone after reload"
     expect(w.warnings)
     for load = 1, 2 do
         local db = w.api.HoldThePullDB
-        assert(db.enabled and db.minimap.minimapPos == 90)
-        for key, option in pairs(w.option.settings) do
-            assert(option:GetValue() == option.default, key)
-        end
+        assert(not w.addon.character.enabled and w.addon.character.watchedSpell == "Flash Heal")
+        assert(db.minimap.hide and db.minimap.minimapPos == 90)
+        for key, value in pairs(new().addon.profile) do assert(w.addon.profile[key] == value, key) end
         if load == 1 then w = reload(w) end
     end
 end)
 
 test("bottom Reset skips a meal already in progress and announces the next one", function()
-    local w = new({ enabled = false })
+    local w = new({ breaksEnabled = false, bannersEnabled = false })
     w:buffs(w:drink())
     settings.findRow(w.option, resetLabel).buttonClick()
     w:power(75)
@@ -945,7 +1115,7 @@ test("break messages keep the full saved suffix and fit the outgoing chat limit"
         local w = new({ message = case[1] })
         local expected = case[2] == "" and "Hold the pull." or holdPrefix .. case[2]
         local sent = case[3] and holdPrefix .. case[3] or expected
-        assert(w.api.HoldThePullDB.message == expected, case[1])
+        assert(w.addon.profile.message == expected, case[1])
         for _ = 1, 2 do
             local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
             assert(row.Editor:GetText() == case[2], case[1])
@@ -961,7 +1131,7 @@ test("break messages keep the full saved suffix and fit the outgoing chat limit"
             w:buffs()
             expect(w.chat, "PARTY " .. sent, "PARTY " .. done)
             w = reload(w)
-            assert(w.api.HoldThePullDB.message == expected, case[1])
+            assert(w.addon.profile.message == expected, case[1])
         end
     end
 end)
@@ -1001,7 +1171,7 @@ test("Done and Interrupted settings stay independent across reloads", function()
                 end
                 if load < 3 then w = reload(w) end
             end
-            w.option.settings.announceInterrupted:SetValueToDefault()
+            w:set("announceInterrupted", true)
             assert(w.option.settings.ready:GetValue() == ready
                 and w.option.settings.announceInterrupted:GetValue() == true, case)
         end
@@ -1009,7 +1179,7 @@ test("Done and Interrupted settings stay independent across reloads", function()
 end)
 
 local function expectChatLines(w, message, suffix, doneText)
-    local db = w.api.HoldThePullDB
+    local db = w.addon.profile
     expect({ db.message, db.doneMessage }, message, doneText)
     for _, line in ipairs({
         { "Break Chat Line", suffix, message },
@@ -1142,7 +1312,7 @@ test("combat drafts for different chat lines survive logout and save independent
         if i < #rows then row.Editor:ClearFocus() end
     end
     w:event("PLAYER_LOGOUT")
-    local db = w.api.HoldThePullDB
+    local db = w.addon.profile
     assert(db.message == holdPrefix .. "Draft 1" and db.doneMessage == "Draft 2" and db.interruptedMessage == "Draft 3")
     rows[3].Editor:ClearFocus()
     setCombat(w, false)
@@ -1161,11 +1331,11 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     editor:ClearFocus()
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. holdPrefix .. "HelloWorld")
-    assert(editor:GetText() == "HelloWorld" and w.api.HoldThePullDB.message == holdPrefix .. "HelloWorld")
+    assert(editor:GetText() == "HelloWorld" and w.addon.profile.message == holdPrefix .. "HelloWorld")
 
     local prefix = string.rep("x", 239)
     w = new({ message = prefix .. "|7é" })
-    assert(w.api.HoldThePullDB.message == holdPrefix .. prefix .. "7é")
+    assert(w.addon.profile.message == holdPrefix .. prefix .. "7é")
     w:buffs(w:drink(1, 60))
     expect(w.chat, "PARTY " .. holdPrefix .. prefix .. "7")
 end)
@@ -1282,7 +1452,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     entry.func(nil, { buttonName = "LeftButton" }, menu)
     entry.func(nil, { buttonName = "RightButton" }, menu)
     expect(w.openedCategories, w.option.id, w.option.id)
-    assert(w.api.HoldThePullDB.enabled == false)
+    assert(w.api.HoldThePullCharDB.enabled == false)
     w:set("showCompartment", true)
     w:set("showCompartment", true)
     assert(#entries == 1 and entries[1] == entry)
@@ -1290,17 +1460,18 @@ test("local slash commands, minimap button, and one compartment entry", function
     expect(w.openedCategories, w.option.id, w.option.id, w.option.id)
     slash("help")
     slash("toggle")
-    assert(w.api.HoldThePullDB.enabled == true)
+    assert(w.api.HoldThePullCharDB.enabled == true)
     expect(w.printed, pausedNotice,
         noticePrefix .. "- /htp opens Settings.|r"
             .. "\n|cffFF9C85- /htp test previews a banner just for you. Use it between fights.|r"
             .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
             .. " Breaks you already announced in chat can still send a final chat message while paused.|r"
-            .. "\n|cffFF9C85  Settings and toggle wait until combat ends.|r"
+            .. "\n|cffFF9C85  Settings and toggle wait until combat ends."
+            .. " Two toggle requests during the same fight cancel each other.|r"
             .. "\n|cffFF9C85- /htp marks hides or restores all party markers outside combat where markers are on.|r"
             .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
             .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
-        noticePrefix .. "Back on.|r")
+        noticePrefix .. "Active profile: Default · Paused|r", noticePrefix .. "Back on.|r")
 end)
 
 test("compartment registration and the minimap button are independent of native visibility", function()
@@ -1354,7 +1525,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.printed)
 
     click(icon, "RightButton")
-    assert(w.api.HoldThePullDB.enabled == false)
+    assert(w.api.HoldThePullCharDB.enabled == false)
     w:buffs(w:drink())
     w:buffs()
     w:advance(6)
@@ -1365,7 +1536,7 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
     expect(w.printed, pausedNotice)
 
     click(icon, "RightButton")
-    assert(w.api.HoldThePullDB.enabled == true)
+    assert(w.api.HoldThePullCharDB.enabled == true)
     expect(w.openedCategories, w.option.id, w.option.id)
     w:buffs(w:drink(2))
     w:nextFrame()
@@ -1376,8 +1547,9 @@ test("Settings shortcuts open quietly and minimap right-click gates a fresh brea
 end)
 
 test("selected spell, minimap position and shortcut visibility persist after reload and logout", function()
-    local function start(db, reloading)
+    local function start(db, reloading, character)
         return new(db, function(w)
+            w.api.HoldThePullCharDB = character
             w.reloading = reloading
             client.setSpellBook(w, { { spellID = 2061, name = "Flash Heal", cost = 125 } })
         end)
@@ -1394,7 +1566,7 @@ test("selected spell, minimap position and shortcut visibility persist after rel
     w:set("minimap", false)
     w:event("PLAYER_LOGOUT")
 
-    w = start(w.api.HoldThePullDB, true)
+    w = start(w.api.HoldThePullDB, true, w.api.HoldThePullCharDB)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
@@ -1404,7 +1576,7 @@ test("selected spell, minimap position and shortcut visibility persist after rel
     w:set("showCompartment", false)
     w:event("PLAYER_LOGOUT")
 
-    w = start(w.api.HoldThePullDB, true)
+    w = start(w.api.HoldThePullDB, true, w.api.HoldThePullCharDB)
     icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     assert(w.option.settings.watchedSpell:GetValue() == "Flash Heal")
     assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
@@ -1419,7 +1591,7 @@ end)
 test("combat UI defers startup registration and runs queued slash actions once", function()
     local w = new(nil, function(world) world.combat = true end)
     local slash = w.api.SlashCmdList.HTP
-    local db = w.api.HoldThePullDB
+    local db = w.api.HoldThePullCharDB
     local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
     slash("")
     slash("")
@@ -1541,10 +1713,11 @@ end)
 
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
-local function manaWorld(db, items, class, reloading)
+local function manaWorld(db, items, class, reloading, character)
     items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
+        if character then w.api.HoldThePullCharDB = character end
         local checked
         w.usability = affordable
         w.reloading = reloading
@@ -1641,7 +1814,7 @@ test("out of mana tracks the mage's Frostbolt choice when a higher rank is learn
     w:event("SPELLS_CHANGED")
     w:manaError(insufficientMana, 837)
     expect(w.chat, "PARTY " .. outOfMana)
-    assert(w.api.HoldThePullDB.watchedSpell == "Frostbolt")
+    assert(w.api.HoldThePullCharDB.watchedSpell == "Frostbolt")
 end)
 
 test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", function()
@@ -1649,14 +1822,14 @@ test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", f
     local choice = settings.findRow(w.option, "Mana Check Spell").choices()[4]
     assert(choice.id == "205" and choice.label == "Frostbolt (Rank 2)")
     w:set("watchedSpell", choice.id)
-    assert(w.api.HoldThePullDB.watchedSpell == "205")
+    assert(w.api.HoldThePullCharDB.watchedSpell == "205")
     w:manaError(affordable, 205)
     client.setSpellBook(w, frostboltThroughRank3)
     w:event("SPELLS_CHANGED")
     w:manaError(affordable, 205)
     w:event("PLAYER_LOGOUT")
-    w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true)
-    assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullDB.watchedSpell == "205")
+    w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true, w.api.HoldThePullCharDB)
+    assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullCharDB.watchedSpell == "205")
     w:manaError(affordable, 205)
 end)
 
@@ -1690,7 +1863,7 @@ test("choosing Any Spell replaces an unavailable spell", function()
     assert(w:manaError(insufficientMana) == nil)
     expect(w.chat)
     w:set("watchedSpell", "")
-    assert(w.api.HoldThePullDB.watchedSpell == "")
+    assert(w.api.HoldThePullCharDB.watchedSpell == "")
     w:manaError(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
 end)
@@ -1810,16 +1983,16 @@ test("out of mana stays quiet on warriors and rogues without erasing saved choic
     for _, class in ipairs({ "Warrior", "Rogue" }) do
         local w = manaWorld({ watchedSpell = "Lesser Heal", announceOutOfMana = true }, {}, class)
         assert(w.option.settings.announceOutOfMana:GetValue() == false, class)
-        local db = w.api.HoldThePullDB
-        assert(db.announceOutOfMana == true and db.watchedSpell == "Lesser Heal", class)
+        local db = w.addon.profile
+        assert(db.announceOutOfMana == true and w.addon.character.watchedSpell == "Lesser Heal", class)
         assert(w:manaError(insufficientMana) == nil)
         expect(w.chat)
 
         local muted = manaWorld({ announceOutOfMana = false }, {}, class)
-        assert(muted.api.HoldThePullDB.announceOutOfMana == false, class)
+        assert(muted.addon.profile.announceOutOfMana == false, class)
         settings.findRow(muted.option, resetLabel).buttonClick()
         assert(muted.option.settings.announceOutOfMana:GetValue() == false, class)
-        assert(muted.api.HoldThePullDB.announceOutOfMana == true, class)
+        assert(muted.addon.profile.announceOutOfMana == false, class)
     end
 end)
 
@@ -1869,7 +2042,7 @@ test("pausing during combat cancels queued thanks and a waiting out of mana aler
     w.casting, w.locked = nil, true
     w:manaError(insufficientMana, 2050)
     w.api.SlashCmdList.HTP("toggle")
-    assert(w.api.HoldThePullDB.enabled)
+    assert(w.api.HoldThePullCharDB.enabled)
     w.locked = false
     setCombat(w, false)
     expect(w.printed, pausedNotice)
@@ -1890,9 +2063,9 @@ test("pausing and resuming before chat unlocks drops a queued out of mana alert"
     expect(w.warnings, "Mira is out of mana.")
     w.api.SlashCmdList.HTP("toggle")
     setCombat(w, false)
-    assert(not w.api.HoldThePullDB.enabled)
+    assert(not w.api.HoldThePullCharDB.enabled)
     w.api.SlashCmdList.HTP("toggle")
-    assert(w.api.HoldThePullDB.enabled)
+    assert(w.api.HoldThePullCharDB.enabled)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat)
@@ -2524,7 +2697,7 @@ end
 
 for _, departed in ipairs({ false, true }) do
     test("legacy instance party reload with observed departure " .. tostring(departed), function()
-        local w = client.fromSave({ resumeBreak = { finished = true, route = "INSTANCE_CHAT" } }, instanceParty,
+        local w = new({ resumeBreak = { finished = true, route = "INSTANCE_CHAT" } }, instanceParty,
             function(world, loaded)
                 loaded()
                 if departed then
@@ -4917,4 +5090,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 289)
+report("Settings and messaging scenarios", 296)
