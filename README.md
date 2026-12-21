@@ -165,7 +165,7 @@ If you try to reset during a fight, a chat message reminds you to wait. You can 
 | Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
 | Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, skip the message. |
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
-| Breaks | **Announce When Out of Mana** | On | Tell your group when a spell fails for lack of mana, even in combat. When chat reopens, send a blocked alert only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. Banners work even with chat off. |
+| Breaks | **Announce When Out of Mana** | On for classes that use mana | Tell your group when a spell fails for lack of mana, even in combat. When chat reopens, send a blocked alert only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. Banners work even with chat off. |
 | Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when you're out of mana. |
 | Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only when you also lack mana for that spell. You don't have to cast the spell you picked. Highest Rank follows new ranks. Your characters share this choice. If you use mana, you can change it when a mana alert is on in at least one location for chat, Show to Me or Send to Group. If the spell is unavailable, choose another or switch to Any Spell to get alerts. |
 | Banners | **Enable Banners** | On | A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it. Choose what you see and share, even with chat off. When you're solo, try Preview Banner. |
@@ -315,7 +315,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **A fresh start for everyone**
 
 - Before you update, copy any custom chat lines you want to keep. The first time you load 1.3.0, all your settings reset to the defaults for the new layout. This happens once per account.
-- This includes chat lines, spell choice, sounds and minimap button position. If you paused the addon, it resumes. Break and mana messages, banners and all four sounds start on. Automatic thanks and markers start off.
+- This includes chat lines, spell choice, sounds and minimap button position. If you paused the addon, it resumes. Break messages and banners start on. Mana messages start on for classes that use mana. All four banners use the same raid warning sound by default. Automatic thanks and markers start off.
 - Type /htp to set up your alerts again. Changes you make in 1.3.0 stay saved.
 
 **Where to find your settings**
@@ -350,11 +350,11 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 - Enable Banners works even with chat off. Banners look like raid warnings and only players with HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't change banners.
 - Find Hold the Pull, Done, Interrupted or Out of Mana on the left. Read across to choose what you see, share and hear. All four boxes in each row start checked. Hover over a heading for help.
-- Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears a Hold you haven't sent yet.
-- If your party becomes a raid as you start a new meal, the old Hold clears. Switching groups while you drink no longer leaves your Hold on screen after you finish.
+- Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears your break banner if HoldThePull hasn't told your group yet.
+- If your party becomes a raid as you start a new meal, the old break banner clears. Switching groups while you drink no longer leaves your break banner on screen after you finish.
 - Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance group if you have one. You can share Done or Interrupted without sharing Hold the Pull. If you change groups during a break, your new group won't get the old group's Done banner.
 - Show from Group replaces Show Banners From Others. Done and Interrupted name the player whose break ended. A matching alert clears their break banner if it's still on screen.
-- Players on 1.2.2 can still see Hold the Pull. Update to 1.3.0 to see all four banners. When a Hold appears in your own chat in place of a banner, it now includes the full opening.
+- Players on 1.2.2 can still see Hold the Pull. Update to 1.3.0 to see all four banners.
 - Sound replaces Play Sound With Banner. Uncheck any alert you want to mute. Your choice covers your banners and your group's.
 - Preview Banner replaces Test. Only you see the sample, even solo, paused or with banners off. It uses your Hold the Pull sound setting. During combat, Preview Banner and /htp test ask you to try again after the fight.
 
@@ -391,7 +391,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 **Shortcuts and reset**
 
-- The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click the minimap button or addon compartment shortcut to pause or resume all four features. The pause notice reminds you that breaks you already announced can still send a final message.
+- The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click the minimap button or addon compartment shortcut to pause or resume all four features. While paused, banners stay off. The pause notice reminds you that if you announced a break in chat, your group can still get a Done or Interrupted chat message.
 - Left-click either shortcut for Settings. Between fights, hover over it to see what both clicks do. Both clicks, /htp and /htp toggle wait until combat ends. When you resume, you'll see 'HoldThePull: Back on.'
 - Type /htp help for all commands, now including /htp marks. You can also use /holdthepull. Read the notes anytime with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.

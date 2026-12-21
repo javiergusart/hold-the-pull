@@ -329,7 +329,8 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
             else w.api.SlashCmdList.HTP("  ToGgLe  ") end
             enabled = not enabled
             printed[#printed + 1] = enabled and noticePrefix .. "Back on.|r"
-                or noticePrefix .. "Paused. Breaks you already announced can still send a final message.|r"
+                or noticePrefix .. "Paused. If you announced a break in chat, your group can still get a Done"
+                    .. " or Interrupted chat message.|r"
         end
         check(w.api.HoldThePullDB.enabled == enabled)
         check(w.option.settings.showCompartment:GetValue() == showAfterReload)

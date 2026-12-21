@@ -8,7 +8,8 @@ local outOfMana = "Out of mana, need a drink."
 local resetLabel = "Reset HoldThePull to Default Settings"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
-local pausedNotice = noticePrefix .. "Paused. Breaks you already announced can still send a final message.|r"
+local pausedNotice = noticePrefix
+    .. "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.|r"
 local ownBanner = "Hold the pull, Mira is eating/drinking."
 local miraDone = "Mira is done eating/drinking, ready."
 local miraInterrupted = "Mira's break was interrupted, back in the fight."
@@ -48,6 +49,9 @@ test("the README lists the registered controls in order with their displayed def
                 shown = "Button"
             elseif row.kind == "checkbox" then
                 shown = default and "On" or "Off"
+                if setting == option.settings.announceOutOfMana then
+                    shown = shown .. " for classes that use mana"
+                end
             elseif row.kind == "dropdown" then
                 for _, choice in ipairs(row.choices()) do
                     if choice.id == default then shown = choice.label:gsub("^|T.-|t ", "") end
@@ -1291,7 +1295,7 @@ test("local slash commands, minimap button, and one compartment entry", function
         noticePrefix .. "- /htp opens Settings.|r"
             .. "\n|cffFF9C85- /htp test previews a banner just for you. Use it between fights.|r"
             .. "\n|cffFF9C85- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-            .. " Announced breaks can still finish.|r"
+            .. " Breaks you already announced in chat can still send a final chat message while paused.|r"
             .. "\n|cffFF9C85  Settings and toggle wait until combat ends.|r"
             .. "\n|cffFF9C85- /htp marks hides or restores all party markers outside combat where markers are on.|r"
             .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"

@@ -12,10 +12,11 @@ local enUS = {
     fallbackPlayer = "Player",
     enabled = "Back on.",
     paused = "Paused",
-    disabled = "Paused. Breaks you already announced can still send a final message.",
+    disabled = "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
-        .. " Announced breaks can still finish.\n  Settings and toggle wait until combat ends."
+        .. " Breaks you already announced in chat can still send a final chat message while paused."
+        .. "\n  Settings and toggle wait until combat ends."
         .. "\n- /htp marks hides or restores all party markers outside combat where markers are on."
         .. "\n- /htp whatsnew opens What's New, even during a fight."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
@@ -38,7 +39,7 @@ local enUS = {
     bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
     resetSettings = "Reset HoldThePull to Default Settings",
     resetInCombat = "You can reset your settings after combat.",
-    resetConfirm = "Reset all HoldThePull settings to their defaults?"
+    resetConfirm = "Reset HoldThePull settings for all characters on this account?"
         .. "\n\nYou'll lose your custom chat lines and spell choice. HoldThePull will resume."
         .. " Your minimap button will stay in place.",
     resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
