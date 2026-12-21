@@ -8,6 +8,7 @@
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/javiergusart/hold-the-pull
 ## SavedVariables: HoldThePullDB
+## SavedVariablesPerCharacter: HoldThePullCharDB
 ## Dependencies: Blizzard_Minimap, Blizzard_Settings_Shared
 
 Libs\LibStub.lua
@@ -28,6 +29,7 @@ Access.lua
 PartyMarks.lua
 Minimap.lua
 SettingsMessage.lua
+Profiles.lua
 Settings.lua
 WhatsNew.lua
 HoldThePull.lua

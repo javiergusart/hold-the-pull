@@ -10,6 +10,13 @@ local enUS = {
     warning = "Hold the pull, %s is eating/drinking.",
     outOfManaMessage = "Out of mana, need a drink.",
     fallbackPlayer = "Player",
+    defaultProfile = "Default",
+    recoveredProfile = "Profile %d",
+    profileNameRequired = "Enter a profile name.",
+    profileNameInvalid = "Use valid text without control characters or the pipe character.",
+    profileNameLong = "Use 24 characters or fewer.",
+    profileNameTaken = "A profile with this name already exists.",
+    newerProfiles = "Your profiles need a newer version of HoldThePull. Your settings haven't changed.",
     enabled = "Back on.",
     paused = "Paused",
     disabled = "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.",
@@ -85,7 +92,7 @@ enUS.sections = {
             "List HoldThePull in the numbered menu beside the minimap."
                 .. " If you turn this off, reload your interface to hide it." },
     },
-    { name = "Breaks",
+    { name = "Breaks", tab = "breaks",
         { "breaksEnabled", true, "Enable Breaks",
             "Everyone in your party or raid can read the messages you choose here."
                 .. " Banners work separately. Both stay quiet when you're solo."
@@ -120,7 +127,7 @@ enUS.sections = {
                 .. " is on in at least one location for chat, Show to Me or Send to Group."
                 .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
     },
-    { name = "Banners", preview = true,
+    { name = "Banners", tab = "banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
             "A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it."
                 .. " Choose what you see and share, even with chat off. When you're solo, try Preview Banner." },
@@ -167,7 +174,7 @@ enUS.sections = {
         { "interruptedSound", true, "Interrupted", "Play a sound whenever you see an Interrupted banner." },
         { "manaSound", true, "Out of Mana", "Play a sound whenever you see an Out of Mana banner." },
     },
-    { name = "Thank Buffers", extra = true,
+    { name = "Thank Buffers", tab = "extras", extra = true,
         { "thankBuffers", false, "Enable Thank Buffers",
             "Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights"
                 .. " while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs"
@@ -176,7 +183,7 @@ enUS.sections = {
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
     },
-    { name = "Tank & Healer Markers", extra = true, restoreMarks = true,
+    { name = "Tank & Healer Markers", tab = "extras", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = HoldThePullDB
             return ("Use raid frames in parties and raids to see %s for tanks and %s for healers."
@@ -312,6 +319,7 @@ addon.strings = {
     visibleChatLine = visibleChatLine,
     holdSuffix = holdSuffix,
     cleanMessage = cleanMessage,
+    cleanUTF8 = cleanUTF8,
     warningMessage = warningMessage,
     chatHold = chatHold,
     localMessage = localMessage,
