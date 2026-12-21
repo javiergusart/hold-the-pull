@@ -136,14 +136,14 @@ local function installWindowAPI(w, version)
     api.GameMenuFrame = widget("Frame", "GameMenuFrame", api.UIParent)
     api.SettingsPanel:Hide()
     api.GameMenuFrame:Hide()
-    local settingsClosed
-    api.EventRegistry = { RegisterCallback = function(_, event, fn)
-        assert(event == "SettingsPanel.OnHide")
-        settingsClosed = fn
-    end }
-    api.SettingsPanel:SetScript("OnHide", function()
-        if settingsClosed then settingsClosed() end
-    end)
+    local register = api.EventRegistry.RegisterCallback
+    function api.EventRegistry:RegisterCallback(event, fn, owner)
+        if event == "SettingsPanel.OnHide" then
+            api.SettingsPanel:HookScript("OnHide", fn)
+        else
+            register(self, event, fn, owner)
+        end
+    end
     local openSettings = api.Settings.OpenToCategory
     api.Settings.OpenToCategory = function(...)
         openSettings(...)
@@ -257,16 +257,35 @@ test("a missing save records the installed version without opening a window", fu
     expectLogins(db, { "1.1.0", "1.1.1", "1.1.0" }, { 0, 1, 0 })
 end)
 
-test("an older save without version fields sees the upgrade and gets fresh defaults", function()
-    local w = session({ enabled = false, minimap = { hide = true } }, "1.3.0", client.fromSave)
+test("a 1.2.2 account starts with clean defaults and sees the 1.3.0 notes", function()
+    local w = session({ enabled = false, minimap = { hide = true }, showWhatsNew = false,
+        lastSeenVersion = "1.2.2", seenVersions = { ["1.2.2"] = true } }, "1.3.0", client.fromSave)
     w.load()
-    assert(w.db.enabled and not w.db.minimap.hide)
+    local db = w.api.HoldThePullDB
+    assert(w.api.HoldThePullCharDB.enabled and not db.minimap.hide and db.showWhatsNew)
+    assert(not db.seenVersions["1.2.2"])
     assertUnseen(w, "1.3.0", nil)
     assert(w.api.SlashCmdList.HTP)
     w:login()
     w:advance(5)
     assert(w:visible() and #w.windows == 1)
     assertUnseen(w, "1.3.0", nil)
+end)
+
+test("a flat 130 account keeps its reading history across profiles and characters", function()
+    local w = session({ settingsVersion = 130, lastSeenVersion = "1.3.0",
+        seenVersions = { ["1.2.2"] = true, ["1.3.0"] = true } }, "1.3.0", client.fromSave)
+    w.load()
+    w:login()
+    w:advance(5)
+    assert(#w.windows == 0)
+    assert(w.addon.profiles.create(1, "Raid"))
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:advance(5)
+    assert(#w.windows == 0)
+    assertSeen(w, "1.3.0")
+    w:event("PLAYER_LOGOUT")
+    expectLogins(client.copySave(w.api.HoldThePullDB), { "1.3.0", "1.2.2", "1.3.1" }, { 0, 0, 1 })
 end)
 
 local function visibleNotes(w)
@@ -306,9 +325,6 @@ test("the upgrade notes match the published version, headings and items in order
             if inRelease then break end
             inRelease = line:match("^## v(%S+)") == version
         elseif inRelease and line ~= "" then
-            if version == "1.3.0" and expected[#expected] == "A fresh start for everyone" then
-                line = line:gsub("^- Before you update, copy any custom chat lines you want to keep%. ", "- ")
-            end
             expected[#expected + 1] = assert(line:match("^### (.+)$") or line:match("^- (.+)$"), line)
         end
     end
@@ -623,7 +639,7 @@ test("repeat logins and downgrades skip versions already displayed", function()
     assert(save.lastSeenVersion == "1.1.1" and save.seenVersions["1.1.0"] and save.seenVersions["1.1.1"])
 end)
 
-test("upgrading a legacy save remembers the previous version through downgrade and reupgrade", function()
+test("an account with only lastSeenVersion remembers it through downgrade and reupgrade", function()
     local save = expectLogins({ lastSeenVersion = "1.1.0" }, { "1.1.1", "1.1.0", "1.1.1" }, { 1, 0, 0 })
     assert(save.lastSeenVersion == "1.1.1" and save.seenVersions["1.1.0"] and save.seenVersions["1.1.1"])
 end)
@@ -841,7 +857,7 @@ local function assertNotesLayout(scroll)
         textHeight = textHeight + label:GetStringHeight()
     end
     client.expect(headings,
-        "A fresh start for everyone", "Where to find your settings", "Breaks and group chat",
+        "Profiles and your existing settings", "Where to find your settings", "Breaks and group chat",
         "Editing your messages", "Banners and sounds", "Out of Mana", "Ordinary fights and boss fights",
         "Tank & Healer Markers", "Thank Buffers", "Shortcuts and reset", "Feedback and bug reports")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
@@ -995,12 +1011,12 @@ test("malformed and non-finite window saves still open with usable geometry", fu
         local w = upgrade({ lastSeenVersion = "1.0.0", watchedSpell = "Flash Heal", whatsNewWindow = geometry })
         w:login()
         w:manual()
-        assert(w:visible() and w.db.watchedSpell == "Flash Heal")
+        assert(w:visible() and w.option.settings.watchedSpell:GetValue() == "Flash Heal")
         assertOnScreen(w)
     end
 end)
 
-for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
+for _, initial in ipairs({ "fresh", "lastSeenVersion only", "version history" }) do
     test("9d6abd1 What's New shows each read version once across " .. initial .. " saves", function()
         local random = generator()
         local versions = { "1.1.0", "1.1.1", ("1.%d.%d"):format(1 + random(6), random(20)) }
@@ -1119,4 +1135,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 51 + readingCases)
+report("What's New", 52 + readingCases)

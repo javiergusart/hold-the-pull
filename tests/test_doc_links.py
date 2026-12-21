@@ -55,7 +55,8 @@ class DocumentationLinks(unittest.TestCase):
             self.assertIn("when combat interrupts your break.", text)
             self.assertNotIn("move or start casting in combat", text)
             self.assertNotIn("Food and drink spells don't count", text)
-        self.assertIn("your drink or food runs out", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        release = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## v", 2)[1]
+        self.assertIn("If you eat and drink together, Done waits until both have finished or you move away.", release)
 
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
