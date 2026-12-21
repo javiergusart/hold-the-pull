@@ -3086,4 +3086,69 @@ test("MEAL-COMBAT a reload neither repeats Interrupted nor silences the next dri
     expect(w.chat, hold, done)
 end)
 
-report("Break finish scenarios", 257 + interruptionCases)
+test("switching profiles retires an announced meal, including across reload", function()
+    for _, reload in ipairs({ false, true }) do
+        local w = party()
+        client.assert(w.addon.profiles.create(1, "Raid"))
+        w:set("doneMessage", "Raid ready.")
+        w:set("profileID", 1)
+        w:buffs(w:drink(81, 30), w:food(82, 30))
+        expect(w.chat, hold)
+        w:set("profileID", 2)
+        fullUpdate(w)
+        expect(w.chat, hold)
+        client.assert(#w.markers == 1)
+        if reload then
+            w:event("PLAYER_LOGOUT")
+            w = client.fromSave(client.copySave(w.api.HoldThePullDB), function(world)
+                world.reloading, world.zone, world.auras = true, w.zone, w.auras
+            end, nil, client.copySave(w.api.HoldThePullCharDB))
+        end
+        w:nextFrame()
+        w:buffs(w:drink(81, 30))
+        w:buffs()
+        local expected = reload and {} or { hold }
+        expect(w.chat, unpack(expected))
+        expect(w.printed)
+        w:buffs(w:drink(83, 30))
+        w:nextFrame()
+        w:buffs()
+        expected[#expected + 1] = hold
+        expected[#expected + 1] = "PARTY Raid ready."
+        expect(w.chat, unpack(expected))
+    end
+end)
+
+test("profile replacement cancels blocked Holds and scheduled retry callbacks silently", function()
+    for _, blocked in ipairs({ false, true }) do
+        local w = party()
+        local attempts = client.captureSends(w, { 3 })
+        w.locked = blocked
+        w:buffs(w:drink(81, 30))
+        client.assert(#attempts == (blocked and 0 or 1))
+        client.assert(w.addon.profiles.create(1, "Raid"))
+        unlock(w)
+        w:nextFrame()
+        fullUpdate(w)
+        w:buffs()
+        w:advance(6)
+        expect(w.chat, not blocked and hold or nil)
+        expect(w.markers)
+        expect(w.printed)
+        client.assert(#attempts == (blocked and 0 or 1))
+    end
+end)
+
+test("only Breaks and Banners Defaults retire a meal and its pending finish", function()
+    for index = 1, 4 do
+        local w = party()
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        w:defaults(w.option.pages[index])
+        fullUpdate(w)
+        w:buffs()
+        expect(w.chat, hold, (index == 1 or index == 4) and done or nil)
+    end
+end)
+
+report("Break finish scenarios", 260 + interruptionCases)

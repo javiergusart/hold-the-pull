@@ -388,7 +388,9 @@ test("Mana Check Spell adds an exact rank when the spell text arrives", function
     local entries = choices()
     assert(#entries == 2 and entries[2].id == "Lesser Heal" and entries[2].label == "Lesser Heal (Highest Rank)")
     client.setSpellBook(w, { { spellID = 2050, name = "Lesser Heal", subName = "Rank 1", cost = 30 } })
+    local notifications = w.option.settings.watchedSpell.notifications
     w:event("SPELL_TEXT_UPDATE", 2050)
+    assert(w.option.settings.watchedSpell.notifications > notifications)
     entries = choices()
     assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
@@ -522,6 +524,19 @@ do
         receive(w, timedBuff(w, "target", 3, 30))
         w:advance(1)
         expect(w.emotes, "THANK target")
+    end)
+
+    test("a profile switch drops queued thanks and preserves the caster cooldown", function()
+        local w = thankWorld({ thankBuffers = true })
+        receive(w, timedBuff(w, "target", 1), timedBuff(w, "focus", 2))
+        expect(w.emotes, "THANK target")
+        assert(w.addon.profiles.create(1, "Raid"))
+        w:advance(3)
+        w:event("UNIT_AURA", "player", { isFullUpdate = true })
+        expect(w.emotes, "THANK target")
+        receive(w, timedBuff(w, "target", 3), timedBuff(w, "focus", 4))
+        w:advance(3)
+        expect(w.emotes, "THANK target", "THANK focus")
     end)
 
     test("Thank Buffers distinguishes unchanged updates from refreshes and new instances", function()
@@ -1988,11 +2003,21 @@ test("out of mana stays quiet on warriors and rogues without erasing saved choic
         assert(w:manaError(insufficientMana) == nil)
         expect(w.chat)
 
-        local muted = manaWorld({ announceOutOfMana = false }, {}, class)
-        assert(muted.addon.profile.announceOutOfMana == false, class)
+        assert(#settings.findRow(w.option, "Mana Check Spell").choices() == 1)
+        assert(not w.option.settings.ownMana:GetValue() and not w.option.settings.shareMana:GetValue())
+        assert(w.addon.profiles.create(1, "Raid"))
+        assert(w.addon.profile.announceOutOfMana and w.addon.profile.ownMana and w.addon.profile.shareMana)
+        local muted = manaWorld({ announceOutOfMana = false, ownMana = false, shareMana = false,
+            outOfManaMessage = "Wait.", manaSound = false, groupMana = false }, {}, class)
+        local values = muted.addon.profile
+        muted:set("outOfManaMessage", "Changed")
+        muted:defaults(muted.option.pages[2])
+        muted:defaults(muted.option.pages[3])
+        assert(not values.announceOutOfMana and not values.ownMana and not values.shareMana)
+        assert(values.outOfManaMessage == "Wait." and values.manaSound and values.groupMana)
         settings.findRow(muted.option, resetLabel).buttonClick()
-        assert(muted.option.settings.announceOutOfMana:GetValue() == false, class)
-        assert(muted.addon.profile.announceOutOfMana == false, class)
+        assert(not values.announceOutOfMana and not values.ownMana and not values.shareMana)
+        assert(values.outOfManaMessage == "Wait.")
     end
 end)
 
@@ -2197,6 +2222,48 @@ test("out of mana drops a disabled, muted, reset or changed spell warning silent
         expect(w.chat)
         expect(w.markers)
     end
+end)
+
+test("a waiting mana alert belongs to its profile and exact spell choice", function()
+    for _, action in ipairs({ "switch", "new", "delete", "rank", "round trip", "same", "rename", "extras" }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal", ownMana = false })
+        local p = w.addon.profiles
+        assert(p.create(1, "Raid"))
+        w.locked = true
+        w:manaError(insufficientMana, 2050)
+        expect(w.chat)
+        if action == "switch" then w:set("profileID", 1)
+        elseif action == "new" then assert(p.create(2, "Quiet"))
+        elseif action == "delete" then assert(p.delete(2))
+        elseif action == "rank" then w:set("watchedSpell", "2050")
+        elseif action == "round trip" then
+            w:set("watchedSpell", "")
+            w:set("watchedSpell", "Lesser Heal")
+        elseif action == "same" then w:set("watchedSpell", "Lesser Heal")
+        elseif action == "rename" then assert(p.rename(2, "Quiet"))
+        else w:defaults(w.option.pages[4]) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        local kept = action == "same" or action == "rename" or action == "extras"
+        expect(w.chat, kept and "PARTY " .. outOfMana or nil)
+        if not kept then expect(w.markers) end
+        expect(w.printed)
+    end
+end)
+
+test("switching profiles and changing a spell cannot rearm a sent mana alert", function()
+    local w = manaWorld({ watchedSpell = "Lesser Heal" })
+    w:manaError(insufficientMana, 2050)
+    assert(w.addon.profiles.create(1, "Raid"))
+    w:set("watchedSpell", "")
+    w:set("profileID", 1)
+    w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    w:manaError(insufficientMana)
+    expect(w.chat, "PARTY " .. outOfMana, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. outOfMana)
 end)
 
 test("out of mana reports a lost warning only on UI reload and never resends it", function()
@@ -4509,6 +4576,11 @@ test("party marks stay hidden when a member leaves and return after leaving and 
     assert(icons.player.shown)
     w.menu["Hide this marker"]()
     assert(not icons.player.shown and not w:marker(1) and icons.party1.shown and icons.party2.shown)
+    assert(w.addon.profiles.create(1, "Raid"))
+    w:set("tankMarker", 8)
+    assert(not icons.player.shown and w:marker(2) == 8)
+    w:set("profileID", 1)
+    assert(not icons.player.shown and w:marker(2) == 6)
     local healer = w.roster.party2
     w.roster.party2, w.roles.party2 = nil, nil
     w:event("GROUP_ROSTER_UPDATE")
@@ -5090,4 +5162,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 296)
+report("Settings and messaging scenarios", 299)
