@@ -16,11 +16,11 @@ local function zone()
 end
 
 local function breaksEnabled(zoneKey)
-    return HoldThePullDB.breaksEnabled and HoldThePullDB[zoneKey]
+    return addon.profile.breaksEnabled and addon.profile[zoneKey]
 end
 
 local function bannersEnabled(zoneKey)
-    return HoldThePullDB.bannersEnabled and HoldThePullDB[bannerZones[zoneKey]]
+    return addon.profile.bannersEnabled and addon.profile[bannerZones[zoneKey]]
 end
 
 local function readableBoolean(value)
@@ -485,8 +485,8 @@ addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = 
     route = route, bannerRoute = bannerRoute,
     chatRoute = chatRoute,
     doneMuted = function(key)
-        local db = HoldThePullDB
-        return not db.ready or not db.breaksEnabled or db[key] == false
+        local profile = addon.profile
+        return not profile.ready or not profile.breaksEnabled or profile[key] == false
     end,
     instanceMembership = instanceMembership, observeSenderInstance = observeSenderInstance,
     observeInstanceRoster = observeInstanceRoster,

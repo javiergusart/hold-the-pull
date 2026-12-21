@@ -80,13 +80,12 @@ local function showWarning(kind, unit, fullName, dismissible)
     else
         return
     end
-    if HoldThePullDB[soundKeys[kind]] then playWarningSound() end
+    if addon.profile[soundKeys[kind]] then playWarningSound() end
     return true, handle
 end
 
 local function enabled(direction, kind, zone)
-    local db = HoldThePullDB
-    return db.enabled and db[direction .. kind] and addon.channels.bannersEnabled(zone)
+    return addon.character.enabled and addon.profile[direction .. kind] and addon.channels.bannersEnabled(zone)
 end
 
 addon.banner = { show = showWarning, hide = hideWarning, enabled = enabled }

@@ -87,7 +87,7 @@ end
 local manaSent, pendingMana
 
 local function manaTextEnabled(channel, zone)
-    return HoldThePullDB.announceOutOfMana and group.breaksEnabled(zone) and group.chatRoute(channel)
+    return addon.profile.announceOutOfMana and group.breaksEnabled(zone) and group.chatRoute(channel)
 end
 
 local function markerAvailable(channel)
@@ -96,9 +96,9 @@ local function markerAvailable(channel)
 end
 
 local function blockedMana()
-    local pending, db = pendingMana, HoldThePullDB
-    if not pending or pending.delivery ~= "blocked" or not db.enabled
-        or db.watchedSpell ~= pending.choice then return end
+    local pending, character = pendingMana, addon.character
+    if not pending or pending.delivery ~= "blocked" or not character.enabled
+        or character.watchedSpell ~= pending.choice then return end
     if (pending.text and manaTextEnabled(pending.channel, pending.zone))
         or (pending.route and markerAvailable(pending.route)
             and addon.banner.enabled("share", "Mana", pending.zone)) then return true end
@@ -164,7 +164,6 @@ local function sendMana(pending)
     if UnitIsDeadOrGhost("player") then return end
     local channel, zone = group.route(), group.zone()
     if not channel or channel == "LOCAL" then return end
-    local db = HoldThePullDB
     local text = manaTextEnabled(channel, zone)
     local own = not pending and addon.banner.enabled("own", "Mana", zone)
     local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
@@ -188,7 +187,7 @@ local function sendMana(pending)
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
     if allowed then
         if text then
-            if pcall(C_ChatInfo.SendChatMessage, db.outOfManaMessage, channel) then
+            if pcall(C_ChatInfo.SendChatMessage, addon.profile.outOfManaMessage, channel) then
                 manaSent, delivery = true, "sent"
             end
             text = false
@@ -208,7 +207,7 @@ local function sendMana(pending)
         local bannerAudience = route and audience
         if route and route ~= channel then bannerAudience = manaAudience(route) end
         pendingMana = { channel = channel, audience = audience, spell = spell,
-            zone = zone, choice = db.watchedSpell, delivery = delivery,
+            zone = zone, choice = addon.character.watchedSpell, delivery = delivery,
             text = text, route = route, bannerAudience = bannerAudience }
     end
     return delivery == "sent"
@@ -230,7 +229,7 @@ local function chatChanged()
 end
 
 local function holdOutputs(channel, markerAttempted, zone)
-    local text = HoldThePullDB.meals and group.breaksEnabled(zone) and group.chatRoute(channel) and channel
+    local text = addon.profile.meals and group.breaksEnabled(zone) and group.chatRoute(channel) and channel
     local banner = addon.banner.enabled("share", "Hold", zone)
         and not markerAttempted and group.bannerRoute()
     return text, banner
@@ -240,8 +239,8 @@ local function holdBlocked(owner)
     local blocked = owner.blockedHold
     if not blocked then return end
     local zone = owner.zone
-    local text = blocked.text and HoldThePullDB.meals and group.breaksEnabled(zone) and group.chatRoute(blocked.text)
-    return HoldThePullDB.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone)))
+    local text = blocked.text and addon.profile.meals and group.breaksEnabled(zone) and group.chatRoute(blocked.text)
+    return addon.character.enabled and (text or (blocked.banner and addon.banner.enabled("share", "Hold", zone)))
 end
 
 local function dropHold(owner)
@@ -251,7 +250,7 @@ local function dropHold(owner)
 end
 
 local function doneText()
-    return HoldThePullDB.doneMessage or finishMessage
+    return addon.profile.doneMessage or finishMessage
 end
 
 local function sameRetryAudience(retry)
@@ -380,7 +379,7 @@ end
 
 local function finishText(delivery, channel, interruptChat)
     local text = not delivery.bannerOnly and group.breaksEnabled(group.zone()) and group.chatRoute(channel)
-    return text and (interruptChat or (not delivery.interrupted and HoldThePullDB.ready)), text
+    return text and (interruptChat or (not delivery.interrupted and addon.profile.ready)), text
 end
 
 local function finishRoute(delivery, channel)
@@ -422,12 +421,12 @@ local function done(delivery, channel, recheck, interruptChat)
     local sendText, text = finishText(delivery, channel, interruptChat)
     if sendText then
         if recheck and not recheck() then return false, "stale" end
-        local message = delivery.interrupted and HoldThePullDB.interruptedMessage or doneText()
+        local message = delivery.interrupted and addon.profile.interruptedMessage or doneText()
         pcall(C_ChatInfo.SendChatMessage, message, channel)
         delivery.bannerOnly, delivery.finishSent = true, true
     end
     if delivery.markerRoute or not sharesFinish(delivery) then
-        if delivery.interrupted or delivery.bannerOnly or not HoldThePullDB.ready then return true end
+        if delivery.interrupted or delivery.bannerOnly or not addon.profile.ready then return true end
         return
     end
 
@@ -445,7 +444,7 @@ local function done(delivery, channel, recheck, interruptChat)
 end
 
 local function recipientBannersEnabled()
-    if not HoldThePullDB.enabled then return false end
+    if not addon.character.enabled then return false end
     local zone, readable = group.zone()
     if readable then return group.bannersEnabled(zone) == true end
 end
@@ -568,7 +567,7 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         return
     end
     local banner
-    if HoldThePullDB.groupHold then
+    if addon.profile.groupHold then
         local shown
         shown, banner = addon.banner.show("Hold", unit, fullName, true)
         if not shown then return end
@@ -676,7 +675,7 @@ local function receive(tag, payload, channel, sender)
     if enabled == nil then
         entry.showAfterCombat = true
         return
-    elseif enabled and HoldThePullDB.groupDone then
+    elseif enabled and addon.profile.groupDone then
         addon.banner.show("Done", unit, fullName)
     end
     finishPeerHold(channel, canonical)
@@ -714,7 +713,7 @@ local function refreshRecipients()
                 entry.clearOnly, entry.showAfterCombat = true, nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience) then
                 local fullName, unit = group.rosterMember(sender, channel)
-                if fullName and HoldThePullDB.groupDone then addon.banner.show("Done", unit, fullName) end
+                if fullName and addon.profile.groupDone then addon.banner.show("Done", unit, fullName) end
                 finishPeerHold(channel, sender)
             end
         end

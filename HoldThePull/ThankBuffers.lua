@@ -84,8 +84,7 @@ local function zoneSetting()
 end
 
 local function enabled()
-    local db = HoldThePullDB
-    return db.enabled and db.thankBuffers and db[zoneSetting()]
+    return addon.character.enabled and addon.profile.thankBuffers and addon.profile[zoneSetting()]
 end
 
 local function nameWithoutRealm(raw)

@@ -11,10 +11,10 @@ local function canWatch()
 end
 
 local function shortSpell()
-    local db = HoldThePullDB
-    if not eligible or not db.enabled then return end
-    if db.watchedSpell == "" then return true end
-    local watched = addon.spellBook.id(db.watchedSpell)
+    local character = addon.character
+    if not eligible or not character.enabled then return end
+    if character.watchedSpell == "" then return true end
+    local watched = addon.spellBook.id(character.watchedSpell)
     if not watched then return end
     local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, watched)
     if not ok or isSecret(usable) or isSecret(insufficient) then return end
