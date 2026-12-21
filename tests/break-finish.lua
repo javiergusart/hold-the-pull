@@ -3151,4 +3151,24 @@ test("only Breaks and Banners Defaults retire a meal and its pending finish", fu
     end
 end)
 
-report("Break finish scenarios", 260 + interruptionCases)
+test("a profile switch retires a suspended finish before logout", function()
+    local w = party({ shareHold = false, shareDone = false })
+    w:event("GROUP_JOINED", 1, "Home")
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    w.locked = client.secret
+    w:buffs()
+    w:buffs(w:drink(82, 30))
+    client.assert(next(w.api.HoldThePullDB.resumeBreak.deferredFinishes))
+    client.assert(w.addon.profiles.create(1, "Raid"))
+    unlock(w)
+    w:nextFrame()
+    w:buffs()
+    w:event("PLAYER_LOGOUT")
+    local saved = w.api.HoldThePullDB.resumeBreak
+    client.assert(not saved or not saved.deferredFinishes)
+    expect(w.chat, hold)
+    expect(w.printed)
+end)
+
+report("Break finish scenarios", 261 + interruptionCases)
