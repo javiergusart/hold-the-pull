@@ -1,5 +1,7 @@
+from hashlib import sha256
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import unittest
 from urllib.parse import unquote, urlsplit
@@ -85,6 +87,19 @@ class DocumentationLinks(unittest.TestCase):
                     "docs/images/hold-the-pull-chat.png",
                     "docs/images/hold-the-pull-settings.png",
                 ])
+
+    @unittest.skipUnless((ROOT / ".git").exists(), "No local Git history")
+    def test_pinned_artwork_matches_approved_hashes(self):
+        approved = runpy.run_path(str(ROOT / "docs/art/check_assets.py"))["APPROVED"]
+        text = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        pins = re.findall(r"/([0-9a-f]{40})/(docs/images/hold-the-pull-([\w-]+)\.png)\)", text)
+        self.assertEqual(len(pins), 3)
+        for commit, path, name in pins:
+            with self.subTest(image=name, commit=commit):
+                if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT).returncode == 1:
+                    self.skipTest("Pinned commit unavailable locally")
+                blob = subprocess.check_output(["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT)
+                self.assertEqual(sha256(blob).hexdigest(), approved[name][1])
 
     def test_local_inline_links_resolve_from_the_document(self):
         if (ROOT / ".git").exists():
