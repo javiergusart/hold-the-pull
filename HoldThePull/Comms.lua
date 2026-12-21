@@ -114,6 +114,17 @@ local function rearmMana(notify)
     manaSent = nil
 end
 
+local function profileChanged(resetMana)
+    pendingRetry = nil
+    HoldThePullDB.blockedMana = nil
+    if resetMana then
+        HoldThePullDB.manaSent = nil
+        rearmMana(false)
+    else
+        cancelPendingMana(false)
+    end
+end
+
 local function markerAllowed(channel)
     if not markerAvailable(channel) then return false end
     return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
@@ -881,7 +892,7 @@ end
 addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = done,
     holdBlocked = holdBlocked, finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
-    cancelPendingMana = cancelPendingMana,
+    cancelPendingMana = cancelPendingMana, profileChanged = profileChanged,
     finishSeparateBanner = finishSeparateBanner,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

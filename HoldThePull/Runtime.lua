@@ -1237,7 +1237,7 @@ local function commitHold(candidate, delivery, zone, now)
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
-        if delivery.recheck then refresh("TIMER") end
+        if delivery.recheck and state == candidate then refresh("TIMER") end
     end)
 end
 
@@ -1273,6 +1273,7 @@ announce = function(candidate, channel, zone, now)
     end
     if delivery.retry then
         C_Timer.After(0, function()
+            if state ~= candidate then return end
             refresh("TIMER")
             local currentZone = channels.zone()
             local sameHold = delivery.retryOnly and candidate.phase == "watching" and next(candidate.samples)
@@ -1952,8 +1953,34 @@ local function onEvent(event, unit, detail)
     refresh(event, event == "UNIT_AURA" and detail)
 end
 
+local function profileChanged(resetMana)
+    comms.profileChanged(resetMana)
+    suspendedFinishes, savedHomeFinishes = {}, {}
+    saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
+
+    local tracked = state and (state.delivery and state.delivery.tracked or state.interruptedMeal or state.ownMeal)
+    if pendingOwnHold then
+        tracked = tracked or pendingOwnHold.ownMeal
+        hideOwnHolds(pendingOwnHold)
+        pendingOwnHold = nil
+    end
+    if state and state.ownHolds then hideOwnHolds(state) end
+
+    -- Keep only the meal identity so a reload or retry cannot announce it again.
+    if next(seen) or (state and not state.auraCleared and state.rearm ~= "clear") then
+        if not tracked and observation then
+            tracked = { ids = {} }
+            auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
+        end
+        state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
+    else
+        state = nil
+    end
+    save()
+end
+
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
-    runtimeOnlyEvents = runtimeOnlyEvents,
+    runtimeOnlyEvents = runtimeOnlyEvents, profileChanged = profileChanged,
     save = function()
         local window = saveWatchWindow()
         save(window)
@@ -1968,16 +1995,6 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     update = function(setting)
         if setting == "ready" and not addon.profile.ready then
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
-        end
-        if setting == "reset" then
-            comms.rearmMana(false)
-            if state then state.blockedHold = nil end
-            if next(seen) and (not state or state.phase == "watching") then
-                state = state or {}
-                stop(true)
-            end
-            thankBuffers.onEvent("SETTINGS")
-            return
         end
         if setting == "enabled" and not addon.character.enabled then comms.cancelPendingMana(false) end
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
