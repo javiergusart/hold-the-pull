@@ -25,7 +25,7 @@ local function login(frame)
     local _, class = UnitClass("player")
     if isSecret(class) then return end
     eligible = manaClasses[class]
-    if not eligible then return end
+    if not eligible then return addon.settings.refreshSpells() end
     frame:RegisterEvent("SPELLS_CHANGED")
     frame:RegisterEvent("SPELL_TEXT_UPDATE")
     addon.spellBook.scan()
