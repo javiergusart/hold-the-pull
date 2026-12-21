@@ -133,21 +133,24 @@ Each feature has its own **Works In** row. **Dungeons**, **Raids** and **Open Wo
 
 ### Profiles
 
-Every character starts on **Default**. Changes to a profile apply to every character using it. A profile includes your chat lines, alerts, banners, sounds, automatic thanks and markers.
+Every character starts on **Default**. Changes to a profile apply to every character using it.
 
-For a different setup, open **General** and click **New**. Enter a unique name up to 24 characters long and click **Create**. HoldThePull copies your current settings and selects the new profile. To switch back, use the **Profile** menu. Each character remembers the profile you select.
+For a different setup, open **General**, click **New** and give your profile a name. New copies your current settings. Each character remembers the profile you select.
 
+**Mana Check Spell** and **Pause** stay with each character. **What's New**, the minimap button and the Addon Compartment shortcut are shared across your account.
+
+A profile includes your chat lines, alerts, banners, sounds, automatic thanks and markers.
+
+- **New** accepts a unique name of up to 24 characters. Click **Create** to switch to the copy immediately. Use the **Profile** menu to switch back.
 - **Rename** changes the name for everyone using that profile. Each character keeps the same settings.
 - **Delete** asks you to confirm, then switches you to **Default**. Other characters using the deleted profile return to **Default** at their next login, even if you reuse the name.
 - You can edit **Default**, but you can't rename or delete it.
 
 Manage profiles between fights. Switching profiles cancels waiting alerts and ends any break HoldThePull is currently announcing. HoldThePull won't send **Done** or **Interrupted** for that break later.
 
-**Mana Check Spell** and **Pause** stay with each character. **What's New**, the minimap button and the Addon Compartment shortcut are shared across your account.
-
 ### Shortcuts
 
-- `/htp help` shows your active profile and lists the commands. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
+- `/htp help` lists the commands and shows your active profile and Pause state. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. You can still edit settings while **General** shows **Paused**.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. Reload your UI after hiding the compartment shortcut.
 - Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
