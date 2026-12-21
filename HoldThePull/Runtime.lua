@@ -110,7 +110,7 @@ local function finishEnabled(delivery, interruptChat)
     end
     local kind = delivery.interrupted and "Interrupted" or "Done"
     local zone = channels.zone()
-    return interruptChat or (not delivery.interrupted and not delivery.bannerOnly and HoldThePullDB.ready)
+    return interruptChat or (not delivery.interrupted and not delivery.bannerOnly and addon.profile.ready)
         or delivery.marker or addon.banner.enabled("own", kind, zone) or addon.banner.enabled("share", kind, zone)
 end
 
@@ -746,7 +746,7 @@ local function checkEnd(owner, event, now, combat)
         and not (owner.auraCleared or owner.mealEnded or owner.signalEnd) then
         -- Combat can hide the meal. Only this event gets a chance to announce the interruption.
         delivery.interrupted, owner.endConfirmed = true, true
-        return not delivery.bannerOnly and HoldThePullDB.announceInterrupted
+        return not delivery.bannerOnly and addon.profile.announceInterrupted
     end
     local tracked = delivery.tracked
     local moved = event == "PLAYER_STARTED_MOVING" and not delivery.holdFrame and combat == false
@@ -978,9 +978,9 @@ local function observe(event, update)
     local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or next(suspendedFinishes)
         or (state and state.delivery)
     local boundary = boundaries[event]
-    local db = HoldThePullDB
+    local enabled = addon.character.enabled
     local currentDelivery = state and state.delivery
-    if pendingOwnHold and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" or not db.enabled) then
+    if pendingOwnHold and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" or not enabled) then
         hideOwnHolds(pendingOwnHold)
         pendingOwnHold = nil
     end
@@ -1068,7 +1068,7 @@ local function observe(event, update)
         local owner = state or prior
         if owner and owner.ownHolds then
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
-            if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not db.enabled and not announced)
+            if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not enabled and not announced)
                 or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat, owner == prior)) then
                 hideOwnHolds(owner)
                 pendingOwnHold = nil
@@ -1077,7 +1077,7 @@ local function observe(event, update)
     end
     if not state and not next(seen) then return end
     local watchWindow = state and state.watchWindow
-    if watchWindow and not boundary and db.enabled and not unsafe(combat) then
+    if watchWindow and not boundary and enabled and not unsafe(combat) then
         if not zoneReadable then return end
         if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not matchesWatcherGroup(watchWindow, channel) then return end
@@ -1108,7 +1108,7 @@ local function observe(event, update)
         and not (delivery.home and delivery.needsName)
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
-    local interrupted = boundary or not db.enabled or unsafe(combat)
+    local interrupted = boundary or not enabled or unsafe(combat)
         or zoneBlocked or channel == "LOCAL"
     if (resuming or checkingSamples) and state.phase == "watching" and not boundary then
         if interrupted or zoneChanged then
@@ -1237,7 +1237,7 @@ local function commitHold(candidate, delivery, zone, now)
     delivery.holdFrame = true
     C_Timer.After(0, function()
         delivery.holdFrame = nil
-        if delivery.recheck then refresh("TIMER") end
+        if delivery.recheck and state == candidate then refresh("TIMER") end
     end)
 end
 
@@ -1246,7 +1246,6 @@ announce = function(candidate, channel, zone, now)
     local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
-    local db = HoldThePullDB
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
         local handle
         candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
@@ -1274,6 +1273,7 @@ announce = function(candidate, channel, zone, now)
     end
     if delivery.retry then
         C_Timer.After(0, function()
+            if state ~= candidate then return end
             refresh("TIMER")
             local currentZone = channels.zone()
             local sameHold = delivery.retryOnly and candidate.phase == "watching" and next(candidate.samples)
@@ -1281,7 +1281,8 @@ announce = function(candidate, channel, zone, now)
             local active = state == candidate and sameHold and channels.route() == channel
                 and not (saved or leaving or loading or candidate.signalEnd or candidate.endConfirmed
                     or candidate.mealEnded or delivery.interrupted or unsafe(playerCombat()))
-                and db.enabled and currentZone == zone and channels.bannersEnabled(zone) and observation.live
+                and addon.character.enabled and currentZone == zone
+                and channels.bannersEnabled(zone) and observation.live
             if comms.retryHold(candidate, delivery, active) then
                 if delivery.retryOnly then
                     commitHold(candidate, delivery, zone, GetTime())
@@ -1952,8 +1953,34 @@ local function onEvent(event, unit, detail)
     refresh(event, event == "UNIT_AURA" and detail)
 end
 
+local function profileChanged(resetMana)
+    comms.profileChanged(resetMana)
+    suspendedFinishes, savedHomeFinishes = {}, {}
+    saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
+
+    local tracked = state and (state.delivery and state.delivery.tracked or state.interruptedMeal or state.ownMeal)
+    if pendingOwnHold then
+        tracked = tracked or pendingOwnHold.ownMeal
+        hideOwnHolds(pendingOwnHold)
+        pendingOwnHold = nil
+    end
+    if state and state.ownHolds then hideOwnHolds(state) end
+
+    -- Keep only the meal identity so a reload or retry cannot announce it again.
+    if next(seen) or (state and not state.auraCleared and state.rearm ~= "clear") then
+        if not tracked and observation then
+            tracked = { ids = {} }
+            auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
+        end
+        state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
+    else
+        state = nil
+    end
+    save()
+end
+
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
-    runtimeOnlyEvents = runtimeOnlyEvents,
+    runtimeOnlyEvents = runtimeOnlyEvents, profileChanged = profileChanged,
     save = function()
         local window = saveWatchWindow()
         save(window)
@@ -1966,20 +1993,10 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
-        if setting == "ready" and not HoldThePullDB.ready then
+        if setting == "ready" and not addon.profile.ready then
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
-        if setting == "reset" then
-            comms.rearmMana(false)
-            if state then state.blockedHold = nil end
-            if next(seen) and (not state or state.phase == "watching") then
-                state = state or {}
-                stop(true)
-            end
-            thankBuffers.onEvent("SETTINGS")
-            return
-        end
-        if setting == "enabled" and not HoldThePullDB.enabled then comms.cancelPendingMana(false) end
+        if setting == "enabled" and not addon.character.enabled then comms.cancelPendingMana(false) end
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
             thankBuffers.onEvent("SETTINGS")
         end

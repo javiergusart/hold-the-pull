@@ -58,6 +58,7 @@ local function scan()
     local checkedCosts
     spells, checkedCosts = readBook()
     watchedName, watchedID, sortedChoices = nil, nil, nil
+    addon.settings.refreshSpells()
 
     if next(spells) then
         loginRetries = 0
@@ -81,7 +82,10 @@ local function textUpdated(id)
     local item = C_SpellBook.GetSpellBookItemInfo(spell.slot, Enum.SpellBookSpellBank.Player)
     if item and item.spellID == id then
         spell.rank = rankText(item)
-        if spell.rank then sortedChoices = nil end
+        if spell.rank then
+            sortedChoices = nil
+            addon.settings.refreshSpells()
+        end
     end
 end
 

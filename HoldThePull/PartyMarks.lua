@@ -17,7 +17,7 @@ local function markerFor(unit, raid)
         return
     end
     local key = markerKeys[UnitGroupRolesAssigned(unit)]
-    return key and HoldThePullDB[key]
+    return key and addon.profile[key]
 end
 
 local function missingAnchorValue(value)
@@ -50,8 +50,8 @@ local function placeMarker(member, icon, button)
 end
 
 local function markersEnabled()
-    local db = HoldThePullDB
-    return db.enabled and db.tankHealerMarks and db[markerZones[addon.channels.zone()]]
+    local profile = addon.profile
+    return addon.character.enabled and profile.tankHealerMarks and profile[markerZones[addon.channels.zone()]]
 end
 
 local update
@@ -103,7 +103,7 @@ local function createButton(icon, raid)
         if addon.access.inCombat() then return end
         local guid = memberID(self:GetAttribute("unit"))
         if guid then clicked[guid] = { marker = self:GetAttribute("marker") } end
-        if not HoldThePullDB.keepMarkIcons then
+        if not addon.profile.keepMarkIcons then
             self:Hide()
             icon:Hide()
         end
@@ -132,7 +132,7 @@ local function syncMember(member, row, active, combat, raid)
     local guid = marker and memberID(unit)
     local click = not raid and clicked[guid]
     local replacement = click and click.marker ~= marker and (not combat or click.shownReplacement == marker)
-    local show = marker and not hidden[guid] and (HoldThePullDB.keepMarkIcons or not click or replacement)
+    local show = marker and not hidden[guid] and (addon.profile.keepMarkIcons or not click or replacement)
     local button
     if not combat then
         if show and not row.button then row.button = createButton(icon, raid) end
@@ -173,7 +173,7 @@ end
 function syncParty()
     local combat = addon.access.inCombat()
     if not party then
-        if combat or not HoldThePullDB.tankHealerMarks then return end
+        if combat or not addon.profile.tankHealerMarks then return end
         party = CompactPartyFrame
         if not party then return end
         setupParty()
@@ -245,8 +245,8 @@ end
 
 local function toggle()
     if addon.access.inCombat() then return addon.strings.localMessage(L.marksCombat) end
-    if not HoldThePullDB.enabled then return addon.strings.localMessage(L.addonDisabled) end
-    if not HoldThePullDB.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
+    if not addon.character.enabled then return addon.strings.localMessage(L.addonDisabled) end
+    if not addon.profile.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
     if not markersEnabled() then return end
     for _, row in pairs(partyMarkers) do
