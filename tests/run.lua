@@ -60,6 +60,8 @@ test("the README lists the registered controls in order with their displayed def
                 shown = default and "On" or "Off"
                 if setting == option.settings.announceOutOfMana then
                     shown = shown .. " for classes that use mana"
+                elseif setting == option.settings.ownMana or setting == option.settings.shareMana then
+                    shown = shown .. " (Off for Warriors and Rogues)"
                 end
             elseif row.kind == "dropdown" then
                 for _, choice in ipairs(row.choices()) do
