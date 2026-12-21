@@ -17,6 +17,22 @@ local enUS = {
     profileNameLong = "Use 24 characters or fewer.",
     profileNameTaken = "A profile with this name already exists.",
     newerProfiles = "Your profiles need a newer version of HoldThePull. Your settings haven't changed.",
+    profile = "Profile",
+    profileStatus = "Active profile: %s · %s",
+    running = "Running",
+    profileTooltip = "Choose the settings this character uses. New copies your current profile."
+        .. " Mana Check Spell and Pause stay with this character."
+        .. " Your shortcuts and What's New settings apply to all characters.",
+    profileHint = "All characters start on Default. Changes apply to every character using this profile.",
+    profileCombat = "You can change profiles after combat.",
+    newProfile = "New",
+    createProfile = "Create",
+    renameProfile = "Rename",
+    deleteProfile = "Delete",
+    newPrompt = "New Profile\n\nCopy the settings from “%s” into a new profile.",
+    renamePrompt = "Rename Profile\n\nChoose a new name for “%s”.",
+    deletePrompt = "Delete “%s” and its settings? Characters using this profile will switch to Default.",
+    profileResetHint = "Use Reset Active Profile on General to reset this profile.",
     enabled = "Back on.",
     paused = "Paused",
     disabled = "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.",
@@ -24,6 +40,7 @@ local enUS = {
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
         .. " Breaks you already announced in chat can still send a final chat message while paused."
         .. "\n  Settings and toggle wait until combat ends."
+        .. " Two toggle requests during the same fight cancel each other."
         .. "\n- /htp marks hides or restores all party markers outside combat where markers are on."
         .. "\n- /htp whatsnew opens What's New, even during a fight."
         .. "\n- /htp help lists these commands. You can also use /holdthepull.",
@@ -44,13 +61,12 @@ local enUS = {
     viewChangelog = "View Changelog",
     bannerSounds = "Sound",
     bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
-    resetSettings = "Reset HoldThePull to Default Settings",
-    resetInCombat = "You can reset your settings after combat.",
-    resetConfirm = "Reset HoldThePull settings for all characters on this account?"
-        .. "\n\nYou'll lose your custom chat lines and spell choice. HoldThePull will resume."
-        .. " Your minimap button will stay in place.",
-    resetSettingsTooltip = "Outside combat, restore all defaults, including chat lines and your spell choice."
-        .. " This resumes the addon and keeps your minimap button in place.",
+    resetSettings = "Reset Active Profile",
+    resetConfirm = "Reset “%s” to its default settings?"
+        .. "\n\nThis replaces its custom chat lines and settings for every character using this profile."
+        .. " Your Mana Check Spell, Pause state and account settings stay the same.",
+    resetSettingsTooltip = "Between fights, reset the active profile for every character using it."
+        .. " Your Mana Check Spell, Pause state and account settings stay the same.",
     hideMark = "Hide this marker",
     hideAllMarks = "Hide all markers",
     addonDisabled = "Type /htp toggle to resume first.",
@@ -59,10 +75,12 @@ local enUS = {
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
-    restoreMarksTooltip = "Between fights, bring back hidden party and raid markers wherever markers are on.",
+    restoreMarksTooltip = "Between fights, click Show to bring back hidden party and raid markers"
+        .. " wherever markers are on.",
     minimapOpen = "Left-click to open Settings.",
     minimapToggle = "Right-click to pause or resume breaks, banners, thanks and markers."
-        .. "\nIn combat, both actions wait until the fight ends.",
+        .. "\nIn combat, both actions wait until the fight ends."
+        .. " Two toggle requests during the same fight cancel each other.",
     options = {
         message = { "Break Chat Line",
             "Edit the words after the fixed opening."
@@ -77,9 +95,9 @@ local enUS = {
 }
 
 local blockedNotice = "While alerts are on, you get one private chat notice if neither the chat line nor the shared"
-    .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if you turn"
-    .. " off the alert or reset your settings. Changing your Mana Check Spell also cancels the notice"
-    .. " for a waiting mana alert."
+    .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if the alert is off"
+    .. " when HoldThePull checks again. Changing Mana Check Spell or switching profiles cancels a waiting"
+    .. " mana alert and its private notice."
 
 enUS.sections = {
     { heading = true,
@@ -107,6 +125,7 @@ enUS.sections = {
         { "message", enUS.defaultHold, unpack(enUS.options.message) },
         { "ready", true, "Announce When Done",
             "If you announced a break in chat, tell your group when your food or drink runs out or you move away."
+                .. " If you eat and drink together, Done waits until both have finished or you move away."
                 .. " You don't need full mana. Skip the message if chat is blocked." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
@@ -123,9 +142,10 @@ enUS.sections = {
             "Any Spell uses the game's \"Not enough mana\" message."
                 .. " Pick a spell to warn only when you also lack mana for that spell."
                 .. " You don't have to cast the spell you picked. Highest Rank follows new ranks."
-                .. " Your characters share this choice. If you use mana, you can change it when a mana alert"
-                .. " is on in at least one location for chat, Show to Me or Send to Group."
-                .. " If the spell is unavailable, choose another or switch to Any Spell to get alerts." },
+                .. " Mana Check Spell is saved separately for each character. If your class uses mana and you see"
+                .. " Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select"
+                .. " Any Spell to get alerts again. To change it, enable a mana alert in at least one location"
+                .. " for chat, Show to Me or Send to Group." },
     },
     { name = "Banners", tab = "banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
@@ -135,7 +155,8 @@ enUS.sections = {
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
         own = { "Show to Me",
-            "In a group, see your own banners right away, even if sharing is off or a boss fight blocks it." },
+            "Your own Hold the Pull and Out of Mana banners can appear even when sharing is blocked."
+                .. " You can also see Done or Interrupted if HoldThePull is already tracking your break." },
         { "ownHold", true, "Hold the Pull",
             "See a banner when you start eating or drinking. It normally lasts five seconds but clears sooner"
                 .. " if you finish, enter combat, die or leave the group."
@@ -185,7 +206,7 @@ enUS.sections = {
     },
     { name = "Tank & Healer Markers", tab = "extras", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
-            local db = HoldThePullDB
+            local db = addon.profile
             return ("Use raid frames in parties and raids to see %s for tanks and %s for healers."
                 .. " Between fights, right-click a marker to hide it or hide all markers."
                 .. " In a party, you can also left-click to request a mark. If allowed, it replaces the old one."
@@ -296,7 +317,7 @@ local function visibleChatLine(message)
 end
 
 local function chatHold()
-    local message = HoldThePullDB and HoldThePullDB.message
+    local message = addon.profile and addon.profile.message
     if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
     return visibleChatLine(message)
 end

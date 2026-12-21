@@ -178,8 +178,14 @@ end
 
 function messageControl:ResetMessage()
     if inCombat() then return end
+    local key = self.data.messageKey
+    if not addon.profiles.available(key) then return end
+    if activeEditor == self then activeEditor = nil end
+    pendingDrafts[key], staleEditorText[self] = nil, nil
     self.Editor:ClearFocus()
-    self:GetSetting():SetValueToDefault()
+    local value = strings.messageDefaults[key]
+    self:GetSetting():SetValue(value)
+    self:SetValue(value)
 end
 
 function messageControl:Release()
@@ -197,7 +203,7 @@ function addon.discardMessageDrafts()
     local editor = activeEditor
     activeEditor = nil
     if editor then editor.Editor:ClearFocus() end
-    pendingDrafts = {}
+    pendingDrafts, staleEditorText = {}, {}
 end
 
 function addon.readPendingMessage(key)

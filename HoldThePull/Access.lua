@@ -20,7 +20,7 @@ local commands = {
     marks = function() addon.partyMarks.toggle() end,
     whatsnew = function() addon.whatsNew.show() end,
     toggle = function(deferMarks)
-        local enabled = not HoldThePullDB.enabled
+        local enabled = not addon.character.enabled
         addon.settings.set("enabled", enabled, deferMarks)
         strings.localMessage(enabled and L.enabled or L.disabled)
     end,
@@ -30,6 +30,8 @@ local function run(command)
     local action = commands[command]
     if not action then
         strings.localMessage(L.slashHelp)
+        local name = HoldThePullDB.profiles[addon.character.profileID].name
+        strings.localMessage(L.profileStatus:format(name, addon.character.enabled and L.running or L.paused))
     elseif command ~= "whatsnew" and command ~= "marks" and inCombat() then
         if command == "test" then return strings.localMessage(L.marksCombat) end
         pending = pending or {}

@@ -99,7 +99,9 @@ local function load()
     local db = HoldThePullDB
     local fresh = type(db) ~= "table" or next(db) == nil
     if fresh or db.settingsVersion ~= 130 then
-        db = { settingsVersion = 130 }
+        if type(db) ~= "table" then db = {} end
+        for key in pairs(db) do db[key] = nil end
+        db.settingsVersion = 130
         HoldThePullDB, HoldThePullCharDB = db, nil
     elseif type(db.profilesVersion) == "number" and db.profilesVersion > 1 then
         strings.localMessage(L.newerProfiles)
@@ -134,6 +136,81 @@ local function load()
     return fresh
 end
 
+local outgoingMana = { announceOutOfMana = true, outOfManaMessage = true, ownMana = true, shareMana = true }
+local function available(key)
+    return not outgoingMana[key] or addon.power.canWatch()
+end
+
+local function allowed(id)
+    if addon.access.inCombat() then
+        strings.localMessage(L.profileCombat)
+        return false
+    end
+    return id == addon.character.profileID and HoldThePullDB.profiles[id] ~= nil
+end
+
+local function replace(id)
+    addon.discardMessageDrafts()
+    addon.runtime.profileChanged(false)
+    selectProfile(id)
+    addon.settings.refresh()
+end
+
+local function switch(id)
+    if not allowed(addon.character.profileID) or not HoldThePullDB.profiles[id] then return false end
+    if id ~= addon.character.profileID then
+        addon.settings.save()
+        replace(id)
+    end
+    return true
+end
+
+local function create(id, text)
+    if not allowed(id) then return false end
+    local name, problem = validateName(text)
+    if not name then return false, problem end
+    addon.settings.save()
+    local db, values = HoldThePullDB, {}
+    for key in pairs(defaults) do values[key] = addon.profile[key] end
+    local newID = db.nextProfileID
+    db.nextProfileID = newID + 1
+    db.profiles[newID] = { name = name, values = values }
+    replace(newID)
+    return true
+end
+
+local function rename(id, text)
+    if not allowed(id) or id == 1 then return false end
+    local name, problem = validateName(text, id)
+    if not name then return false, problem end
+    HoldThePullDB.profiles[id].name = name
+    addon.settings.refreshProfileList()
+    return true
+end
+
+local function delete(id)
+    if not allowed(id) or id == 1 then return false end
+    HoldThePullDB.profiles[id] = nil
+    replace(1)
+    return true
+end
+
+local function reset(id, tab)
+    if not allowed(id) then return false end
+    if tab == "general" then
+        strings.localMessage(L.profileResetHint)
+        return true
+    end
+    if not tab or tab == "breaks" then addon.discardMessageDrafts() end
+    if tab ~= "extras" then addon.runtime.profileChanged(not tab) end
+    for key, default in pairs(defaults) do
+        if (not tab or tabs[key] == tab) and available(key) then addon.profile[key] = default end
+    end
+    addon.settings.refresh(tab)
+    return true
+end
+
 addon.profiles = {
-    load = load, validateName = validateName, defaults = defaults, tabs = tabs,
+    load = load, validateName = validateName, tabs = tabs, available = available, allowed = allowed,
+    switch = switch, create = create, rename = rename, delete = delete, reset = reset,
 }

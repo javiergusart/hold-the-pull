@@ -3,60 +3,18 @@ local strings, access = addon.strings, addon.access
 local L = strings.enUS
 
 local registered = {}
-local resetting = false
+local profiles = addon.profiles
+local refreshing, deferMarkerUpdate
 local pausedNotice
 local markerSettings = { tankMarker = true, healerMarker = true }
 
--- The first 1.3.0 load resets preferences, but a reload can still owe a group a finish.
-local runtimeKeys = {
-    resumeBreak = true, midBreak = true, midDrinkChannels = true,
-    midDrinkWarning = true, midDrinkBannerChannels = true,
-    peerHolds = true, blockedMana = true, manaSent = true, thankBufferServerCooldowns = true,
-    lastSeenVersion = true, seenVersions = true,
-}
-
-local function load()
-    if type(HoldThePullDB) ~= "table" then HoldThePullDB = {} end
-    local db = HoldThePullDB
-    local freshInstall = next(db) == nil
-    if db.settingsVersion ~= 130 then
-        for key in pairs(db) do
-            if not runtimeKeys[key] then db[key] = nil end
-        end
-    end
-    db.enabled = db.enabled ~= false
-    for _, section in ipairs(L.sections) do
-        for _, option in ipairs(section) do
-            local key, default = unpack(option)
-            if markerSettings[key] then
-                if not addon.isPositiveInteger(db[key]) or db[key] > 8 then db[key] = default end
-            elseif type(default) == "boolean" and key ~= "minimap" and type(db[key]) ~= "boolean" then
-                db[key] = default
-            end
-        end
-    end
-    for key in pairs(strings.messageDefaults) do
-        db[key] = strings.cleanMessage(key, db[key])
-    end
-    if type(db.watchedSpell) ~= "string" then db.watchedSpell = "" end
-
-    if type(db.minimap) ~= "table" then db.minimap = {} end
-    local minimap = db.minimap
-    if type(minimap.hide) ~= "boolean" then minimap.hide = false end
-    local position = minimap.minimapPos
-    if type(position) ~= "number" or position ~= position or math.abs(position) == math.huge then
-        minimap.minimapPos = nil
-    end
-    db.settingsVersion = 130
-    return freshInstall
-end
-
 local function refreshPausedNotice()
-    if pausedNotice then pausedNotice:SetShown(not HoldThePullDB.enabled) end
+    if pausedNotice then pausedNotice:SetShown(not addon.character.enabled) end
 end
 
 local function changed(key, deferMarks)
-    if key == "announceOutOfMana" or key == "watchedSpell" then return end
+    if key == "watchedSpell" then return addon.comms.cancelPendingMana(false) end
+    if key == "announceOutOfMana" or key == "profileID" then return end
     if markerSettings[key] or key == "keepMarkIcons"
         or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
         addon.partyMarks.update()
@@ -71,7 +29,7 @@ local function changed(key, deferMarks)
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
         return
     end
-    if key == "enabled" and HoldThePullDB.enabled then
+    if key == "enabled" and addon.character.enabled then
         addon.thankBuffers.onEvent("SETTINGS")
         return
     end
@@ -84,56 +42,59 @@ local function changed(key, deferMarks)
     end
 end
 
-local function resetBlocked()
-    if not access.inCombat() then return false end
-    strings.localMessage(L.resetInCombat)
-    return true
+local function notify(key)
+    local setting = registered[key]
+    if setting then Settings.NotifyUpdate(setting:GetVariable()) end
 end
 
-local function resetSettings()
-    if resetBlocked() then return true end
-    resetting = true
-    addon.discardMessageDrafts()
-    local db = HoldThePullDB
-    db.enabled = true
+local function refreshProfileList()
+    notify("profileID")
+end
+
+local function refreshSpells()
+    refreshing = true
+    for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana", "watchedSpell" }) do notify(key) end
+    refreshing = nil
+end
+
+local function refreshSettings(tab)
+    refreshing = true
+    if not tab then refreshProfileList() end
+    for key, owner in pairs(profiles.tabs) do
+        if not tab or tab == owner then notify(key) end
+    end
+    if tab ~= "extras" then notify("watchedSpell") end
     refreshPausedNotice()
-    -- On a non-mana class the proxy can't write the shared preference.
-    db.announceOutOfMana = true
-    for _, setting in pairs(registered) do setting:SetValueToDefault() end
-    resetting = false
-    addon.minimap.refresh()
-    addon.partyMarks.update(true)
-    addon.runtime.update("reset")
-end
-
-local function confirmReset()
-    if resetBlocked() then return end
-    StaticPopupDialogs.HOLDTHEPULL_RESET = {
-        text = L.resetConfirm, button1 = L.resetMessage, button2 = CANCEL,
-        OnAccept = resetSettings, hideOnEscape = true, whileDead = true, fullScreenCover = true,
-    }
-    StaticPopup_Show("HOLDTHEPULL_RESET")
+    if not tab or tab == "extras" then
+        addon.partyMarks.update(true)
+        addon.thankBuffers.onEvent("SETTINGS")
+    end
+    refreshing = nil
 end
 
 local function set(key, value, deferMarks)
     if registered[key] then
+        deferMarkerUpdate = deferMarks
         registered[key]:SetValue(value)
-    else
-        HoldThePullDB[key] = value
+        deferMarkerUpdate = nil
+    elseif key == "enabled" then
+        addon.character.enabled = value
         changed(key, deferMarks)
     end
 end
 
 local function save()
     for key in pairs(strings.messageDefaults) do
-        HoldThePullDB[key] = addon.readPendingMessage(key) or strings.cleanMessage(key, HoldThePullDB[key])
+        if profiles.available(key) then
+            addon.profile[key] = addon.readPendingMessage(key) or strings.cleanMessage(key, addon.profile[key])
+        end
     end
 end
 
 local function spellChoices()
     local container = Settings.CreateControlTextContainer()
     container:Add("", L.anySpell)
-    local selected = HoldThePullDB.watchedSpell
+    local selected = addon.power.canWatch() and addon.character.watchedSpell or ""
     if selected ~= "" and not addon.spellBook.id(selected) then
         container:Add(selected, L.unavailableSpell)
     end
@@ -158,6 +119,7 @@ local function rowHeight() return 35 end
 local function dropdown(category, setting, choices, tooltip)
     local initializer = Settings.CreateDropdown(category, setting, choices, tooltip)
     initializer.GetExtent = rowHeight
+    initializer.reinitializeOnValueChanged = true
     function initializer:InitFrame(row)
         row:Init(self)
         row.Control:SetPoint("LEFT", row, "LEFT", 197, 3)
@@ -209,44 +171,59 @@ local function checkbox(layout, initializer, first)
     layout:AddInitializer(initializer)
 end
 
-local function registerControl(category, layout, key, default, label, tooltip)
+local function owner(key)
+    if profiles.tabs[key] then return addon.profile end
+    if key == "enabled" or key == "watchedSpell" or key == "profileID" then return addon.character end
+    return HoldThePullDB
+end
+
+local function proxy(category, key, default, label)
     local variable = "HoldThePull" .. key:sub(1, 1):upper() .. key:sub(2)
-    local setting
-    if key == "minimap" then
-        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label, default,
-            function() return not HoldThePullDB.minimap.hide end,
-            function(show) HoldThePullDB.minimap.hide = not show end)
-    elseif key == "announceOutOfMana" then
-        -- The saved preference is shared. Other classes show it as off without changing it.
-        setting = Settings.RegisterProxySetting(category, variable, Settings.VarType.Boolean, label,
-            addon.power.canWatch,
-            function() return addon.power.canWatch() and HoldThePullDB.announceOutOfMana end,
-            function(value) if addon.power.canWatch() then HoldThePullDB.announceOutOfMana = value end end)
-    else
-        setting = Settings.RegisterAddOnSetting(category, variable, key, HoldThePullDB, type(default), label, default)
+    local function get()
+        if key == "minimap" then return not HoldThePullDB.minimap.hide end
+        if key == "watchedSpell" and not addon.power.canWatch() then return "" end
+        if type(default) == "boolean" and not profiles.available(key) then return false end
+        return owner(key)[key]
     end
+    local function put(value)
+        if key == "profileID" then
+            if not profiles.switch(value) then Settings.NotifyUpdate(variable) end
+        elseif key == "minimap" then
+            HoldThePullDB.minimap.hide = not value
+        elseif profiles.available(key) and (key ~= "watchedSpell" or addon.power.canWatch()) then
+            owner(key)[key] = value
+        end
+    end
+    -- Blizzard runs its own default writes before the category event. Handle the whole reset there.
+    local setting = Settings.RegisterProxySetting(category, variable, type(default), label,
+        Settings.CannotDefault, get, put)
+    registered[key] = setting
     local previous = setting:GetValue()
     setting:SetValueChangedCallback(function()
         -- Settings also sends notifications when reverting an unchanged value.
         local current = setting:GetValue()
         if previous == current then return end
         previous = current
-        if not resetting then changed(key) end
+        if not refreshing then changed(key, deferMarkerUpdate) end
     end)
+    return setting
+end
 
+local function registerControl(category, layout, key, default, label, tooltip)
+    local setting = proxy(category, key, default, label)
     if key == "showWhatsNew" then
         return CreateSettingsCheckboxWithButtonInitializer(setting, L.viewChangelog, addon.whatsNew.show,
-            nil, false, tooltip), setting
+            nil, false, tooltip)
     elseif key == "watchedSpell" or markerSettings[key] then
-        return dropdown(category, setting, markerSettings[key] and markerChoices or spellChoices, tooltip), setting
+        return dropdown(category, setting, markerSettings[key] and markerChoices or spellChoices, tooltip)
     elseif strings.messageDefaults[key] then
         local data = Settings.CreateSettingInitializerData(setting, {}, tooltip)
         data.messageKey = key
         local initializer = addon.messageInitializer(data)
         layout:AddInitializer(initializer)
-        return initializer, setting
+        return initializer
     end
-    return Settings.CreateCheckboxInitializer(setting, nil, tooltip), setting
+    return Settings.CreateCheckboxInitializer(setting, nil, tooltip)
 end
 
 local bannerColumns = {
@@ -501,12 +478,143 @@ local function addTabs(pages, layout, category, name)
     layout:AddInitializer(initializer)
 end
 
+local function profileChoices()
+    local container, ids = Settings.CreateControlTextContainer(), {}
+    local saved = HoldThePullDB.profiles
+    container:Add(1, saved[1].name)
+    for id in pairs(saved) do
+        if id ~= 1 then ids[#ids + 1] = id end
+    end
+    table.sort(ids, function(a, b) return saved[a].name:lower() < saved[b].name:lower() end)
+    for _, id in ipairs(ids) do container:Add(id, saved[id].name) end
+    return container:GetData()
+end
+
+local function nameDialog(prompt, accept, operation)
+    local rename = operation == profiles.rename
+    local function validate(box)
+        local dialog = box:GetParent()
+        StaticPopup_StandardNonEmptyTextHandler(box)
+        local name, problem = profiles.validateName(box:GetText(), rename and dialog.data or nil)
+        if not name then dialog:GetButton1():Disable() end
+        if problem and box:GetText() ~= "" then
+            GameTooltip:SetOwner(box, "ANCHOR_RIGHT")
+            GameTooltip:SetText(problem)
+            GameTooltip:Show()
+        elseif GameTooltip:IsOwned(box) then
+            GameTooltip:Hide()
+        end
+    end
+    return {
+        text = prompt, button1 = accept, button2 = CANCEL, hasEditBox = true,
+        hideOnEscape = true, whileDead = true, timeout = 0, maxLetters = 0,
+        OnShow = function(dialog)
+            local box = dialog:GetEditBox()
+            box:SetText(rename and HoldThePullDB.profiles[dialog.data].name or "")
+            box:SetFocus()
+            if rename then box:HighlightText() end
+            validate(box)
+        end,
+        EditBoxOnTextChanged = validate,
+        EditBoxOnEscapePressed = StaticPopup_StandardEditBoxOnEscapePressed,
+        EditBoxOnEnterPressed = function(box)
+            local button = box:GetParent():GetButton1()
+            if button:IsEnabled() then button:Click() end
+        end,
+        OnAccept = function(dialog, id)
+            local box = dialog:GetEditBox()
+            local accepted, problem = operation(id, box:GetText())
+            if problem then validate(box) end
+            return not accepted
+        end,
+        OnHide = function(dialog)
+            local box = dialog:GetEditBox()
+            if GameTooltip:IsOwned(box) then GameTooltip:Hide() end
+            box:ClearFocus()
+        end,
+    }
+end
+
+local function registerDialogs()
+    StaticPopupDialogs.HOLDTHEPULL_PROFILE_NEW = nameDialog(L.newPrompt, L.createProfile, profiles.create)
+    StaticPopupDialogs.HOLDTHEPULL_PROFILE_RENAME = nameDialog(L.renamePrompt, L.renameProfile, profiles.rename)
+    StaticPopupDialogs.HOLDTHEPULL_PROFILE_DELETE = {
+        text = L.deletePrompt, button1 = L.deleteProfile, button2 = CANCEL,
+        OnAccept = function(_, id) return not profiles.delete(id) end,
+        hideOnEscape = true, whileDead = true, timeout = 0,
+    }
+    StaticPopupDialogs.HOLDTHEPULL_PROFILE_RESET = {
+        text = L.resetConfirm, button1 = L.resetMessage, button2 = CANCEL,
+        OnAccept = function(_, id) return not profiles.reset(id) end,
+        hideOnEscape = true, whileDead = true, timeout = 0,
+    }
+end
+
+local function prompt(action)
+    local id = addon.character.profileID
+    if not profiles.allowed(id) then return end
+    if id == 1 and (action == "RENAME" or action == "DELETE") then return end
+    StaticPopup_Show("HOLDTHEPULL_PROFILE_" .. action, HoldThePullDB.profiles[id].name, nil, id)
+end
+
+local function profileButtons()
+    local row = Settings.CreateElementInitializer("BackdropTemplate", { name = L.newProfile })
+    local panel, callback
+    local buttons = {}
+    local function addButton(label, action, x)
+        local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        button:SetText(label)
+        local width = math.max(85, button:GetFontString():GetUnboundedStringWidth() + 24)
+        button:SetSize(width, 24)
+        button:SetPoint("TOPLEFT", x, -4)
+        button:SetScript("OnClick", function() prompt(action) end)
+        buttons[action] = button
+        row:AddSearchTags(label)
+        return x + width + 8
+    end
+    local function refreshButtons()
+        local editable = addon.character.profileID ~= 1
+        buttons.RENAME:SetEnabled(editable)
+        buttons.DELETE:SetEnabled(editable)
+    end
+    function row.GetExtent() return 72 end
+    function row.InitFrame(_, frame)
+        if not panel then
+            panel = CreateFrame("Frame", nil, frame)
+            local x = addButton(L.newProfile, "NEW", 197)
+            x = addButton(L.renameProfile, "RENAME", x)
+            addButton(L.deleteProfile, "DELETE", x)
+            local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+            hint:SetPoint("TOPLEFT", 20, -37)
+            hint:SetPoint("TOPRIGHT", -20, -37)
+            hint:SetJustifyH("LEFT")
+            hint:SetText(L.profileHint)
+        end
+        panel:SetParent(frame)
+        panel:SetAllPoints(frame)
+        refreshButtons()
+        callback = Settings.SetOnValueChangedCallback(registered.profileID:GetVariable(), refreshButtons)
+        panel:Show()
+    end
+    function row.Resetter()
+        callback:Unregister()
+        panel:Hide()
+        panel:ClearAllPoints()
+    end
+    return row
+end
+
 local function register()
     if not Settings or addon.settings.category then return end
     if access.inCombat() then return end
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
     local rows, pages, extras, extraLayout = {}, {}
     addTabs(pages, main, parent, L.general)
+    registerDialogs()
+    local categories = { [parent] = "general" }
+    proxy(parent, "enabled", true, L.paused)
+    dropdown(parent, proxy(parent, "profileID", 1, L.profile), profileChoices, L.profileTooltip)
+    main:AddInitializer(profileButtons())
     for _, section in ipairs(L.sections) do
         local category, layout = parent, main
         if section.extra and extras then
@@ -514,14 +622,15 @@ local function register()
         elseif not section.heading then
             local name = section.extra and L.extras or section.name
             category, layout = Settings.RegisterVerticalLayoutSubcategory(parent, name)
+            categories[category] = section.tab
             addTabs(pages, layout, category, name)
             if section.extra then extras, extraLayout = category, layout end
         end
         if section.extra then layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.name)) end
         for index, option in ipairs(section) do
             local key, default = unpack(option)
-            local initializer, setting = registerControl(category, layout, unpack(option))
-            rows[key], registered[key] = initializer, setting
+            local initializer = registerControl(category, layout, unpack(option))
+            rows[key] = initializer
             if type(default) == "boolean" and (section.heading or index == 1 or index > 4 and not section.preview) then
                 checkbox(layout, initializer, index == 1)
             end
@@ -539,10 +648,20 @@ local function register()
     for index, initializer in extraLayout:EnumerateInitializers() do
         if index > 1 then initializer:AddSearchTags(L.extras) end
     end
-    main:AddInitializer(actionButton(L.resetSettings, confirmReset, L.resetSettingsTooltip))
+    main:AddInitializer(actionButton(L.resetSettings, function() prompt("RESET") end, L.resetSettingsTooltip))
     linkControls(rows)
     Settings.RegisterAddOnCategory(parent)
+    EventRegistry:RegisterCallback("Settings.CategoryDefaulted", function(_, category)
+        local tab = categories[category]
+        if tab then profiles.reset(addon.character.profileID, tab) end
+    end, addon.settings)
+    EventRegistry:RegisterCallback("Settings.Defaulted", function()
+        profiles.reset(addon.character.profileID)
+    end, addon.settings)
     addon.settings.category = parent
 end
 
-addon.settings = { load = load, save = save, register = register, set = set }
+addon.settings = {
+    load = profiles.load, save = save, register = register, set = set,
+    refresh = refreshSettings, refreshProfileList = refreshProfileList, refreshSpells = refreshSpells,
+}

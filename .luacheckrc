@@ -15,7 +15,6 @@ files["HoldThePull/WhatsNew.lua"].read_globals = {
     "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "SettingsPanel.HookScript",
     "GameMenuFrame.IsVisible", "GameMenuFrame.HookScript",
 }
-files["HoldThePull/Strings.lua"].read_globals = { "HoldThePullDB" }
 files["HoldThePull/Channels.lua"].read_globals = {
     "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
     "GetHomePartyInfo", "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
@@ -78,8 +77,14 @@ files["HoldThePull/PartyMarks.lua"].read_globals = {
     "CompactRaidFrameContainer", "CompactRaidGroupTypeEnum.Raid", "RegisterStateDriver",
     "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned", "UnitGUID", "MenuUtil.CreateContextMenu",
 }
-files["HoldThePull/Settings.lua"].globals = { "HoldThePullDB", "StaticPopupDialogs.HOLDTHEPULL_RESET" }
+files["HoldThePull/Settings.lua"].globals = {
+    "HoldThePullDB.minimap.hide", "StaticPopupDialogs.HOLDTHEPULL_PROFILE_NEW",
+    "StaticPopupDialogs.HOLDTHEPULL_PROFILE_RENAME", "StaticPopupDialogs.HOLDTHEPULL_PROFILE_DELETE",
+    "StaticPopupDialogs.HOLDTHEPULL_PROFILE_RESET",
+}
 files["HoldThePull/Settings.lua"].read_globals = {
+    "HoldThePullDB", "EventRegistry.RegisterCallback", "GameTooltip", "StaticPopup_StandardNonEmptyTextHandler",
+    "StaticPopup_StandardEditBoxOnEscapePressed",
     "StaticPopup_Show", "CANCEL", "Mixin", "DefaultTooltipMixin",
     "Settings", "CreateSettingsButtonInitializer", "CreateFrame", "NORMAL_FONT_COLOR", "GRAY_FONT_COLOR",
     "CreateSettingsCheckboxWithButtonInitializer", "CreateSettingsListSectionHeaderInitializer",

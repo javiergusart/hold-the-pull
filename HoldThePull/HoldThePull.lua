@@ -145,6 +145,10 @@ end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
     local freshInstall = settings.load()
+    if freshInstall == nil then
+        frame:SetScript("OnEvent", nil)
+        return
+    end
     whatsNew.load(freshInstall)
     runtime.initialize()
     SLASH_HTP1 = "/htp"
