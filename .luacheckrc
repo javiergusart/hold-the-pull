@@ -16,7 +16,7 @@ files["HoldThePull/WhatsNew.lua"].read_globals = {
     "GameMenuFrame.IsVisible", "GameMenuFrame.HookScript",
 }
 files["HoldThePull/Channels.lua"].read_globals = {
-    "HoldThePullDB", "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
+    "GetNumGroupMembers", "IsInGroup", "IsInInstance", "IsInRaid", "LE_PARTY_CATEGORY_INSTANCE",
     "GetHomePartyInfo", "GetUnitName", "NameUtil.FormatUnitNameForDisplay", "NameUtil.GetUnitFirstName", "Ambiguate",
     "UnitGUID", "C_PartyInfo.IsGUIDInGroup",
     "RegionalUniqueNamesEnabled", "C_PlayerInfo.ShouldDisplaySurname",
@@ -24,7 +24,7 @@ files["HoldThePull/Channels.lua"].read_globals = {
     "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
-    "HoldThePullDB", "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
+    "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
 }
 files["HoldThePull/Auras.lua"].read_globals = {
     "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
@@ -38,7 +38,7 @@ files["HoldThePull/SpellBook.lua"].read_globals = {
     "Enum.PowerType.Mana", "Enum.SpellBookSpellBank.Player", "Enum.SpellBookItemType.Spell",
 }
 files["HoldThePull/Power.lua"].read_globals = {
-    "HoldThePullDB", "C_Spell.IsSpellUsable", "UnitClass",
+    "C_Spell.IsSpellUsable", "UnitClass",
 }
 files["HoldThePull/Comms.lua"].globals = {
     "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana", "HoldThePullDB.manaSent",
@@ -73,7 +73,7 @@ files["HoldThePull/Access.lua"].read_globals = {
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
 files["HoldThePull/PartyMarks.lua"].read_globals = {
-    "HoldThePullDB", "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
+    "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
     "CompactRaidFrameContainer", "CompactRaidGroupTypeEnum.Raid", "RegisterStateDriver",
     "hooksecurefunc", "IsInGroup", "IsInRaid", "UnitGroupRolesAssigned", "UnitGUID", "MenuUtil.CreateContextMenu",
 }

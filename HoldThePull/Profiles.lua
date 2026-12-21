@@ -201,8 +201,10 @@ local function reset(id, tab)
         strings.localMessage(L.profileResetHint)
         return true
     end
+    local manual = not tab
+    if tab == "all" then tab = nil end
     if not tab or tab == "breaks" then addon.discardMessageDrafts() end
-    if tab ~= "extras" then addon.runtime.profileChanged(not tab) end
+    if tab ~= "extras" then addon.runtime.profileChanged(manual) end
     for key, default in pairs(defaults) do
         if (not tab or tabs[key] == tab) and available(key) then addon.profile[key] = default end
     end

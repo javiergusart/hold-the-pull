@@ -2257,6 +2257,7 @@ test("switching profiles and changing a spell cannot rearm a sent mana alert", f
     assert(w.addon.profiles.create(1, "Raid"))
     w:set("watchedSpell", "")
     w:set("profileID", 1)
+    w:defaults()
     w:manaError(insufficientMana)
     expect(w.chat, "PARTY " .. outOfMana)
     w:buffs(w:drink())

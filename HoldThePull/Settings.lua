@@ -2,7 +2,7 @@ local _, addon = ...
 local strings, access = addon.strings, addon.access
 local L = strings.enUS
 
-local registered = {}
+local registered, previous = {}, {}
 local profiles = addon.profiles
 local refreshing, deferMarkerUpdate
 local pausedNotice
@@ -44,7 +44,9 @@ end
 
 local function notify(key)
     local setting = registered[key]
-    if setting then Settings.NotifyUpdate(setting:GetVariable()) end
+    if not setting then return end
+    previous[key] = setting:GetValue()
+    Settings.NotifyUpdate(setting:GetVariable())
 end
 
 local function refreshProfileList()
@@ -119,7 +121,7 @@ local function rowHeight() return 35 end
 local function dropdown(category, setting, choices, tooltip)
     local initializer = Settings.CreateDropdown(category, setting, choices, tooltip)
     initializer.GetExtent = rowHeight
-    initializer.reinitializeOnValueChanged = true
+    if choices ~= markerChoices then initializer.reinitializeOnValueChanged = true end
     function initializer:InitFrame(row)
         row:Init(self)
         row.Control:SetPoint("LEFT", row, "LEFT", 197, 3)
@@ -198,12 +200,12 @@ local function proxy(category, key, default, label)
     local setting = Settings.RegisterProxySetting(category, variable, type(default), label,
         Settings.CannotDefault, get, put)
     registered[key] = setting
-    local previous = setting:GetValue()
+    previous[key] = setting:GetValue()
     setting:SetValueChangedCallback(function()
         -- Settings also sends notifications when reverting an unchanged value.
         local current = setting:GetValue()
-        if previous == current then return end
-        previous = current
+        if previous[key] == current then return end
+        previous[key] = current
         if not refreshing then changed(key, deferMarkerUpdate) end
     end)
     return setting
@@ -559,6 +561,9 @@ end
 
 local function profileButtons()
     local row = Settings.CreateElementInitializer("BackdropTemplate", { name = L.newProfile })
+    row:AddSearchTags(L.profile)
+    row:AddSearchTags(L.renameProfile)
+    row:AddSearchTags(L.deleteProfile)
     local panel, callback
     local buttons = {}
     local function addButton(label, action, x)
@@ -569,7 +574,6 @@ local function profileButtons()
         button:SetPoint("TOPLEFT", x, -4)
         button:SetScript("OnClick", function() prompt(action) end)
         buttons[action] = button
-        row:AddSearchTags(label)
         return x + width + 8
     end
     local function refreshButtons()
@@ -656,7 +660,7 @@ local function register()
         if tab then profiles.reset(addon.character.profileID, tab) end
     end, addon.settings)
     EventRegistry:RegisterCallback("Settings.Defaulted", function()
-        profiles.reset(addon.character.profileID)
+        profiles.reset(addon.character.profileID, "all")
     end, addon.settings)
     addon.settings.category = parent
 end
