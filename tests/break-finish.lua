@@ -1800,7 +1800,7 @@ test("turning off new alerts preserves the finish setting for an announced break
         local w = startedDrink(81, 30)
         w:set("announceInterrupted", announceInterrupted)
         w.api.SlashCmdList.HTP("toggle")
-        client.assert(w.api.HoldThePullDB.enabled == false)
+        client.assert(w.api.HoldThePullCharDB.enabled == false)
         client.setCombat(w, true)
         expect(w.chat, hold, announceInterrupted and "PARTY " .. interrupted or nil)
         w:buffs()

@@ -10,8 +10,58 @@ local function install(env, world)
     for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
     env.StaticPopupDialogs, env.CANCEL = {}, "Cancel"
-    -- Existing reset scenarios choose Reset in the confirmation dialog.
-    env.StaticPopup_Show = function(name) env.StaticPopupDialogs[name].OnAccept() end
+    local events, variables = {}, {}
+    env.EventRegistry = { RegisterCallback = function(_, event, callback, owner)
+        events[event] = function(...) callback(owner, ...) end
+    end }
+    function world:defaults(page)
+        for _, setting in pairs(self.option.settings) do
+            if not page or setting.category == page then setting:SetValueToDefault() end
+        end
+        if page then events["Settings.CategoryDefaulted"](page) else events["Settings.Defaulted"]() end
+    end
+
+    env.GameTooltip = {
+        SetOwner = function(self, box) self.owner = box end,
+        IsOwned = function(self, box) return self.owner == box end,
+        SetText = function(self, text) self.text = text end, Show = noop,
+        Hide = function(self) self.owner = nil end,
+    }
+    env.StaticPopup_StandardNonEmptyTextHandler = function(box)
+        box:GetParent():GetButton1().enabled = box:GetText() ~= ""
+    end
+    env.StaticPopup_StandardEditBoxOnEscapePressed = function(box) box:GetParent():Hide() end
+    env.StaticPopup_Show = function(name, label, _, id)
+        local definition = assert(env.StaticPopupDialogs[name])
+        local dialog = { data = id, prompt = definition.text:format(label), shown = true }
+        local box, button = {}, { enabled = true }
+        function dialog.GetEditBox() return box end
+        function dialog.GetButton1() return button end
+        function dialog:Hide()
+            if definition.OnHide then definition.OnHide(self) end
+            self.shown = false
+        end
+        function box.GetParent() return dialog end
+        function box:GetText() return self.text end
+        function box:SetText(text)
+            self.text = text
+            definition.EditBoxOnTextChanged(self)
+        end
+        function box:SetFocus() self.focused = true end
+        function box:ClearFocus() self.focused = false end
+        function box:HighlightText() self.selected = true end
+        function box:Enter() definition.EditBoxOnEnterPressed(self) end
+        function box:Escape() definition.EditBoxOnEscapePressed(self) end
+        function button:Disable() self.enabled = false end
+        function button:IsEnabled() return self.enabled end
+        function button:Click()
+            if self.enabled and not definition.OnAccept(dialog, id) then dialog:Hide() end
+        end
+        world.dialog = dialog
+        if definition.OnShow then definition.OnShow(dialog) end
+        if name == "HOLDTHEPULL_PROFILE_RESET" and not world.deferReset then button:Click() end
+        return dialog
+    end
     env.SettingsControlMixin = {
         OnLoad = function() end,
         Init = function(self, initializer)
@@ -31,26 +81,25 @@ local function install(env, world)
 
     local function makeSetting(page, variable, key, varType, label, default, get, set)
         local setting = { category = page, label = label, GetValue = get, controls = {} }
-        if type(default) == "function" then
-            -- Settings can register before PLAYER_LOGIN, so resolve the default on each read.
-            setmetatable(setting, { __index = function(_, field)
-                if field == "default" then return default() end
-            end })
-        else
-            setting.default = default
-        end
-        assert(type(setting.default) == varType)
+        setting.default, setting.callbacks = default, {}
+        assert(default == nil and type(get()) == varType)
+        variables[variable] = setting
         function setting.GetVariable() return variable end
         function setting.GetName() return label end
         function setting:SetValue(value)
             assert(type(value) == varType)
             if value ~= self:GetValue() then set(value) end
+            self:Notify()
+        end
+        function setting:Notify()
+            local value = self:GetValue()
             self.notifications = (self.notifications or 0) + 1
             if self.changed then self.changed(self, value) end
+            for callback in pairs(self.callbacks) do callback() end
             for control in pairs(self.controls) do control:SetValue(value) end
         end
         function setting:SetValueToDefault()
-            self:SetValue(self.default)
+            if self.default ~= nil then self:SetValue(self.default) end
         end
         function setting:SetValueChangedCallback(fn) self.changed = fn end
         world.option.settings[key] = setting
@@ -118,7 +167,7 @@ local function install(env, world)
     end
 
     env.Settings = {
-        VarType = { Boolean = "boolean", String = "string" },
+        VarType = { Boolean = "boolean", String = "string", Number = "number" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, pages = {}, id = 41 }
             category = createPage(name)
@@ -128,13 +177,15 @@ local function install(env, world)
             assert(parent == category)
             return createPage(name)
         end,
-        RegisterAddOnSetting = function(parent, variable, key, db, varType, label, default)
-            return makeSetting(parent, variable, key, varType, label, default, function() return db[key] end,
-                function(value) db[key] = value end)
-        end,
         RegisterProxySetting = function(parent, variable, varType, label, default, get, set)
-            local keys = { HoldThePullMinimap = "minimap", HoldThePullAnnounceOutOfMana = "announceOutOfMana" }
-            return makeSetting(parent, variable, assert(keys[variable]), varType, label, default, get, set)
+            local key = variable:match("^HoldThePull(.+)$"):gsub("^%u", string.lower)
+            return makeSetting(parent, variable, key, varType, label, default, get, set)
+        end,
+        NotifyUpdate = function(variable) variables[variable]:Notify() end,
+        SetOnValueChangedCallback = function(variable, callback)
+            local callbacks = variables[variable].callbacks
+            callbacks[callback] = true
+            return { Unregister = function() callbacks[callback] = nil end }
         end,
         CreateCheckboxInitializer = function(setting, _, tooltip)
             return control(setting, "checkbox", tooltip)
@@ -199,8 +250,21 @@ local function trackTabs(env)
             function panel:ClearAllPoints() self.points = nil end
             function panel:Show() self.shown = true end
             function panel:Hide() self.shown = false end
+            function panel:CreateFontString()
+                self.hint = { SetPoint = noop, SetJustifyH = noop }
+                function self.hint.SetText(label, text) label.text = text end
+                return self.hint
+            end
             panels[#panels + 1] = panel
             return panel
+        end
+        if template == "UIPanelButtonTemplate" then
+            local button = { SetPoint = noop, SetSize = noop, SetEnabled = setEnabled }
+            function button.SetText(_, label) parent[label] = button end
+            function button:GetFontString() return self end
+            function button.GetUnboundedStringWidth() return 40 end
+            function button:SetScript(script, handler) self[script] = handler end
+            return button
         end
         assert(kind == "Button" and template == "MinimalTabTemplate")
         local tab = { Text = { width = #parent.tabs + 1 } }

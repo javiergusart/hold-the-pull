@@ -332,7 +332,7 @@ property("a556895 access actions / a8832e6 minimap and compartment", 12, functio
                 or noticePrefix .. "Paused. If you announced a break in chat, your group can still get a Done"
                     .. " or Interrupted chat message.|r"
         end
-        check(w.api.HoldThePullDB.enabled == enabled)
+        check(w.api.HoldThePullCharDB.enabled == enabled)
         check(w.option.settings.showCompartment:GetValue() == showAfterReload)
         check(#w.api.AddonCompartmentFrame.registeredAddons == 1 and icon:IsShown())
         expect(w.openedCategories, unpack(opened))
@@ -389,7 +389,7 @@ test("Break Chat Line hides the opening during a full-line paste without moving 
     editor:ClearFocus()
     check(prefix.shown and prefix.text == "Hold the pull," and editor:GetText() == "wait for mana.")
     check(row:GetSetting():GetValue() == "Hold the pull, wait for mana.")
-    row:GetSetting():SetValueToDefault()
+    row.Reset:Click()
     check(prefix.shown and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
 end)
 
@@ -432,7 +432,7 @@ test("Works In leaves each location usable when the last one is cleared", functi
             check(available(w, key) == enabled, key)
         end
     end
-    local db = w.api.HoldThePullDB
+    local db = w.addon.profile
     check(db.announceOutOfMana and db.keepMarkIcons and db.tankMarker == 8)
 end)
 
@@ -451,7 +451,7 @@ test("Works In gates the banner grid but individual banner choices never disable
             check(available(w, kind:lower() .. "Sound") == enabled, kind)
         end
     end
-    check(w.api.HoldThePullDB.manaSound and not w.api.HoldThePullDB.groupMana)
+    check(w.addon.profile.manaSound and not w.addon.profile.groupMana)
 end)
 
 test("Preview Banner offers a private demo with no Works In locations or with banners off", function()
@@ -482,9 +482,9 @@ test("Warriors and Rogues can receive mana banners and choose their sound withou
             check(not available(w, key), class .. " " .. key)
         end
         check(available(w, "groupMana") and available(w, "manaSound"), class)
-        local db = w.api.HoldThePullDB
+        local db = w.addon.profile
         check(db.announceOutOfMana and db.ownMana and db.shareMana, class)
-        check(db.outOfManaMessage == "Need mana." and db.watchedSpell == "Lesser Heal", class)
+        check(db.outOfManaMessage == "Need mana." and w.api.HoldThePullCharDB.watchedSpell == "Lesser Heal", class)
     end
 end)
 
@@ -517,7 +517,7 @@ test("Mana Check Spell follows outgoing chat and banner alerts across Works In c
     change("bannersEnabled", true, true)
     change("ownMana", false, false)
     change("shareMana", true, true)
-    check(w.api.HoldThePullDB.watchedSpell == "Flash Heal")
+    check(w.api.HoldThePullCharDB.watchedSpell == "Flash Heal")
 end)
 
 property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)

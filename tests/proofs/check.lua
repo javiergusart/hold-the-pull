@@ -73,22 +73,22 @@ prove("S1 saved settings shape and defaults", function(check)
         world.api.C_Spell.GetSpellName = recordLookup
     end)
     local settings, api = w.addon.settings, w.api
-    local saved = api.HoldThePullDB
+    local saved = w.addon.profile
     check(not w.option.settings.raidWarning, "the old raid warning switch stays hidden")
     check(w.option.settings.keepMarkIcons:GetValue() == true, "keep the saved mark icon preference")
     check(not lookedUpName, "loading a saved spell never looks it up by name")
-    check(saved.watchedSpell == "Renew" and saved.announceOutOfMana == false,
+    check(api.HoldThePullCharDB.watchedSpell == "Renew" and saved.announceOutOfMana == false,
         "loading a saved name preserves Highest Rank and the opt-out")
     check(saved.outOfManaMessage == "Need mana.")
-    check(saved.minimap.hide and saved.minimap.minimapPos == 42)
+    check(api.HoldThePullDB.minimap.hide and api.HoldThePullDB.minimap.minimapPos == 42)
     for _, root in ipairs({ absent, false, 0, "", {} }) do
         api.HoldThePullDB = value(root)
         settings.load()
         local db = api.HoldThePullDB
-        for key, default in pairs(booleanDefaults) do check(db[key] == default, key) end
+        for key, default in pairs(booleanDefaults) do check(w.option.settings[key]:GetValue() == default, key) end
         check(db.settingsVersion == 130)
-        check(db.watchedSpell == "" and db.message == client.hold)
-        check(db.outOfManaMessage == "Out of mana, need a drink.")
+        check(api.HoldThePullCharDB.watchedSpell == "" and w.addon.profile.message == client.hold)
+        check(w.addon.profile.outOfManaMessage == "Out of mana, need a drink.")
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
     for key, default in pairs(booleanDefaults) do
@@ -96,8 +96,9 @@ prove("S1 saved settings shape and defaults", function(check)
             local expected = default
             if type(input) == "boolean" then expected = input end
             api.HoldThePullDB = { settingsVersion = 130, [key] = value(input) }
+            api.HoldThePullCharDB = { enabled = key == "enabled" and value(input) }
             settings.load()
-            check(api.HoldThePullDB[key] == expected, key)
+            check(w.option.settings[key]:GetValue() == expected, key)
         end
     end
     for _, sound in ipairs(booleans) do
@@ -116,12 +117,12 @@ prove("S1 saved settings shape and defaults", function(check)
         check(db.minimap.hide == false)
         check(db.minimap.minimapPos == ((input == -1 or input == 101) and input or nil))
     end
-    api.HoldThePullDB = { settingsVersion = 130, watchedSpell = 2061 }
+    api.HoldThePullCharDB = { watchedSpell = 2061 }
     settings.load()
-    check(api.HoldThePullDB.watchedSpell == "", "a non-string selection uses Any Spell")
-    api.HoldThePullDB = { settingsVersion = 130, watchedSpell = "2061" }
+    check(api.HoldThePullCharDB.watchedSpell == "", "a non-string selection uses Any Spell")
+    api.HoldThePullCharDB = { watchedSpell = "2061" }
     settings.load()
-    check(api.HoldThePullDB.watchedSpell == "2061", "an exact rank keeps its spell ID as a string")
+    check(api.HoldThePullCharDB.watchedSpell == "2061", "an exact rank keeps its spell ID as a string")
 end)
 
 prove("S2 chat normalization and size", function(check)
@@ -131,7 +132,7 @@ prove("S2 chat normalization and size", function(check)
     local tokens = { "", "a", "\r\n", " ", "|", "|c12345678X|r", "|Hid|hlink|h", "|Ttex|t", "|Aicon|a",
         "|Ksecret|k", "|n", "\194\162", "\226\130\172", "\240\159\152\128", "\194\224" }
     cases({ tokens, tokens, { 0, 1, 236, 237, 238, 239, 240, 241 } }, function(first, second, length)
-        local db = w.api.HoldThePullDB
+        local db = w.addon.profile
         db.message = ("x"):rep(length) .. first .. second
         settings.load()
         local normalized = db.message
@@ -150,15 +151,15 @@ prove("S2 chat normalization and size", function(check)
             #character .. "-byte character ending at byte 255")
         for bytes = 1, #character - 1 do
             local suffix = ("x"):rep(240 - bytes)
-            w.api.HoldThePullDB.message = strings.cleanMessage("message", suffix .. character)
-            check(w.api.HoldThePullDB.message == prefix .. suffix .. character
+            w.addon.profile.message = strings.cleanMessage("message", suffix .. character)
+            check(w.addon.profile.message == prefix .. suffix .. character
                 and strings.chatHold() == prefix .. suffix)
         end
     end
     local invalid = { "\128", "\255", "\0", "\194\224", "\192\128", "\224\159\128", "\237\160\128",
         "\240\143\128\128", "\244\144\128\128" }
     cases({ invalid, invalid }, function(first, second)
-        local db = w.api.HoldThePullDB
+        local db = w.addon.profile
         db.message = "x" .. first .. second .. "y"
         settings.load()
         check(db.message == prefix .. "xy")
@@ -166,9 +167,9 @@ prove("S2 chat normalization and size", function(check)
         check(db.message == prefix .. "xy")
     end)
     for _, input in ipairs({ absent, false, 0, "", " \r\n|n|Ticon|t" }) do
-        w.api.HoldThePullDB.message = value(input)
+        w.addon.profile.message = value(input)
         settings.load()
-        check(w.api.HoldThePullDB.message == client.hold)
+        check(w.addon.profile.message == client.hold)
     end
 end)
 
@@ -370,7 +371,7 @@ prove("C3 unreadable zone preserves a matching Done", function(check)
         w:receive("F1:a", "Lin")
         check(#w.warnings == 1 and #w.sounds == 1, "unreadable zone defers Done")
         w.zone, w.combat = "none", false
-        w.api.HoldThePullDB.bannerOpenWorld = enabledOnRecovery
+        w.addon.profile.bannerOpenWorld = enabledOnRecovery
         w:event("PLAYER_REGEN_ENABLED")
         local expected = enabledOnRecovery and 2 or 1
         check(#w.warnings == expected and #w.sounds == expected
@@ -1055,7 +1056,7 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
             and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
     for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do
-        local world = client.fromSave({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
+        local world = client.new({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
             midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab" }, function(loaded)
             loaded.reloading = true
             if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end
@@ -1269,12 +1270,12 @@ prove("U1 combat queues coalesce and toggle by parity", function(check)
                 for _ = 1, previews do slash(" TEST ") end
                 for _ = 1, toggles do slash(" Toggle ") end
                 check(#w.openedCategories == 0 and #w.warnings == 0 and #w.printed == previews
-                    and w.api.HoldThePullDB.enabled)
+                    and w.api.HoldThePullCharDB.enabled)
                 w.combat = false
                 w:event("PLAYER_REGEN_ENABLED")
                 w:event("PLAYER_REGEN_ENABLED")
                 check(#w.openedCategories == math.min(opens, 1) and #w.warnings == 0)
-                check(w.api.HoldThePullDB.enabled == (toggles % 2 == 0) and #w.chat == 0 and #w.markers == 0)
+                check(w.api.HoldThePullCharDB.enabled == (toggles % 2 == 0) and #w.chat == 0 and #w.markers == 0)
             end
         end
     end

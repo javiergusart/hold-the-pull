@@ -1098,7 +1098,7 @@ end)
 
 for _, format in ipairs({ "legacy", "current" }) do
     test(("a %s Food save finishes when the auras end"):format(format), function()
-        local db = { meals = true }
+        local db = { settingsVersion = 130, meals = true }
         if format == "legacy" then
             db.resumeBreak = { route = "PARTY", finished = false, marker = "100092611700000001", holdAt = 1 }
         else
@@ -1297,13 +1297,13 @@ test("a legacy Drink stays active when Food becomes visible with either Meals se
     end
 end)
 
-test("a proven Hold from the previous SavedVariables format completes on reload", function()
-    local w = client.fromSave({ midBreak = { phase = "active", channel = "PARTY" },
+test("flat 130 saves complete proven holds from the previous runtime format on reload", function()
+    local w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "active", channel = "PARTY" },
         midDrinkChannels = { PARTY = true } }, function(clientWorld) clientWorld.reloading = true end)
     expect(w.chat, partyDone)
     assert(w.api.HoldThePullDB.midBreak == nil and w.api.HoldThePullDB.midDrinkChannels == nil)
 
-    w = client.fromSave({ midBreak = { phase = "route-changed", channel = "PARTY" },
+    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "route-changed", channel = "PARTY" },
         midDrinkChannels = { PARTY = true } }, function(reloaded)
         reloaded.reloading, reloaded.auras = true, { reloaded:drink(1, 30) }
     end)
@@ -1311,15 +1311,16 @@ test("a proven Hold from the previous SavedVariables format completes on reload"
     clearAurasNextFrame(w)
     expect(w.chat, partyDone)
 
-    w = client.fromSave({ midBreak = { phase = "ended", channel = "PARTY" },
+    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "ended", channel = "PARTY" },
         midDrinkChannels = { PARTY = true } }, function(clientWorld) clientWorld.reloading = true end)
     expect(w.chat)
 
-    w = client.fromSave({ midBreak = { phase = "active", channel = "PARTY" } },
+    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "active", channel = "PARTY" } },
         function(clientWorld) clientWorld.reloading = true end)
     expect(w.chat)
 
-    w = client.fromSave({ midBreak = { phase = "observing", channel = "PARTY", markerOnly = "abcd" },
+    w = client.fromSave({ settingsVersion = 130,
+        midBreak = { phase = "observing", channel = "PARTY", markerOnly = "abcd" },
         midDrinkWarning = "abcd", midDrinkBannerChannels = { PARTY = true } },
         function(clientWorld) clientWorld.reloading = true end)
     expect(w.chat)
@@ -4076,7 +4077,7 @@ for _, case in ipairs({
 }) do
     property("MEAL-SHORT a short drink announces Hold and Done through " .. case.name, function(draw)
         local group, settings = case.group or "PARTY", case.settings or {}
-        local w = new(settings, function(world)
+        local w = new(copySave(settings), function(world)
             world.group = group
             if case.configure then case.configure(world) end
         end)

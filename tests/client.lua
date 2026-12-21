@@ -65,7 +65,7 @@ local function setSpellBook(world, items)
     end
 end
 
-local function client(db, change, startup)
+local function client(db, change, startup, character)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = secret, healthMax = 100,
         chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
@@ -149,7 +149,7 @@ local function client(db, change, startup)
     w.emotes.unitName = getUnitName
 
     local api = {
-        HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
+        HoldThePullDB = db, HoldThePullCharDB = character, SlashCmdList = {}, print = record(w.printed),
         CreateFrame = function() return frame end,
         PartyFrame = { HookScript = hookScript },
         GetTime = function() return w.now end,
@@ -392,9 +392,12 @@ local function suite(selection)
 end
 
 -- Nonempty scenario fixtures describe current preferences. Raw upgrade saves use fromSave.
-local function current(db, change, startup)
-    if type(db) == "table" and next(db) then db.settingsVersion = 130 end
-    return client(db, change, startup)
+local function current(db, change, startup, character)
+    if type(db) == "table" and next(db) then
+        db.settingsVersion = 130
+        character = character or { watchedSpell = db.watchedSpell, enabled = db.enabled }
+    end
+    return client(db, change, startup, character)
 end
 
 return {
