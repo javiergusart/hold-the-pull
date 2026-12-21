@@ -10,7 +10,7 @@ local changes = {
         "This is a big update! Thanks for your patience while I worked on it. You can now save different"
             .. " setups in profiles, see who needs mana, choose which alerts to share and spot your tank"
             .. " and healer during a fight." },
-    { "Profiles and your existing settings",
+    { "Profiles and a fresh start",
         "Version 1.3.0 gives everyone a fresh start with clean defaults. HoldThePull clears all data saved"
             .. " by earlier versions, including custom chat lines, shortcut settings, minimap button"
             .. " position and What's New history. From 1.3.0 onward, your settings and profiles carry"
