@@ -250,22 +250,18 @@ class CheckCommandTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.run_checks(path).returncode, 42)
 
-    def test_help_matches_the_number_of_lua_suites(self):
-        help_text = subprocess.check_output(["sh", SCRIPTS / "check.sh", "--help"], text=True)
+    def test_check_runs_all_lua_suites(self):
+        helpers = {
+            "client.lua", "generator.lua", "load-addon.lua",
+            "minimap-api.lua", "sender-home.lua", "settings-api.lua",
+        }
+        expected = {
+            path.name for path in (SCRIPTS.parent / "tests").glob("*.lua")
+            if path.is_file() and path.name not in helpers
+        }
         run = self.run_checks()
-        suites = set(re.findall(r"^tests/[^/\s]+\.lua$", run.stdout, re.MULTILINE))
-        self.assertTrue(suites, run.stderr)
-        self.assertRegex(help_text.lower(), r"\bsuites?\b")
-        words = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "
-                 "fourteen fifteen sixteen seventeen eighteen nineteen").split()
-        numbers = {word: count for count, word in enumerate(words)}
-        tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()
-        numbers.update({word: count * 10 for count, word in enumerate(tens, 2)})
-        for count in re.findall(r"\b([\w-]+)(?: lua)? suites?\b", help_text.lower()):
-            parts = count.split("-")
-            if count.isdecimal() or all(part in numbers for part in parts):
-                advertised = int(count) if count.isdecimal() else sum(numbers[part] for part in parts)
-                self.assertEqual(advertised, len(suites), f"{help_text}\nScheduled suites: {sorted(suites)}")
+        scheduled = set(re.findall(r"^tests/([^/\s]+\.lua)$", run.stdout, re.MULTILINE))
+        self.assertEqual(scheduled, expected)
 
 
 if __name__ == "__main__":

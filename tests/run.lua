@@ -206,7 +206,7 @@ test("native settings are in their approved sections with their labels and defau
                     assert(entry.id == id and entry.label == icon .. w.api["RAID_TARGET_" .. id], key)
                 end
             elseif key == "profileID" then
-                assert(control.reinitializeOnValueChanged and control.choices()[1].label == "Default")
+                assert(control.choices()[1].label == "Default")
             elseif type(setting:GetValue()) == "string" then
                 assert(control.template == "SettingsListElementTemplate")
             else

@@ -133,7 +133,6 @@ local function rowHeight() return 35 end
 local function dropdown(category, setting, choices, tooltip)
     local initializer = Settings.CreateDropdown(category, setting, choices, tooltip)
     initializer.GetExtent = rowHeight
-    if choices ~= markerChoices then initializer.reinitializeOnValueChanged = true end
     function initializer:InitFrame(row)
         row:Init(self)
         row.Control:SetPoint("LEFT", row, "LEFT", 197, 3)
