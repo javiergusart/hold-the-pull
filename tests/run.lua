@@ -324,7 +324,7 @@ test("Extras places Show beside the marker label and clears the layout on reuse"
     function button:SetWidth(width) self.width = width end
     local row = {
         Init = noop, Release = noop, Text = text, Button = button, Tooltip = { SetPoint = setPoint },
-        DisplayEnabled = noop, cbrHandles = { SetOnValueChangedCallback = noop },
+        DisplayEnabled = noop, EvaluateState = noop, cbrHandles = { SetOnValueChangedCallback = noop },
     }
     restore:InitFrame(row)
     local target, side, gap = unpack(button.LEFT or {})

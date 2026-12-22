@@ -431,10 +431,12 @@ local function actionButton(name, click, tooltip, label)
             row.Button:SetPoint("LEFT", row.Text, "RIGHT", 18, 0)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
+                row:EvaluateState()
                 row:DisplayEnabled(registered.tankHealerMarks:GetValue())
             end
             refresh()
-            row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh)
+            -- One owner keeps one callback, so this replaces the row's own parent callback.
+            row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh, row)
         else
             row.Button:SetPoint("LEFT", row, "LEFT", 5, 0)
             row.Text:SetText("")
