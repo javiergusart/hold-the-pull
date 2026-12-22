@@ -81,7 +81,7 @@ case "$#:${1-}" in
         done
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
-        trap wait EXIT
+        trap 'status=$?; wait; [ "$status" -eq 0 ] || printf "\nscripts/check.sh: FAILED (exit %s)\n" "$status" >&2' EXIT
         run_proofs lua5.1 &
         proof_pid=$!
         run_suites lua5.1 &
@@ -105,8 +105,8 @@ case "$#:${1-}" in
         wait "$jit_pid"
         wait "$proof_pid"
         wait "$lint_pid"
-        trap - EXIT
         lua5.1 scripts/benchmark-events.lua 2
+        printf '\nscripts/check.sh: all checks passed\n'
         ;;
     1:--proofs)
         require_command lua5.1

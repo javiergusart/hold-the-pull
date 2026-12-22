@@ -4,7 +4,6 @@ import random
 import re
 import runpy
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -236,19 +235,25 @@ class CheckCommandTest(unittest.TestCase):
 
     def run_checks(self, fail_at=""):
         with tempfile.TemporaryDirectory() as directory:
-            lua = Path(directory) / "lua5.1"
-            lua.write_text('#!/bin/sh\necho "$1"\nif [ "$1" = "$FAIL_AT" ]; then exit 42; fi\n')
-            lua.chmod(0o755)
-            for tool, stub in (("luajit", "echo"), ("python3", "true"), ("luacheck", "false")):
-                (Path(directory) / tool).symlink_to(shutil.which(stub))
+            files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
+            for tool in ("lua5.1", "luajit", "python3", "luacheck"):
+                stub = Path(directory) / tool
+                stub.write_text(f'#!/bin/sh\necho "$1"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
+                                f'echo "Total: 0 warnings / 0 errors in {files} files"\n')
+                stub.chmod(0o755)
             return subprocess.run(["sh", SCRIPTS / "check.sh"], capture_output=True, text=True,
                                   env={**os.environ, "FAIL_AT": fail_at,
                                        "PATH": directory + os.pathsep + os.environ["PATH"]})
 
-    def test_check_propagates_proof_and_suite_failures(self):
-        for path in ("tests/proofs/check.lua", "tests/run.lua"):
-            with self.subTest(path=path):
-                self.assertEqual(self.run_checks(path).returncode, 42)
+    def test_check_propagates_every_kind_of_failure(self):
+        self.assertEqual(self.run_checks().returncode, 0)
+        for command in ("lua5.1 tests/proofs/check.lua", "lua5.1 tests/run.lua", "luajit tests/run.lua",
+                        "luacheck --no-color --formatter default .", "python3 -B docs/art/check_assets.py",
+                        "lua5.1 scripts/benchmark-events.lua 2"):
+            with self.subTest(command=command):
+                run = self.run_checks(command)
+                self.assertEqual(run.returncode, 42)
+                self.assertTrue(run.stderr.endswith("FAILED (exit 42)\n"), run.stderr)
 
     def test_check_runs_all_lua_suites(self):
         helpers = {
