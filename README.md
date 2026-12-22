@@ -180,7 +180,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 
 | Section | Option | Default | What it changes |
 | --- | --- | --- | --- |
-| HoldThePull | **Profile** | Default | Choose a profile for this character. Changes apply to every character using that profile. |
+| HoldThePull | **Profile** | Default | Choose the settings this character uses. New copies your current profile. Mana Check Spell and Pause stay with this character. Your shortcuts and What's New settings apply to all characters. |
 | HoldThePull | **New** | Button | Copy the active profile and switch to the copy. |
 | HoldThePull | **Rename** | Button | Change a profile's name for everyone using it. You can't rename Default. |
 | HoldThePull | **Delete** | Button | Confirm to delete a profile and return its characters to Default. You can't delete Default. |
@@ -206,12 +206,12 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Banners / Works In | **Dungeons** | On | Use banners in dungeons. |
 | Banners / Works In | **Raids** | On | Use banners in raid instances. |
 | Banners / Works In | **Open World** | On | Use banners outside instances. |
-| Banners / Show to Me | **Hold the Pull** | On | See a banner when you start eating or drinking, even if sharing is blocked. It normally lasts five seconds but clears sooner if you finish, enter combat, die or leave the group. Pausing clears it if HoldThePull hasn't told your group yet. |
-| Banners / Show to Me | **Done** | On | If HoldThePull is tracking your break, see Done when your meal ends or you move away, even if sharing is blocked. If you eat and drink together, Done waits until both have finished or you move away. |
-| Banners / Show to Me | **Interrupted** | On | If HoldThePull is tracking your break, see Interrupted when combat cuts it short, even if sharing is blocked. |
-| Banners / Show to Me | **Out of Mana** | On (Off for Warriors and Rogues) | See when a spell fails for lack of mana, even if sharing is blocked. Your saved Mana Check Spell applies even with chat off. |
+| Banners / Show to Me | **Hold the Pull** | On | See a banner when you start eating or drinking. It normally lasts five seconds but clears sooner if you finish, enter combat, die or leave the group. Pausing clears it if HoldThePull hasn't told your group yet. |
+| Banners / Show to Me | **Done** | On | See a banner when your meal ends or you move away. |
+| Banners / Show to Me | **Interrupted** | On | See a banner when combat interrupts your break. |
+| Banners / Show to Me | **Out of Mana** | On (Off for Warriors and Rogues) | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
 | Banners / Send to Group | **Hold the Pull** | On | Share a banner when you start eating or drinking. If sharing is blocked, HoldThePull tries again only while you're still on break. |
-| Banners / Send to Group | **Done** | On | Share a banner when your meal ends or you move away. If you eat and drink together, Done waits until both have finished or you move away. Skip it if sharing is blocked. |
+| Banners / Send to Group | **Done** | On | Share a banner when your meal ends or you move away. Skip it if sharing is blocked. |
 | Banners / Send to Group | **Interrupted** | On | Share a banner when combat interrupts your break. Skip it if sharing is blocked. |
 | Banners / Send to Group | **Out of Mana** | On (Off for Warriors and Rogues) | Share a banner when a spell fails for lack of mana. After a block, share it only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. This works even with chat off. |
 | Banners / Show from Group | **Hold the Pull** | On | See when a group member starts eating or drinking. A matching Done or Interrupted alert clears their break banner if it's still on screen. |

@@ -41,6 +41,14 @@ test("the README lists the registered controls in order with their displayed def
     local w = new()
     local option, panels = w.option, settings.trackTabs(w.api)
     local expected, section = {}
+    -- These buttons have no tooltip of their own.
+    local descriptions = {
+        ["HoldThePull | New"] = "Copy the active profile and switch to the copy.",
+        ["HoldThePull | Rename"] = "Change a profile's name for everyone using it. You can't rename Default.",
+        ["HoldThePull | Delete"] = "Confirm to delete a profile and return its characters to Default."
+            .. " You can't delete Default.",
+        ["HoldThePull | View Changelog"] = "Open the current update notes.",
+    }
     for _, row in ipairs(option.rows) do
         local label = settings.rowName(row)
         if row.kind == "header" then
@@ -72,24 +80,38 @@ test("the README lists the registered controls in order with their displayed def
                 shown = "`" .. default .. "`"
             end
             local group = row.group and section .. " / " .. row.group or section
-            expected[#expected + 1] = group .. " | " .. label .. " | " .. assert(shown, label)
+            local control = group .. " | " .. label
+            expected[#expected + 1] = control .. " | " .. assert(shown, label)
+            local tooltip = row:GetTooltip()
+            if row.data and row.data.messageKey then
+                local message = settings.createMessageRow(w.api, row)
+                w.api.Settings.InitTooltip = function(_, body) tooltip = body:match("^(.-)\n\n") end
+                message.tooltipFunc()
+                message:Release()
+            elseif type(tooltip) == "function" then
+                tooltip = tooltip()
+            end
+            descriptions[control] = assert(tooltip, control)
             if setting and row.buttonText then
                 expected[#expected + 1] = group .. " | " .. row.buttonText .. " | Button"
             end
         end
     end
-    local documented, inTable = {}, false
+    local documented, mismatches, inTable = {}, {}, false
     for line in io.lines("README.md") do
         if line:match("^| Section | Option | Default |") then
             inTable = true
         elseif inTable and not line:match("^| %-%-%- |") then
             if not line:match("^|") then break end
-            local group, label, value = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) |")
+            local group, label, value, description = line:match("^| ([^|]+) | %*%*(.-)%*%* | (.-) | (.-) |$")
             assert(group, line)
-            documented[#documented + 1] = group .. " | " .. label .. " | " .. value
+            local control = group .. " | " .. label
+            documented[#documented + 1] = control .. " | " .. value
+            if description ~= descriptions[control] then mismatches[#mismatches + 1] = control end
         end
     end
     expect(documented, unpack(expected))
+    assert(#mismatches == 0, "README descriptions differ for " .. table.concat(mismatches, ", "))
 end)
 
 test("native settings are in their approved sections with their labels and defaults", function()
