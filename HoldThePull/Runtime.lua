@@ -823,8 +823,9 @@ end
 local function resumedMeal(tracked)
     local replaced = mealReplaced(tracked)
     if replaced then return true end
-    -- A companion that overlaps the old profile's meal belongs to that same break.
-    if replaced == false and tracked.profileSwitched and observation.mealIDs.food and observation.mealIDs.drink then
+    -- After a reset or switch, keep overlapping food and drink in the same retired break.
+    if replaced == false and not tracked.combatInterrupted
+        and observation.mealIDs.food and observation.mealIDs.drink then
         auras.observeEnd(tracked, observation, false, tracked.clockOffset)
         return
     end
@@ -1611,7 +1612,6 @@ local function restoreTracked(record)
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         combatInterrupted = savedFlag(tracked.combatInterrupted),
-        profileSwitched = savedFlag(tracked.profileSwitched),
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
     restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
@@ -1962,7 +1962,7 @@ local function onEvent(event, unit, detail)
     refresh(event, event == "UNIT_AURA" and detail)
 end
 
-local function profileChanged(resetMana, switched)
+local function profileChanged(resetMana)
     comms.profileChanged(resetMana)
     suspendedFinishes, savedHomeFinishes = {}, {}
     saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
@@ -1981,7 +1981,6 @@ local function profileChanged(resetMana, switched)
             tracked = { ids = {} }
             auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
         end
-        if switched and tracked and not tracked.combatInterrupted then tracked.profileSwitched = true end
         state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
     else
         state = nil
