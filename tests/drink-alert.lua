@@ -2744,35 +2744,6 @@ local function afterZoneReading(w, reload, auras, mana)
 end
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
-    for _, anonymous in ipairs({ false, true }) do
-        test(route .. " restores the possible survivor from an older unbound Drink pair " .. tostring(anonymous),
-            function()
-                local peer = markerRecipient(route)
-                local id = "123abc"
-                peer:receive("D2:" .. id .. ":17", "Mira", route)
-                local w = new({ breaksEnabled = false, resumeBreak = {
-                    route = route, zone = "openWorld", marker = id, finished = false, kinds = { food = true },
-                    pendingDrinkIDs = anonymous or { [81] = true }, qualifiedDrinkIDs = { [81] = true },
-                    qualifiedDrinkSlots = { size = 2, spells = { [430] = 1, [431] = 1 } },
-                } }, function(world)
-                    world.reloading, world.group, world.mana = true, route, 80
-                    local other, surviving = world:drink(83, 60), world:drink(82, 60)
-                    other.spellId, surviving.spellId = 432, 431
-                    world.auras = { world:food(21, 60), other, surviving }
-                end)
-                local relayed = relayMarkers(w, peer, w.now, 0)
-                expect(peer.warnings, peerHold)
-                w:buffs(w.auras[1], w.auras[2])
-                expect(w.markers)
-                clearAurasNextFrame(w)
-                relayed = relayMarkers(w, peer, w.now, relayed)
-                expect(peer.warnings, peerHold, peerDone)
-                w:power(100)
-                relayMarkers(w, peer, w.now, relayed)
-                expect(peer.sounds, 8959, 8959)
-                expect(w.markers, route .. " F1:" .. id)
-            end)
-    end
     test(route .. " restores the empty scan recorded by an older unfinished Hold", function()
         local id = "123abc"
         local peer = markerRecipient(route)
@@ -3328,21 +3299,6 @@ local function drinkOfSpell(w, id, spell)
     return aura
 end
 
-local function reloadDrinkObservation(previous)
-    local w = new(copySave(previous.api.HoldThePullDB), function(world)
-        world.reloading, world.group, world.auras = true, previous.group, previous.auras
-        world.now, world.serverNow = previous.now, previous.serverNow
-        world.mana, world.locked = previous.mana, previous.locked
-        world.roster, world.api.GetNumGroupMembers = previous.roster, previous.api.GetNumGroupMembers
-        world.addonRestricted = previous.addonRestricted
-    end)
-    for _, key in ipairs({ "markers", "chat" }) do
-        for _, message in ipairs(w[key]) do table.insert(previous[key], message) end
-        w[key] = previous[key]
-    end
-    return w
-end
-
 for _, scenario in ipairs({
     { name = "occupied Drink ID", route = "PARTY", transition = "scan" },
     { name = "ID reused", route = "RAID", transition = "copied reload", reused = true },
@@ -3399,45 +3355,6 @@ for _, scenario in ipairs({
         clearAurasNextFrame(w)
         assert(#w.markers == relayed + 1 and w.markers[relayed + 1] == route .. " F1:" .. id)
         relayMarkers(w, peer, w.now, relayed)
-        expectPeerFinish(peer)
-    end)
-end
-
--- Both spells qualified, but the save could not identify which one owned the instance ID.
-for _, scenario in ipairs({
-    { spell = 430, zero = true },
-    { spell = 431 },
-    { spell = 431, zero = true },
-    { spell = 432 },
-}) do
-    local expiry = scenario.zero and " after the known 431 expires" or " with the known ID absent"
-    test("an older Hold resolves spell " .. scenario.spell .. expiry, function()
-        local id = "0d7168a00000001"
-        local peer = markerRecipient("PARTY")
-        peer:receive("D3:" .. id .. ":0", "Mira", "PARTY")
-        local w = new({ breaksEnabled = false, resumeBreak = {
-            route = "PARTY", marker = id, zone = "openWorld", finished = false,
-            kinds = { drink = true }, qualifiedDrinkIDs = {},
-            qualifiedDrinkSlots = {
-                size = 2, spells = { [430] = 1, [431] = 1 }, byID = {},
-                revealed = { ids = { [82] = true }, count = 1 },
-            },
-        } }, function(world)
-            world.reloading, world.mana, world.now, world.serverNow = true, 80, 1, 1000001
-            world.auras = { drinkOfSpell(world, 81, scenario.spell) }
-            if scenario.zero then
-                world.auras[2] = drinkOfSpell(world, 82, 431)
-                world.auras[2].expires = world.now
-            end
-        end)
-        local relayed = relayMarkers(w, peer, w.now, 0)
-        expect(peer.warnings, peerHold)
-        w:event("PLAYER_LOGOUT")
-        w = reloadDrinkObservation(w)
-        w:power(100)
-        clearAurasNextFrame(w)
-        relayMarkers(w, peer, w.now, relayed)
-        expect(w.markers, "PARTY F1:" .. id)
         expectPeerFinish(peer)
     end)
 end
@@ -4640,4 +4557,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 549)
+report("Drink and food scenarios", 541)
