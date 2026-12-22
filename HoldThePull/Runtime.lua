@@ -823,8 +823,7 @@ local function resumedMeal(tracked)
     local replaced = mealReplaced(tracked)
     if replaced then return true end
     -- A companion that overlaps the old profile's meal belongs to that same break.
-    if replaced == false and tracked.priorProfileID and tracked.priorProfileID ~= addon.character.profileID
-        and observation.mealIDs.food and observation.mealIDs.drink then
+    if replaced == false and tracked.profileSwitched and observation.mealIDs.food and observation.mealIDs.drink then
         auras.observeEnd(tracked, observation, false, tracked.clockOffset)
         return
     end
@@ -1610,8 +1609,8 @@ local function restoreTracked(record)
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
+        profileSwitched = savedFlag(tracked.profileSwitched),
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
-    if positiveInteger(tracked.priorProfileID) then restored.priorProfileID = tracked.priorProfileID end
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
     restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
@@ -1961,7 +1960,7 @@ local function onEvent(event, unit, detail)
     refresh(event, event == "UNIT_AURA" and detail)
 end
 
-local function profileChanged(resetMana)
+local function profileChanged(resetMana, switched)
     comms.profileChanged(resetMana)
     suspendedFinishes, savedHomeFinishes = {}, {}
     saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
@@ -1980,9 +1979,9 @@ local function profileChanged(resetMana)
             tracked = { ids = {} }
             auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
         end
-        -- Remember the outgoing profile unless combat already ended the break. Defaults keep the same ID.
-        if tracked and (not state or not state.interruptedMeal or tracked.priorProfileID) then
-            tracked.priorProfileID = addon.character.profileID
+        -- A reset preserves an earlier switch. Combat interruptions keep their own rearm rules.
+        if switched and tracked and (not state or not state.interruptedMeal or tracked.profileSwitched) then
+            tracked.profileSwitched = true
         end
         state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
     else

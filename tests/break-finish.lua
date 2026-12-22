@@ -3199,4 +3199,23 @@ for _, first in ipairs({ "food", "drink" }) do
     end)
 end
 
-report("Break finish scenarios", 263 + interruptionCases)
+test("resetting after a profile switch keeps an overlapping meal quiet", function()
+    for _, tab in ipairs({ false, "breaks", "banners", "all" }) do
+        local w = party()
+        client.assert(w.addon.profiles.create(1, "Raid"))
+        local food, drink = w:food(81, 30), w:drink(82, 35)
+        w:buffs(food)
+        expect(w.chat, hold)
+        w:set("profileID", 1)
+        client.assert(w.addon.profiles.reset(1, tab or nil))
+        w:advance(5)
+        w:buffs(food, drink)
+        w:advance(25)
+        w:buffs(drink)
+        w:advance(5)
+        w:buffs()
+        expect(w.chat, hold)
+    end
+end)
+
+report("Break finish scenarios", 264 + interruptionCases)
