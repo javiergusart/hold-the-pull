@@ -1404,4 +1404,19 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
-report("Roster security scenarios", 111)
+test("a raid warning left over from a boss fight does not stop chat or the shared packet", function()
+    local w, peer, line = new(), new({ guid = "Player-1-0000000B" }), "|cffFFD100HoldThePull:|r |cffFF9C85%s|r"
+    for _, target in ipairs({ w, peer }) do
+        target.api.RaidWarningUtil.AddMessage = function() error("attempt to perform arithmetic on a secret value") end
+    end
+    w:buffs(w:drink())
+    expect(w.chat, "PARTY Hold the pull, eating/drinking.")
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    expect(w.printed, line:format(holdText("Mira")))
+    peer:receive("D3:" .. id .. ":0", "Lin")
+    peer:receive("F1:" .. id, "Lin")
+    peer:nextFrame()
+    expect(peer.printed, line:format(hold), line:format(done))
+end)
+
+report("Roster security scenarios", 112)

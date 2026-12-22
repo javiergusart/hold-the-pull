@@ -73,7 +73,8 @@ local function showWarning(kind, unit, fullName, dismissible)
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
         local frame = dismissible and _G.RaidWarningFrame
         local before = messageCounter(frame)
-        RaidWarningUtil.AddMessage(message, color, warningSeconds)
+        -- A raid warning from a boss fight can leave secret text on this frame. Adding a line then errors.
+        if not pcall(RaidWarningUtil.AddMessage, message, color, warningSeconds) then localMessage(message) end
         if before then handle = findWarning(frame, before) end
     elseif type(print) == "function" then
         localMessage(message)
