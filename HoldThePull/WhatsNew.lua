@@ -127,7 +127,7 @@ local changes = {
             .. " If it can't find a suitable spell, it skips the alert.",
         "Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.",
         "Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private"
-            .. " notice.",
+            .. " notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.",
         "If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull"
             .. " checks whether the alert is still on. If it is, you get one private chat notice. The"
             .. " notice can appear even during the block.",

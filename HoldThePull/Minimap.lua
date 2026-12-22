@@ -120,6 +120,7 @@ local function refresh()
             click(nil, input.buttonName)
         end,
         funcOnEnter = function(frame)
+            if access.inCombat() then return end
             local tip = icon.tooltip
             tip:SetOwner(frame, "ANCHOR_LEFT")
             tooltip(tip)

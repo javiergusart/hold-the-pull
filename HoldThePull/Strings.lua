@@ -100,7 +100,8 @@ local enUS = {
 local blockedNotice = "While alerts are on, you get one private chat notice if neither the chat line nor the shared"
     .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if the alert is off"
     .. " when HoldThePull checks again. Changing Mana Check Spell or switching profiles cancels a waiting"
-    .. " mana alert and its private notice."
+    .. " mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks"
+    .. " or Banners do the same."
 
 enUS.sections = {
     { heading = true,

@@ -1768,6 +1768,7 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
     setCombat(w, true)
     icon:GetScript("OnEnter")(icon)
+    w.api.AddonCompartmentFrame.registeredAddons[1].funcOnEnter({})
     assert(not tip:IsShown() and #tip.writes == writes + 1)
     setCombat(w, false)
     assert(not tip:IsShown() and #tip.writes == writes + 1)

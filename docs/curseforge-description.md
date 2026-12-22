@@ -65,7 +65,7 @@ In ordinary fights, group chat messages and shared banners go out right away. Du
 - When the block ends, the addon retries **Hold the Pull** only if you're still eating or drinking.
 - A blocked **Out of Mana** alert goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If no eligible spell costs between 10% and 36%, it skips the alert. Drinking, pausing, dying, leaving the group or starting another fight cancels the alert.
 
-Changing **Mana Check Spell** or switching profiles cancels a waiting mana alert and its private notice.
+Changing **Mana Check Spell** or switching profiles cancels a waiting mana alert and its private notice. **Reset Active Profile**, **All Settings** and **Defaults** on **Breaks** or **Banners** do the same.
 
 If a blocked alert never goes out in chat or as a shared banner, you get one private notice. The alert must still be on when HoldThePull checks. The notice starts with `HoldThePull:` in gold and can appear even while Forever blocks group messages.
 
@@ -148,7 +148,7 @@ Between fights, open **General** and click **Reset Active Profile**. Check the p
 
 | Action | What changes in HoldThePull |
 | --- | --- |
-| **Reset Active Profile** or Blizzard's **All Settings** | Restores the active profile's defaults, including its chat lines. |
+| **Reset Active Profile** or Blizzard's **All Settings** | Restores the active profile's defaults, including its chat lines. If you've already sent a mana alert, **Reset Active Profile** lets you send another right away. With **All Settings**, you still need to drink, start a new fight or log in again first. |
 | **Defaults** on **General** | Leaves all HoldThePull settings alone. |
 | **Defaults** on **Breaks** | Resets break and mana announcements, chat locations and all four chat lines. |
 | **Defaults** on **Banners** | Resets banner locations, display, sharing and sounds. |
@@ -253,7 +253,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - When the block ends, Hold the Pull goes out only if you're still on break. The addon skips blocked Done and Interrupted messages and shared banners.
 - A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. With Any Spell, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If it can't find a suitable spell, it skips the alert.
 - Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.
-- Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private notice.
+- Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.
 - If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
 - Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana warning was blocked and didn't go out.'
 
