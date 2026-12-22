@@ -820,7 +820,14 @@ local function mealReplaced(tracked)
 end
 
 local function resumedMeal(tracked)
-    if mealReplaced(tracked) then return true end
+    local replaced = mealReplaced(tracked)
+    if replaced then return true end
+    -- A companion that overlaps the old profile's meal belongs to that same break.
+    if replaced == false and tracked.priorProfileID and tracked.priorProfileID ~= addon.character.profileID
+        and observation.mealIDs.food and observation.mealIDs.drink then
+        auras.observeEnd(tracked, observation, false, tracked.clockOffset)
+        return
+    end
     if not tracked.signalExpires or not observation.expires then return end
     for id, before in pairs(tracked.signalExpires) do
         local expires = observation.expires[id]
@@ -1604,6 +1611,7 @@ local function restoreTracked(record)
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
+    if positiveInteger(tracked.priorProfileID) then restored.priorProfileID = tracked.priorProfileID end
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
     restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
@@ -1971,6 +1979,10 @@ local function profileChanged(resetMana)
         if not tracked and observation then
             tracked = { ids = {} }
             auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
+        end
+        -- Remember the outgoing profile unless combat already ended the break. Defaults keep the same ID.
+        if tracked and (not state or not state.interruptedMeal or tracked.priorProfileID) then
+            tracked.priorProfileID = addon.character.profileID
         end
         state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
     else

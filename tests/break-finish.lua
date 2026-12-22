@@ -3171,4 +3171,32 @@ test("a profile switch retires a suspended finish before logout", function()
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 261 + interruptionCases)
+for _, first in ipairs({ "food", "drink" }) do
+    local second = first == "food" and "drink" or "food"
+    test("switching profiles during " .. first .. " keeps overlapping " .. second .. " in the same break", function()
+        local w = party()
+        client.assert(w.addon.profiles.create(1, "Raid"))
+        local original, companion = w[first](w, 81, 30), w[second](w, 82, 35)
+        w:buffs(original)
+        expect(w.chat, hold)
+        w:advance(2)
+        w:set("profileID", 1)
+        w:advance(3)
+        w:buffs(original, companion)
+        w:advance(25)
+        w:buffs(companion)
+        expect(w.chat, hold)
+        w:advance(5)
+        w:buffs()
+        expect(w.chat, hold)
+        client.assert(#w.markers == 1)
+
+        w:buffs(w[first](w, 83, 65))
+        expect(w.chat, hold, hold)
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, hold, hold, done)
+    end)
+end
+
+report("Break finish scenarios", 263 + interruptionCases)
