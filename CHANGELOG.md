@@ -58,7 +58,7 @@
 ### Out of Mana
 
 - When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
-- Mana Check Spell replaces Key Heal. You can change it while any of your own mana alerts are on. Any Spell uses the game's 'Not enough mana' message. Warriors and Rogues can still see and hear their group's mana alerts.
+- Mana Check Spell replaces Key Heal. To change it, enable a mana alert in at least one location for chat, Show to Me or Send to Group. Any Spell uses the game's 'Not enough mana' message. Warriors and Rogues can still see and hear their group's mana alerts.
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again.
 - Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, reset your active profile or log in again. You won't send one while dead or a ghost.
@@ -71,13 +71,13 @@
 - Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.
 - Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.
 - If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
-- Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana warning was blocked and didn't go out.'
+- Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
 
 ### Tank & Healer Markers
 
 - Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for each assigned healer. Change either marker with Tank Marker or Healer Marker.
 - In raids and parties using raid frames, markers sit just below the role icons at every frame size. They follow players who join, change roles or move in the list. During a fight, you can see the markers but can't click them.
-- Between fights, left-click a party marker to request a mark. If the game allows it, the new mark replaces the old one. The marker hides after the click unless Always Show Markers on Frames is on. If the party changes during a fight, a clicked marker waits until the fight ends to reappear.
+- Between fights, left-click a party marker to request a mark. If the game allows it, the new mark replaces the old one. The marker hides after the click unless Keep Party Markers After Left-Click is on. A left-clicked party marker comes back when the party changes outside combat. If the party changes during a fight, it waits until the fight ends to reappear.
 - Between fights, right-click a party or raid marker. 'Hide this marker' keeps it hidden for that player even if someone joins, leaves or changes roles. 'Hide all markers' includes players who join later.
 - Leaving the group completely or reloading brings markers back. On Extras, find Bring Back Hidden Markers on Frames. Between fights, click Show to bring back hidden party and raid markers wherever markers are on. In a party, /htp marks hides all enabled markers or brings them back if none are showing.
 
