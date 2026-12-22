@@ -151,9 +151,9 @@ local function unitForGUID(guid)
     if matches("mouseover") then return "mouseover" end
     local raid, count = IsInRaid(), GetNumGroupMembers()
     if isSecret(raid) or isSecret(count) or type(count) ~= "number" then return end
-    local prefix = raid and "raid" or "party"
-    for i = 1, math.min(count, raid and 40 or 4) do
-        local unit = prefix .. i
+    local units = raid and channels.raidUnits or channels.partyUnits
+    for i = 1, math.min(count, #units) do
+        local unit = units[i]
         if matches(unit) then return unit end
     end
 end

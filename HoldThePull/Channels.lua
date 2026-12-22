@@ -7,6 +7,10 @@ local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
 
+local partyUnits, raidUnits = {}, {}
+for i = 1, 4 do partyUnits[i] = "party" .. i end
+for i = 1, 40 do raidUnits[i] = "raid" .. i end
+
 local function zone()
     local instanceType = "none"
     if IsInInstance then instanceType = select(2, IsInInstance()) end
@@ -377,7 +381,7 @@ local function rosterSlots(channel)
         and count % 1 == 0 then
         -- Numbered unit tokens have no category argument. Only the instance count can be trusted in overlap.
         if instance then return count end
-        return count, raid and "raid" or "party", raid and count or count - 1
+        return count, raid and raidUnits or partyUnits, raid and count or count - 1
     end
 end
 
@@ -404,16 +408,16 @@ local function bannerRoster(channel)
     -- Use the active slots and check category membership before trusting a name.
     if count then
         local raid = readableBoolean(IsInRaid(LE_PARTY_CATEGORY_INSTANCE))
-        if raid ~= nil then return count, raid and "raid" or "party", raid and count or count - 1 end
+        if raid ~= nil then return count, raid and raidUnits or partyUnits, raid and count or count - 1 end
     end
 end
 
-local function bannerSlot(channel, prefix, index, names)
+local function bannerSlot(channel, units, index, names)
     if names then
         local name = names[index]
         return senderKey(name), nil, validName(name)
     end
-    local unit = prefix .. index
+    local unit = units[index]
     if channel == "INSTANCE_CHAT" then
         local guid = readNameAPI(UnitGUID, unit)
         local inGroup = C_PartyInfo and C_PartyInfo.IsGUIDInGroup
@@ -425,17 +429,11 @@ local function bannerSlot(channel, prefix, index, names)
     return name and name:lower(), unit, name
 end
 
-local function observeRoster(channel, previous, viewer)
-    if not homeRoutes[channel] and channel ~= "INSTANCE_CHAT" then return end
-    local count, prefix, slots, names
-    if viewer then count, prefix, slots, names = bannerRoster(channel)
-    else count, prefix, slots = rosterSlots(channel) end
-    if not count then return previous, false end
-    if not slots then return { count = count }, not previous or previous.count ~= count end
+local function scanRoster(channel, count, units, slots, names)
     local visible = {}
     local members = { count = count, complete = true }
     for index = 1, slots do
-        local key = bannerSlot(channel, prefix, index, names)
+        local key = bannerSlot(channel, units, index, names)
         if key then
             local unique = visible[key] == nil
             if unique then members[#members + 1] = key end
@@ -444,10 +442,28 @@ local function observeRoster(channel, previous, viewer)
             members.complete = false
         end
     end
+    return members, visible
+end
+
+local function observeRoster(channel, previous, viewer, snapshot)
+    if not homeRoutes[channel] and channel ~= "INSTANCE_CHAT" then return end
+    local count, units, slots, names
+    if viewer then count, units, slots, names = bannerRoster(channel)
+    else count, units, slots = rosterSlots(channel) end
+    if not count then return previous, false end
+    if not slots then return { count = count }, not previous or previous.count ~= count end
+    local members, visible
+    if snapshot and snapshot.units == units and snapshot.count == count then
+        -- Comms has finished checking recipients. Keep only the list for the next update.
+        members, visible = snapshot, snapshot.visible
+        members.visible, members.viewer, members.units = nil, nil, nil
+    else
+        members, visible = scanRoster(channel, count, units, slots, names)
+    end
     if viewer then
-        members.viewer, members.visible = viewer:lower(), visible
+        members.viewer, members.visible, members.units = viewer:lower(), visible, units
         members.complete = members.complete and #members == slots
-        visible[members.viewer] = false
+        if visible[members.viewer] then visible[members.viewer] = false end
     end
     if previous and previous.count == count then
         -- A missing name confirms a departure only when no unreadable slot can account for it.
@@ -465,11 +481,11 @@ end
 local function rosterMember(key, channel)
     local viewer = unitFullName("player")
     if not viewer or key == viewer:lower() then return end
-    local _, prefix, slots, names = bannerRoster(channel)
+    local _, units, slots, names = bannerRoster(channel)
     if not slots then return end
     local unit, fullName, unresolved
     for index = 1, slots do
-        local candidate, token, name = bannerSlot(channel, prefix, index, names)
+        local candidate, token, name = bannerSlot(channel, units, index, names)
         if not candidate then
             unresolved = true
         elseif candidate == key then
@@ -502,4 +518,4 @@ addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = 
     pendingReturnHome = function() return returnHomeID end,
     restoreUnidentifiedDelivery = restoreUnidentifiedDelivery,
     validHomeID = validHomeID, outsideHome = outsideHome,
-    observeRoster = observeRoster }
+    partyUnits = partyUnits, raidUnits = raidUnits, observeRoster = observeRoster }

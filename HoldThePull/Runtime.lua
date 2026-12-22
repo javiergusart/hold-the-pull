@@ -38,10 +38,10 @@ local refresh, announce, save
 local rosterRoute, rosterMembers
 local pendingOwnHold
 
-local function refreshRoster(channel)
+local function refreshRoster(channel, snapshot)
     if not channel then return end
     local previous = rosterRoute == channel and rosterMembers or nil
-    local members, changed = channels.observeRoster(channel, previous)
+    local members, changed = channels.observeRoster(channel, previous, nil, snapshot)
     local routeChanged = rosterRoute and channel ~= rosterRoute
     rosterRoute, rosterMembers = channel, members
     return routeChanged or (previous and changed)
@@ -973,7 +973,7 @@ local function observeDeferred(pending, event, now, combat)
     return interruptChat
 end
 
-local function observe(event, update)
+local function observe(event, update, roster)
     local prefix
     if event == "UNIT_AURA" and not state and not next(suspendedFinishes)
         and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
@@ -1003,7 +1003,7 @@ local function observe(event, update)
 
     local channel = channels.route()
     local rosterChanged
-    if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel) end
+    if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel, roster) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
     local now, combat = GetTime(), playerCombat()
@@ -1421,7 +1421,7 @@ save = function(watchWindow)
         qualifiedDrinkSpells = qualifiedSpells, mealEnded = mealEnded }
 end
 
-refresh = function(event, update)
+refresh = function(event, update, roster)
     if saved then return end
     if leaving or loading then
         if state and not state.delivery and boundaries[event] then
@@ -1431,7 +1431,7 @@ refresh = function(event, update)
         return
     end
     local previous = state
-    observe(event, update)
+    observe(event, update, roster)
     if previous and not state then comms.dropHold(previous) end
     save()
 end
@@ -1911,7 +1911,7 @@ local function restoreEntry(entry)
     if state and state.delivery then channels.inDeliveryHome(state.delivery) end
 end
 
-local function onEvent(event, unit, detail)
+local function onEvent(event, unit, detail, roster)
     if event == "UI_ERROR_MESSAGE" then
         if unit == LE_GAME_ERR_OUT_OF_MANA then
             comms.manaPress()
@@ -1959,7 +1959,7 @@ local function onEvent(event, unit, detail)
     if event == "PLAYER_REGEN_ENABLED" or event == restriction then
         comms.chatChanged()
     end
-    refresh(event, event == "UNIT_AURA" and detail)
+    refresh(event, event == "UNIT_AURA" and detail, roster)
 end
 
 local function profileChanged(resetMana)

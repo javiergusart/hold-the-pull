@@ -729,6 +729,7 @@ local function refreshRecipients()
             end
         end
     end
+    return members
 end
 
 local function observeHome(event, category, id)
@@ -885,8 +886,8 @@ local function onEvent(event, ...)
         observeInstance(nil, nil, group.instanceMembership())
     end
     if pendingRetry and not sameRetryAudience(pendingRetry) then pendingRetry = nil end
-    refreshRecipients()
-    return false
+    local members = refreshRecipients()
+    return false, event == "GROUP_ROSTER_UPDATE" and members
 end
 
 addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = done,

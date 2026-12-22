@@ -22,7 +22,7 @@ end
 
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
-local function dispatch(event, arg1, ...)
+local function dispatch(event, arg1, arg2, ...)
     local toggled
     if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
         addon.partyMarks.rosterChanged()
@@ -47,7 +47,8 @@ local function dispatch(event, arg1, ...)
         addon.minimap.afterCombat()
         toggled = addon.access.afterCombat()
     end
-    if not comms.onEvent(event, arg1, ...) then runtime.onEvent(event, arg1, ...) end
+    local handled, roster = comms.onEvent(event, arg1, arg2, ...)
+    if not handled then runtime.onEvent(event, arg1, arg2, roster) end
     if event == "PLAYER_REGEN_ENABLED" then
         addon.partyMarks.update(toggled)
     end
