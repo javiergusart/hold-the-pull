@@ -5187,6 +5187,7 @@ end)
 
 test("raid markers draw above the frames and skip the extra main tank frame", function()
     local w = new({ tankHealerMarks = true })
+    -- Both frames represent the same tank.
     local member, flagged = compactRaidMember("raid2"), compactRaidMember("raid2")
     flagged.frameType = "flagged"
     raidFrame(w, { raid2 = "TANK" }, { member, flagged })
