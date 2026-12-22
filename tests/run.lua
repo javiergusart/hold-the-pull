@@ -25,6 +25,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     toc:close()
     assert(body:match("^## Interface: 16001\n"))
     assert(body:match("\n## Title: HoldThePull\n") and body:match("\n## Notes: %S"))
+    assert(body:match("\n## Author: jeglr\n"))
     assert(body:match("\n## Version: 1%.3%.0\n") and body:match("\n## Category: Chat\n"))
     local iconTextures = {}
     for field, value in body:gmatch("\n[ \t]*##[ \t]*([^:%s]+)[ \t]*:[ \t]*([^\r\n]*)") do
@@ -33,6 +34,7 @@ test("the Camelot TOC keeps its interface, title, metadata, and saved variable",
     expect(iconTextures, "Interface\\AddOns\\HoldThePull\\Media\\icon")
     assert(body:match("\n## SavedVariables: HoldThePullDB\n") and not body:match("|c%x%x%x%x%x%x%x%x"))
     assert(body:match("\n## SavedVariablesPerCharacter: HoldThePullCharDB\n"))
+    assert(body:match("\n## Dependencies: Blizzard_Minimap, Blizzard_Settings_Shared\n"))
     assert(body:match("\nProfiles%.lua\nSettings%.lua\n"))
     assert(not body:lower():find("addoncompartmentfunc", 1, true))
 end)
@@ -1614,6 +1616,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     icon:GetScript("OnEnter")(icon)
     expect(minimap.tooltip.lines, "HoldThePull", w.addon.strings.enUS.minimapOpen, w.addon.strings.enUS.minimapToggle)
     icon:GetScript("OnLeave")(icon)
+    assert(not minimap.tooltip:IsShown())
     w:set("minimap", false)
     assert(not icon:IsShown() and #entries == 1)
     w:set("minimap", true)
@@ -1741,6 +1744,7 @@ test("selected spell, minimap position and shortcut visibility persist after rel
     icon:GetScript("OnDragStart")(icon)
     icon:GetScript("OnUpdate")(icon)
     icon:GetScript("OnDragStop")(icon)
+    assert(not icon:GetScript("OnUpdate") and not icon.highlightLocked)
     w:set("minimap", false)
     w:event("PLAYER_LOGOUT")
 
@@ -2340,6 +2344,19 @@ test("Any Spell rechecks the rank closest to 30% when chat opens without another
         assert(#w.markers == (mana == 55 and 1 or 0))
         expect(w.warnings, "Mira is out of mana.")
         expect(w.printed, mana == 60 and blockedManaNotice or nil)
+    end
+end)
+
+test("Any Spell ignores spells outside 10% to 36% of maximum mana when chat opens", function()
+    for _, cost in ipairs({ 9, 37 }) do
+        local w = manaWorld({ announceOutOfMana = true }, { { spellID = 2050, name = "Lesser Heal", cost = cost } })
+        w.mana, w.manaMax = secret, 100
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        setChatRestriction(w, 0)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.printed, blockedManaNotice)
     end
 end)
 
@@ -5416,4 +5433,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 310)
+report("Settings and messaging scenarios", 311)
