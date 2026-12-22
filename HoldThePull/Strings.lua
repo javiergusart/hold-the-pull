@@ -36,6 +36,9 @@ local enUS = {
     enabled = "Back on.",
     paused = "Paused",
     disabled = "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.",
+    pendingPause = "Will pause after combat.",
+    pendingResume = "Will resume after combat.",
+    toggleCanceled = "Pending toggle canceled.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
         .. " Breaks you already announced in chat can still send a final chat message while paused."

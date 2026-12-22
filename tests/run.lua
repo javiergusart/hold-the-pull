@@ -8,6 +8,7 @@ local outOfMana = "Out of mana, need a drink."
 local resetLabel = "Reset Active Profile"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
+local pendingPause = noticePrefix .. "Will pause after combat.|r"
 local pausedNotice = noticePrefix
     .. "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.|r"
 local ownBanner = "Hold the pull, Mira is eating/drinking."
@@ -1650,6 +1651,44 @@ test("selected spell, minimap position and shortcut visibility persist after rel
     assert(w.option.settings.showCompartment:GetValue() == false and not w.api.AddonCompartmentFrame:IsShown())
 end)
 
+for _, enabled in ipairs({ true, false }) do
+    test("slash and minimap toggles share a pending " .. (enabled and "pause" or "resume"), function()
+        local w = new({ enabled = enabled })
+        local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        local click = icon:GetScript("OnClick")
+        local slash = w.api.SlashCmdList.HTP
+        local queued = enabled and pendingPause or noticePrefix .. "Will resume after combat.|r"
+        local canceled = noticePrefix .. "Pending toggle canceled.|r"
+        local backOn = noticePrefix .. "Back on.|r"
+        local applied = enabled and pausedNotice or backOn
+
+        setCombat(w, true)
+        slash("toggle")
+        expect(w.printed, queued)
+        assert(w.api.HoldThePullCharDB.enabled == enabled)
+        click(icon, "RightButton")
+        expect(w.printed, queued, canceled)
+        setCombat(w, false)
+        assert(w.api.HoldThePullCharDB.enabled == enabled)
+        expect(w.printed, queued, canceled)
+
+        setCombat(w, true)
+        click(icon, "RightButton")
+        expect(w.printed, queued, canceled, queued)
+        assert(w.api.HoldThePullCharDB.enabled == enabled)
+        setCombat(w, false)
+        assert(w.api.HoldThePullCharDB.enabled == (not enabled))
+        expect(w.printed, queued, canceled, queued, applied)
+        slash("toggle")
+        assert(w.api.HoldThePullCharDB.enabled == enabled)
+        expect(w.printed, queued, canceled, queued, applied, enabled and backOn or pausedNotice)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings)
+        expect(w.sounds)
+    end)
+end
+
 test("combat UI defers startup registration and runs queued slash actions once", function()
     local w = new(nil, function(world) world.combat = true end)
     local slash = w.api.SlashCmdList.HTP
@@ -1665,7 +1704,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, retryNotice, retryNotice)
+    expect(w.printed, retryNotice, retryNotice, pendingPause)
 
     setCombat(w, false)
     local option = w.option
@@ -1674,12 +1713,12 @@ test("combat UI defers startup registration and runs queued slash actions once",
     expect(w.openedCategories, option.id)
     expect(w.warnings)
     expect(w.sounds)
-    expect(w.printed, retryNotice, retryNotice, pausedNotice)
+    expect(w.printed, retryNotice, retryNotice, pendingPause, pausedNotice)
 
     setCombat(w, true)
     local preview = settings.findRow(option, "Preview Banner").buttonClick
     preview()
-    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
+    expect(w.printed, retryNotice, retryNotice, pendingPause, pausedNotice, retryNotice)
     setCombat(w, false)
     assert(w.option == option and db.enabled == false)
     expect(w.registeredCategories, "HoldThePull")
@@ -1689,7 +1728,7 @@ test("combat UI defers startup registration and runs queued slash actions once",
     preview()
     expect(w.warnings, ownBanner)
     expect(w.sounds, 8959)
-    expect(w.printed, retryNotice, retryNotice, pausedNotice, retryNotice)
+    expect(w.printed, retryNotice, retryNotice, pendingPause, pausedNotice, retryNotice)
     expect(w.chat)
     expect(w.markers)
 end)
@@ -2118,7 +2157,7 @@ test("pausing during combat cancels queued thanks and a waiting out of mana aler
     assert(w.api.HoldThePullCharDB.enabled)
     w.locked = false
     setCombat(w, false)
-    expect(w.printed, pausedNotice)
+    expect(w.printed, pendingPause, pausedNotice)
     expect(w.emotes)
     expect(w.chat)
     expect(w.markers)
@@ -5221,4 +5260,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 302)
+report("Settings and messaging scenarios", 304)

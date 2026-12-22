@@ -36,6 +36,10 @@ local function run(command)
         if command == "test" then return strings.localMessage(L.marksCombat) end
         pending = pending or {}
         pending[command] = command ~= "toggle" or not pending[command]
+        if command == "toggle" then
+            local notice = addon.character.enabled and L.pendingPause or L.pendingResume
+            strings.localMessage(pending.toggle and notice or L.toggleCanceled)
+        end
     else
         action()
     end
