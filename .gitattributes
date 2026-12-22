@@ -4,4 +4,5 @@
 *.blp binary
 *.jpg binary
 *.ttf binary
+
 HoldThePull/Libs/CallbackHandler-1.0.lua whitespace=-blank-at-eof
