@@ -139,6 +139,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     if delivery.interrupted then
         -- Only combat entry supplies a chat choice, including false for banners alone.
         owner.interruptedMeal, owner.delivery = delivery.tracked, nil
+        owner.interruptedMeal.combatInterrupted = true
         if interruptChat == nil then return end
     end
     if not finishEnabled(delivery, interruptChat) then
@@ -1609,6 +1610,7 @@ local function restoreTracked(record)
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
+        combatInterrupted = savedFlag(tracked.combatInterrupted),
         profileSwitched = savedFlag(tracked.profileSwitched),
         untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
@@ -1979,10 +1981,7 @@ local function profileChanged(resetMana, switched)
             tracked = { ids = {} }
             auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
         end
-        -- A reset preserves an earlier switch. Combat interruptions keep their own rearm rules.
-        if switched and tracked and (not state or not state.interruptedMeal or tracked.profileSwitched) then
-            tracked.profileSwitched = true
-        end
+        if switched and tracked and not tracked.combatInterrupted then tracked.profileSwitched = true end
         state = { phase = "finished", rearm = "awaiting-clear", interruptedMeal = tracked }
     else
         state = nil

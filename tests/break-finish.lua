@@ -3173,13 +3173,14 @@ end)
 
 for _, first in ipairs({ "food", "drink" }) do
     local second = first == "food" and "drink" or "food"
-    test("switching profiles during " .. first .. " keeps overlapping " .. second .. " in the same break", function()
+    local function switchDuringMeal(reset)
         local w = party()
         client.assert(w.addon.profiles.create(1, "Raid"))
         local original, companion = w[first](w, 81, 30), w[second](w, 82, 35)
         w:buffs(original)
         expect(w.chat, hold)
         w:advance(2)
+        if reset then reset(w) end
         w:set("profileID", 1)
         w:advance(3)
         w:buffs(original, companion)
@@ -3196,6 +3197,15 @@ for _, first in ipairs({ "food", "drink" }) do
         w:nextFrame()
         w:buffs()
         expect(w.chat, hold, hold, done)
+    end
+
+    test("switching profiles during " .. first .. " keeps overlapping " .. second .. " in the same break",
+        switchDuringMeal)
+    test("resetting before a profile switch keeps the meal quiet with " .. first .. " first", function()
+        switchDuringMeal(function(w) client.assert(w.addon.profiles.reset(2)) end)
+        switchDuringMeal(function(w) w:defaults(w.option.pages[2]) end)
+        switchDuringMeal(function(w) w:defaults(w.option.pages[3]) end)
+        switchDuringMeal(function(w) w:defaults() end)
     end)
 end
 
@@ -3218,4 +3228,19 @@ test("resetting after a profile switch keeps an overlapping meal quiet", functio
     end
 end)
 
-report("Break finish scenarios", 264 + interruptionCases)
+test("MEAL-COMBAT a reload and profile switch after interruption still allow the next Hold", function()
+    local w, drink = startedDrink(81, 30)
+    client.setCombat(w, true)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    w = reloadRestricted(w, w.now)
+    w.aurasSecret = false
+    client.setCombat(w, false)
+    client.assert(w.addon.profiles.create(1, "Raid"))
+    local food = w:food(82, 35)
+    w:buffs(drink, food)
+    expect(w.chat)
+    w:buffs(food)
+    expect(w.chat, hold)
+end)
+
+report("Break finish scenarios", 267 + interruptionCases)
