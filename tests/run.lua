@@ -1022,6 +1022,23 @@ test("profile actions reject combat and stale confirmations without queuing a sw
     assert(w.api.HoldThePullDB.profiles[2].name == "Raid" and selector:GetValue() == 1)
 end)
 
+test("Enter saves an edited chat line", function()
+    local w = new()
+    local editor = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line")).Editor
+    editor:SetFocus()
+    editor:TypeText("Ready!")
+    editor:OnEnterPressed()
+    assert(not editor.focused and w.addon.profile.doneMessage == "Ready!")
+end)
+
+test("a drink behind 40 other buffs announces from idle", function()
+    local w, list = new(), {}
+    for i = 1, 40 do list[i] = { spellId = 1000 + i, name = "Buff", auraInstanceID = 100 + i } end
+    list[41] = w:drink()
+    w:buffs(unpack(list))
+    expect(w.chat, "PARTY " .. hold)
+end)
+
 test("switch saves drafts before cloning and discards deleted edits", function()
     local w = new()
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
@@ -1531,7 +1548,7 @@ test("local slash commands, minimap button, and one compartment entry", function
     assert(entry.text == "HoldThePull")
     assert(entry.icon == "Interface\\AddOns\\HoldThePull\\Media\\compartment-icon")
     icon:GetScript("OnEnter")(icon)
-    assert(minimap.tooltip.lines[1] == "HoldThePull")
+    expect(minimap.tooltip.lines, "HoldThePull", w.addon.strings.enUS.minimapOpen, w.addon.strings.enUS.minimapToggle)
     icon:GetScript("OnLeave")(icon)
     w:set("minimap", false)
     assert(not icon:IsShown() and #entries == 1)
@@ -4609,8 +4626,9 @@ local function installMarkerFrames(w)
     w.api.CreateFrame = function(kind, _, parent, template)
         assert(not w.combat, "Cannot create marker frames or buttons in combat")
         if kind == "Frame" then
-            return { template = template, SetAllPoints = noop, SetFrameLevel = noop,
+            return { template = template, SetAllPoints = noop,
                 SetFrameStrata = function(self, strata) self.strata = strata end,
+                SetFrameLevel = function(self, level) self.level = level end,
                 SetShown = function(self, shown) self.shown = shown end,
                 CreateTexture = function(layer)
                     return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
@@ -4681,6 +4699,7 @@ test("party marks offer both healers and the tank a left click that replaces an 
         assert(icon.template == "SecureActionButtonTemplate")
         assert(icon.shown and icon:GetAttribute("unit") == unit and icon:GetAttribute("marker") == marker)
         assert(icon:GetAttribute("type1") == "raidtarget" and icon:GetAttribute("action") == "set")
+        assert(icon:GetAttribute("useOnKeyDown") == false)
     end
     icons.party1:Click("LeftButton")
     assert(not icons.party1.shown and icons.player.shown and icons.party2.shown)
@@ -5166,6 +5185,14 @@ test("raid frame markers follow the location even in an open world raid group", 
     assert(w:marker(member) == 6)
 end)
 
+test("raid markers draw above the frames and skip the extra main tank frame", function()
+    local w = new({ tankHealerMarks = true })
+    local member, flagged = compactRaidMember("raid2"), compactRaidMember("raid2")
+    flagged.frameType = "flagged"
+    raidFrame(w, { raid2 = "TANK" }, { member, flagged })
+    assert(w:marker(member) == 6 and member.picture.parent.level > 1 and not flagged.picture)
+end)
+
 test("raid icons skip an unreadable anchor without losing the next member", function()
     local w = new({ tankHealerMarks = true })
     local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
@@ -5324,4 +5351,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 306)
+report("Settings and messaging scenarios", 309)
