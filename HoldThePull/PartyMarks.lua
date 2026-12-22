@@ -248,7 +248,7 @@ local function toggle()
     if not addon.character.enabled then return addon.strings.localMessage(L.addonDisabled) end
     if not addon.profile.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
-    if not markersEnabled() then return end
+    if not markersEnabled() then return addon.strings.localMessage(L.marksZoneDisabled) end
     for _, row in pairs(partyMarkers) do
         if row.button and row.button:IsShown() then return hideAllIcons() end
     end

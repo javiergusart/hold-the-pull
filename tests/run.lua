@@ -356,7 +356,7 @@ test("out of mana starts on with Any Spell for mana classes and stays unavailabl
             assert(spell.predicate() and not line.predicate(), class)
         end
 
-        local checkbox = {}
+        local checkbox = { checked = options.announceOutOfMana:GetValue() }
         function checkbox:SetValue(value) self.checked = value end
         options.announceOutOfMana.controls[checkbox] = true
         w:defaults(w.option.pages[2])
@@ -931,6 +931,31 @@ test("profile controls validate names, refresh sorted choices and release pooled
     row:InitFrame({})
     assert(#panels == 1 and panel.shown)
     row:Resetter()
+end)
+
+test("profile refresh skips unchanged checkboxes and updates the selector on rename", function()
+    local w = new({ ready = false })
+    local p, options = w.addon.profiles, w.option.settings
+    assert(p.create(1, "Raid"))
+    assert(not options.ready.notifications and not options.meals.notifications)
+    assert(options.profileID.notifications == 1)
+    assert(p.rename(2, "Dungeon"))
+    assert(options.profileID.notifications == 2)
+    w:defaults(w.option.pages[2])
+    assert(options.ready.notifications == 1 and not options.meals.notifications)
+end)
+
+test("switching profiles closes any open profile dialog", function()
+    local w = new()
+    w.deferReset = true
+    assert(w.addon.profiles.create(1, "Raid"))
+    for _, action in ipairs({ "NEW", "RENAME", "DELETE", "RESET" }) do
+        local dialog = w.api.StaticPopup_Show("HOLDTHEPULL_PROFILE_" .. action, "Raid", nil, 2)
+        assert(dialog.shown)
+        w:set("profileID", 1)
+        assert(not dialog.shown, action)
+        w:set("profileID", 2)
+    end
 end)
 
 test("profile actions reject combat and stale confirmations without queuing a switch", function()
@@ -4653,6 +4678,16 @@ test("party marks tell players to enable the feature before using /htp marks", f
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
 end)
 
+test("/htp marks explains when markers are off in the current zone or a battleground", function()
+    local w = new({ tankHealerMarks = true, markOpenWorld = false })
+    local note = noticePrefix .. "Tank & Healer Markers are off in this zone.|r"
+    w.api.SlashCmdList.HTP("marks")
+    w.zone = "pvp"
+    w:set("markOpenWorld", true)
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, note, note)
+end)
+
 test("a clicked party marker stays hidden through role and roster updates until combat ends", function()
     local w, icons = markedParty()
     assert(icons.party1:Click("LeftButton"))
@@ -5179,4 +5214,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 299)
+report("Settings and messaging scenarios", 302)

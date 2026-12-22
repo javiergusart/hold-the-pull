@@ -150,6 +150,10 @@ local function allowed(id)
 end
 
 local function replace(id)
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_NEW")
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_RENAME")
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_DELETE")
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_RESET")
     addon.discardMessageDrafts()
     addon.runtime.profileChanged(false)
     selectProfile(id)

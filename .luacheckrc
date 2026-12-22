@@ -8,6 +8,7 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
 files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
 files["HoldThePull/Profiles.lua"].globals = { "HoldThePullDB", "HoldThePullCharDB" }
+files["HoldThePull/Profiles.lua"].read_globals = { "StaticPopup_Hide" }
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",

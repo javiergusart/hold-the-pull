@@ -64,14 +64,17 @@ local enUS = {
     resetSettings = "Reset Active Profile",
     resetConfirm = "Reset “%s” to its default settings?"
         .. "\n\nThis replaces its custom chat lines and settings for every character using this profile."
-        .. " Your Mana Check Spell, Pause state and account settings stay the same.",
+        .. " Your Mana Check Spell, Pause state and account settings stay the same."
+        .. " On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line.",
     resetSettingsTooltip = "Between fights, reset the active profile for every character using it."
-        .. " Your Mana Check Spell, Pause state and account settings stay the same.",
+        .. " Your Mana Check Spell, Pause state and account settings stay the same."
+        .. " On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line.",
     hideMark = "Hide this marker",
     hideAllMarks = "Hide all markers",
     addonDisabled = "Type /htp toggle to resume first.",
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "/htp marks works only in a party. In raids, right-click a marker to hide it.",
+    marksZoneDisabled = "Tank & Healer Markers are off in this zone.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",

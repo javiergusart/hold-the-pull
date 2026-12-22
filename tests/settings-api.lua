@@ -31,9 +31,13 @@ local function install(env, world)
         box:GetParent():GetButton1().enabled = box:GetText() ~= ""
     end
     env.StaticPopup_StandardEditBoxOnEscapePressed = function(box) box:GetParent():Hide() end
+    env.StaticPopup_Hide = function(name)
+        local dialog = world.dialog
+        if dialog and dialog.shown and dialog.which == name then dialog:Hide() end
+    end
     env.StaticPopup_Show = function(name, label, _, id)
         local definition = assert(env.StaticPopupDialogs[name])
-        local dialog = { data = id, prompt = definition.text:format(label), shown = true }
+        local dialog = { which = name, data = id, prompt = definition.text:format(label), shown = true }
         local box, button = {}, { enabled = true }
         function dialog.GetEditBox() return box end
         function dialog.GetButton1() return button end

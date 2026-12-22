@@ -72,7 +72,10 @@ local function refreshSettings(tab)
     refreshing = true
     if not tab then refreshProfileList() end
     for key, owner in pairs(profiles.tabs) do
-        if not tab or tab == owner then notify(key) end
+        if not tab or tab == owner then
+            local last = previous[key]
+            if type(last) ~= "boolean" or registered[key]:GetValue() ~= last then notify(key) end
+        end
     end
     if tab ~= "extras" then notify("watchedSpell") end
     refreshPausedNotice()
