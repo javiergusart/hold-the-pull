@@ -18,6 +18,7 @@ local changes = {
         "Break messages, banners and sounds start on, even if you muted them before. All four banners use"
             .. " the raid warning sound by default. Mana messages start on for classes that use mana."
             .. " Automatic thanks and markers start off.",
+        "Type /htp toggle to pause HoldThePull for this character.",
         "Every character starts on Default. Changes apply to every character using that profile. Type /htp"
             .. " and open General to choose a profile. New copies your current profile and selects the"
             .. " copy.",

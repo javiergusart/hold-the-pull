@@ -8,6 +8,7 @@
 
 - Version 1.3.0 gives everyone a fresh start with clean defaults. HoldThePull clears all data saved by earlier versions, including custom chat lines, shortcut settings, minimap button position and What's New history. From 1.3.0 onward, your settings and profiles carry forward.
 - Break messages, banners and sounds start on, even if you muted them before. All four banners use the raid warning sound by default. Mana messages start on for classes that use mana. Automatic thanks and markers start off.
+- Type /htp toggle to pause HoldThePull for this character.
 - Every character starts on Default. Changes apply to every character using that profile. Type /htp and open General to choose a profile. New copies your current profile and selects the copy.
 - Rename keeps everyone on the same profile. Delete switches you to Default. Other characters using the deleted profile return to Default at their next login. You can edit Default, but you can't rename or delete it.
 - Each character starts with HoldThePull running and Mana Check Spell set to Any Spell. Your profile choice, spell and Pause state stay with that character. Your shortcuts and What's New settings apply to all characters.
