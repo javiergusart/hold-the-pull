@@ -253,6 +253,58 @@ test("native settings are in their approved sections with their labels and defau
     assert(tooltip:find("Star", 1, true) and tooltip:find("Skull", 1, true))
 end)
 
+test("Works In and banner tables draw their checkboxes and dim their labels when disabled", function()
+    local w = new()
+    local api = w.api
+    local labels, boxes
+    local function noop() end
+    api.NORMAL_FONT_COLOR = { GetRGB = function() return 1, 0.82, 0 end }
+    api.GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
+    api.DefaultTooltipMixin = { OnLoad = noop, SetTooltipFunc = noop }
+    function api.Mixin(frame, mixin)
+        for key, value in pairs(mixin) do frame[key] = value end
+    end
+    function api.CreateFrame(_, _, _, template)
+        if template then
+            assert(template == "SettingsCheckboxControlTemplate")
+            local text = { SetPoint = noop }
+            function text:Hide() self.hidden = true end
+            function text:IsShown() return not self.hidden end
+            local cell = { SetSize = noop, SetPoint = noop, Release = noop, Text = text,
+                Checkbox = { SetPoint = noop }, Tooltip = { SetPoint = noop } }
+            function cell.Init(_, row)
+                assert(row.kind == "checkbox" and row:GetName():find("%S"))
+                boxes = boxes + 1
+            end
+            return cell
+        end
+        local panel = { SetParent = noop, SetAllPoints = noop, ClearAllPoints = noop, Show = noop, Hide = noop }
+        function panel.CreateTexture() return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop } end
+        function panel.CreateFontString()
+            local label = { SetPoint = noop }
+            function label:SetText(text) self.text = text end
+            function label:SetTextColor(...) self.color = { ... } end
+            labels[#labels + 1] = label
+            return label
+        end
+        return panel
+    end
+    for _, spec in ipairs({ { "Works In", "breaksEnabled", 1, 3 }, { "Sound", "bannersEnabled", 8, 16 } }) do
+        local name, feature, labelCount, boxCount = unpack(spec)
+        local group = settings.findRow(w.option, name).initializer
+        labels, boxes = {}, 0
+        group:InitFrame({})
+        assert(#labels == labelCount and boxes == boxCount, name)
+        for _, label in ipairs(labels) do
+            assert(label.text:find("%S"), name)
+            expect(label.color, api.NORMAL_FONT_COLOR:GetRGB())
+        end
+        w:set(feature, false)
+        for _, label in ipairs(labels) do expect(label.color, api.GRAY_FONT_COLOR:GetRGB()) end
+        group:Resetter()
+    end
+end)
+
 test("each Settings page starts with native tabs that select and open the matching categories", function()
     local w = new()
     local labels = { "General", "Breaks", "Banners", "Extras" }
@@ -1090,6 +1142,8 @@ test("native Defaults apply only to the requested part of the active profile", f
         end
         local page, restored = w.option.pages[index], 0
         w:defaults(page)
+        local hint = noticePrefix .. "Use Reset Active Profile on General to reset this profile.|r"
+        if index == 1 then expect(w.printed, hint) end
         for key, default in pairs(factory) do
             local reset = profile[key] == default
             assert(reset == (not page or options[key].category == page), key)
@@ -5362,4 +5416,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 309)
+report("Settings and messaging scenarios", 310)
