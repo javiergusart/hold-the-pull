@@ -164,7 +164,6 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observ
             observation.hidden[index] = true
         end
     end
-    slots.truncated = true
     return seen, true, slots, drinkIDs
 end
 

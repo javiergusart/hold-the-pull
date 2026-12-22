@@ -1033,7 +1033,7 @@ prove("A1 aura observation bounds", function(check)
         return { spellId = 430, auraInstanceID = reads }
     end
     local _, unclear, visible = scan(0)
-    check(reads == 255 and unclear and visible.truncated and #visible == 255)
+    check(reads == 255 and unclear and #visible == 255)
 end)
 
 prove("R1 saved delivery shape", function(check)
