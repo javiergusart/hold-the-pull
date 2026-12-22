@@ -81,6 +81,7 @@ case "$#:${1-}" in
         done
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
+        # Wait for background output so the failure appears last.
         trap 'status=$?; wait; [ "$status" -eq 0 ] || printf "\nscripts/check.sh: FAILED (exit %s)\n" "$status" >&2' EXIT
         run_proofs lua5.1 &
         proof_pid=$!
