@@ -167,7 +167,7 @@ test("native settings are in their approved sections with their labels and defau
         { "markDungeons", "Dungeons", true }, { "markRaids", "Raids", true },
         { "markOpenWorld", "Open World", true },
         { "tankMarker", "Tank Marker", 6 }, { "healerMarker", "Healer Marker", 4 },
-        { "keepMarkIcons", "Always Show Markers on Frames", false },
+        { "keepMarkIcons", "Keep Party Markers After Left-Click", false },
         { restoreLabel, "Show" },
     }
     local option, controls = w.option, {}
@@ -1649,9 +1649,11 @@ test("local slash commands, minimap button, and one compartment entry", function
             .. " Breaks you already announced in chat can still send a final chat message while paused.|r"
             .. "\n|cffFF9C85  Settings and toggle wait until combat ends."
             .. " Two toggle requests during the same fight cancel each other.|r"
-            .. "\n|cffFF9C85- /htp marks hides or restores all party markers outside combat where markers are on.|r"
+            .. "\n|cffFF9C85- /htp marks hides or restores all party markers outside combat where markers are on."
+            .. " If any marker is still showing, the first run hides them all and the next run brings them back.|r"
             .. "\n|cffFF9C85- /htp whatsnew opens What's New, even during a fight.|r"
-            .. "\n|cffFF9C85- /htp help lists these commands. You can also use /holdthepull.|r",
+            .. "\n|cffFF9C85- /htp help lists these commands and prints your active profile and whether"
+            .. " HoldThePull is Running or Paused. You can also use /holdthepull.|r",
         noticePrefix .. "Active profile: Default · Paused|r", noticePrefix .. "Back on.|r")
 end)
 
@@ -2258,7 +2260,7 @@ local function setChatRestriction(w, state)
     if state == 0 then w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat, state) end
 end
 
-local blockedManaNotice = noticePrefix .. "Your Out of mana warning was blocked and didn't go out.|r"
+local blockedManaNotice = noticePrefix .. "Your Out of mana alert was blocked and didn't go out.|r"
 
 test("out of mana waits for the boss fight to end and posts once if still short", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })

@@ -13,7 +13,7 @@ local enUS = {
     defaultProfile = "Default",
     recoveredProfile = "Profile %d",
     profileNameRequired = "Enter a profile name.",
-    profileNameInvalid = "Use valid text without control characters or the pipe character.",
+    profileNameInvalid = "Use valid text without the vertical bar, line breaks, tabs or other control codes.",
     profileNameLong = "Use 24 characters or fewer.",
     profileNameTaken = "A profile with this name already exists.",
     newerProfiles = "Your profiles need a newer version of HoldThePull. Your settings haven't changed.",
@@ -45,8 +45,10 @@ local enUS = {
         .. "\n  Settings and toggle wait until combat ends."
         .. " Two toggle requests during the same fight cancel each other."
         .. "\n- /htp marks hides or restores all party markers outside combat where markers are on."
+        .. " If any marker is still showing, the first run hides them all and the next run brings them back."
         .. "\n- /htp whatsnew opens What's New, even during a fight."
-        .. "\n- /htp help lists these commands. You can also use /holdthepull.",
+        .. "\n- /htp help lists these commands and prints your active profile and whether HoldThePull is"
+        .. " Running or Paused. You can also use /holdthepull.",
     anySpell = "Any Spell",
     unavailableSpell = "Previous Spell Unavailable",
     highestRank = "Highest Rank",
@@ -55,9 +57,9 @@ local enUS = {
     resetMessageTooltip = "Between fights, restore the default text for just this chat line.",
     longMessageHint = "Your full text stays in Settings, but the addon sends only the part below.",
     preview = "Preview Banner",
-    previewTooltip = "Try a demo banner just for you, even when you're solo. It works with banners off"
-        .. " or with no locations checked under Works In. It uses your Hold the Pull sound setting."
-        .. " If you're in combat, try again after the fight.",
+    previewTooltip = "Try a demo banner just for you, even when you're solo. It works while paused,"
+        .. " with banners off or with no locations checked under Works In. It uses your Hold the Pull"
+        .. " sound setting. If you're in combat, try again after the fight.",
     worksIn = "Works In",
     general = "General",
     extras = "Extras",
@@ -160,7 +162,7 @@ enUS.sections = {
                 .. " Choose what you see and share, even with chat off. When you're solo, try Preview Banner." },
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
-        { "bannerOpenWorld", true, "Open World", "Use banners outside instances." },
+        { "bannerOpenWorld", true, "Open World", "Use banners outside instances, even in a raid group." },
         own = { "Show to Me",
             "Your own Hold the Pull and Out of Mana banners can appear even when sharing is blocked."
                 .. " You can also see Done or Interrupted if HoldThePull is already tracking your break." },
@@ -209,7 +211,7 @@ enUS.sections = {
                 .. " from standing nearby. It waits five minutes before thanking the same player again." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
-        { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances." },
+        { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances, even in a raid group." },
     },
     { name = "Tank & Healer Markers", tab = "extras", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
@@ -222,11 +224,13 @@ enUS.sections = {
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
         { "markRaids", true, "Raids", "Show tank and healer markers in raid instances." },
-        { "markOpenWorld", true, "Open World", "Show tank and healer markers outside instances." },
+        { "markOpenWorld", true, "Open World", "Show tank and healer markers outside instances, even in a raid group." },
         { "tankMarker", 6, "Tank Marker", "Choose the marker for tanks." },
         { "healerMarker", 4, "Healer Marker", "Choose the marker for healers." },
-        { "keepMarkIcons", false, "Always Show Markers on Frames",
-            "Keep party markers visible after a left-click. In combat, you can see the markers but can't click them." },
+        { "keepMarkIcons", false, "Keep Party Markers After Left-Click",
+            "Right-clicking \"Hide this marker\" or \"Hide all markers\", or typing /htp marks,"
+                .. " still hides markers. Raid markers aren't affected."
+                .. " In combat, you can see the markers but can't click them." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
@@ -335,8 +339,8 @@ local function localMessage(message)
 end
 
 local blockedNames = {
-    Hold = "Hold the pull message", Done = "Done message",
-    Interrupted = "Interrupted message", Mana = "Out of mana warning",
+    Hold = "Hold the pull alert", Done = "Done alert",
+    Interrupted = "Interrupted alert", Mana = "Out of mana alert",
 }
 
 addon.strings = {

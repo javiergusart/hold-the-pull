@@ -1652,7 +1652,7 @@ test("a blocked Hold gets one private notice only if the break ends before it go
         w:nextFrame()
         w:buffs()
         unlock(w)
-        expect(w.printed, not late and blockedNotice("Hold the pull message") or nil)
+        expect(w.printed, not late and blockedNotice("Hold the pull alert") or nil)
         expect(w.chat, late and hold or nil, late and done or nil)
         client.assert(#w.markers == (late and 2 or 0))
     end
@@ -1673,7 +1673,7 @@ test("a blocked Hold reports once unless the same meal can announce after reload
         end)
         fullUpdate(w)
         expect(w.chat, not w.combat and outcome ~= "ended" and hold or nil)
-        expect(w.printed, outcome ~= "same" and blockedNotice("Hold the pull message") or nil)
+        expect(w.printed, outcome ~= "same" and blockedNotice("Hold the pull alert") or nil)
     end
 end)
 
@@ -1693,7 +1693,7 @@ test("a throttled Hold reports a block on retry only if neither output goes out"
         expect(attempts, start, not w.locked and start or nil, late and start or nil)
         expect(w.chat, chat and hold or nil, chat and done or nil)
         expect(w.markers, late and start or nil)
-        expect(w.printed, (outcome == "blocked" or w.locked) and blockedNotice("Hold the pull message") or nil)
+        expect(w.printed, (outcome == "blocked" or w.locked) and blockedNotice("Hold the pull alert") or nil)
     end
 end)
 
@@ -1710,7 +1710,7 @@ test("reload reports a lost Hold banner retry once unless chat went out", functi
             w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
                 world.reloading, world.zone = true, w.zone
             end)
-            expect(w.printed, n == 1 and not chat and blockedNotice("Hold the pull message") or nil)
+            expect(w.printed, n == 1 and not chat and blockedNotice("Hold the pull alert") or nil)
         end
     end
 end)
@@ -1733,7 +1733,7 @@ test("a blocked dungeon Done after reload stays quiet if home chat already went 
             dungeon(world)
             world.reloading, world.locked = true, true
         end)
-        expect(w.printed, not ready and blockedNotice("Done message") or nil)
+        expect(w.printed, not ready and blockedNotice("Done alert") or nil)
         expect(w.chat)
         expect(w.markers)
     end
@@ -1747,7 +1747,7 @@ test("a blocked finish banner gets a notice only when the group got no chat line
         client.captureSends(w, { 11 })
         client.setCombat(w, true)
         unlock(w)
-        expect(w.printed, not chat and blockedNotice("Interrupted message") or nil)
+        expect(w.printed, not chat and blockedNotice("Interrupted alert") or nil)
         expect(w.chat, chat and hold or nil, chat and "PARTY " .. interrupted or nil)
         client.assert(#w.markers == 1)
     end
@@ -1781,7 +1781,7 @@ test("chat locked at combat entry drops Interrupted chat and the shared banner",
         fullUpdate(w)
         expect(w.chat, hold)
         expect(w.markers, start)
-        expect(w.printed, blockedNotice("Interrupted message"))
+        expect(w.printed, blockedNotice("Interrupted alert"))
         client.assert(w.blockedCalls == 0)
     end
 end)
@@ -2838,7 +2838,7 @@ test("a chat lock drops Done for a confirmed removal and leaves active meals ope
         w:power(100)
         w:buffs()
         expect(w.chat, hold, not finished and done or nil)
-        expect(w.printed, finished and blockedNotice("Done message") or nil)
+        expect(w.printed, finished and blockedNotice("Done alert") or nil)
     end
 end)
 
@@ -2973,8 +2973,8 @@ for _, stillShort in ipairs({ true, false }) do
             fullUpdate(w)
             expect(w.chat, hold, stillShort and outOfMana or nil)
             expectFightMarkers(w, start, nil, stillShort)
-            expect(w.printed, blockedNotice("Interrupted message"),
-                not stillShort and blockedNotice("Out of mana warning") or nil)
+            expect(w.printed, blockedNotice("Interrupted alert"),
+                not stillShort and blockedNotice("Out of mana alert") or nil)
             client.assert(w.blockedCalls == 0)
         end)
     end
@@ -2992,7 +2992,7 @@ test("Any Spell skips a blocked group alert without a suitable spell and keeps t
     expect(w.chat)
     expect(w.markers)
     expect(w.warnings, "Mira is out of mana.")
-    expect(w.printed, blockedNotice("Out of mana warning"))
+    expect(w.printed, blockedNotice("Out of mana alert"))
     client.assert(w.blockedCalls == 0)
 end)
 
