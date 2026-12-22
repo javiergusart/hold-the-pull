@@ -75,7 +75,7 @@ local changes = {
         "Checkboxes now sit to the left of their labels so the full names fit. Chat lines stay aligned"
             .. " when you reopen Settings, with room for the fixed opening.",
         "Scrolling during a fight keeps each draft in the right box. Edits take effect after combat."
-            .. " Hover over the Break Chat Line label to see what fits in chat.",
+            .. " Hover over any chat-line label to see what fits in chat.",
         "Switching profiles saves your edits to the profile you're leaving. New saves them before copying"
             .. " that profile." },
     { "Banners and sounds",

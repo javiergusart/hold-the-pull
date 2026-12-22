@@ -40,7 +40,7 @@
 - Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed. The addon doesn't add your name to chat.
 - Each chat line sits below its announcement. To edit it, turn on Enable Breaks, choose at least one location and turn on the announcement. Between fights, click Reset beside a line to restore just that line.
 - Checkboxes now sit to the left of their labels so the full names fit. Chat lines stay aligned when you reopen Settings, with room for the fixed opening.
-- Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over the Break Chat Line label to see what fits in chat.
+- Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over any chat-line label to see what fits in chat.
 - Switching profiles saves your edits to the profile you're leaving. New saves them before copying that profile.
 
 ### Banners and sounds

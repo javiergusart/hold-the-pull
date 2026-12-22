@@ -80,7 +80,7 @@ On **Breaks**, turn on **Enable Breaks**, choose at least one location and turn 
 - **Interrupted Chat Line** defaults to `Break interrupted, back in the fight.`
 - **Out of Mana Chat Line** defaults to `Out of mana, need a drink.`
 
-Press Enter to save. Hover over the **Break Chat Line** label to see what fits in chat. Edits made during a fight take effect after combat. Between fights, click **Reset** beside a chat line to restore just that line without a confirmation.
+Press Enter or click away to save. Hover over any **chat-line label** to see what fits in chat. Edits made during a fight take effect after combat. Between fights, click **Reset** beside a chat line to restore just that line without a confirmation.
 
 Switching profiles saves your edits to the profile you're leaving. **New** saves them before copying the profile. Renaming a profile keeps your drafts. Confirming a reset or deletion discards the affected drafts.
 
@@ -225,7 +225,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed. The addon doesn't add your name to chat.
 - Each chat line sits below its announcement. To edit it, turn on Enable Breaks, choose at least one location and turn on the announcement. Between fights, click Reset beside a line to restore just that line.
 - Checkboxes now sit to the left of their labels so the full names fit. Chat lines stay aligned when you reopen Settings, with room for the fixed opening.
-- Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over the Break Chat Line label to see what fits in chat.
+- Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over any chat-line label to see what fits in chat.
 - Switching profiles saves your edits to the profile you're leaving. New saves them before copying that profile.
 
 **Banners and sounds**
