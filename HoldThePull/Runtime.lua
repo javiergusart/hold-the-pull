@@ -247,23 +247,14 @@ local function forgetDrink(record, id)
     return record
 end
 
-local function retainVisibleDrinks(record, visible)
-    if not record or not visible or not next(visible) then return end
-    if not record.ids then
-        -- These are the only possible survivors of the unidentified Drink.
-        record.ids, record.count = {}, 0
-        return includeDrinks(record, visible)
-    end
-    for id in pairs(record.ids) do
-        if not visible[id] then forgetDrink(record, id) end
-    end
-    if record.count > 0 then return record end
-end
-
 local function retainDrinkIDs(record, aura, pending, histories)
     if not (record and record.ids) then
         if partialDrinkIDs then return record end
-        return retainVisibleDrinks(record, aura and aura.ids)
+        local visible = aura and aura.ids
+        if not record or not visible or not next(visible) then return end
+        -- These are the only possible survivors of the unidentified Drink.
+        record.ids, record.count = {}, 0
+        return includeDrinks(record, visible)
     end
     local observed = aura
     local hidden = observed and observed.anonymous
@@ -449,7 +440,7 @@ local function recovery(breakState, now)
             local sample, sameAura = trackAuras(breakState, kind, aura)
             continuing = continuing or sameAura
             samples[kind] = sample
-        elseif kind == "drink" and breakState.qualifiedDrink and (aura or obscured)
+        elseif kind == "drink" and breakState.qualifiedDrink and obscured
             and not (breakState.pendingSamples and breakState.pendingSamples.drink)
             and (breakState.phase == "holding" or seen.food) then
             -- This Drink can delay Done, but cannot start a Hold.
