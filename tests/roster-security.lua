@@ -1295,6 +1295,23 @@ test("standalone finishes clear only the sender's Hold, even with Done muted", f
     expect(w.warnings, hold, pazHold, "Lin is out of mana.", linInterrupted)
 end)
 
+test("a second group Hold hides the first before an interruption clears the second", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    local first, second = "dd1000abcdef00000001", "dd3000abcdef00000002"
+    w:receive("D3:" .. first .. ":0", "Lin")
+    w:advance(2)
+    assert(not frame.slots[1].hidden)
+    w:receive("D3:" .. second .. ":0", "Lin")
+    expect(w.warnings, hold, hold)
+    local original, replacement = unpack(frame.slots)
+    assert(original.hidden, "the previous group Hold is still visible")
+    assert(not replacement.hidden)
+    w:receive("I1:" .. second, "Lin")
+    client.expectAudibleBanners(w, hold, hold, linInterrupted)
+    assert(replacement.hidden and not frame.slots[3].hidden)
+end)
+
 test("interruption hides just the matching player's native Hold", function()
     local w = new()
     local frame = nativeWarnings(w)
@@ -1353,4 +1370,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
-report("Roster security scenarios", 108)
+report("Roster security scenarios", 109)

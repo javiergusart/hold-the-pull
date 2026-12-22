@@ -589,6 +589,7 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= audience }
     end
+    if previous then addon.banner.hide(previous.banner) end
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
