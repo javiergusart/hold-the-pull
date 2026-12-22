@@ -409,15 +409,6 @@ local function observeDrinkSpells(previous, slots, expired, unclear)
     if count > 0 then return observed end
 end
 
-local function copy(value)
-    if type(value) == "table" then
-        local result = {}
-        for key, item in pairs(value) do result[key] = copy(item) end
-        return result
-    end
-    return value
-end
-
 local function filterRetired(seen, _, slots)
     if not slots or not slots[1] then return end
     for _, slot in ipairs(slots) do observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1) end
@@ -425,5 +416,4 @@ end
 
 addon.auras = { mealPrefix = mealPrefix,
     allVisible = allVisible, mealExpired = mealExpired,
-    copy = copy,
     scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }
