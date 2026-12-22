@@ -1327,13 +1327,12 @@ local function restoreTracked(record)
             drink = drink or isSecret(kinds.drink) or kinds.drink == true
         end
         if food or drink then return { ids = {}, food = food, drink = drink } end
-        return { ids = {}, food = true, drink = true, untyped = true }
+        return { ids = {}, food = true, drink = true }
     end
     local restored = { ids = {}, drink = isSecret(tracked.drink) or tracked.drink == true,
         food = isSecret(tracked.food) or tracked.food == true,
         anonymous = isSecret(tracked.anonymous) or tracked.anonymous == true,
-        combatInterrupted = savedFlag(tracked.combatInterrupted),
-        untyped = not isSecret(tracked.untyped) and tracked.untyped == true }
+        combatInterrupted = savedFlag(tracked.combatInterrupted) }
     local anonymousSpells = readDrinkIDs(tracked.anonymousSpells)
     restored.anonymousSpells = anonymousSpells and anonymousSpells.ids
     if isSecret(tracked.ids) or type(tracked.ids) ~= "table" then return restored end
