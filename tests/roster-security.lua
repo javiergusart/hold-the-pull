@@ -1270,6 +1270,22 @@ test("a new group Hold replaces the same sender's banner across a raid conversio
     client.expectAudibleBanners(peer, hold, hold, done)
 end)
 
+test("returning to party after a raid conversion restores the matching Done and sound", function()
+    local peer = new()
+    local frame = nativeWarnings(peer)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    local start, _, finish = taggedBreak("PARTY", "Party-A")
+    peer:receive(start, "Lin")
+    peer.group = "RAID"
+    peer:event("GROUP_ROSTER_UPDATE")
+    peer.group = "PARTY"
+    peer:event("GROUP_ROSTER_UPDATE")
+    assert(not frame.slots[1].hidden)
+    peer:receive(finish, "Lin")
+    assert(frame.slots[1].hidden)
+    client.expectAudibleBanners(peer, hold, done)
+end)
+
 test("a replacement home retires the old Hold and ignores its interruption after conversion", function()
     local sender, start, id = startTaggedBreak("PARTY", "Party-A")
     local peer = new()
@@ -1388,4 +1404,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
-report("Roster security scenarios", 110)
+report("Roster security scenarios", 111)

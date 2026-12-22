@@ -736,6 +736,8 @@ local function refreshRecipients()
             elseif converted then
                 -- A live native slot can still be cleared after conversion. Done stays on its original route.
                 entry.clearOnly, entry.showAfterCombat = true, nil
+            elseif entry.clearOnly and route == channel then
+                entry.clearOnly = nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience) then
                 local fullName, unit = group.rosterMember(sender, channel)
                 if fullName and addon.profile.groupDone then addon.banner.show("Done", unit, fullName) end
