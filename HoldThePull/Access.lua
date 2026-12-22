@@ -51,7 +51,6 @@ local function afterCombat()
     pending = nil
     if queued.toggle then commands.toggle(true) end
     if queued[""] then commands[""]() end
-    return queued.toggle
 end
 
 addon.access = {

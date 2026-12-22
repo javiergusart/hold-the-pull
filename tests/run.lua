@@ -4702,6 +4702,23 @@ test("party markers use their own locations and can stay visible after a click",
     assert(icons.party1.shown and w:marker(2) == 6)
 end)
 
+test("a left-clicked party marker stays hidden through pause, settings and profile changes", function()
+    local w, icons = markedParty()
+    assert(icons.party1:Click("LeftButton"))
+    for _, key in ipairs({ "enabled", "tankHealerMarks" }) do
+        w:set(key, false)
+        w:set(key, true)
+        assert(not w:marker(2) and not icons.party1.shown and icons.party2.shown, key)
+    end
+    w:set("enabled", false)
+    setCombat(w, true)
+    w.api.SlashCmdList.HTP("toggle")
+    setCombat(w, false)
+    assert(not w:marker(2) and not icons.party1.shown and icons.party2.shown)
+    assert(w.addon.profiles.create(1, "Dungeon"))
+    assert(not w:marker(2) and not icons.party1.shown and icons.party2.shown)
+end)
+
 test("party marks stay hidden when a member leaves and return after leaving and rejoining", function()
     local w, icons = markedParty()
     icons.player:Click("RightButton")
@@ -5305,4 +5322,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 305)
+report("Settings and messaging scenarios", 306)

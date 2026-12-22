@@ -21,7 +21,7 @@ local function changed(key, deferMarks)
         return
     end
     if key == "enabled" or key == "tankHealerMarks" then
-        if not deferMarks then addon.partyMarks.update(true) end
+        if not deferMarks then addon.partyMarks.update() end
         if key ~= "enabled" then return end
         refreshPausedNotice()
     end
@@ -80,7 +80,7 @@ local function refreshSettings(tab)
     if tab ~= "extras" then notify("watchedSpell") end
     refreshPausedNotice()
     if not tab or tab == "extras" then
-        addon.partyMarks.update(true)
+        addon.partyMarks.update()
         addon.thankBuffers.onEvent("SETTINGS")
     end
     refreshing = nil

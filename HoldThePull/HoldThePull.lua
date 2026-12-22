@@ -23,7 +23,6 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, arg2, ...)
-    local toggled
     if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
         addon.partyMarks.rosterChanged()
     elseif event == "PLAYER_ROLES_ASSIGNED" then
@@ -45,12 +44,12 @@ local function dispatch(event, arg1, arg2, ...)
         addon.spellBook.afterCombat()
         addon.applyPendingMessage()
         addon.minimap.afterCombat()
-        toggled = addon.access.afterCombat()
+        addon.access.afterCombat()
     end
     local handled, roster = comms.onEvent(event, arg1, arg2, ...)
     if not handled then runtime.onEvent(event, arg1, arg2, roster) end
     if event == "PLAYER_REGEN_ENABLED" then
-        addon.partyMarks.update(toggled)
+        addon.partyMarks.update()
     end
 end
 
