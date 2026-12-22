@@ -187,6 +187,8 @@ local function rename(id, text)
     if not allowed(id) or id == 1 then return false end
     local name, problem = validateName(text, id)
     if not name then return false, problem end
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_DELETE")
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_RESET")
     HoldThePullDB.profiles[id].name = name
     addon.settings.refreshProfileList()
     return true

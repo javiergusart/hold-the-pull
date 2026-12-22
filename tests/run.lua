@@ -987,6 +987,18 @@ test("switching profiles closes any open profile dialog", function()
     end
 end)
 
+test("renaming a profile closes Delete and Reset confirmations for its old name", function()
+    for _, action in ipairs({ "DELETE", "RESET" }) do
+        local w = new()
+        w.deferReset = true
+        assert(w.addon.profiles.create(1, "Raid"))
+        local dialog = w.api.StaticPopup_Show("HOLDTHEPULL_PROFILE_" .. action, "Raid", nil, 2)
+        assert(dialog.shown and dialog.prompt:find("Raid"))
+        assert(w.addon.profiles.rename(2, "Dungeon"))
+        assert(not dialog.shown, action)
+    end
+end)
+
 test("profile actions reject combat and stale confirmations without queuing a switch", function()
     local w = new({ ready = false })
     local p, selector = w.addon.profiles, w.option.settings.profileID
@@ -5293,4 +5305,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 304)
+report("Settings and messaging scenarios", 305)
