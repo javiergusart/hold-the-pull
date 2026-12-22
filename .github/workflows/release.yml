@@ -11,6 +11,7 @@ on:
         type: boolean
         default: false
 
+# Only the release job needs write access.
 permissions:
   contents: read
 
