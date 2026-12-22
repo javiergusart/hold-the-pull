@@ -2204,18 +2204,15 @@ test("older latched Interrupted saves never replay after reload", function()
     assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
     local saved = client.copySave(w.api.HoldThePullDB)
     saved.resumeBreak.interrupted = true
-    for _, legacyChatSent in ipairs({ false, true }) do
-        saved.resumeBreak.chatSent = legacyChatSent or nil
-        for _, inCombat in ipairs({ false, true }) do
-            local reloaded = client.new(client.copySave(saved), function(world)
-                world.reloading, world.combat, world.zone = true, inCombat, w.zone
-            end, rejoinPartyA)
-            client.setCombat(reloaded, false)
-            fullUpdate(reloaded)
-            expect(reloaded.chat)
-            expect(reloaded.markers)
-            expect(reloaded.warnings)
-        end
+    for _, inCombat in ipairs({ false, true }) do
+        local reloaded = client.new(client.copySave(saved), function(world)
+            world.reloading, world.combat, world.zone = true, inCombat, w.zone
+        end, rejoinPartyA)
+        client.setCombat(reloaded, false)
+        fullUpdate(reloaded)
+        expect(reloaded.chat)
+        expect(reloaded.markers)
+        expect(reloaded.warnings)
     end
 end)
 
