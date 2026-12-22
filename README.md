@@ -184,7 +184,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | HoldThePull | **New** | Button | Copy the active profile and switch to the copy. |
 | HoldThePull | **Rename** | Button | Change a profile's name for everyone using it. You can't rename Default. |
 | HoldThePull | **Delete** | Button | Confirm to delete a profile and return its characters to Default. You can't delete Default. |
-| HoldThePull | **Show What's New** | On | Show update notes between fights in the open world when Settings and the game menu are closed. Turning this off skips the current update's notes. Type /htp whatsnew to read them anytime. |
+| HoldThePull | **Show What's New** | On | Show update notes between fights in the open world when Settings and the game menu are closed. Turning this off skips the current update's notes. Type /htp whatsnew to read them any time. |
 | HoldThePull | **View Changelog** | Button | Open the current update notes. |
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | HoldThePull | **Show in Addon Compartment** | On | List HoldThePull in the numbered menu beside the minimap. If you turn this off, reload your interface to hide it. |
@@ -195,7 +195,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Breaks / Works In | **Open World** | On | Use your selected chat messages outside instances, even in a raid group. |
 | Breaks | **Announce When Eating or Drinking** | On | Tell your group when you start eating or drinking between fights. Both use the same chat line. If chat is blocked, HoldThePull tries again only while you're still on break. |
 | Breaks | **Break Chat Line** | `Hold the pull, eating/drinking.` | Edit the words after the fixed opening. Clear them and HoldThePull sends just the opening with a period. |
-| Breaks | **Announce When Done** | On | If you announced a break in chat, tell your group when your meal ends or you move away. If you eat and drink together, Done waits until both have finished or you move away. You don't need full mana. Skip the message if chat is blocked. |
+| Breaks | **Announce When Done** | On | If you announced a break in chat, tell your group when your food or drink runs out or you move away. If you eat and drink together, Done waits until both have finished or you move away. You don't need full mana. Skip the message if chat is blocked. |
 | Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
 | Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, skip the message. |
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
@@ -432,7 +432,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 - The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click either shortcut to pause or resume all four features for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a Done or Interrupted chat message.
 - Left-click the minimap button or Addon Compartment shortcut for Settings. Between fights, hover over either shortcut to see what both clicks do. Both clicks, /htp and /htp toggle wait until combat ends. Two toggle requests during the same fight cancel each other. When you resume, you'll see 'HoldThePull: Back on.'
-- Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes anytime with /htp whatsnew, even during a fight.
+- Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes any time with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.
 - Between fights, choose Reset Active Profile on General and confirm to restore that profile's settings and chat lines for everyone using it. You keep your selected profile, Mana Check Spell, Pause state and account settings. Other profiles stay the same.
 - Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone.

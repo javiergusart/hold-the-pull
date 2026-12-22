@@ -1056,7 +1056,7 @@ end)
 test("Reset explains in private chat when combat blocks the button or its confirmation", function()
     local w = new({ enabled = false, doneMessage = "Ready." })
     local reset = settings.findRow(w.option, resetLabel).buttonClick
-    local note = noticePrefix .. "You can change profiles after combat.|r"
+    local note = noticePrefix .. "You can change or reset profiles after combat.|r"
     w.deferReset = true
     setCombat(w, true)
     reset()

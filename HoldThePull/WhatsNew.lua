@@ -168,7 +168,7 @@ local changes = {
             .. " until combat ends. Two toggle requests during the same fight cancel each other. When you"
             .. " resume, you'll see 'HoldThePull: Back on.'",
         "Type /htp help to see your active profile and all commands, including /htp marks. You can also"
-            .. " use /holdthepull. Read the notes anytime with /htp whatsnew, even during a fight.",
+            .. " use /holdthepull. Read the notes any time with /htp whatsnew, even during a fight.",
         "The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and"
             .. " CurseForge show all four alerts and explain boss fights.",
         "Between fights, choose Reset Active Profile on General and confirm to restore that profile's"

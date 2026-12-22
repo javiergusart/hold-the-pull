@@ -90,7 +90,7 @@
 
 - The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click either shortcut to pause or resume all four features for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a Done or Interrupted chat message.
 - Left-click the minimap button or Addon Compartment shortcut for Settings. Between fights, hover over either shortcut to see what both clicks do. Both clicks, /htp and /htp toggle wait until combat ends. Two toggle requests during the same fight cancel each other. When you resume, you'll see 'HoldThePull: Back on.'
-- Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes anytime with /htp whatsnew, even during a fight.
+- Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes any time with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.
 - Between fights, choose Reset Active Profile on General and confirm to restore that profile's settings and chat lines for everyone using it. You keep your selected profile, Mana Check Spell, Pause state and account settings. Other profiles stay the same.
 - Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone.

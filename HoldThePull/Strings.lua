@@ -24,7 +24,7 @@ local enUS = {
         .. " Mana Check Spell and Pause stay with this character."
         .. " Your shortcuts and What's New settings apply to all characters.",
     profileHint = "All characters start on Default. Changes apply to every character using this profile.",
-    profileCombat = "You can change profiles after combat.",
+    profileCombat = "You can change or reset profiles after combat.",
     newProfile = "New",
     createProfile = "Create",
     renameProfile = "Rename",
@@ -103,7 +103,7 @@ enUS.sections = {
     { heading = true,
         { "showWhatsNew", true, "Show What's New",
             "Show update notes between fights in the open world when Settings and the game menu are closed."
-                .. " Turning this off skips the current update's notes. Type /htp whatsnew to read them anytime." },
+                .. " Turning this off skips the current update's notes. Type /htp whatsnew to read them any time." },
         { "minimap", true, "Show Minimap Button",
             "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
         { "showCompartment", true, "Show in Addon Compartment",
