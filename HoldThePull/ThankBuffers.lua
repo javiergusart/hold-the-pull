@@ -76,7 +76,6 @@ local cooldown = 300
 local restoredCooldown = cooldown + 1
 local cooldownUntil, serverAttempts = {}, {}
 local nextCooldownExpiry, nextServerExpiry = math.huge, math.huge
-local legacyServerExpiry = 0
 
 local zoneSettings = { dungeons = "thankDungeons", raids = "thankRaids", openWorld = "thankOpenWorld" }
 local function zoneSetting()
@@ -186,29 +185,14 @@ local function ready(key, now)
     return not at or GetServerTime() >= at + restoredCooldown
 end
 
-local function legacyReady(key)
-    if legacyServerExpiry == 0 then return true end
-    local serverNow = GetServerTime()
-    if serverNow >= legacyServerExpiry then
-        legacyServerExpiry = 0
-        return true
-    end
-    local first, surname = key:match("^(%S+) (.+)$")
-    local at = serverAttempts[first .. "-" .. surname:gsub(" ", "")]
-    return not at or serverNow >= at + restoredCooldown
-end
-
 local function validKey(key)
     if not channels.validName(key) or key ~= key:lower() then return false end
-    if not key:find("-", 1, true) then return key:find(" ", 1, true) ~= nil end
-    local first = key:match("^([^%s%-]+)%-[^%s]+$")
-    return channels.validName(first)
+    return not key:find("-", 1, true) and key:find(" ", 1, true) ~= nil
 end
 
 local function loadCooldowns()
     local db = HoldThePullDB
     local saved = db.thankBufferServerCooldowns
-    db.thankBufferCooldowns = nil
     if not isSecret(saved) and type(saved) == "table" then
         local serverNow = GetServerTime()
         for key, at in pairs(saved) do
@@ -217,9 +201,6 @@ local function loadCooldowns()
                 local expires = at + restoredCooldown
                 serverAttempts[key] = at
                 nextServerExpiry = math.min(nextServerExpiry, expires)
-                if not key:find(" ", 1, true) then
-                    legacyServerExpiry = math.max(legacyServerExpiry, expires)
-                end
             end
         end
     end
@@ -308,7 +289,7 @@ end
 
 local function enqueue(name, id, now)
     local key = name:lower()
-    if not ready(key, now) or not legacyReady(key) then return end
+    if not ready(key, now) then return end
     local entry = queued[key]
     if not entry then
         entry = { key = key, name = name, ids = {} }

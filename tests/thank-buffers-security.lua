@@ -1400,24 +1400,22 @@ test("reload waits for a full five minutes across floored server ticks", functio
     local db = first.api.HoldThePullDB
     assert(db.thankBufferServerCooldowns["lin vale"] == 1000000)
 
-    for _, savedKey in ipairs({ "lin vale", "lin-vale" }) do
-        for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
-            local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
-                [savedKey] = db.thankBufferServerCooldowns["lin vale"],
-            } }, function(w)
-                w.now, w.serverNow, w.reloading = 50000, reloadAt, true
-                floorServerTime(w)
-            end)
-            reloaded:advance(math.max(0, 1000300 - reloadAt))
-            applyBuff(reloaded, "target", 11)
-            expect(reloaded.emotes)
-            reloaded:advance(1000300.99 - reloaded.serverNow)
-            applyBuff(reloaded, "target", 12)
-            expect(reloaded.emotes)
-            reloaded:advance(1000301 - reloaded.serverNow)
-            applyBuff(reloaded, "target", 13)
-            expect(reloaded.emotes, "THANK target")
-        end
+    for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
+        local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
+            ["lin vale"] = db.thankBufferServerCooldowns["lin vale"],
+        } }, function(w)
+            w.now, w.serverNow, w.reloading = 50000, reloadAt, true
+            floorServerTime(w)
+        end)
+        reloaded:advance(math.max(0, 1000300 - reloadAt))
+        applyBuff(reloaded, "target", 11)
+        expect(reloaded.emotes)
+        reloaded:advance(1000300.99 - reloaded.serverNow)
+        applyBuff(reloaded, "target", 12)
+        expect(reloaded.emotes)
+        reloaded:advance(1000301 - reloaded.serverNow)
+        applyBuff(reloaded, "target", 13)
+        expect(reloaded.emotes, "THANK target")
     end
 end)
 
@@ -1425,7 +1423,7 @@ test("reload discards malformed, expired, and future cooldowns", function()
     local w = world({
         thankBuffers = true,
         thankBufferServerCooldowns = {
-            ["tao-east"] = 998, ["paz-other"] = 699, ["lin-moonguard"] = 1001,
+            ["tao east"] = 998, ["paz other"] = 699, ["lin moonguard"] = 1001,
             ["lin"] = 999, ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
             ["string"] = "999", ["fractional"] = 999.5, ["hidden"] = client.secret, [client.secret] = 999,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
@@ -1436,20 +1434,12 @@ test("reload discards malformed, expired, and future cooldowns", function()
         reloaded.roster.party1, reloaded.playerUnits.party1 = { "Tao", "East" }, true
     end)
     local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
-    assert(next(saved) == "tao-east" and saved["tao-east"] == 998 and not next(saved, "tao-east"))
+    assert(next(saved) == "tao east" and saved["tao east"] == 998 and not next(saved, "tao east"))
     expect(w.emotes)
     local lin, paz, tao = threeCasters(w)
     added(w, tao, lin, paz)
     w:advance(2)
     expect(w.emotes, "THANK target", "THANK focus")
-end)
-
-test("untagged caster stamps cannot restore a cooldown even if they match server time", function()
-    local db = { thankBuffers = true, thankBufferCooldowns = { ["lin-vale"] = 1000000 } }
-    local w = world(db)
-    assert(db.thankBufferCooldowns == nil)
-    applyBuff(w, "target", 10)
-    expect(w.emotes, "THANK target")
 end)
 
 test("namesake caster identity requires a full name and survives combat and reload", function()
@@ -1526,16 +1516,16 @@ end)
 test("8abab25 namesake caster cooldowns use full names across added and updated buffs", function()
     local random = generator()
     for flags = 0, 7 do
-        local same, legacy, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
+        local same, saved, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
         local first = ({ "Lin", "Ada", "Fern" })[random(3)]
         local a, b = first .. " Vale", first .. (same and " Vale" or " West")
         local db = { thankBuffers = true }
-        if legacy then db.thankBufferServerCooldowns = { [first:lower() .. "-vale"] = 999998 } end
+        if saved then db.thankBufferServerCooldowns = { [a:lower()] = 999998 } end
         local w = world(db)
         w.roster.target, w.roster.focus = { first, "Vale" }, { b }
         local sources = reverse and { "focus", "target" } or { "target", "focus" }
         local expected, seen = {}, {}
-        if legacy then seen[a] = true end
+        if saved then seen[a] = true end
         for _, source in ipairs(sources) do
             local name = source == "target" and a or b
             local aura = timedBuff(w, source, 1243, random(10000))
@@ -1548,8 +1538,8 @@ test("8abab25 namesake caster cooldowns use full names across added and updated 
     end
 end)
 
-test("a legacy surname cooldown applies only to the matching full name until expiry", function()
-    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
+test("a saved cooldown applies only to the matching full name until expiry", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin vale"] = 999998 } })
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
     added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
     expect(w.emotes, "THANK Lin West")
@@ -1568,18 +1558,16 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     expect(w.emotes, "THANK Lin West", "THANK Lin Vale")
 end)
 
-test("compound surnames retain their full target and cooldown across save formats", function()
-    for _, key in ipairs({ "lin-devale", "lin de vale" }) do
-        local w = world({ thankBuffers = true, thankBufferServerCooldowns = { [key] = 999998 } })
-        w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
-        added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
-        expect(w.emotes, "THANK focus")
-        w:advance(299)
-        applyBuff(w, "target", 11)
-        expect(w.emotes, "THANK focus", "THANK target")
-        local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
-        assert(saved["lin de west"] and saved["lin de vale"])
-    end
+test("compound surnames retain their full target and cooldown across reload", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin de vale"] = 999998 } })
+    w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
+    added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
+    expect(w.emotes, "THANK focus")
+    w:advance(299)
+    applyBuff(w, "target", 11)
+    expect(w.emotes, "THANK focus", "THANK target")
+    local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
+    assert(saved["lin de west"] and saved["lin de vale"])
 end)
 
 test("175 paced casters keep independent cooldowns across reload", function()
@@ -1672,4 +1660,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 87)
+report("Thank Buffers security scenarios", 86)
