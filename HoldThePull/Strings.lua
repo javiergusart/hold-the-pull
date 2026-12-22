@@ -63,7 +63,7 @@ local enUS = {
     extras = "Extras",
     viewChangelog = "View Changelog",
     bannerSounds = "Sound",
-    bannerSoundsTooltip = "Play a sound when you see this banner, whether it's yours or a group member's.",
+    bannerSoundsTooltip = "Play a sound when you see a banner, whether it's yours or a group member's.",
     resetSettings = "Reset Active Profile",
     resetConfirm = "Reset “%s” to its default settings?"
         .. "\n\nThis replaces its custom chat lines and settings for every character using this profile."
