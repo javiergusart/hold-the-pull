@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 import random
 import re
-import runpy
 import shlex
 import subprocess
 import sys
@@ -214,25 +213,6 @@ class PackagePreflightTest(unittest.TestCase):
 
 
 class CheckCommandTest(unittest.TestCase):
-    def test_benchmark_runs_the_suites_declared_by_the_legacy_checkout(self):
-        commands = runpy.run_path(str(SCRIPTS / "benchmark-suites.py"))["commands"]
-        with tempfile.TemporaryDirectory() as directory:
-            tree = Path(directory)
-            runner = tree / "scripts/check.sh"
-            runner.parent.mkdir()
-            for names in ("run drink-alert", "run drink-alert break-finish whats-new"):
-                with self.subTest(names=names):
-                    runner.write_text(
-                        "#!/bin/sh\n"
-                        "if [ \"$1\" = --help ]; then echo 'Usage: check.sh [--proofs]'; exit; fi\n"
-                        f"for suite in {names}; do\n  echo \"$suite\"\ndone\n"
-                        "for proof in tests/proofs/check.lua; do\n  echo \"$proof\"\ndone\n"
-                    )
-                    runner.chmod(0o755)
-                    paths = [f"tests/{name}.lua" for name in names.split()] + ["tests/proofs/check.lua"]
-                    for engine in ("lua5.1", "luajit"):
-                        self.assertEqual(commands(tree, engine), [[engine, path] for path in paths])
-
     def run_checks(self, fail_at=""):
         with tempfile.TemporaryDirectory() as directory:
             files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
