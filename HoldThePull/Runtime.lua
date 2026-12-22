@@ -940,7 +940,6 @@ local function observe(event, update, roster)
             return
         else
             state = resumeWatcher(state, now, zoneReadable)
-            if not state and not next(suspendedFinishes) then wakeAt = nil end
             if not zoneReadable then return end
         end
     end
