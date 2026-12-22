@@ -1253,7 +1253,24 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
     end)
 end
 
-test("a replacement home cannot clear the original native Hold after conversion", function()
+test("a new group Hold replaces the same sender's banner across a raid conversion", function()
+    local peer = new()
+    local frame = nativeWarnings(peer)
+    peer:event("GROUP_JOINED", 1, "Party-A")
+    local start = taggedBreak("PARTY", "Party-A")
+    peer:receive(start, "Lin")
+    peer.group = "RAID"
+    peer:event("GROUP_ROSTER_UPDATE")
+    assert(not frame.slots[1].hidden)
+    local replacement, _, finish = taggedBreak("RAID", "Party-A")
+    peer:receive(replacement, "Lin")
+    assert(frame.slots[1].hidden and not frame.slots[2].hidden)
+    peer:receive(finish, "Lin")
+    assert(frame.slots[2].hidden)
+    client.expectAudibleBanners(peer, hold, hold, done)
+end)
+
+test("a replacement home retires the old Hold and ignores its interruption after conversion", function()
     local sender, start, id = startTaggedBreak("PARTY", "Party-A")
     local peer = new()
     local frame = nativeWarnings(peer)
@@ -1266,6 +1283,7 @@ test("a replacement home cannot clear the original native Hold after conversion"
     peer:event("GROUP_ROSTER_UPDATE")
     sender:event("GROUP_ROSTER_UPDATE")
     peer:event("GROUP_JOINED", 1, "Party-B")
+    assert(original.hidden)
     local _, replacement = startTaggedBreak("RAID", "Party-B")
     peer:receive(replacement, "Lin")
     sender:nextFrame()
@@ -1274,7 +1292,7 @@ test("a replacement home cannot clear the original native Hold after conversion"
     local clear = assert(sender.markers[2]):match("^RAID (I1:%x+)$")
     assert(clear == "I1:" .. id)
     peer:receive(clear, "Lin")
-    assert(not original.hidden and not frame.slots[3].hidden and not native.hidden)
+    assert(not frame.slots[3].hidden and not native.hidden)
     expect(peer.warnings, hold, hold)
     expect(peer.sounds, 8959, 8959)
 end)
@@ -1370,4 +1388,4 @@ test("interruption ignores native slots when AddMessage does not identify exactl
     client.expectAudibleBanners(w, hold, linInterrupted)
 end)
 
-report("Roster security scenarios", 109)
+report("Roster security scenarios", 110)

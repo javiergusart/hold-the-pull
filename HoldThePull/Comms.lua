@@ -547,6 +547,16 @@ local function finishPeerHold(route, sender, receivedRoute)
     holds[route][sender] = nil
 end
 
+local function clearConvertedHold(route, sender)
+    if route == "INSTANCE_CHAT" then return end
+    local other = holds[route == "PARTY" and "RAID" or "PARTY"]
+    local entry = other[sender]
+    if entry and entry.clearOnly then
+        addon.banner.hide(entry.banner)
+        other[sender] = nil
+    end
+end
+
 local function matchesHold(entry, id, route)
     return entry and entry.id == id and (not entry.home or entry.home == channelGroup(route))
 end
@@ -590,6 +600,7 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
             restored = previous.home and previous.home ~= audience }
     end
     if previous then addon.banner.hide(previous.banner) end
+    clearConvertedHold(route, sender)
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
@@ -683,6 +694,7 @@ local function receive(tag, payload, channel, sender)
         return
     end
     addon.banner.hide(entry.banner)
+    clearConvertedHold(route, canonical)
     local enabled = recipientBannersEnabled()
     if enabled == nil then
         entry.showAfterCombat = true
@@ -719,6 +731,7 @@ local function refreshRecipients()
             if enabled == false or (converted and not keepBanner) or (roster and roster.complete and member == nil)
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
+                if converted and holds[route] then addon.banner.hide(entry.banner) end
                 entries[sender] = nil
             elseif converted then
                 -- A live native slot can still be cleared after conversion. Done stays on its original route.
@@ -747,6 +760,8 @@ local function observeHome(event, category, id)
     else
         return
     end
+    for _, entry in pairs(holds.PARTY) do addon.banner.hide(entry.banner) end
+    for _, entry in pairs(holds.RAID) do addon.banner.hide(entry.banner) end
     holds.PARTY, holds.RAID = {}, {}
     savedPeers = nil
 end
