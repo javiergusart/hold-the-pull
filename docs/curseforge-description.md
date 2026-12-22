@@ -281,6 +281,10 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Between fights, choose Reset Active Profile on General and confirm to restore that profile's settings and chat lines for everyone using it. You keep your selected profile, Mana Check Spell, Pause state and account settings. Other profiles stay the same.
 - Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone.
 
+**Fixed**
+
+- A raid warning no longer delays or blocks your break message.
+
 **Feedback and bug reports**
 
 - Thanks for playing with Hold the Pull! I'd love to hear what works for your group and what could be better. If you run into a bug, tell me what happened and what you expected.
