@@ -331,7 +331,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
     local actions = { "hold", "duplicate", "supersede", "done", "wrongID", "wrongSender", "wrongRoute",
         "combat", "leaveCombat" }
     cases({ actions, actions, actions, actions }, function(...)
-        local w = client.new()
+        local w = client.new(nil, function(world) world.api.Settings = nil end)
         local trace = { ... }
         local armed, holds, finishes = nil, 0, 0
         for _, action in ipairs(trace) do
