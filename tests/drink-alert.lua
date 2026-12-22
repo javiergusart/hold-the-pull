@@ -1139,13 +1139,12 @@ test("an instance Hold saved by the addon resumes without repeating", function()
     expect(w.markers)
 end)
 
-test("reload retires active, finished, deferred and imported solo deliveries", function()
+test("reload retires active, finished and deferred solo deliveries", function()
     local records = {
         { resumeBreak = { route = "LOCAL", finished = false, zone = "openWorld", kinds = { drink = true } } },
         { resumeBreak = { route = "LOCAL", finished = true, auraCleared = true, doneAt = 1 } },
         { resumeBreak = { finished = true, rearm = "clear",
             deferredFinishes = { ["local"] = { route = "LOCAL", zone = "openWorld", auraCleared = true } } } },
-        { midBreak = { phase = "active", channel = "LOCAL" }, midDrinkChannels = { LOCAL = true } },
     }
     for _, db in ipairs(records) do
         db.onlyGrouped = false
@@ -1161,7 +1160,7 @@ test("reload retires active, finished, deferred and imported solo deliveries", f
         expect(w.printed)
         expect(w.chat)
         expect(w.markers)
-        assert(db.onlyGrouped == nil and db.resumeBreak == nil and db.midBreak == nil)
+        assert(db.onlyGrouped == nil and db.resumeBreak == nil)
         w.group, w.mana = "PARTY", 25
         w:event("GROUP_JOINED", 1, "original")
         w:buffs(w:drink(12))
@@ -1294,45 +1293,6 @@ test("a legacy Drink stays active when Food becomes visible with either Meals se
         expect(w.chat)
         clearAurasNextFrame(w)
         expect(w.chat, partyDone)
-    end
-end)
-
-test("flat 130 saves complete proven holds from the previous runtime format on reload", function()
-    local w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "active", channel = "PARTY" },
-        midDrinkChannels = { PARTY = true } }, function(clientWorld) clientWorld.reloading = true end)
-    expect(w.chat, partyDone)
-    assert(w.api.HoldThePullDB.midBreak == nil and w.api.HoldThePullDB.midDrinkChannels == nil)
-
-    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "route-changed", channel = "PARTY" },
-        midDrinkChannels = { PARTY = true } }, function(reloaded)
-        reloaded.reloading, reloaded.auras = true, { reloaded:drink(1, 30) }
-    end)
-    expect(w.chat)
-    clearAurasNextFrame(w)
-    expect(w.chat, partyDone)
-
-    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "ended", channel = "PARTY" },
-        midDrinkChannels = { PARTY = true } }, function(clientWorld) clientWorld.reloading = true end)
-    expect(w.chat)
-
-    w = client.fromSave({ settingsVersion = 130, midBreak = { phase = "active", channel = "PARTY" } },
-        function(clientWorld) clientWorld.reloading = true end)
-    expect(w.chat)
-
-    w = client.fromSave({ settingsVersion = 130,
-        midBreak = { phase = "observing", channel = "PARTY", markerOnly = "abcd" },
-        midDrinkWarning = "abcd", midDrinkBannerChannels = { PARTY = true } },
-        function(clientWorld) clientWorld.reloading = true end)
-    expect(w.chat)
-    expect(w.markers, "PARTY F1:abcd")
-end)
-
-test("a malformed current save cannot fall back to stale legacy delivery", function()
-    for _, resume in ipairs({ false, "invalid", secret, { route = "PARTY" } }) do
-        local w = new({ resumeBreak = resume, midBreak = { phase = "active", channel = "PARTY" },
-            midDrinkChannels = { PARTY = true } }, function(reloaded) reloaded.reloading = true end)
-        expectQuiet(w)
-        expect(w.printed)
     end
 end)
 
@@ -4557,4 +4517,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 541)
+report("Drink and food scenarios", 539)

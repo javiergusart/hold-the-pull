@@ -202,33 +202,20 @@ print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 historie
 -- Which persisted receipts authorize one finish after a UI reload? A fresh login
 -- expires even a valid receipt. A banner-only Hold never authorizes chat.
 local formats = {
-    { "legacy active", { phase = "active", channel = "PARTY" }, "text", done },
-    { "legacy route change", { phase = "route-changed", channel = "PARTY" }, "text", done },
-    { "legacy observing", { phase = "observing", channel = "PARTY" }, "text" },
-    { "legacy foreign", { phase = "active", channel = "PARTY" }, "foreign" },
-    { "legacy marker", { phase = "observing", channel = "PARTY", markerOnly = "ab" }, "marker", "PARTY F1:ab" },
-    { "unmatched marker", { phase = "observing", channel = "PARTY", markerOnly = "cd" }, "marker" },
-    { "current", nil, "text", done, { route = "PARTY", finished = false } },
-    { "current marker", nil, "marker", "PARTY F1:cd",
+    { "current", "text", done, { route = "PARTY", finished = false } },
+    { "current marker", "marker", "PARTY F1:cd",
         { route = "PARTY", marker = "cd", bannerOnly = true, finished = false } },
-    { "corrupt current before valid legacy", { phase = "active", channel = "PARTY" }, "text", nil, false },
 }
 local function boot(db, reload, locked)
-    local w = client.new(db, function(world)
+    return client.new(db, function(world)
         world.reloading, world.locked = reload, locked
     end)
-    assert(not db.midBreak and not db.midDrink and not db.midDrinkChannels and not db.midDrinkBannerChannels
-        and not db.midDrinkWarning and not db.retiredAuraIDs and not db.exactAuraRetirements)
-    return w
 end
 
 local function migration(row, reload, first, second)
-    local label, legacy, mode, receipt, current = unpack(row, 1, 5)
+    local label, mode, receipt, current = unpack(row)
     local markerOnly = mode == "marker"
-    local db = { midBreak = legacy, midDrink = true, midDrinkWarning = "ab", resumeBreak = current,
-        midDrinkChannels = { PARTY = mode == "text", RAID = mode == "foreign" },
-        midDrinkBannerChannels = { PARTY = markerOnly }, shareDone = markerOnly,
-        retiredAuraIDs = { 1 }, exactAuraRetirements = { 1 } }
+    local db = { resumeBreak = current, shareDone = markerOnly }
     local locked, pending = secret, reload and receipt
     local w = boot(db, reload, locked)
     assert(#w.chat == 0 and #w.markers == 0)
@@ -266,20 +253,9 @@ for _, row in ipairs(formats) do
         end
     end
 end
-assert(migrated == 162, "B5 migration coverage changed")
+assert(migrated == 36, "B5 migration coverage changed")
 print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
     #formats, migrated))
-
-for _, interrupted in ipairs({ false, true }) do
-    local w = client.new({ midBreak = { phase = "observing", channel = "PARTY", markerOnly = "ab" },
-        midDrinkWarning = "ab", midDrinkBannerChannels = { PARTY = true } }, function(world)
-        world.reloading, world.auras = true, { world:drink() }
-    end)
-    if interrupted then client.setCombat(w, true) else w:buffs() end
-    client.expect(w.chat)
-    client.expect(w.markers, interrupted and "PARTY I1:ab" or "PARTY F1:ab")
-end
-print("B5: 2 legacy banner-only finishes from flat 130 saves")
 
 -- Only a loss on the Hold frame waits for a recheck. A replacement during that
 -- frame continues the Hold. After Done it starts a fresh Hold.

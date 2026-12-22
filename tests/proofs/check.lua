@@ -8,7 +8,7 @@ local expectedChecks = {
     E1 = 330,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
     A1 = 433,
-    R1 = 76,
+    R1 = 72,
     T1 = 1886,
     U1 = 192, U2 = 80,
 }
@@ -1036,7 +1036,7 @@ prove("A1 aura observation bounds", function(check)
     check(reads == 255 and unclear and visible.truncated and #visible == 255)
 end)
 
-prove("R1 saved delivery shape and legacy marker routing", function(check)
+prove("R1 saved delivery shape", function(check)
     local w = client.new()
     cases({ { absent, "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT", "unknown" }, { absent, true, false, "true" },
         { absent, "ab", "!!" } }, function(route, finished, marker)
@@ -1055,16 +1055,6 @@ prove("R1 saved delivery shape and legacy marker routing", function(check)
             and (not db.resumeBreak or db.resumeBreak.marker == value(marker))
             and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
     end)
-    for _, route in ipairs({ "LOCAL", "PARTY", "RAID", "INSTANCE_CHAT" }) do
-        local world = client.new({ midBreak = { phase = "observing", channel = route, markerOnly = "ab" },
-            midDrinkBannerChannels = { [route] = true }, midDrinkWarning = "ab" }, function(loaded)
-            loaded.reloading = true
-            if route ~= "LOCAL" then loaded.group = route else loaded.group = nil end
-        end)
-        local banner = route == "PARTY" or route == "RAID"
-        check(#world.printed == 0 and #world.chat == 0 and #world.markers == (banner and 1 or 0)
-            and (not banner or world.markers[1] == route .. " F1:ab"))
-    end
 end)
 
 local function addedBuff(w, index)

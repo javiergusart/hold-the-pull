@@ -1248,26 +1248,6 @@ refresh = function(event, update, roster)
     save()
 end
 
-local function hasSavedRoute(record, route)
-    return not isSecret(record) and type(record) == "table"
-        and not isSecret(record[route]) and record[route] == true
-end
-
-local function importBreak(db)
-    local old = db.midBreak
-    if isSecret(old) or type(old) ~= "table" then return end
-    local phase, route = old.phase, old.channel
-    if isSecret(phase) or isSecret(route) or not routes[route]
-        or (phase ~= "active" and phase ~= "route-changed" and phase ~= "observing") then return end
-    local marker = (route == "PARTY" or route == "RAID") and hasSavedRoute(db.midDrinkBannerChannels, route)
-        and comms.validId(db.midDrinkWarning) and db.midDrinkWarning or nil
-    local text = phase ~= "observing" and hasSavedRoute(db.midDrinkChannels, route)
-    local markerOnly = marker and not isSecret(old.markerOnly) and marker == old.markerOnly
-    if text or markerOnly then
-        return { route = route, marker = marker, bannerOnly = not text, finished = phase == "route-changed" }
-    end
-end
-
 local function validDelivery(route, marker, markerInstance, markerRoster)
     if isSecret(route) or isSecret(marker) or not routes[route] then return end
     return marker == nil or (comms.validId(marker) and
@@ -1277,7 +1257,7 @@ end
 local function loadResume(db)
     local resume = db.resumeBreak
     if isSecret(resume) then return end
-    if resume == nil then return importBreak(db) end
+    if resume == nil then return end
     if type(resume) ~= "table" then return end
 
     local finished, route, marker = resume.finished, resume.route, resume.marker
@@ -1301,9 +1281,6 @@ local function initialize()
     thankBuffers.loadCooldowns()
     saved = loadResume(db)
     if not saved then db.resumeBreak = nil end
-    db.midBreak, db.midDrink, db.midDrinkChannels = nil, nil, nil
-    db.midDrinkWarning, db.midDrinkBannerChannels = nil, nil
-    db.retiredAuraIDs, db.exactAuraRetirements = nil, nil
 end
 
 local function readDrinkIDs(ids)
@@ -1520,34 +1497,6 @@ local function restore(reloading)
     local delivery, expiry
     if route then delivery, expiry = restoreDelivery(resume) end
     if delivery and not rosterRoute then rosterRoute = route end
-    local homeFinishes = resume.homeFinishes
-    if not isSecret(homeFinishes) and type(homeFinishes) == "table" then
-        for home, finishRecord in pairs(homeFinishes) do
-            if remaining == 0 then break end
-            remaining = remaining - 1
-            local unnamed = not isSecret(home) and home == ""
-            if (unnamed or channels.validHomeID(home)) and not (delivery and home == delivery.home)
-                and not isSecret(finishRecord) and type(finishRecord) == "table" then
-                local homeRoute, marker = finishRecord.route, finishRecord.marker
-                local laterHomes = finishRecord.laterHomes
-                local rememberedHomes = not isSecret(laterHomes) and type(laterHomes) == "table"
-                if (not unnamed or rememberedHomes) and validDelivery(homeRoute, marker)
-                    and (homeRoute == "PARTY" or homeRoute == "RAID") then
-                    local zone = finishRecord.zone
-                    if isSecret(zone) or not zones[zone] then zone = nil end
-                    local tracked, homeExpiry = restoreTracked(finishRecord)
-                    local pending = { route = homeRoute, marker = marker, away = true, tracked = tracked }
-                    if unnamed then
-                        channels.restoreUnidentifiedDelivery(pending, nil, laterHomes)
-                    else
-                        pending.home = home
-                    end
-                    suspendFinish({ phase = "finished", rearm = "clear", zone = zone, delivery = pending,
-                        expiry = homeExpiry })
-                end
-            end
-        end
-    end
     if delivery and delivery.home then
         for _, pending in pairs(suspendedFinishes) do
             if not pending.delivery.homeDone then
