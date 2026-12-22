@@ -4761,7 +4761,7 @@ local function installPartyFrames(w)
     end
     w.api.CompactPartyFrame = { memberUnitFrames = members, HookScript = w.api.PartyFrame.HookScript,
         IsVisible = function(self) return not self.hidden end }
-    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return false end }
+    w.api.EditModeManagerFrame = { ArePartyFramesForcedShown = function() return w.partyPreview == true end }
     w.markerButtons = installMarkerFrames(w)
 end
 
@@ -4774,7 +4774,7 @@ local function markedParty()
 end
 
 test("party marks offer both healers and the tank a left click that replaces an existing mark", function()
-    local _, icons = markedParty()
+    local w, icons = markedParty()
     for unit, marker in pairs({ player = 4, party1 = 6, party2 = 4 }) do
         local icon = icons[unit]
         assert(icon.template == "SecureActionButtonTemplate")
@@ -4784,6 +4784,9 @@ test("party marks offer both healers and the tank a left click that replaces an 
     end
     icons.party1:Click("LeftButton")
     assert(not icons.party1.shown and icons.player.shown and icons.party2.shown)
+    w.roster.party2 = nil
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(w:marker(2) == 6 and icons.party1.shown)
 end)
 
 test("party markers use their own locations and can stay visible after a click", function()
@@ -5012,6 +5015,12 @@ test("party marks follow frame visibility and reuse the same buttons after re-en
     assert(not w:marker(2) and not tank.shown)
     party.hidden = false
     party:OnShow()
+    w.partyPreview = true
+    party:RefreshMembers()
+    assert(not w:marker(2) and not tank.shown)
+    w.partyPreview = false
+    party:RefreshMembers()
+    assert(w:marker(2) == 6 and tank.shown)
     for _, key in ipairs({ "tankHealerMarks", "enabled" }) do
         w:set(key, false)
         assert(not w:marker(2) and not tank.shown)
@@ -5146,7 +5155,7 @@ local function raidFrame(w, roles, frames)
     w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
     w.api.CompactRaidFrameContainer = {
         GetFrameStrata = function() return "HIGH" end, GetFrameLevel = function() return 1 end,
-        IsVisible = function() return true end, HookScript = function() end,
+        IsVisible = function(self) return not self.hidden end, HookScript = w.api.PartyFrame.HookScript,
         ApplyToFrames = function(_, kind, apply)
             assert(kind == "normal")
             for _, frame in ipairs(frames) do apply(frame) end
@@ -5266,13 +5275,28 @@ test("raid frame markers follow the location even in an open world raid group", 
     assert(w:marker(member) == 6)
 end)
 
-test("raid markers draw above the frames and skip the extra main tank frame", function()
+test("raid markers and click targets hide and return with the raid frames", function()
+    local w = new({ tankHealerMarks = true })
+    local member = raidFrame(w, { raid2 = "TANK" })
+    local raid = w.api.CompactRaidFrameContainer
+    assert(w:marker(member) == 6 and member.button.shown)
+    raid.hidden = true
+    raid:OnHide()
+    assert(not w:marker(member) and not member.button.shown)
+    raid.hidden = false
+    raid:OnShow()
+    assert(w:marker(member) == 6 and member.button.shown)
+end)
+
+test("raid markers draw above the frames and skip the extra main tank frame and Edit Mode preview", function()
     local w = new({ tankHealerMarks = true })
     -- Both frames represent the same tank.
     local member, flagged = compactRaidMember("raid2"), compactRaidMember("raid2")
     flagged.frameType = "flagged"
-    raidFrame(w, { raid2 = "TANK" }, { member, flagged })
+    local preview = compactRaidMember("player")
+    raidFrame(w, { raid2 = "TANK", player = "HEALER" }, { member, flagged, preview })
     assert(w:marker(member) == 6 and member.picture.parent.level > 1 and not flagged.picture)
+    assert(not w:marker(preview) and not preview.button)
 end)
 
 test("raid icons skip an unreadable anchor without losing the next member", function()
@@ -5433,4 +5457,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 311)
+report("Settings and messaging scenarios", 312)
