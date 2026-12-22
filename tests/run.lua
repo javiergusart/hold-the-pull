@@ -4609,7 +4609,8 @@ local function installMarkerFrames(w)
     w.api.CreateFrame = function(kind, _, parent, template)
         assert(not w.combat, "Cannot create marker frames or buttons in combat")
         if kind == "Frame" then
-            return { template = template, SetFrameStrata = noop, SetAllPoints = noop, SetFrameLevel = noop,
+            return { template = template, SetAllPoints = noop, SetFrameLevel = noop,
+                SetFrameStrata = function(self, strata) self.strata = strata end,
                 SetShown = function(self, shown) self.shown = shown end,
                 CreateTexture = function(layer)
                     return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
@@ -5044,7 +5045,7 @@ local function raidFrame(w, roles, frames)
     w.api.CompactRaidGroupTypeEnum = { Raid = 1 }
     w.api.UnitGroupRolesAssigned = function(unit) return assert(roles[unit]) end
     w.api.CompactRaidFrameContainer = {
-        GetFrameStrata = function() return "MEDIUM" end, GetFrameLevel = function() return 1 end,
+        GetFrameStrata = function() return "HIGH" end, GetFrameLevel = function() return 1 end,
         IsVisible = function() return true end, HookScript = function() end,
         ApplyToFrames = function(_, kind, apply)
             assert(kind == "normal")
@@ -5060,6 +5061,7 @@ test("party marks, their click targets and raid icons sit below the role on eith
     local raid = new({ tankHealerMarks = true })
     local raidMember = raidFrame(raid, { raid2 = "TANK" })
     local icon = raidMember.picture
+    assert(icon.parent.strata == "MEDIUM")
     local party = markedParty().api.CompactPartyFrame
     local member = party.memberUnitFrames[2]
     for _, right in ipairs({ false, true }) do

@@ -209,7 +209,7 @@ local function syncRaid()
     local raid = CompactRaidFrameContainer
     if not raid then return end
     if not raidLayer then
-        raidLayer, raidClicks = createLayers(raid:GetFrameStrata(), raid:GetFrameLevel() + 5)
+        raidLayer, raidClicks = createLayers("MEDIUM", raid:GetFrameLevel() + 5)
         raid:HookScript("OnShow", syncRaid)
         raid:HookScript("OnHide", syncRaid)
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
