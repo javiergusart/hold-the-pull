@@ -9,6 +9,8 @@ import tempfile
 import unittest
 import zipfile
 
+import yaml
+
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 PREFLIGHT = SCRIPTS / "package-preflight.py"
@@ -173,6 +175,23 @@ class PackagePreflightTest(unittest.TestCase):
             head,
         )
 
+    def test_tracked_package_files_match_pkgmeta_and_toc(self):
+        root = SCRIPTS.parent
+        meta = yaml.safe_load((root / ".pkgmeta").read_text())
+        self.assertEqual(meta["package-as"], "HoldThePull")
+        self.assertEqual(meta["move-folders"], {"HoldThePull/HoldThePull": "HoldThePull"})
+        self.assertEqual(meta["manual-changelog"], {"filename": "CHANGELOG.md", "markup-type": "markdown"})
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True).split("\0")[:-1]
+        ignored = {".editorconfig", ".gitattributes", ".gitignore", ".luacheckrc", ".pkgmeta", *meta["ignore"]}
+        packaged = [path for path in tracked
+                    if not any(path == name or path.startswith(name + "/") for name in ignored)]
+        toc = "HoldThePull/HoldThePull_Camelot.toc"
+        expected = ["LICENSE", toc, "HoldThePull/Libs/LICENSE.txt", "HoldThePull/Libs/NOTICES.txt",
+                    "HoldThePull/Media/icon.tga", "HoldThePull/Media/compartment-icon.tga"]
+        entries = (line.strip().replace("\\", "/") for line in (root / toc).read_text().splitlines())
+        expected.extend("HoldThePull/" + line for line in entries if line and not line.startswith("#"))
+        self.assertCountEqual(packaged, expected)
+
     def test_verify_version_counts_toc_entries(self):
         version = "1.2.3"
         commit = self.package_fixture("@project-version@", version)
@@ -218,7 +237,7 @@ class CheckCommandTest(unittest.TestCase):
             files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
             for tool in ("lua5.1", "luajit", "python3", "luacheck"):
                 stub = Path(directory) / tool
-                stub.write_text(f'#!/bin/sh\necho "$1"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
+                stub.write_text(f'#!/bin/sh\necho "$*"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
                                 f'echo "Total: 0 warnings / 0 errors in {files} files"\n')
                 stub.chmod(0o755)
             return subprocess.run(["sh", SCRIPTS / "check.sh"], capture_output=True, text=True,
@@ -235,17 +254,19 @@ class CheckCommandTest(unittest.TestCase):
                 self.assertEqual(run.returncode, 42)
                 self.assertTrue(run.stderr.endswith("FAILED (exit 42)\n"), run.stderr)
 
-    def test_check_runs_all_lua_suites(self):
+    def test_check_runs_all_suites(self):
         helpers = {
             "client.lua", "generator.lua", "load-addon.lua",
             "minimap-api.lua", "sender-home.lua", "settings-api.lua",
         }
+        tests = SCRIPTS.parent / "tests"
         expected = {
-            path.name for path in (SCRIPTS.parent / "tests").glob("*.lua")
+            path.relative_to(tests).as_posix() for path in tests.rglob("*.lua")
             if path.is_file() and path.name not in helpers
         }
+        expected.update(path.name for path in tests.glob("test_*.py"))
         run = self.run_checks()
-        scheduled = set(re.findall(r"^tests/([^/\s]+\.lua)$", run.stdout, re.MULTILINE))
+        scheduled = set(re.findall(r"^(?:-B )?tests/(\S+\.(?:lua|py))$", run.stdout, re.MULTILINE))
         self.assertEqual(scheduled, expected)
 
 
