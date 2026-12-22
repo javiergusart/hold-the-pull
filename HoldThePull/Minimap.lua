@@ -23,7 +23,9 @@ end
 
 local function hideTooltip(owner)
     local tip = icon.tooltip
-    if tip:IsOwned(owner) and tip:IsShown() then tip:Hide() end
+    if tip:IsOwned(owner) and tip:IsShown() then
+        if access.inCombat() then pendingTooltipLeave = owner else tip:Hide() end
+    end
 end
 
 local function guardHover(button)

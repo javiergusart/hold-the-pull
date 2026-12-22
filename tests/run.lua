@@ -1795,6 +1795,7 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     local w = new()
     local minimap = w.api.LibStub("LibDBIcon-1.0")
     local icon = minimap:GetMinimapButton("HoldThePull")
+    local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
     local tip = minimap.tooltip
     icon:GetScript("OnEnter")(icon)
     assert(tip:IsOwned(icon) and tip:IsShown())
@@ -1807,10 +1808,20 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
     setCombat(w, true)
     icon:GetScript("OnEnter")(icon)
-    w.api.AddonCompartmentFrame.registeredAddons[1].funcOnEnter({})
+    entry.funcOnEnter({})
     assert(not tip:IsShown() and #tip.writes == writes + 1)
     setCombat(w, false)
     assert(not tip:IsShown() and #tip.writes == writes + 1)
+
+    local row = {}
+    entry.funcOnEnter(row)
+    assert(tip:IsOwned(row) and tip:IsShown())
+    writes = #tip.writes
+    setCombat(w, true)
+    entry.funcOnLeave(row)
+    assert(tip:IsShown() and #tip.writes == writes)
+    setCombat(w, false)
+    assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
 end)
 
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
