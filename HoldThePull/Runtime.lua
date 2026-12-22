@@ -13,7 +13,7 @@ local unnamedHome = "departed"
 local auraKinds = { "drink", "food" }
 local routes = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local zones = { openWorld = true, dungeons = true, raids = true }
-local manaEvents = { UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true }
+local manaEvents = addon.power.manaEvents
 local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_REGEN_DISABLED = true }
 local thankBufferEvents = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, [restriction] = true,
     LOADING_SCREEN_ENABLED = true, LOADING_SCREEN_DISABLED = true, PLAYER_LEAVING_WORLD = true,
@@ -1871,12 +1871,16 @@ local runtimeOnlyEvents = {
     UI_ERROR_MESSAGE = true,
     PLAYER_DEAD = true, PLAYER_STARTED_MOVING = true,
     UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_CHANNEL_STOP = true,
-    UNIT_AURA = true, UNIT_POWER_FREQUENT = true, UNIT_POWER_UPDATE = true, UNIT_MAXPOWER = true,
+    UNIT_AURA = true,
 }
 
 local function registerEvents(frame)
     for event in pairs(runtimeOnlyEvents) do
-        frame:RegisterEvent(event)
+        if event:sub(1, 5) == "UNIT_" then
+            frame:RegisterUnitEvent(event, "player")
+        else
+            frame:RegisterEvent(event)
+        end
     end
     addon.registerOptionalEvent(frame, restriction)
 end

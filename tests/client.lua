@@ -77,10 +77,12 @@ local function client(db, change, startup, character)
     }
     local frame, timers = { events = {} }, {}
     function frame:RegisterEvent(event) self.events[event] = true end
-    function frame:IsEventRegistered(event) return self.events[event] == true end
+    function frame:RegisterUnitEvent(event, unit) self.events[event] = unit end
+    function frame:IsEventRegistered(event) return self.events[event] ~= nil end
     function frame:SetScript(script, fn) self[script] = fn end
     function w:event(event, ...)
-        assert(frame.events[event], "event was not registered " .. event)
+        local registered = assert(frame.events[event], "event was not registered " .. event)
+        if registered ~= true and registered ~= (...) then return end
         if event == "UNIT_AURA" and self.aurasSecret then
             local unit = ...
             frame:OnEvent(event, unit, secret)

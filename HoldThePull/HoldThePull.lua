@@ -1,7 +1,7 @@
 local addonName, addon = ...
 local settings = addon.settings
 local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
-local runtimeOnlyEvents = runtime.runtimeOnlyEvents
+local runtimeOnlyEvents, manaEvents = runtime.runtimeOnlyEvents, addon.power.manaEvents
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
@@ -101,7 +101,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
         addon.spellBook.textUpdated(arg1)
         return
     end
-    if not startup and runtimeOnlyEvents[event] then
+    if not startup and (runtimeOnlyEvents[event] or manaEvents[event]) then
         runtime.onEvent(event, arg1, ...)
         return
     end

@@ -4,6 +4,7 @@ local isSecret = addon.isSecret
 local manaClasses = {
     PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
 }
+local manaEvents = { UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true }
 local eligible
 
 local function canWatch()
@@ -26,6 +27,7 @@ local function login(frame)
     if isSecret(class) then return end
     eligible = manaClasses[class]
     if not eligible then return addon.settings.refreshSpells() end
+    for event in pairs(manaEvents) do frame:RegisterUnitEvent(event, "player") end
     frame:RegisterEvent("SPELLS_CHANGED")
     frame:RegisterEvent("SPELL_TEXT_UPDATE")
     addon.spellBook.scan()
@@ -33,6 +35,7 @@ end
 
 addon.power = {
     login = login,
+    manaEvents = manaEvents,
     canWatch = canWatch,
     shortSpell = shortSpell,
 }
