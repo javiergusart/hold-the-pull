@@ -14,11 +14,11 @@ Type `/htp` and select **Breaks** under **HoldThePull**. **Enable Breaks** contr
 - **Announce When Done** posts when your meal ends or you move away, even if you still need mana. If you eat and drink together, **Done** waits until both have finished or you move away.
 - **Announce When Interrupted** posts once when combat interrupts your break. **Done** won't follow.
 
-All three start on. **Done** and **Interrupted** only post in chat if you announced the break there. If your break ends while you're out of the group, rejoining won't send a late alert.
+All three start on. **Done** and **Interrupted** only post in chat if you announced the break there. If your break ends while you're out of the group, rejoining won't send a late alert. If you switch groups while you eat or drink, the new group gets **Hold the Pull** right away and **Done** when you finish.
 
 ## Out of Mana
 
-If your class uses mana, the **Out of Mana** banner appears when a spell fails for lack of mana, even in a fight. Both the banner and the chat message start on.
+If your class uses mana, the **Out of Mana** banner appears when a spell fails for lack of mana, even in a fight. Between fights, it stays quiet if you're already eating or drinking. Both the banner and the chat message start on.
 
 To turn off the chat message, uncheck **Announce When Out of Mana** under **Breaks**. It uses the same **Works In** choices as break chat.
 
@@ -51,8 +51,8 @@ Banners look like raid warnings, but the addon never sends a raid warning. Only 
 Find the event on the left and check the boxes you want in its row. All available boxes start checked. On Warriors and Rogues, **Show to Me** and **Send to Group** are off for **Out of Mana**. You can share **Done** or **Interrupted** even if you don't share **Hold the Pull**.
 
 - **Show to Me** lets you see your own banners even with sharing off. **Done** and **Interrupted** require a break that HoldThePull is already tracking. Banners normally last five seconds. Your **Hold the Pull** banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears it if HoldThePull hasn't told your group yet.
-- **Send to Group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group. If you shared **Hold the Pull**, a new group won't get its matching **Done** banner.
-- **Show from Group** displays banners other players share with you. A matching **Done** or **Interrupted** alert clears that player's break banner if it's still on screen.
+- **Send to Group** shares your banners with other players who use Hold the Pull. Inside an instance, your instance group gets them if you have one. Otherwise, they go to your regular group. If you switch groups while you eat or drink, the new group gets its own **Hold the Pull** and **Done** banners.
+- **Show from Group** displays banners other players share with you. A matching **Done** or **Interrupted** alert clears that player's break banner if it's still on screen. You see their **Done** even if you missed their **Hold the Pull**.
 - **Sound** applies to both your banners and your group's. You can mute each alert separately.
 
 Click **Preview Banner** for a demo only you can see. It works even when you're solo, the addon is paused, banners are off or all three locations are unchecked. It uses the **Hold the Pull** sound setting. During a fight, you'll see a reminder to try again afterward.
@@ -135,7 +135,7 @@ Manage profiles between fights. Switching profiles cancels waiting alerts and en
 ### Shortcuts
 
 - `/htp help` lists the commands and shows your active profile and Pause state. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
-- `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. You can still edit settings while **General** shows **Paused**.
+- `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you start a meal while paused, resuming tells your group right away. You can still edit settings while **General** shows **Paused**.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. Reload your UI after hiding the compartment shortcut.
 - Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
 - **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
@@ -219,6 +219,9 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Announce When Interrupted tries once as soon as a fight cuts your break short. It no longer waits for the food or drink buff to disappear. Done won't follow.
 - All three break announcements start on. You can turn Done and Interrupted off separately. They only post in chat if you announced the break there, even after a reload.
 - If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay after death, a group change or a reload. Turning an alert back on won't replay a missed finish.
+- If you switch groups while you eat or drink, the new group gets Hold the Pull right away and Done when you finish. If your party becomes a raid, the raid gets the Done message and the shared Done banner.
+- If you start a meal while HoldThePull is paused, turning it back on tells your group right away. Done follows when you finish.
+- If you reload into a fight, HoldThePull checks your meal once the fight ends. If the meal is gone, the break ends without a late Done. If you're still eating or drinking, Done goes out when you finish.
 
 **Editing your messages**
 
@@ -232,17 +235,17 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 - Enable Banners works even with chat off. Banners look like raid warnings and only players with HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't change banners.
 - Find Hold the Pull, Done, Interrupted or Out of Mana on the left. Read across to choose what you see, share and hear. All available boxes start checked. Hover over a heading for help.
-- Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears your break banner if HoldThePull hasn't told your group yet.
+- Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears your break banner if HoldThePull hasn't told your group yet. You see it once per break, even if a boss fight blocks sharing and you reload or start another drink before the first one ends.
 - If your party becomes a raid as you start a new meal, the old break banner clears. Switching groups while you drink no longer leaves your break banner on screen after you finish.
-- Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance group if you have one. You can share Done or Interrupted without sharing Hold the Pull. If you shared Hold the Pull, a new group won't get its matching Done banner.
-- Show from Group replaces Show Banners From Others. Done and Interrupted name the player whose break ended. A matching alert clears their break banner if it's still on screen.
+- Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance group if you have one. You can share Done or Interrupted without sharing Hold the Pull.
+- Show from Group replaces Show Banners From Others. Done and Interrupted name the player whose break ended. A matching alert clears their break banner if it's still on screen. If you joined late or missed someone's Hold the Pull, you still see their Done.
 - Players on 1.2.2 can still see Hold the Pull. Update to 1.3.0 to see all four banners.
 - Sound replaces Play Sound With Banner. Uncheck any alert you want to mute. Your choice covers your banners and your group's.
 - Preview Banner replaces Test. Only you see the sample, even solo, paused or with banners off. It uses your Hold the Pull sound setting. During combat, Preview Banner and /htp test ask you to try again after the fight.
 
 **Out of Mana**
 
-- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
+- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. Between fights, it stays quiet if you're already eating or drinking. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
 - Mana Check Spell replaces Key Heal. To change it, enable a mana alert in at least one location for chat, Show to Me or Send to Group. Any Spell uses the game's 'Not enough mana' message. Warriors and Rogues can still see and hear their group's mana alerts.
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again.

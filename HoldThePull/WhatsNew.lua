@@ -64,7 +64,15 @@ local changes = {
         "All three break announcements start on. You can turn Done and Interrupted off separately. They"
             .. " only post in chat if you announced the break there, even after a reload.",
         "If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay"
-            .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish." },
+            .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
+        "If you switch groups while you eat or drink, the new group gets Hold the Pull right away and Done"
+            .. " when you finish. If your party becomes a raid, the raid gets the Done message and the shared"
+            .. " Done banner.",
+        "If you start a meal while HoldThePull is paused, turning it back on tells your group right away."
+            .. " Done follows when you finish.",
+        "If you reload into a fight, HoldThePull checks your meal once the fight ends. If the meal is gone,"
+            .. " the break ends without a late Done. If you're still eating or drinking, Done goes out when"
+            .. " you finish." },
     { "Editing your messages",
         "Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the"
             .. " pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed."
@@ -86,14 +94,16 @@ local changes = {
             .. " see, share and hear. All available boxes start checked. Hover over a heading for help.",
         "Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally"
             .. " last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave"
-            .. " the group. Pausing clears your break banner if HoldThePull hasn't told your group yet.",
+            .. " the group. Pausing clears your break banner if HoldThePull hasn't told your group yet. You"
+            .. " see it once per break, even if a boss fight blocks sharing and you reload or start another"
+            .. " drink before the first one ends.",
         "If your party becomes a raid as you start a new meal, the old break banner clears. Switching groups"
             .. " while you drink no longer leaves your break banner on screen after you finish.",
         "Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance"
-            .. " group if you have one. You can share Done or Interrupted without sharing Hold the Pull."
-            .. " If you shared Hold the Pull, a new group won't get its matching Done banner.",
+            .. " group if you have one. You can share Done or Interrupted without sharing Hold the Pull.",
         "Show from Group replaces Show Banners From Others. Done and Interrupted name the player whose break"
-            .. " ended. A matching alert clears their break banner if it's still on screen.",
+            .. " ended. A matching alert clears their break banner if it's still on screen. If you joined late"
+            .. " or missed someone's Hold the Pull, you still see their Done.",
         "Players on 1.2.2 can still see Hold the Pull. Update to 1.3.0 to see all four banners.",
         "Sound replaces Play Sound With Banner. Uncheck any alert you want to mute. Your choice covers"
             .. " your banners and your group's.",
@@ -102,6 +112,7 @@ local changes = {
             .. " try again after the fight." },
     { "Out of Mana",
         "When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight."
+            .. " Between fights, it stays quiet if you're already eating or drinking."
             .. " To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of"
             .. " Mana Chat Line defaults to 'Out of mana, need a drink.'",
         "Mana Check Spell replaces Key Heal. To change it, enable a mana alert in at least one location"
