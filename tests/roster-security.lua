@@ -1405,6 +1405,20 @@ test("standalone finishes clear only the sender's Hold, even with Done muted", f
     expect(w.warnings, hold, pazHold, "Lin is out of mana.", linInterrupted)
 end)
 
+test("a 1.2.2 finish text on the converted channel ends only its own Hold", function()
+    local w = new()
+    nativeWarnings(w)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:cd1000abcdef00000001:0", "Lin")
+    w.group = "RAID"
+    w:receive("C1:cd2000abcdef00000002", "Lin")
+    w:receive("C1:cd1000abcdef00000001", "Lin")
+    expect(w.warnings, hold)
+    w:receive("D3:dd3000abcdef00000003:0", "Lin")
+    w:receive("F1:dd3000abcdef00000003", "Lin")
+    client.expectAudibleBanners(w, hold, hold, done)
+end)
+
 test("a second group Hold hides the first before an interruption clears the second", function()
     local w = new()
     local frame = nativeWarnings(w)
@@ -1495,4 +1509,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 118)
+report("Roster security scenarios", 119)

@@ -687,7 +687,7 @@ local function receive(tag, payload, channel, sender)
         finishPeerHold(route, canonical, channel)
         return
     elseif kind == "C" then
-        if holdHasFinishText(entry.id) then finishPeerHold(channel, canonical) end
+        if holdHasFinishText(entry.id) then finishPeerHold(route, canonical, channel) end
         return
     end
     addon.banner.hide(entry.banner)
