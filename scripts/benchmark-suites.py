@@ -123,6 +123,7 @@ def main():
     for workload in args.workload or (*ENGINES, "full"):
         command = ["scripts/check.sh"]
         if workload != "full":
+            # Each checkout must support check.sh --lua.
             command.extend(["--lua", workload])
         runs = sample_runs(args.trees, args.samples, lambda tree: measure_suite(tree, command))
         for tree, results in runs:
