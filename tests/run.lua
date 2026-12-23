@@ -4692,7 +4692,8 @@ test("default alerts send Hold and both banners immediately and announce the fin
 end)
 
 local function compactMember(unit, visible)
-    local member = { unit = unit, IsVisible = visible, GetBuffAuraSize = function() return 11 end }
+    local member = { unit = unit, IsVisible = visible, scale = 1, GetBuffAuraSize = function() return 11 end }
+    function member:GetEffectiveScale() return self.scale end
     member.roleIcon = {
         GetHeight = function() return 17 end,
         GetPoint = function()
@@ -5220,23 +5221,37 @@ local function raidFrame(w, roles, frames)
     return frames[1]
 end
 
-test("party marks, their click targets and raid icons sit below the role on either side", function()
+test("party and raid markers and click targets stay below the role on both sides at different scales", function()
     local raid = new({ tankHealerMarks = true })
     local raidMember = raidFrame(raid, { raid2 = "TANK" })
     local icon = raidMember.picture
     assert(icon.parent.strata == "MEDIUM")
-    local party = markedParty().api.CompactPartyFrame
+    local group = markedParty()
+    local party = group.api.CompactPartyFrame
     local member = party.memberUnitFrames[2]
-    for _, right in ipairs({ false, true }) do
-        raidMember.right, member.right = right, right
-        raid.api.CompactRaidFrameContainer:RefreshSize()
-        party:RefreshMembers()
-        assert(raidMember.picture == icon and icon.shown and member.picture.shown and member.button.shown)
-        assert(raidMember.button.shown)
-        for _, marker in ipairs({ icon, raidMember.button, member.picture, member.button }) do
-            expect(marker.anchor, "TOP", right and "TOPRIGHT" or "TOPLEFT", right and -11.5 or 11.5, -21)
-            assert(marker.width == 11 and marker.height == 11)
+    local function check(scale, parentScale, ratio)
+        raidMember.scale, member.scale = scale, scale
+        raid.api.UIParent.GetEffectiveScale = function() return parentScale end
+        group.api.UIParent.GetEffectiveScale = raid.api.UIParent.GetEffectiveScale
+        for _, right in ipairs({ false, true }) do
+            raidMember.right, member.right = right, right
+            raid.api.CompactRaidFrameContainer:RefreshSize()
+            party:RefreshMembers()
+            assert(raidMember.picture == icon and icon.shown and member.picture.shown and member.button.shown)
+            assert(raidMember.button.shown)
+            local x = (right and -11.5 or 11.5) * ratio
+            for _, marker in ipairs({ icon, raidMember.button, member.picture, member.button }) do
+                expect(marker.anchor, "TOP", right and "TOPRIGHT" or "TOPLEFT", x, -21 * ratio)
+                assert(marker.width == 11 * ratio and marker.height == marker.width)
+            end
         end
+    end
+    for _, ratio in ipairs({ 1, 1.15, 1.5, 2 }) do check(ratio / 2, 0.5, ratio) end
+    check(nil, 0.5, 1)
+    check(1.5, nil, 1)
+    for _, invalid in ipairs({ secret, 0, -1 }) do
+        check(invalid, 0.5, 1)
+        check(1.5, invalid, 1)
     end
 end)
 
@@ -5249,14 +5264,16 @@ test("party markers and click targets fit short frames with 200% buff icons", fu
         party:RefreshMembers()
         assert(member.picture.shown and member.button.shown)
         for _, marker in ipairs({ member.picture, member.button }) do
-            expect({ marker.width, marker.height, marker.anchor[4] }, size, size, -21)
-            if type(height) == "number" then assert(marker.anchor[4] - marker.height >= -height) end
+            expect({ marker.width, marker.height, marker.anchor[4] }, size, size, -21 * member.scale)
+            if type(height) == "number" then assert(marker.anchor[4] - marker.height >= -height * member.scale) end
         end
     end
     check(36, 15)
     check(44, 22)
     check(nil, 22)
     check(secret, 22)
+    member.scale = 2
+    check(36, 30)
 end)
 
 test("raid markers pass left clicks through and offer the hide menu only outside combat", function()
