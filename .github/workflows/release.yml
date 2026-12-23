@@ -154,7 +154,7 @@ jobs:
         env:
           CF_API_TOKEN: ${{ secrets.CF_API_KEY }}
           CURSEFORGE_PROJECT_ID: ${{ steps.publish_config.outputs.project_id }}
-          # With -z the pinned packager skips assigning these upload fields.
+          # With -z, set these fields to upload the verified ZIP.
           archive: ${{ steps.verified.outputs.path }}
           archive_name: ${{ needs.package.outputs.archive_name }}
           archive_label: ${{ github.ref_name }}-forever
