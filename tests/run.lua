@@ -5354,7 +5354,28 @@ test("raid markers draw above the frames and skip the extra main tank frame and 
     local preview = compactRaidMember("player")
     raidFrame(w, { raid2 = "TANK", player = "HEALER" }, { member, flagged, preview })
     assert(w:marker(member) == 6 and member.picture.parent.level > 1 and not flagged.picture)
+    assert(member.button:Click("RightButton") and not flagged.button)
     assert(not w:marker(preview) and not preview.button)
+end)
+
+test("combined raid groups show markers on the only visible Main Tank and Main Assist rows", function()
+    local w = new({ tankHealerMarks = true })
+    local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
+    tank.frameType, healer.frameType = "flagged", "flagged"
+    local frames = { tank, healer }
+    raidFrame(w, { raid2 = "TANK", raid3 = "HEALER" }, frames)
+    assert(w:marker(tank) == 6 and tank.button:Click("RightButton"))
+    assert(w:marker(healer) == 4 and healer.button:Click("RightButton"))
+
+    local ordinary = compactRaidMember("raid3")
+    frames[3] = ordinary
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(w:marker(ordinary) == 4 and ordinary.button:Click("RightButton"))
+    assert(not w:marker(healer) and not healer.button:Click("RightButton"))
+    ordinary.IsVisible = function() return false end
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(w:marker(healer) == 4 and healer.button:Click("RightButton"))
+    assert(not w:marker(ordinary) and not ordinary.button:Click("RightButton"))
 end)
 
 test("raid markers and click targets stay off frames that aren't raid member frames", function()
@@ -5525,4 +5546,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 315)
+report("Settings and messaging scenarios", 316)
