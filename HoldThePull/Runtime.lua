@@ -34,6 +34,8 @@ local unidentifiedIDs = { [false] = true }
 local wakeAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
+-- Groups that already heard Hold during this meal, by "chat" or "banner".
+local toldHomes = {}
 local refresh, announce, save
 local rosterRoute, rosterMembers
 local pendingOwnHold
@@ -69,6 +71,7 @@ end
 
 local function stop(rearm)
     comms.dropHold(state)
+    toldHomes = {}
     state.phase = "finished"
     if rearm then state.rearm = "awaiting-clear" end
     state.samples, state.resumeKinds = nil, nil
@@ -840,6 +843,7 @@ local function observe(event, update, roster)
         drinkSpellZone = zone
     end
     local auraGap = scanned and scanAuras(now, update, prefix)
+    if auraGap or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" then toldHomes = {} end
     local previousHome, interruptChat
     if scanned then
         local active = observation.drink or observation.food
@@ -887,7 +891,7 @@ local function observe(event, update, roster)
                     suspendFinish(pending)
                     observeDeferred(pending, event, now, combat)
                 end
-                state = nil
+                state, toldHomes = nil, {}
             else
                 interruptChat = checkEnd(state, event, now, combat)
             end
@@ -967,6 +971,9 @@ local function observe(event, update, roster)
         elseif homeChanged and delivery.home and channels.senderHome(channel) and next(seen)
             and zoneReadable and not interrupted and not unchangedRoster then
             -- A different group hasn't heard about this break. The old group's Done goes with the old group.
+            if not delivery.bannerOnly or delivery.marker then
+                toldHomes[delivery.home] = delivery.bannerOnly and "banner" or "chat"
+            end
             prior, state = state, nil
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
             return
@@ -1088,6 +1095,14 @@ announce = function(candidate, channel, zone, now)
         local handle
         candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
         if candidate.ownShown then candidate.ownHolds = { handle } end
+    end
+    local home = channels.senderHome(channel)
+    local told = home and toldHomes[home]
+    if told then
+        -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
+        candidate.blockedHold = nil
+        commitHold(candidate, { route = channel, home = home, bannerOnly = told == "banner" or nil }, zone, now)
+        return
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
     if delivery and (not delivery.bannerOnly or delivery.marker) then
@@ -1489,6 +1504,15 @@ local function restoreWatchWindow(savedWindow)
 end
 
 local function restore(reloading)
+    local told = HoldThePullDB.toldHomes
+    HoldThePullDB.toldHomes = nil
+    if not isSecret(reloading) and reloading == true and not isSecret(told) and type(told) == "table" then
+        for home, how in pairs(told) do
+            if channels.validHomeID(home) and not isSecret(how) and (how == "chat" or how == "banner") then
+                toldHomes[home] = how
+            end
+        end
+    end
     local resume = saved
     if not resume then return end
     saved = nil
@@ -1530,7 +1554,8 @@ local function restore(reloading)
     -- Older saves could record the empty return scan before marking the Hold finished.
     if gap and not stopped then stopped, rearm = true, "clear" end
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
-        delivery = delivery, mealEnded = gap or savedFlag(resume.mealEnded), expiry = expiry,
+        delivery = delivery, ownShown = not stopped or nil,
+        mealEnded = gap or savedFlag(resume.mealEnded), expiry = expiry,
         auraCleared = gap, signalEnd = savedFlag(resume.signalEnd),
         quietAfterReloadCombat = delivery and not stopped
             and (savedFlag(resume.quietAfterReloadCombat) or playerCombat() == true) or nil }
@@ -1686,6 +1711,7 @@ local function profileChanged(resetMana)
     comms.profileChanged(resetMana)
     suspendedFinishes, savedHomeFinishes = {}, {}
     saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
+    toldHomes = {}
 
     local tracked = state and (state.delivery and state.delivery.tracked or state.interruptedMeal or state.ownMeal)
     if pendingOwnHold then
@@ -1714,6 +1740,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
         local window = saveWatchWindow()
         save(window)
         if window then window.ownShown = state.ownShown end
+        HoldThePullDB.toldHomes = next(toldHomes) and toldHomes or nil
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
         if state and comms.holdBlocked(state) then
             if window then window.blockedHold = true

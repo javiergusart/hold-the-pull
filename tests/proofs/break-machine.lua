@@ -11,10 +11,11 @@ end
 
 -- One drink, one ordinary-chat Hold, two named parties on the same channel. A change in
 -- a client reading and the registered event that observes it are separate transitions.
--- Switching parties during the drink tells the new party. "told" is the party that gets
--- Done, and "owed" means its Hold still waits for chat. An owed Hold goes out on a scan.
+-- Switching parties during the drink tells a party that hasn't heard yet. "told" is the
+-- party that gets Done, and "owed" means its Hold still waits for chat. An owed Hold goes
+-- out on a scan. "heard" is A, or AB once B has heard too.
 local function step(s, action)
-    local phase, home, gate, told, owed = s.phase, s.home, s.gate, s.told, s.owed
+    local phase, home, gate, told, owed, heard = s.phase, s.home, s.gate, s.told, s.owed, s.heard
     local says
     local observe = action == "scan"
     if gates[action] then
@@ -39,10 +40,10 @@ local function step(s, action)
     elseif observe and phase == "live" then
         local retry = not owed or action == "scan"
         local readable = gate == "open" or gate == "chat"
-        if home ~= "solo" and home ~= told and readable then told, owed = home, true end
-        if owed and home == told and gate == "open" and retry then owed, says = false, hold end
+        if home ~= "solo" and home ~= told and readable then told, owed = home, not heard:find(home) end
+        if owed and home == told and gate == "open" and retry then owed, says, heard = false, hold, "AB" end
     end
-    return { phase = phase, home = home, gate = gate, told = told, owed = owed }, says
+    return { phase = phase, home = home, gate = gate, told = told, owed = owed, heard = heard }, says
 end
 
 local function start()
@@ -88,10 +89,10 @@ local function apply(w, before, action)
 end
 
 local function key(s)
-    return table.concat({ s.phase, s.home, s.gate, s.told, s.owed and "owed" or "heard" }, "/")
+    return table.concat({ s.phase, s.home, s.gate, s.told, s.owed and "owed" or s.heard }, "/")
 end
 
-local root = { phase = "live", home = "A", gate = "open", told = "A", owed = false,
+local root = { phase = "live", home = "A", gate = "open", told = "A", owed = false, heard = "A",
     path = {}, edges = {}, says = {} }
 local states, byKey = { root }, { [key(root)] = root }
 local function extend(path, action)
@@ -133,8 +134,8 @@ local function replay(path)
             error(("B1-B4 Hold in A > %s [%s], got [%s], %s"):format(
                 table.concat(path, " > ", 1, index), key(nextState), table.concat(w.chat, ", "), tostring(reason)), 0)
         end
-        -- B6 covers a loss on the Hold frame.
-        if s.says[action] == hold then w:nextFrame() end
+        -- B6 covers a loss on the Hold frame. Returning to a told party starts the same guard.
+        if s.says[action] == hold or nextState.told ~= s.told then w:nextFrame() end
         s = nextState
         replayed = replayed + 1
     end
@@ -192,12 +193,12 @@ for _, s in ipairs(states) do
         end
     end
 end
-assert(opportunities > 0 and byKey["expired/A/open/A/heard"] and byKey["done/B/open/B/heard"])
+assert(opportunities > 0 and byKey["expired/A/open/A/A"] and byKey["done/B/open/B/AB"])
 
-local away = assert(byKey["gone/B/open/A/heard"])
+local away = assert(byKey["gone/B/open/A/A"])
 assert(away.edges.scan.phase == "expired")
 replay(extend(extend(away.path, "scan"), "scan"))
-for _, id in ipairs({ "gone/A/chat/A/heard", "gone/A/aura/A/heard", "gone/A/open/A/heard" }) do
+for _, id in ipairs({ "gone/A/chat/A/A", "gone/A/aura/A/A", "gone/A/open/A/A" }) do
     local s = assert(byKey[id])
     local loop = s.gate == "open" and "other unit" or "scan"
     assert(s.edges[loop] == s)
@@ -205,8 +206,8 @@ for _, id in ipairs({ "gone/A/chat/A/heard", "gone/A/aura/A/heard", "gone/A/open
     print(("B4 unconditional progress counterexample: Hold in A > %s > (%s every second)*"):format(
         table.concat(s.path, " > "), loop))
 end
-assert(#states == 210 and transitions == 1612 and histories == 514, "B1-B4 search coverage changed")
-assert(pathCount == 2133 and replayed == 12137 and depth == 15, "B1-B4 concrete replay coverage changed")
+assert(#states == 225 and transitions == 1722 and histories == 514, "B1-B4 search coverage changed")
+assert(pathCount == 2243 and replayed == 12765 and depth == 14, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))

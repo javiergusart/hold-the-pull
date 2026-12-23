@@ -2215,6 +2215,52 @@ test("older latched Interrupted saves never replay after reload", function()
     end
 end)
 
+for _, ending in ipairs({ "Done", "Interrupted" }) do
+    test("going back to a group that already heard Hold sends it only " .. ending, function()
+        for _, reload in ipairs({ false, true }) do
+            local w = party()
+            local function move(from, to)
+                w.group = nil
+                w:event("GROUP_LEFT", 1, from)
+                w:event("GROUP_ROSTER_UPDATE")
+                w.group = "PARTY"
+                w:event("GROUP_JOINED", 1, to)
+                w:event("GROUP_ROSTER_UPDATE")
+                w:nextFrame()
+            end
+            w:event("GROUP_JOINED", 1, "Party-A")
+            local drink = w:drink(81, 60)
+            w:buffs(drink)
+            w:nextFrame()
+            move("Party-A", "Party-B")
+            expect(w.chat, hold, hold)
+            expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+            local sent = 2
+            if reload then
+                w:event("PLAYER_LOGOUT")
+                w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
+                    after.reloading, after.zone, after.auras = true, "party", { drink }
+                    after.now, after.serverNow = w.now, w.serverNow
+                end)
+                w:event("GROUP_JOINED", 1, "Party-B")
+                sent = 0
+            end
+            move("Party-B", "Party-A")
+            client.assert(#w.chat == sent and #w.markers == sent)
+            if ending == "Done" then w:buffs() else client.setCombat(w, true) end
+            client.assert(#w.chat == sent + 1 and #w.markers == sent + 1)
+            client.assert(w.chat[sent + 1] == (ending == "Done" and done or "PARTY " .. interrupted))
+            client.assert(w.markers[sent + 1]:find(ending == "Done" and "^PARTY F2:" or "^PARTY I2:"))
+            client.assert(w.warnings[#w.warnings] == (ending == "Done" and doneBanner or interruptedBanner))
+            client.assert(#w.warnings == (reload and 1 or 2))
+            client.setCombat(w, false)
+            w:buffs()
+            w:buffs(w:drink(82, 60))
+            client.assert(#w.chat == sent + 2 and w.chat[sent + 2] == hold)
+        end
+    end)
+end
+
 test("an interruption never announces to a replacement group", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -3379,4 +3425,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 281 + interruptionCases)
+report("Break finish scenarios", 283 + interruptionCases)
