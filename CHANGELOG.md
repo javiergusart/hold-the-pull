@@ -1,5 +1,5 @@
 # Changelog
-
+<!-- Each ## heading starts a release. -->
 ## v1.3.0
 
 - This is a big update! Thanks for your patience while I worked on it. You can now save different setups in profiles, see who needs mana, choose which alerts to share and spot your tank and healer during a fight.
