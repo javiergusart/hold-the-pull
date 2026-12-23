@@ -1209,7 +1209,7 @@ test("replacing a meal without a gap keeps one personal Hold until the break end
     end
 end)
 
-test("reloading during a blocked break does not repeat the personal Hold", function()
+test("reloading during a blocked break and replacing the meal does not repeat the personal Hold", function()
     local w = new(nil, function(world) world.locked = true end)
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
@@ -1224,6 +1224,10 @@ test("reloading during a blocked break does not repeat the personal Hold", funct
         expect(w.warnings)
         expect(w.sounds)
     end
+    w:buffs(w:drink(2))
+    w:buffs(w:drink(2), w:food(3))
+    w:buffs(w:food(3))
+    expect(w.warnings)
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. client.hold)
@@ -1231,6 +1235,8 @@ test("reloading during a blocked break does not repeat the personal Hold", funct
     w:nextFrame()
     w:buffs()
     expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+    w:buffs(w:drink(4))
+    expect(w.warnings, doneText("Mira"), holdText("Mira"))
 end)
 
 for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do

@@ -481,10 +481,9 @@ local function watcherRoster(route)
 end
 
 local function matchesWatcherGroup(window, route)
-    if route ~= window.route then return false end
     local group = watcherGroup(route)
-    if group and window.group then return group == window.group end
-    return window.roster and watcherRoster(route) == window.roster
+    if group and window.group then return group == window.group, true end
+    return route == window.route and window.roster and watcherRoster(route) == window.roster
 end
 
 local function matchesWatcherMeal(window, meals)
@@ -907,12 +906,16 @@ local function observe(event, update, roster)
     local watchWindow = state and state.watchWindow
     if watchWindow and not boundary and enabled and not unsafe(combat) then
         if not zoneReadable then return end
-        if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
-            if not matchesWatcherGroup(watchWindow, channel) then return end
+        local sameGroup, certain = matchesWatcherGroup(watchWindow, channel)
+        local newGroup = certain and not sameGroup
+        if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
+            if not sameGroup then return end
             state.blockedHold = nil
         elseif state.zone ~= zone or not unclear then
             comms.dropHold(state)
+            local ownShown = next(seen) and state.ownShown
             state, watchWindow = watcher(zone, channel), nil
+            state.ownShown = ownShown
         else
             return
         end

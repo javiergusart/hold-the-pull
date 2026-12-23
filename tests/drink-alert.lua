@@ -4425,7 +4425,7 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
             world:event("GROUP_ROSTER_UPDATE")
             world:event("PLAYER_ENTERING_WORLD", false, true)
         end)
-        if replaced or newID or newSpell or locked then expect(reloaded.chat) else expect(reloaded.chat, partyHold) end
+        if newID or newSpell or locked then expect(reloaded.chat) else expect(reloaded.chat, partyHold) end
         reloaded:advance(0.125)
         reloaded:power(30)
         reloaded:advance(0.25)
@@ -4436,18 +4436,10 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
             reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         end
         reloaded:advance(1)
-        if replaced then
-            expect(reloaded.chat)
-            expect(reloaded.markers)
-            reloaded:buffs()
-            reloaded:buffs(reloaded:drink(78, 30))
-            reloaded:advance(1)
-            expect(reloaded.chat, partyHold)
-        else
-            expect(reloaded.chat, partyHold)
-            expect(reloaded.chatSentAt, (locked or newID or newSpell) and now + 0.375 or now)
-            assert(#reloaded.markers == 1 and reloaded.markers[1]:match("^PARTY D3:%x+:0$"))
-        end
+        expect(reloaded.chat, partyHold)
+        expect(reloaded.chatSentAt, (locked or newID or newSpell) and now + 0.375 or now)
+        assert(#reloaded.markers == 1 and reloaded.markers[1]:match("^PARTY D3:%x+:0$"))
+        expect(reloaded.warnings)
         assert(reloaded.blockedCalls == 0)
     end)
 end
