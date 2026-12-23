@@ -1699,6 +1699,11 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
     update = function(setting)
+        local owner = pendingOwnHold or state
+        if owner and owner.ownHolds and (not addon.profile.ownHold or not channels.bannersEnabled(owner.zone)) then
+            hideOwnHolds(owner)
+            pendingOwnHold = nil
+        end
         if setting == "ready" and not addon.profile.ready then
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
