@@ -154,8 +154,8 @@ test("198d4bf namesake Hold intervals and Done belong to the full roster identit
             if reverse then a, b = b, a end
             w:receive("D3:a1", a)
             w:receive("D3:a2", a)
-            w:receive("F1:a1", b)
             w:receive("D3:b1", b)
+            w:receive("F1:a1", b)
             w:receive("F1:b1", a)
             w.showSurname = not show
             if same then
@@ -317,7 +317,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w:event(unpack(args))
         w:advance(4)
         w.group, w.combat = "PARTY", false
-        w:receive("F1:a1", "Lin")
+        w:receive("I1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, pazHold, pazDone)
 
@@ -340,8 +340,8 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
 
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
-        w:receive("F1:a1", "Lin")
-        w:receive("F1:a2", "Paz Other")
+        w:receive("I1:a1", "Lin")
+        w:receive("I1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, pazHold)
         expect(w.sounds, 8959, 8959)
@@ -372,7 +372,7 @@ test("a sender leaving the roster preserves another sender's Hold", function()
     w:event("GROUP_ROSTER_UPDATE")
     w.roster.party1 = { "Lin" }
     w:advance(10)
-    w:receive("F1:a1", "Lin")
+    w:receive("I1:a1", "Lin")
     w:receive("F1:a2", "Paz Other")
     client.expectAudibleBanners(w, hold, pazHold, pazDone)
 end)
@@ -443,7 +443,6 @@ test("41ba0a2 open Hold survives reload before the original sender finishes", fu
     peer:receive(finish, "Lin")
     expect(peer.warnings)
     peer:event("GROUP_JOINED", 1, home)
-    peer:receive(finish, "Paz Other")
     peer:receive("F1:bad", "Lin")
     peer:receive(finish, "Lin", "RAID")
     peer:receive(payload, "LIN")
@@ -495,10 +494,11 @@ for _, change in ipairs({ "another home", "another route", "absent sender", "ano
             w:event("PLAYER_LOGIN")
             w:event("PLAYER_ENTERING_WORLD", change == "ordinary login", change ~= "ordinary login")
         end)
-        peer:receive(finish, "Lin")
+        local interruption = finish:gsub("^F", "I")
+        peer:receive(interruption, "Lin")
         peer.group, peer.roster.party1 = "PARTY", { "Lin" }
         peer:event("GROUP_JOINED", 1, home)
-        peer:receive(finish, "Lin")
+        peer:receive(interruption, "Lin")
         expect(peer.warnings)
         expect(peer.sounds)
     end)
@@ -599,8 +599,6 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(peer.warnings)
             expect(peer.sounds)
             peer:advance(0.125)
-            peer:receive(finish, "Lin")
-            expect(peer.warnings)
             peer:receive(payload, "Lin")
             peer:receive(finish, "Lin")
             client.expectAudibleBanners(peer, hold, done)
@@ -743,7 +741,7 @@ test("receiver reload after an interrupted login cannot recover an earlier sessi
     end)
     local peer = new(copySave(login.api.HoldThePullDB), function(w) w.reloading = true end)
     peer:event("GROUP_JOINED", 1, "Party-A")
-    peer:receive(finish, "Lin")
+    peer:receive((finish:gsub("^F", "I")), "Lin")
     expect(peer.warnings)
     expect(peer.sounds)
 end)
@@ -799,7 +797,7 @@ for _, queued in ipairs({ false, true }) do
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        w:receive("F1:a1", "Lin")
+        w:receive("I1:a1", "Lin")
         expect(w.warnings, hold)
 
         w:advance(4)
@@ -874,7 +872,7 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
         if event == "GROUP_LEFT" then w:event(event, home, "Party-1") else w:event(event) end
 
         inHome, inInstance, homeRaid, w.combat = true, false, false, false
-        w:receive("F1:a2", "Paz Other")
+        w:receive("I1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
         client.expectAudibleBanners(w, pazHold, hold, done)
     end
@@ -891,7 +889,7 @@ for _, transition in ipairs({ { "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD",
 
         w.group = "PARTY"
         w:advance(10)
-        w:receive("F1:a1", "Lin")
+        w:receive("I1:a1", "Lin")
         expect(w.warnings, hold)
 
         w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME, "Party-B")
@@ -927,7 +925,7 @@ test("PvP retires a queued Done even while membership is unreadable", function()
     w:event("PLAYER_REGEN_ENABLED")
     w.zone, w.api.IsInGroup = "none", inGroup
     w:event("GROUP_ROSTER_UPDATE")
-    w:receive("F1:a1", "Lin")
+    w:receive("I1:a1", "Lin")
     expect(w.warnings, hold)
     expect(w.sounds, 8959)
 end)

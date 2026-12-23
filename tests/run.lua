@@ -4356,7 +4356,6 @@ end)
 test("ineligible incoming payloads leave the sender interval available", function()
     local w = new()
     w:receive("D3:a1:3601", "Lin")
-    w:receive("F1:a1", "Lin")
     w:receive("D3:a1", "Lin", "RAID")
     expect(w.warnings)
     expect(w.sounds)
@@ -4417,14 +4416,11 @@ test("recipient discards a Done received in a disabled zone during combat", func
     expect(w.sounds, 8959)
 end)
 
-test("recipient Done requires the displayed Hold's sender, route and ID", function()
+test("only the open Hold's own Done ends it", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("F1:a1", "Lin")
-    expect(w.warnings)
     w:receive("D3:A1", "LIN")
     w:advance(61)
-    w:receive("F1:a1", "Paz Other")
     w:receive("F1:b1", "Lin")
     w.group = "RAID"
     w:receive("F1:a1", "Lin")
@@ -4432,6 +4428,31 @@ test("recipient Done requires the displayed Hold's sender, route and ID", functi
     w.group = "PARTY"
     w:receive("F1:a1", "Lin")
     client.expectAudibleBanners(w, warning, linDone)
+end)
+
+test("a teammate's Done shows once when their Hold was missed", function()
+    for _, channel in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT" }) do
+        local w = new(nil, function(world)
+            world.group = channel
+            if channel == "INSTANCE_CHAT" then world.zone = "party" end
+        end)
+        w:receive("F1:a1", "Lin")
+        w:receive("F1:a1", "Lin")
+        w:receive("F1:a1", "Outsider")
+        client.expectAudibleBanners(w, linDone)
+        w:set("groupDone", false)
+        w:receive("F1:a2", "Lin")
+        client.expectAudibleBanners(w, linDone)
+    end
+end)
+
+test("a missed break's Done cannot clear the sender's newer Hold", function()
+    local w = new()
+    w:receive("D3:b1", "Lin")
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
+    w:receive("F1:b1", "Lin")
+    client.expectAudibleBanners(w, "Hold the pull, Lin is eating/drinking.", linDone)
 end)
 
 test("a new Hold in combat replaces the previous Hold and only its Done displays", function()
@@ -4454,7 +4475,7 @@ test("a new Hold in combat replaces the previous Hold and only its Done displays
     client.expectAudibleBanners(w, warning, warning, linDone, warning, linDone)
 end)
 
-test("recipient fallback arms Done only when it prints the Hold", function()
+test("recipient fallback prints Done after a Hold it could not print", function()
     local w = new()
     local printMessage = w.api.print
     w.api.RaidWarningUtil, w.api.print = nil, false
@@ -4462,12 +4483,13 @@ test("recipient fallback arms Done only when it prints the Hold", function()
     expect(w.sounds)
     w.api.print = printMessage
     w:receive("F1:a1", "Lin")
-    expect(w.printed)
-    w:receive("D3:a1", "Lin")
+    expect(w.printed, noticePrefix .. linDone .. "|r")
+    w:receive("D3:a2", "Lin")
     w:advance(10)
-    w:receive("F1:a1", "Lin")
-    expect(w.printed, noticePrefix .. "Hold the pull, Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
-    expect(w.sounds, 8959, 8959)
+    w:receive("F1:a2", "Lin")
+    expect(w.printed, noticePrefix .. linDone .. "|r",
+        noticePrefix .. "Hold the pull, Lin is eating/drinking.|r", noticePrefix .. linDone .. "|r")
+    expect(w.sounds, 8959, 8959, 8959)
 end)
 
 test("recipients see each sender's Done once during combat", function()
@@ -5577,4 +5599,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 317)
+report("Settings and messaging scenarios", 319)

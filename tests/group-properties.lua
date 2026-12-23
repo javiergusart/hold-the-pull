@@ -720,14 +720,10 @@ local function splitBreak(random, home, result, audience, order)
     else
         finish = check(sender.markers[#sent]):match("^INSTANCE_CHAT (F1:%x+)$")
         deliver(finish, home)
-        deliver(finish, "INSTANCE_CHAT", order == "ordered" and done or nil)
+        deliver(finish, "INSTANCE_CHAT", done)
     end
     deliver(homeDone, home, not homeReplaced and done or nil)
     if finish then
-        if order ~= "ordered" then
-            deliver(instanceHold, "INSTANCE_CHAT", warning)
-            deliver(finish, "INSTANCE_CHAT", done)
-        end
         deliver(instanceHold, "INSTANCE_CHAT")
         deliver(finish, "INSTANCE_CHAT")
     end

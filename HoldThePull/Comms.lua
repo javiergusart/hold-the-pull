@@ -597,6 +597,12 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
+-- Show a Done whose Hold we missed. While a Hold is open, only its own Done can end it.
+local function missedHold(kind, route, sender)
+    return kind == "F" and not (holds[route][sender] or (route == "PARTY" and holds.RAID[sender])
+        or (route == "RAID" and holds.PARTY[sender]))
+end
+
 local function matchPacket(version, kind, id, route, sender)
     if not id then return end
     local entry = holds[route][sender]
@@ -651,6 +657,7 @@ local function receive(tag, payload, channel, sender)
     if not canonical then return end
     local route
     if not pending then
+        if missedHold(kind, channel, canonical) then version, standalone = "3", "Done" end
         route = matchPacket(version, kind, id, channel, canonical)
         if not route or (version and not recipientBannersEnabled()) then return end
     end
@@ -658,6 +665,7 @@ local function receive(tag, payload, channel, sender)
     if not fullName then return end
     if pending then
         matchSavedPeers(channel, recipientBannersEnabled(), peerRoster(channel))
+        if missedHold(kind, channel, canonical) then version, standalone = "3", "Done" end
         route = matchPacket(version, kind, id, channel, canonical)
         if not route then return end
     end
