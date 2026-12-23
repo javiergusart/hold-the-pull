@@ -3265,6 +3265,15 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
         expect(w.printed, notice)
         client.assert(w.blockedCalls == 0)
     end
+
+    local w = startedDrink(81, 30)
+    w.aurasSecret = true
+    client.setCombat(w, true)
+    w.locked = true
+    w:event("PLAYER_STARTED_MOVING")
+    unlock(w)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+    expect(w.printed)
 end)
 
 report("Break finish scenarios", 270 + interruptionCases)
