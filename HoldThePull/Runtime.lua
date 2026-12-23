@@ -962,16 +962,14 @@ local function observe(event, update, roster)
         if not zoneReadable then return end
         local sameGroup, certain = matchesWatcherGroup(watchWindow, channel)
         local newGroup = certain and not sameGroup
-        local sameMeal = matchesWatcherMeal(watchWindow, observation.mealIDs)
-        if state.zone == zone and not newGroup and sameMeal then
+        if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not sameGroup then return end
             state.blockedHold = nil
         elseif not unclear then
             comms.dropHold(state)
-            local ownShown = next(seen) and state.ownShown
-            local instance = sameMeal and state.instanceHold
+            local previous = next(seen) and state
             state, watchWindow = watcher(zone, channel), nil
-            state.ownShown, state.instanceHold = ownShown, instance
+            if previous then state.ownShown, state.instanceHold = previous.ownShown, previous.instanceHold end
         else
             return
         end
