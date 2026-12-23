@@ -657,7 +657,7 @@ local function matchPacket(version, kind, id, route, sender)
         if route ~= "INSTANCE_CHAT" then
             local other = route == "PARTY" and "RAID" or "PARTY"
             entry = holds[other][sender]
-            if matchesHold(entry, id, other) and entry.home and entry.banner then return other end
+            if matchesHold(entry, id, other) and entry.home then return other end
         end
         if kind ~= "F" then return end
     elseif entry and not entry.clearOnly and entry.id == id then
@@ -738,7 +738,10 @@ local function receive(tag, payload, channel, sender)
         finishPeerHold(route, canonical, channel)
         return
     elseif kind == "C" then
-        if holdHasFinishText(entry.id) then finishPeerHold(route, canonical, channel) end
+        if holdHasFinishText(entry.id) then
+            addon.banner.hide(entry.banner)
+            finishPeerHold(route, canonical, channel)
+        end
         return
     end
     addon.banner.hide(entry.banner)
@@ -781,15 +784,15 @@ local function refreshRecipients()
             -- An ambiguous or self name is false. Only a missing name in a fully readable roster proves departure.
             local member = roster and roster.visible and roster.visible[sender]
             local departed = roster and roster.complete and member == nil
-            local keepBanner = converted and holds[route] and entry.banner and entry.home == knownHome and knownHome
-            if enabled == false or (converted and not keepBanner) or departed
+            local sameHome = converted and holds[route] and knownHome and entry.home == knownHome
+            if enabled == false or (converted and not sameHome) or departed
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
                 if departed and not markerOrigin(entry.id) then rememberFinish(channel, sender, entry.id) end
                 if departed or (converted and holds[route]) then addon.banner.hide(entry.banner) end
                 entries[sender] = nil
             elseif converted then
-                -- A live native slot can still be cleared after conversion. Done stays on its original route.
+                -- Keep the receipt for a matching finish even when the player muted Hold.
                 entry.clearOnly, entry.showAfterCombat = true, nil
             elseif entry.clearOnly and route == channel then
                 entry.clearOnly = nil
