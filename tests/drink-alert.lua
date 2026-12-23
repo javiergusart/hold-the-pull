@@ -3854,9 +3854,9 @@ test("queued raid Done expires on departure when banners are unavailable", funct
     assert(w.blockedCalls == 0)
 end)
 
-test("an old raid warning save follows the current Done setting", function()
+test("a saved finished raid break uses the current Done setting when resumed after reload", function()
     for _, enabled in ipairs({ true, false }) do
-        local saved = { route = "RAID", finished = true, native = true, marker = "abcd" }
+        local saved = { route = "RAID", finished = true, marker = "abcd" }
         local w = new({ ready = enabled, resumeBreak = saved }, function(world)
             world.group, world.reloading = "RAID", true
         end)
