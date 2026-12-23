@@ -428,6 +428,9 @@ local function trackAuras(owner, kind, aura)
         histories[id] = history
         local spell = observation.ids[id]
         if spell and spell > 0 then history.spell = spell end
+        if owner.phase == "watching" and observation.expires and observation.expires[id] then
+            history.expires = observation.expires[id]
+        end
     end
     return sample, continuing
 end
@@ -486,7 +489,7 @@ end
 local function saveWatchWindow()
     if not state or state.phase ~= "watching" or not state.route or not state.zone then return end
     if state.watchWindow then return state.watchWindow end
-    local meals, deadline = {}, state.holdUntil
+    local meals, expires, deadline = {}, {}, state.holdUntil
     for _, kind in ipairs(auraKinds) do
         -- A hidden Drink leaves the samples but keeps its history here.
         local sample = state.samples[kind] or (kind == "drink" and state.entryDrink)
@@ -494,11 +497,11 @@ local function saveWatchWindow()
         local pending = state.pendingSamples and state.pendingSamples[kind]
         local ids = {}
         for id, history in pairs(histories or {}) do
-            if id and history.spell then ids[id] = history.spell end
+            if id and history.spell then ids[id], expires[id] = history.spell, history.expires end
         end
         for id, history in pairs(pending or {}) do
             if id and history.spell then
-                ids[id] = history.spell
+                ids[id], expires[id] = history.spell, history.expires
                 deadline = math.min(deadline or math.huge, history.holdUntil)
             end
         end
@@ -510,7 +513,15 @@ local function saveWatchWindow()
     if not group and not roster then return end
     local now = GetTime()
     return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
-        deadline = deadline, clock = now, offset = GetServerTime() - now }
+        expires = expires, deadline = deadline, clock = now, offset = GetServerTime() - now }
+end
+
+local function watcherIDs(meals)
+    local ids = {}
+    for _, spells in pairs(meals) do
+        for id, spell in pairs(spells) do ids[id] = spell end
+    end
+    return ids
 end
 
 local function matchesWatcherGroup(window, route)
@@ -910,8 +921,10 @@ local function observe(event, update, roster)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
+            -- Only the fight already in progress at reload missed its combat entry event.
+            local reloadedFight = state.quietAfterReloadCombat and inCombat == nil
             if dead and not state.delivery.interrupted
-                and not (combat and state.phase == "holding" and not state.quietAfterReloadCombat) then
+                and (not combat or state.phase ~= "holding" or reloadedFight) then
                 -- The next readable scan may already show another drink.
                 state.interruptedMeal, state.delivery, state.signalEnd = state.delivery.tracked, nil, nil
                 state.interruptedMeal.combatInterrupted = true
@@ -1020,9 +1033,9 @@ local function observe(event, update, roster)
         local window = saveWatchWindow()
         stop(true)
         if window then
-            state.interruptedMeal = { ids = {}, combatInterrupted = true }
-            for _, ids in pairs(window.meals) do
-                for id, spell in pairs(ids) do state.interruptedMeal.ids[id] = spell end
+            state.interruptedMeal = { ids = watcherIDs(window.meals), combatInterrupted = true }
+            if combat or event == "PLAYER_DEAD" then
+                state.interruptedMeal.signalExpires, state.interruptedMeal.clockOffset = window.expires, window.offset
             end
         end
     end
@@ -1508,8 +1521,11 @@ local function restoreWatchWindow(savedWindow)
     local owner = watcher(zone, route)
     if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
     owner.ownShown = savedFlag(savedWindow.ownShown)
+    local tracked = restoreTracked({ tracked = { ids = watcherIDs(meals),
+        signalExpires = savedWindow.expires, clockOffset = offset } })
     owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
-        deadline = deadline, clock = now, offset = currentOffset }
+        expires = tracked.signalExpires, deadline = deadline, clock = now,
+        offset = tracked.clockOffset or currentOffset }
     return owner
 end
 
