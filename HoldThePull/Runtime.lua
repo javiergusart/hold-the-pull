@@ -483,6 +483,36 @@ local function watcherRoster(route)
     end
 end
 
+local function saveWatchWindow()
+    if not state or state.phase ~= "watching" or not state.route or not state.zone then return end
+    if state.watchWindow then return state.watchWindow end
+    local meals, deadline = {}, state.holdUntil
+    for _, kind in ipairs(auraKinds) do
+        -- A hidden Drink leaves the samples but keeps its history here.
+        local sample = state.samples[kind] or (kind == "drink" and state.entryDrink)
+        local histories = sample and sample.histories
+        local pending = state.pendingSamples and state.pendingSamples[kind]
+        local ids = {}
+        for id, history in pairs(histories or {}) do
+            if id and history.spell then ids[id] = history.spell end
+        end
+        for id, history in pairs(pending or {}) do
+            if id and history.spell then
+                ids[id] = history.spell
+                deadline = math.min(deadline or math.huge, history.holdUntil)
+            end
+        end
+        if next(ids) then meals[kind] = ids end
+    end
+    if not deadline or not next(meals) then return end
+    local route = state.route
+    local group, roster = watcherGroup(route), watcherRoster(route)
+    if not group and not roster then return end
+    local now = GetTime()
+    return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
+        deadline = deadline, clock = now, offset = GetServerTime() - now }
+end
+
 local function matchesWatcherGroup(window, route)
     local group = watcherGroup(route)
     if group and window.group then return group == window.group, true end
@@ -880,8 +910,11 @@ local function observe(event, update, roster)
             for _, pending in ipairs(completedHomes) do suspendFinish(pending) end
         end
         if state and state.delivery then
-            if dead and not state.delivery.interrupted and not (combat and state.phase == "holding") then
-                state.delivery, state.signalEnd = nil, nil
+            if dead and not state.delivery.interrupted
+                and not (combat and state.phase == "holding" and not state.quietAfterReloadCombat) then
+                -- The next readable scan may already show another drink.
+                state.interruptedMeal, state.delivery, state.signalEnd = state.delivery.tracked, nil, nil
+                state.interruptedMeal.combatInterrupted = true
                 stop(true)
             elseif active and state.auraCleared then
                 previousHome = state.delivery.home
@@ -984,7 +1017,14 @@ local function observe(event, update, roster)
             end
         end
     elseif state and state.phase == "watching" and (boundary or (interrupted and state.ownShown)) then
+        local window = saveWatchWindow()
         stop(true)
+        if window then
+            state.interruptedMeal = { ids = {}, combatInterrupted = true }
+            for _, ids in pairs(window.meals) do
+                for id, spell in pairs(ids) do state.interruptedMeal.ids[id] = spell end
+            end
+        end
     end
     local rearmed
     if state and state.phase == "finished" then
@@ -1151,36 +1191,6 @@ local function pendingDrinkIDs(candidates)
     local ids = {}
     for id in pairs(candidates) do ids[id] = true end
     return ids
-end
-
-local function saveWatchWindow()
-    if not state or state.phase ~= "watching" or not state.route or not state.zone then return end
-    if state.watchWindow then return state.watchWindow end
-    local meals, deadline = {}, state.holdUntil
-    for _, kind in ipairs(auraKinds) do
-        -- A hidden Drink leaves the samples but keeps its history here.
-        local sample = state.samples[kind] or (kind == "drink" and state.entryDrink)
-        local histories = sample and sample.histories
-        local pending = state.pendingSamples and state.pendingSamples[kind]
-        local ids = {}
-        for id, history in pairs(histories or {}) do
-            if id and history.spell then ids[id] = history.spell end
-        end
-        for id, history in pairs(pending or {}) do
-            if id and history.spell then
-                ids[id] = history.spell
-                deadline = math.min(deadline or math.huge, history.holdUntil)
-            end
-        end
-        if next(ids) then meals[kind] = ids end
-    end
-    if not deadline or not next(meals) then return end
-    local route = state.route
-    local group, roster = watcherGroup(route), watcherRoster(route)
-    if not group and not roster then return end
-    local now = GetTime()
-    return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
-        deadline = deadline, clock = now, offset = GetServerTime() - now }
 end
 
 save = function(watchWindow)

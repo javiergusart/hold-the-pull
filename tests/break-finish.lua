@@ -1386,6 +1386,7 @@ local function reloadRestricted(w, now)
     return client.new(client.copySave(w.api.HoldThePullDB), function(world)
         world.now, world.serverNow, world.reloading, world.aurasSecret = now, w.serverNow, true, true
         world.group, world.mana, world.auras = w.group, w.mana, w.auras
+        world.zone, world.combat = w.zone, w.combat
         wholeSecondClock(world)
     end)
 end
@@ -3376,6 +3377,37 @@ test("resetting after a profile switch keeps an overlapping meal quiet", functio
     end
 end)
 
+for _, blocked in ipairs({ false, true }) do
+    test("dying after a reload into a fight ends " .. (blocked and "a blocked" or "the") .. " break", function()
+        for _, order in ipairs({ "dead regen alive", "dead alive regen", "regen dead alive" }) do
+            for _, meal in ipairs({ "new", "same" }) do
+                local w = party()
+                w:event("GROUP_JOINED", 1, "Party-A")
+                w.locked = blocked
+                local drink = w:drink(81, 60)
+                w:buffs(drink)
+                w:nextFrame()
+                expect(w.chat, not blocked and hold or nil)
+                w.combat = true
+                w = reloadRestricted(w, w.now)
+                w:event("GROUP_JOINED", 1, "Party-A")
+                for step in order:gmatch("%a+") do
+                    if step == "regen" then client.setCombat(w, false) else w.dead = step == "dead" end
+                    if step == "dead" then w:event("PLAYER_DEAD") end
+                    fullUpdate(w)
+                end
+                w.aurasSecret = false
+                w:buffs(meal == "new" and w:drink(82, 90) or drink)
+                w:nextFrame()
+                w:buffs()
+                if meal == "new" then expect(w.chat, hold, done) else expect(w.chat) end
+                w:buffs(w:drink(83, 90))
+                client.assert(w.chat[#w.chat] == hold)
+            end
+        end
+    end)
+end
+
 test("MEAL-COMBAT a reload and profile switch after interruption still allow the next Hold", function()
     local w, drink = startedDrink(81, 30)
     client.setCombat(w, true)
@@ -3425,4 +3457,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 283 + interruptionCases)
+report("Break finish scenarios", 285 + interruptionCases)
