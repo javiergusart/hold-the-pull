@@ -22,7 +22,7 @@ end
 
 local function party(settings)
     return client.new(settings, function(w)
-        w.zone, w.mana, w.health = "party", draw(55), client.secret
+        w.zone, w.mana = "party", draw(55)
     end)
 end
 
@@ -233,7 +233,7 @@ test("a mixed meal stays active after hidden mana becomes readable", function()
     expect(w.chat, hold, done)
 end)
 
-test("overlapping Food auras with secret health stay active until the last removal", function()
+test("overlapping Food auras stay active until the last removal", function()
     for _, keepOriginal in ipairs({ false, true }) do
         local w = party()
         local original, other = w:food(81, 30), w:food(82, 30)
@@ -250,7 +250,7 @@ test("overlapping Food auras with secret health stay active until the last remov
     end
 end)
 
-test("MEAL-HIDDEN-RESOURCE secret health and an incomplete aura scan cannot finish Food", function()
+test("MEAL-HIDDEN-RESOURCE an incomplete aura scan cannot finish Food", function()
     for _, hidden in ipairs({ "shield", "meal", "all auras" }) do
         local w = party()
         local shield = { name = "Shield", spellId = 17, auraInstanceID = 83 }
@@ -268,7 +268,7 @@ test("MEAL-HIDDEN-RESOURCE secret health and an incomplete aura scan cannot fini
     end
 end)
 
-test("a mixed meal with secret health stays active when mana reaches full", function()
+test("a mixed meal stays active when mana reaches full", function()
     local w = party()
     w.mana = 75
     w:buffs(w:food(82, 30), w:drink(81, 30))
@@ -283,7 +283,7 @@ test("a mixed meal with secret health stays active when mana reaches full", func
     expect(w.chat, hold, done)
 end)
 
-test("secret health cannot end a food break before the aura expires", function()
+test("a food break stays active until the aura expires", function()
     local w = party()
     w:buffs(w:food(81, 30))
     expect(w.chat, hold)
@@ -319,9 +319,8 @@ test("a confirmed removal finishes even without a usable mana reading", function
     end
 end)
 
-test("unreadable health during a combined meal cannot strand a drink", function()
+test("a combined meal ends when both buffs are removed at full mana", function()
     local w = party()
-    w.health = client.secret
     w:buffs(w:drink(81, 30), w:food(82, 30))
     expect(w.chat, hold)
     w:nextFrame()
@@ -342,10 +341,10 @@ test("MEAL-EARLY-REMOVAL an early removal on the Hold frame stays early when che
     expect(w.chat, hold, done)
 end)
 
-test("standing up finishes once without current mana or health", function()
+test("standing up finishes once without current mana", function()
     for _, kind in ipairs({ "drink", "food" }) do
         local w = party()
-        w.mana, w.health = client.secret, client.secret
+        w.mana = client.secret
         w:buffs(w[kind](w, 81, 5))
         w:advance(2)
         expect(w.chat, hold)
@@ -359,10 +358,10 @@ test("standing up finishes once without current mana or health", function()
     end
 end)
 
-test("Done posts at the last expiry without current mana or health", function()
+test("Done posts at the last expiry without current mana", function()
     for _, kind in ipairs({ "drink", "food", "both" }) do
         local w = party()
-        w.mana, w.health = client.secret, client.secret
+        w.mana = client.secret
         if kind == "both" then w:buffs(w:drink(81, 3), w:food(82, 5))
         else w:buffs(w[kind](w, 81, 5)) end
         w:advance(4)
@@ -2552,7 +2551,7 @@ test("SEATED a food break posts a plain Hold when chat unlocks", function()
     end
 end)
 
-test("SEATED Food with secret health stays active through an unreported renewal", function()
+test("SEATED Food stays active through an unreported renewal", function()
     for _, change in ipairs({ "unchanged", "duration", "instance" }) do
         local w = party()
         local food = w:food(81, 30)
@@ -2667,7 +2666,7 @@ test("SEATED a mixed meal without a mana pool stays active while Food is hidden"
     end
 end)
 
-test("SEATED Food stays active when its spell becomes readable again with secret health", function()
+test("SEATED Food stays active when its spell becomes readable again", function()
     local w = party()
     w:buffs(w:food(81, 30))
     w:advance(0.125)
@@ -2842,12 +2841,11 @@ test("a chat lock drops Done for a confirmed removal and leaves active meals ope
     end
 end)
 
-test("Food expiry during chat lockdown skips Done on unlock with secret health", function()
+test("Food expiry during chat lockdown skips Done on unlock", function()
     local w = party()
     w:buffs(w:food(81, 5))
     w:nextFrame()
     w.locked = true
-    w.health = client.secret
     w:advance(5)
     expect(w.chat, hold)
     unlock(w)
