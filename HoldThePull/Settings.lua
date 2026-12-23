@@ -29,10 +29,6 @@ local function changed(key, deferMarks)
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
         return
     end
-    if key == "enabled" and addon.character.enabled then
-        addon.thankBuffers.onEvent("SETTINGS")
-        return
-    end
     if key == "minimap" or key == "showCompartment" then
         addon.minimap.refresh()
     elseif strings.messageDefaults[key] then

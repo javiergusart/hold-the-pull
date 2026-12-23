@@ -22,7 +22,7 @@ local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true }
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true, GROUP_ROSTER_UPDATE = true,
     PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true }
 local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true,
-    PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true }
+    PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true, RESUMED = true }
 
 local state, saved, leaving, loading, inCombat
 local seen, unclear, observation = {}, false
@@ -1711,5 +1711,6 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
             thankBuffers.onEvent("SETTINGS")
         end
-        refresh("SETTINGS")
+        -- Resuming announces a meal already in progress. Other settings wait for the next buff update.
+        refresh(setting == "enabled" and addon.character.enabled and "RESUMED" or "SETTINGS")
     end }
