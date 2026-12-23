@@ -1000,6 +1000,6 @@ addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = 
     holdBlocked = holdBlocked, finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
     cancelPendingMana = cancelPendingMana, profileChanged = profileChanged,
-    finishSeparateBanner = finishSeparateBanner,
+    finishSeparateBanner = finishSeparateBanner, pairedMarkerRoute = pairedMarkerRoute,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     restoreEntry = restoreEntry }

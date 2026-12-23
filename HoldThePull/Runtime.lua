@@ -1088,6 +1088,7 @@ local function observe(event, update, roster)
     if prior and (prior.ownShown or prior.delivery) then
         -- Only the group announcement needs the new route.
         state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
+        state.instanceHold = prior.delivery and prior.delivery.markerRoute and prior.delivery or prior.instanceHold
         pendingOwnHold = nil
     end
     if previousWatcher then state.blockedHold = previousWatcher.blockedHold end
@@ -1116,6 +1117,13 @@ local function observe(event, update, roster)
 end
 
 local function commitHold(candidate, delivery, zone, now)
+    local instance = candidate.instanceHold
+    if instance then
+        delivery.marker, delivery.markerRoute = instance.marker, instance.markerRoute
+        delivery.markerInstance, delivery.markerRoster = instance.markerInstance, instance.markerRoster
+        delivery.markerGeneration, delivery.markerRestored = instance.markerGeneration, instance.markerRestored
+        candidate.instanceHold = nil
+    end
     local channel = delivery.route
     channels.admitDelivery(delivery)
     local key = audienceKey(delivery)
@@ -1155,6 +1163,8 @@ announce = function(candidate, channel, zone, now)
     end
     local home = channels.senderHome(channel)
     if channel ~= "INSTANCE_CHAT" and toldHomes[channels.pendingReturnHome()] then return end
+    if candidate.instanceHold and (channels.bannerRoute() ~= "INSTANCE_CHAT"
+        or not comms.pairedMarkerRoute(candidate.instanceHold)) then candidate.instanceHold = nil end
     local told = home and toldHomes[home]
     if told then
         -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
@@ -1162,7 +1172,7 @@ announce = function(candidate, channel, zone, now)
         commitHold(candidate, { route = channel, home = home, bannerOnly = told == "banner" or nil }, zone, now)
         return
     end
-    local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted)
+    local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted or candidate.instanceHold)
     if delivery and (not delivery.bannerOnly or delivery.marker) then
         candidate.blockedHold = nil
     elseif blocked then
