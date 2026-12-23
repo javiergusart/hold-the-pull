@@ -4517,6 +4517,40 @@ test("a teammate's repeated Done stays quiet after you reload", function()
     client.expectAudibleBanners(w, linDone)
 end)
 
+test("a reload keeps the latest break in order even without a saved party roster", function()
+    for _, channel in ipairs({ "PARTY", "INSTANCE_CHAT" }) do
+        local function setup(w)
+            w.group, w.zone = channel, "party"
+        end
+        local w = new(nil, setup)
+        w:receive("D3:" .. breakID(2), "Lin")
+        w:event("PLAYER_LOGOUT")
+        w = new(client.copySave(w.api.HoldThePullDB), function(world)
+            setup(world)
+            world.reloading = true
+        end)
+        w:receive("F1:" .. breakID(1), "Lin")
+        client.expectAudibleBanners(w)
+        w:receive("F1:" .. breakID(2), "Lin")
+        client.expectAudibleBanners(w, linDone)
+    end
+end)
+
+test("a fresh login remembers a finished break only for the player who heard it", function()
+    local w = new()
+    w:receive("F1:" .. breakID(2), "Lin")
+    w:event("PLAYER_LOGOUT")
+    local db = w.api.HoldThePullDB
+    local same = new(client.copySave(db))
+    same:receive("F1:" .. breakID(2), "Lin")
+    client.expectAudibleBanners(same)
+    same:receive("F1:" .. breakID(3), "Lin")
+    client.expectAudibleBanners(same, linDone)
+    local other = new(client.copySave(db), function(world) world.roster.player = { "Nox" } end)
+    other:receive("F1:" .. breakID(2), "Lin")
+    client.expectAudibleBanners(other, linDone)
+end)
+
 test("a new Hold in combat replaces the previous Hold and only its Done displays", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
@@ -5661,4 +5695,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 322)
+report("Settings and messaging scenarios", 324)
