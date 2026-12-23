@@ -3244,4 +3244,29 @@ test("MEAL-COMBAT a reload and profile switch after interruption still allow the
     expect(w.chat, hold)
 end)
 
-report("Break finish scenarios", 269 + interruptionCases)
+test("standing up with hidden buffs during chat lockdown keeps Done local unless combat started first", function()
+    for _, combatFirst in ipairs({ false, true }) do
+        local w = startedDrink(81, 30)
+        local start = assert(w.markers[1])
+        local banner = combatFirst and interruptedBanner or doneBanner
+        local notice = blockedNotice(combatFirst and "Interrupted alert" or "Done alert")
+        w.locked, w.aurasSecret = true, true
+        if combatFirst then client.setCombat(w, true) end
+        w:event("PLAYER_STARTED_MOVING")
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.", banner)
+        expect(w.printed, notice)
+
+        unlock(w)
+        if combatFirst then client.setCombat(w, false) end
+        w.aurasSecret = false
+        w:buffs()
+        w:advance(31)
+        expect(w.chat, hold)
+        expect(w.markers, start)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.", banner)
+        expect(w.printed, notice)
+        client.assert(w.blockedCalls == 0)
+    end
+end)
+
+report("Break finish scenarios", 270 + interruptionCases)
