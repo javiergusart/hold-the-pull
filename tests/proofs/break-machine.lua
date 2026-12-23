@@ -330,8 +330,7 @@ assert(deadlines == 54, "B6 timer coverage changed")
 print(("B6: %d timer paths, all depth-3 histories for frame loss and natural expiry"):format(deadlines))
 
 -- A Done consumes the open receipt. After ten seconds a replayed Hold can open
--- it again, or a lone Done shows as one whose Hold was missed.
--- Use the sender's actual marker ID and keep both players in home A.
+-- it again. Use the sender's actual marker ID and keep both players in home A.
 local sender = client.new({ breaksEnabled = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
@@ -359,9 +358,8 @@ local function receiver(elapsed, first, second)
         if action == "D3" and eligible then
             expected[#expected + 1] = banner
             eligible, armed = false, true
-        elseif action == "F1" and (armed or eligible) then
-            expected[#expected + 1] = doneBanner
-            eligible, armed = false, false
+        elseif action == "F1" and armed then
+            expected[#expected + 1], armed = doneBanner, false
         end
         assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == #expected,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
@@ -378,5 +376,5 @@ for _, elapsed in ipairs({ 9.99, 10, 10.01 }) do
     end
 end
 assert(replays == 12, "B7 replay coverage changed")
-print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone shows Done once after 10s")
+print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone stays silent")
 print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 4 sounds")

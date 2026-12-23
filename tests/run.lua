@@ -3539,13 +3539,13 @@ test("an unavailable group roster never authorizes a banner from the other group
     expect(w.warnings)
 end)
 
-test("a replaced instance group ignores a previous group's interruption and replay", function()
+test("a replaced instance group ignores a previous group's finish and replay", function()
     local w = categoryClient(nil, "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 2, "Instance-A")
     w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     w:event("GROUP_JOINED", 2, "Instance-B")
-    w:receive("I1:a1", "Lin", "INSTANCE_CHAT")
+    w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
     w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     w:advance(11)
@@ -4431,11 +4431,17 @@ test("recipient discards a Done received in a disabled zone during combat", func
     w.zone = "party"
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:receive("F1:a1", "Lin")
+    w:receive("F1:a1", "Paz Other")
     expect(w.warnings, warning)
     setCombat(w, false)
     w:event("PLAYER_LEAVING_WORLD")
     w.zone = "none"
     w:event("PLAYER_ENTERING_WORLD", false, false)
+    for _ = 1, 2 do
+        w:receive("F1:a1", "Lin")
+        w:receive("F1:a1", "Paz Other")
+        w:advance(11)
+    end
     expect(w.warnings, warning)
     expect(w.sounds, 8959)
 end)
@@ -4463,6 +4469,8 @@ test("a teammate's Done shows once when their Hold was missed", function()
         w:receive("F1:a1", "Lin")
         w:receive("F1:a1", "Lin")
         w:receive("F1:a1", "Outsider")
+        w:advance(30)
+        w:receive("F1:a1", "Lin")
         client.expectAudibleBanners(w, linDone)
         w:set("groupDone", false)
         w:receive("F1:a2", "Lin")
@@ -4470,25 +4478,47 @@ test("a teammate's Done shows once when their Hold was missed", function()
     end
 end)
 
-test("a missed break's Done cannot clear the sender's newer Hold", function()
+-- These follow the wire format of a sender that doesn't know its group yet, one second apart.
+local function breakID(number)
+    return ("dd%d000abcdef%08x"):format(number, number)
+end
+
+test("a missed break's Done ends the sender's older Hold but never a newer one", function()
     local w = new()
-    w:receive("D3:b1", "Lin")
-    w:receive("F1:a1", "Lin")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
-    w:receive("F1:b1", "Lin")
-    client.expectAudibleBanners(w, "Hold the pull, Lin is eating/drinking.", linDone)
+    local warning = "Hold the pull, Lin is eating/drinking."
+    w:receive("D3:" .. breakID(2), "Lin")
+    w:receive("F1:" .. breakID(1), "Lin")
+    expect(w.warnings, warning)
+    w:receive("F1:" .. breakID(3), "Lin")
+    client.expectAudibleBanners(w, warning, linDone)
+    w:advance(30)
+    for number = 1, 3 do w:receive("F1:" .. breakID(number), "Lin") end
+    client.expectAudibleBanners(w, warning, linDone)
+end)
+
+test("a teammate's repeated Done stays quiet after you reload", function()
+    local w = new()
+    w:receive("F1:" .. breakID(2), "Lin")
+    w:event("PLAYER_LOGOUT")
+    w = new(client.copySave(w.api.HoldThePullDB), function(world) world.reloading = true end)
+    w:advance(30)
+    w:receive("F1:" .. breakID(1), "Lin")
+    w:receive("F1:" .. breakID(2), "Lin")
+    expect(w.warnings)
+    w:receive("F1:" .. breakID(3), "Lin")
+    client.expectAudibleBanners(w, linDone)
 end)
 
 test("a new Hold in combat replaces the previous Hold and only its Done displays", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
-    w:receive("D3:a1", "Lin")
+    w:receive("D3:" .. breakID(1), "Lin")
     w:advance(10)
     setCombat(w, true)
-    w:receive("D3:b1", "Lin")
+    w:receive("D3:" .. breakID(2), "Lin")
     expect(w.warnings, warning, warning)
-    w:receive("F1:b1", "Lin")
-    w:receive("F1:a1", "Lin")
+    w:receive("F1:" .. breakID(2), "Lin")
+    w:receive("F1:" .. breakID(1), "Lin")
     expect(w.warnings, warning, warning, linDone)
     setCombat(w, false)
     client.expectAudibleBanners(w, warning, warning, linDone)
@@ -5623,4 +5653,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 321)
+report("Settings and messaging scenarios", 322)

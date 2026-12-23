@@ -317,7 +317,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w:event(unpack(args))
         w:advance(4)
         w.group, w.combat = "PARTY", false
-        w:receive("I1:a1", "Lin")
+        w:receive("F1:a1", "Lin")
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, pazHold, pazDone)
 
@@ -341,7 +341,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
         w:receive("I1:a1", "Lin")
-        w:receive("I1:a2", "Paz Other")
+        w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, pazHold)
         expect(w.sounds, 8959, 8959)
@@ -599,6 +599,8 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(peer.warnings)
             expect(peer.sounds)
             peer:advance(0.125)
+            peer:receive(finish, "Lin")
+            expect(peer.warnings)
             peer:receive(payload, "Lin")
             peer:receive(finish, "Lin")
             client.expectAudibleBanners(peer, hold, done)
@@ -713,7 +715,8 @@ test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold 
         fresh:event("GROUP_JOINED", 1, "Party-A")
         fresh:receive(first, "Lin")
         fresh:receive(secondDone, "Lin")
-        client.expectAudibleBanners(fresh, elapsed < 8 and done or hold)
+        -- After ten seconds the repeated earlier Hold shows again. It can't silence the real Done.
+        client.expectAudibleBanners(fresh, unpack(elapsed < 8 and { done } or { hold, done }))
     end
 end)
 
@@ -797,7 +800,7 @@ for _, queued in ipairs({ false, true }) do
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        w:receive("I1:a1", "Lin")
+        w:receive(queued and "F1:a1" or "I1:a1", "Lin")
         expect(w.warnings, hold)
 
         w:advance(4)
@@ -872,7 +875,7 @@ test("confirmed home departure clears pairings even when HOME raid status is unr
         if event == "GROUP_LEFT" then w:event(event, home, "Party-1") else w:event(event) end
 
         inHome, inInstance, homeRaid, w.combat = true, false, false, false
-        w:receive("I1:a2", "Paz Other")
+        w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
         client.expectAudibleBanners(w, pazHold, hold, done)
     end
@@ -889,7 +892,7 @@ for _, transition in ipairs({ { "PLAYER_LEAVING_WORLD", "PLAYER_ENTERING_WORLD",
 
         w.group = "PARTY"
         w:advance(10)
-        w:receive("I1:a1", "Lin")
+        w:receive("F1:a1", "Lin")
         expect(w.warnings, hold)
 
         w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME, "Party-B")
@@ -925,7 +928,7 @@ test("PvP retires a queued Done even while membership is unreadable", function()
     w:event("PLAYER_REGEN_ENABLED")
     w.zone, w.api.IsInGroup = "none", inGroup
     w:event("GROUP_ROSTER_UPDATE")
-    w:receive("I1:a1", "Lin")
+    w:receive("F1:a1", "Lin")
     expect(w.warnings, hold)
     expect(w.sounds, 8959)
 end)
@@ -1389,19 +1392,22 @@ test("a replacement home retires the old Hold and ignores its interruption after
     expect(peer.sounds, 8959, 8959)
 end)
 
-test("standalone finishes clear only the sender's Hold, even with Done muted", function()
+test("standalone finishes clear only the sender's older Hold, even with Done muted", function()
     local w = new({ groupDone = false })
     local frame = nativeWarnings(w)
-    w:receive("D3:a1", "Lin")
-    w:receive("D3:a2", "Paz Other")
+    local first = "dd1000abcdef0000000"
+    w:receive("D3:" .. first .. "3", "Lin")
+    w:receive("D3:" .. first .. "4", "Paz Other")
     local lin, paz = unpack(frame.slots)
-    w:receive("M1:b1", "Lin")
-    assert(not lin.hidden)
-    w:receive("F2:b2", "Paz Other")
+    w:receive("M1:" .. first .. "5", "Lin")
+    w:receive("F2:" .. first .. "1", "Lin")
+    w:receive("I2:" .. first .. "2", "Lin")
+    assert(not lin.hidden, "an older break's finish cleared the open Hold")
+    w:receive("F2:" .. first .. "6", "Paz Other")
     assert(paz.hidden and not lin.hidden)
-    w:receive("I2:b3", "Lin")
+    w:receive("I2:" .. first .. "7", "Lin")
     assert(lin.hidden)
-    w:receive("I1:a1", "Lin")
+    w:receive("I1:" .. first .. "3", "Lin")
     expect(w.warnings, hold, pazHold, "Lin is out of mana.", linInterrupted)
 end)
 
@@ -1413,10 +1419,26 @@ test("a 1.2.2 finish text on the converted channel ends only its own Hold", func
     w.group = "RAID"
     w:receive("C1:cd2000abcdef00000002", "Lin")
     w:receive("C1:cd1000abcdef00000001", "Lin")
+    w:receive("F1:cd1000abcdef00000001", "Lin")
     expect(w.warnings, hold)
     w:receive("D3:dd3000abcdef00000003:0", "Lin")
     w:receive("F1:dd3000abcdef00000003", "Lin")
     client.expectAudibleBanners(w, hold, hold, done)
+end)
+
+test("a teammate's Done still shows after they restart their computer and you miss their Hold", function()
+    local peer = new()
+    for index, uptime in ipairs({ 500000, 60 }) do
+        local sender = new({ breaksEnabled = false }, function(w)
+            w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+            w.now, w.serverNow = uptime, 1000000 + index * 600
+        end)
+        sender:buffs(sender:drink())
+        sender:nextFrame()
+        sender:buffs()
+        peer:receive(assert(sender.markers[2]:match("^PARTY (F1:%x+)$")), "Lin")
+    end
+    client.expectAudibleBanners(peer, done, done)
 end)
 
 test("a second group Hold hides the first before an interruption clears the second", function()
@@ -1509,4 +1531,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 119)
+report("Roster security scenarios", 120)

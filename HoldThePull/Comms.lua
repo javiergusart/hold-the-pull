@@ -10,6 +10,7 @@ local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
+local finishedBreaks = {}
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
 local instanceGeneration = 0
@@ -57,7 +58,9 @@ local function markerOrigin(id)
     if #id == 32 and (id:sub(1, 3) == "dde" or id:sub(1, 3) == "cde") then return id:sub(4, 15) end
 end
 
-local function newMarkerID(now, channel, flags, audience)
+local function newMarkerID(channel, flags, audience)
+    -- Server time keeps a player's IDs in order even after they restart their computer.
+    local now = GetServerTime()
     sequence = sequence + 1
     local random = math.random(0, 0xffffff)
     local origin = audience and channelOrigin(channel, audience)
@@ -67,6 +70,22 @@ local function newMarkerID(now, channel, flags, audience)
         return ("%se%s%08x%06x%03x"):format(flags, origin, millis, random, sequence % 4096)
     end
     return ("%s%.0f%06x%08x"):format(flags, now * 1000, random, sequence)
+end
+
+-- Every release puts the sender's clock and a counter in its IDs, so one player's breaks can be put in order.
+local function sentAt(id)
+    local millis = markerOrigin(id) and tonumber(id:sub(16, 23), 16)
+        or tonumber(id:sub(1, -15):match("^[cd]?d?(%d+)$"))
+    return millis and millis + tonumber(id:sub(-3), 16) / 4096
+end
+
+local function isNewer(id, other)
+    if id == other then return false end
+    local at, before = sentAt(id), sentAt(other)
+    if not at or not before then return end
+    -- The clock field wraps every 49 days.
+    local gap = (at - before) % 4294967296
+    return gap > 0 and gap < 2147483648
 end
 
 local function restrictionAllows(method)
@@ -199,7 +218,7 @@ local function sendMana(pending)
             text = false
         end
         if route then
-            local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
+            local id = newMarkerID(route, "dd", channelGroup(route))
             local sent, _, restricted = sendMarker(route, "M1:" .. id)
             if sent then manaSent, delivery = true, "sent" end
             blocked = restricted
@@ -298,7 +317,7 @@ local function hold(channel, markerAttempted)
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
-        local id = newMarkerID(GetTime(), banner, overlapsDone and "cd" or "dd", audience)
+        local id = newMarkerID(banner, overlapsDone and "cd" or "dd", audience)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
         local payload = "D3:" .. id .. ":0"
         local sent
@@ -436,7 +455,7 @@ local function done(delivery, channel, recheck, interruptChat)
     else
         -- The player can share a finish without sharing the start of the break.
         if not route or not prefixRegistered then return true end
-        local id = newMarkerID(GetTime(), route, "dd", channelGroup(route))
+        local id = newMarkerID(route, "dd", channelGroup(route))
         return sendMarker(route, kind .. "2:" .. id, recheck)
     end
 end
@@ -528,8 +547,40 @@ local function rememberPeerHold(sender, id, home, route, now)
     return recent
 end
 
+-- The hashed key keeps character names out of the save.
+local function finishKey(route, sender)
+    return fingerprint((route == "INSTANCE_CHAT" and "instance\0" or "home\0") .. sender)
+end
+
+local function rememberFinish(route, sender, id)
+    local key = finishKey(route, sender)
+    local last = finishedBreaks[key]
+    if not last or isNewer(id, last) ~= false then finishedBreaks[key] = id end
+end
+
+local function openHold(route, sender)
+    if route == "INSTANCE_CHAT" or holds[route][sender] then return holds[route][sender], route end
+    local other = route == "PARTY" and "RAID" or "PARTY"
+    return holds[other][sender], other
+end
+
+-- A finish without a matching Hold counts only if it's newer than the open Hold and every finish so far.
+local function isNewFinish(route, sender, id)
+    local entry, last = openHold(route, sender), finishedBreaks[finishKey(route, sender)]
+    return (not entry or isNewer(id, entry.id)) and (not last or isNewer(id, last) ~= false)
+end
+
+-- A tagged ID already names its group. An untagged one can't follow us into another group.
+local function forgetHolds(route)
+    for sender, entry in pairs(holds[route]) do
+        if not markerOrigin(entry.id) then rememberFinish(route, sender, entry.id) end
+    end
+    holds[route] = {}
+end
+
 local function finishPeerHold(route, sender, receivedRoute)
     local entry = holds[route][sender]
+    rememberFinish(route, sender, entry.id)
     rememberPeerHold(sender, entry.id, entry.home, receivedRoute or route, GetTime())
     holds[route][sender] = nil
 end
@@ -562,19 +613,22 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
             if not stillRecent(record, now, route) then recent.ids[seen] = nil end
         end
     end
-    local previous = holds[route][sender]
     if standalone then
-        local finished = previous and standalone ~= "Mana"
+        local finished, holdRoute
+        if standalone ~= "Mana" then
+            finished, holdRoute = openHold(route, sender)
+            rememberFinish(route, sender, id)
+        end
         if finished then
-            addon.banner.hide(previous.banner)
-            finishPeerHold(route, sender)
+            addon.banner.hide(finished.banner)
+            finishPeerHold(holdRoute, sender, route)
         end
         local enabled = addon.banner.enabled("group", standalone, group.zone())
         if enabled then addon.banner.show(standalone, unit, fullName) end
         if enabled or finished then rememberPeerHold(sender, id, audience, route, now) end
         return
     end
-    local banner
+    local previous, banner = holds[route][sender]
     if addon.profile.groupHold then
         local shown
         shown, banner = addon.banner.show("Hold", unit, fullName, true)
@@ -586,39 +640,38 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= audience }
     end
-    if previous then addon.banner.hide(previous.banner) end
+    if previous then
+        addon.banner.hide(previous.banner)
+        if isNewer(id, previous.id) then rememberFinish(route, sender, previous.id) end
+    end
     clearConvertedHold(route, sender)
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
--- Show a Done whose Hold we missed. While a Hold is open, only its own Done can end it.
-local function missedHold(kind, route, sender)
-    return kind == "F" and not (holds[route][sender] or (route == "PARTY" and holds.RAID[sender])
-        or (route == "RAID" and holds.PARTY[sender]))
-end
-
+-- Returns the route of the Hold, or the receiving route. The second value marks a Done whose Hold we missed.
 local function matchPacket(version, kind, id, route, sender)
     if not id then return end
     local entry = holds[route][sender]
-    if version then
-        if entry and not entry.clearOnly and entry.id == id then return end
-        local recent = channelHistory(route)[sender]
-        if not recent then return route end
-        local now, count = GetTime(), 0
-        -- A Hold keeps its ready record until its Done arrives.
-        local unfinished = kind == "F" and recent.ids[id] == recent.ready
-        if not unfinished and stillRecent(recent.ids[id], now, route) then return end
-        for _, record in pairs(recent.ids) do
-            if stillRecent(record, now, route) then count = count + 1 end
+    if not version then
+        if matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then return route end
+        if route ~= "INSTANCE_CHAT" then
+            local other = route == "PARTY" and "RAID" or "PARTY"
+            entry = holds[other][sender]
+            if matchesHold(entry, id, other) and entry.home and entry.banner then return other end
         end
-        if count < maxRecentPeerHolds then return route end
-    elseif matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then
-        return route
-    elseif route ~= "INSTANCE_CHAT" then
-        local other = route == "PARTY" and "RAID" or "PARTY"
-        entry = holds[other][sender]
-        if matchesHold(entry, id, other) and entry.home and entry.banner then return other end
+        if kind ~= "F" then return end
+    elseif entry and not entry.clearOnly and entry.id == id then
+        return
     end
+    if kind and not isNewFinish(route, sender, id) then return end
+    local recent = channelHistory(route)[sender]
+    if not recent then return route, not version end
+    local now, count = GetTime(), 0
+    if not kind and stillRecent(recent.ids[id], now, route) then return end
+    for _, record in pairs(recent.ids) do
+        if stillRecent(record, now, route) then count = count + 1 end
+    end
+    if count < maxRecentPeerHolds then return route, not version end
 end
 
 local standaloneKinds = { I2 = "Interrupted", F2 = "Done", M1 = "Mana" }
@@ -640,34 +693,32 @@ local function receive(tag, payload, channel, sender)
         standalone = standaloneKinds[code]
         if standalone then
             version = "3"
-        elseif code == "F1" or code == "I1" or code == "C1" then
-            kind = code:sub(1, 1)
-        else
+        elseif code ~= "F1" and code ~= "I1" and code ~= "C1" then
             return
         end
+        if standalone ~= "Mana" then kind = code:sub(1, 1) end
     end
     id = id and #id <= 32 and id:lower()
     local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
-    local route
+    local route, missed
     if not pending then
-        if missedHold(kind, channel, canonical) then version, standalone = "3", "Done" end
-        route = matchPacket(version, kind, id, channel, canonical)
-        if not route or (version and not recipientBannersEnabled()) then return end
+        route, missed = matchPacket(version, kind, id, channel, canonical)
+        if not route or (not kind and not recipientBannersEnabled()) then return end
     end
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
     if pending then
         matchSavedPeers(channel, recipientBannersEnabled(), peerRoster(channel))
-        if missedHold(kind, channel, canonical) then version, standalone = "3", "Done" end
-        route = matchPacket(version, kind, id, channel, canonical)
+        route, missed = matchPacket(version, kind, id, channel, canonical)
         if not route then return end
     end
+    if missed then version, standalone = "3", "Done" end
 
     if version then
-        if pending and not recipientBannersEnabled() then return end
+        if pending and not kind and not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
@@ -695,6 +746,7 @@ local function receive(tag, payload, channel, sender)
     local enabled = recipientBannersEnabled()
     if enabled == nil then
         entry.showAfterCombat = true
+        rememberFinish(route, canonical, id)
         return
     elseif enabled and addon.profile.groupDone then
         addon.banner.show("Done", unit, fullName)
@@ -707,7 +759,11 @@ local function refreshRecipients()
     local activeInstance = next(holds.INSTANCE_CHAT)
     local route = (knownHome or savedPeers or activeHome) and group.homeRosterRoute()
     if savedPeers and route and route ~= savedPeers.route then savedPeers = nil end
-    if route == "LOCAL" then knownHome = nil end
+    if route == "LOCAL" then
+        knownHome = nil
+        forgetHolds("PARTY")
+        forgetHolds("RAID")
+    end
     local pending = savedPeers and savedPeers.peers
     if not activeInstance and not pending and not activeHome then return end
     local enabled = recipientBannersEnabled()
@@ -761,7 +817,8 @@ local function observeHome(event, category, id)
     end
     for _, entry in pairs(holds.PARTY) do addon.banner.hide(entry.banner) end
     for _, entry in pairs(holds.RAID) do addon.banner.hide(entry.banner) end
-    holds.PARTY, holds.RAID = {}, {}
+    forgetHolds("PARTY")
+    forgetHolds("RAID")
     savedPeers = nil
 end
 
@@ -773,17 +830,17 @@ local function observeInstance(event, id, member)
     if event == "GROUP_LEFT" then
         if not group.validHomeID(id) or (knownInstance and knownInstance ~= id) then return end
         knownInstance, instanceJoinPending = nil, nil
-        holds.INSTANCE_CHAT = {}
+        forgetHolds("INSTANCE_CHAT")
         instanceGeneration = instanceGeneration + 1
     elseif event and group.validHomeID(id) then
-        if knownInstance and knownInstance ~= id then holds.INSTANCE_CHAT = {} end
+        if knownInstance and knownInstance ~= id then forgetHolds("INSTANCE_CHAT") end
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
     elseif member == true then
         instanceJoinPending = nil
     elseif member == false and not instanceJoinPending then
         knownInstance = nil
-        if next(holds.INSTANCE_CHAT) then holds.INSTANCE_CHAT = {} end
+        forgetHolds("INSTANCE_CHAT")
     end
 end
 
@@ -797,6 +854,13 @@ local function restoreEntry(entry)
     if reload and not isSecret(mana) and mana == true then strings.blockedMessage("Mana") end
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
+    local finishes = HoldThePullDB.peerFinishes
+    HoldThePullDB.peerFinishes = nil
+    if reload and not isSecret(finishes) and type(finishes) == "table" then
+        for key, id in pairs(finishes) do
+            if validId(id) then finishedBreaks[key] = id end
+        end
+    end
     if reload and not isSecret(saved) and type(saved) == "table"
         and group.validHomeID(saved.home) and not isSecret(saved.route)
         and (saved.route == "PARTY" or saved.route == "RAID")
@@ -842,8 +906,9 @@ end
 local function save(enteringWorld)
     HoldThePullDB.manaSent = manaSent
     HoldThePullDB.blockedMana = blockedMana()
-    HoldThePullDB.peerHolds = nil
+    HoldThePullDB.peerHolds, HoldThePullDB.peerFinishes = nil, nil
     if enteringWorld then return end
+    if next(finishedBreaks) then HoldThePullDB.peerFinishes = finishedBreaks end
     local route = knownHome and group.homeRosterRoute()
     local entries = holds[route]
     if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then

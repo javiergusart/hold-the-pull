@@ -333,28 +333,35 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
     cases({ actions, actions, actions, actions }, function(...)
         local w = client.new(nil, function(world) world.api.Settings = nil end)
         local trace = { ... }
-        local armed, holds, finishes, others = nil, 0, 0, 0
+        -- The sender's breaks are numbered in order. "ended" is the newest one known to be over.
+        local armed, ended, holds, finishes, others = nil, 0, 0, 0, 0
+        local function packet(number)
+            return ("dd%d000abcdef%08x"):format(number, number)
+        end
         for _, action in ipairs(trace) do
             w:advance(10)
             if action == "hold" or action == "duplicate" or action == "supersede" then
-                local id = action == "supersede" and "b" or "a"
-                local packetID = action == "duplicate" and "A" or id
-                if id ~= armed then armed, holds = id, holds + 1 end
+                local id = action == "supersede" and 2 or 1
+                local packetID = action == "duplicate" and packet(id):upper() or packet(id)
+                if id ~= armed then
+                    if armed and id > armed then ended = math.max(ended, armed) end
+                    armed, holds = id, holds + 1
+                end
                 local sender = action == "duplicate" and "LIN" or "Lin"
                 w:receive("D3:" .. packetID, sender)
             elseif action == "combat" or action == "leaveCombat" then
                 client.setCombat(w, action == "combat")
             else
                 local sender = action == "wrongSender" and "Paz Other" or "Lin"
-                local id = action == "wrongID" and "c" or "a"
+                local id = action == "wrongID" and 3 or 1
                 local channel = action == "wrongRoute" and "RAID" or "PARTY"
-                -- Without an open Hold, a Done still shows. An open Hold accepts only its own.
+                -- A Done shows for the open Hold, or for a missed Hold newer than everything so far.
                 if channel == "PARTY" and sender ~= "Lin" then
-                    others = others + 1
-                elseif channel == "PARTY" and (not armed or id == armed) then
-                    armed, finishes = nil, finishes + 1
+                    others = 1
+                elseif channel == "PARTY" and (id == armed or (id > (armed or 0) and id > ended)) then
+                    armed, ended, finishes = nil, math.max(ended, id), finishes + 1
                 end
-                w:receive("F1:" .. id, sender, channel)
+                w:receive("F1:" .. packet(id), sender, channel)
             end
             local expected = holds + finishes + others
             check(#w.sounds == expected and #w.warnings == expected, table.concat(trace, ", "))
