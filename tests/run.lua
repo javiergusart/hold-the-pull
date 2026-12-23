@@ -3323,6 +3323,39 @@ test("switching regular parties keeps the same dungeon group's Hold and finish",
     end
 end)
 
+test("reloading during a blocked party switch keeps the dungeon Hold only for the same group", function()
+    for _, instance in ipairs({ "Instance", "Replacement", false }) do
+        local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_JOINED", 2, "Instance")
+        w:buffs(w:drink())
+        w:nextFrame()
+        local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        w.locked = true
+        w:event("GROUP_LEFT", 1, "A")
+        w:event("GROUP_JOINED", 1, "B")
+        w:event("GROUP_ROSTER_UPDATE")
+        w:event("PLAYER_LOGOUT")
+        w = categoryClient("PARTY", "PARTY", client.copySave(w.api.HoldThePullDB), function(world)
+            world.zone, world.locked, world.reloading, world.auras = "party", true, true, { world:drink() }
+        end)
+        w:event("GROUP_JOINED", 1, "B")
+        if instance then w:event("GROUP_JOINED", 2, instance) end
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+        if instance == "Replacement" then
+            local other = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+            assert(other ~= id)
+            expect(w.markers, w.markers[1], "INSTANCE_CHAT F1:" .. other)
+        else
+            expect(w.markers, "INSTANCE_CHAT F1:" .. id)
+        end
+    end
+end)
+
 test("inside an instance, public Hold and Done stay at home and the banners go to the instance", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
@@ -5716,4 +5749,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 325)
+report("Settings and messaging scenarios", 326)
