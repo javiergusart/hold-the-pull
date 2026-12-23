@@ -449,10 +449,12 @@ test("41ba0a2 open Hold survives reload before the original sender finishes", fu
     peer:receive(finish, "Lin", "RAID")
     peer:receive(payload, "LIN")
     expect(peer.warnings)
+    peer:receive(finish, "Paz Other")
+    client.expectAudibleBanners(peer, pazDone)
     peer:receive(finish, "Lin")
     peer:receive(payload, "Lin")
     peer:receive(finish, "Lin")
-    client.expectAudibleBanners(peer, done)
+    client.expectAudibleBanners(peer, pazDone, done)
 end)
 
 for _, finished in ipairs({ false, true }) do
@@ -498,11 +500,15 @@ for _, change in ipairs({ "another home", "another route", "absent sender", "ano
         end)
         local interruption = finish:gsub("^F", "I")
         peer:receive(interruption, "Lin")
+        if change == "another home" or change == "absent sender" then peer:receive(finish, "Lin") end
         peer.group, peer.roster.party1 = "PARTY", { "Lin" }
         peer:event("GROUP_JOINED", 1, home)
         peer:receive(interruption, "Lin")
         expect(peer.warnings)
         expect(peer.sounds)
+        -- The unnamed receiver saw a packet tagged for Party-A, a different group from this one.
+        peer:receive(finish, "Lin")
+        client.expectAudibleBanners(peer, change ~= "unnamed original home" and done or nil)
     end)
 end
 
@@ -749,6 +755,8 @@ test("receiver reload after an interrupted login cannot recover an earlier sessi
     peer:receive((finish:gsub("^F", "I")), "Lin")
     expect(peer.warnings)
     expect(peer.sounds)
+    peer:receive(finish, "Lin")
+    client.expectAudibleBanners(peer, done)
 end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do

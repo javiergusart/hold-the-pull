@@ -4511,15 +4511,17 @@ end)
 test("only the open Hold's own Done ends it", function()
     local w = new()
     local warning = "Hold the pull, Lin is eating/drinking."
+    local pazDone = "Paz Other is done eating/drinking, ready."
     w:receive("D3:A1", "LIN")
     w:advance(61)
+    w:receive("F1:a1", "Paz Other")
     w:receive("F1:b1", "Lin")
     w.group = "RAID"
     w:receive("F1:a1", "Lin")
-    expect(w.warnings, warning)
+    expect(w.warnings, warning, pazDone)
     w.group = "PARTY"
     w:receive("F1:a1", "Lin")
-    client.expectAudibleBanners(w, warning, linDone)
+    client.expectAudibleBanners(w, warning, pazDone, linDone)
 end)
 
 test("a teammate's Done shows once when their Hold was missed", function()
