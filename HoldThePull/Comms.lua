@@ -19,7 +19,7 @@ local originHome, originFingerprint
 
 -- Older senders start their hex IDs with decimal time. They treat this prefix as part of the ID.
 local function holdHasFinishText(id)
-    return id:sub(1, 2) == "cd"
+    return id:sub(1, 2):lower() == "cd"
 end
 
 local function validId(id)
@@ -55,35 +55,35 @@ local function channelOrigin(channel, id)
 end
 
 local function markerOrigin(id)
-    if #id == 32 and (id:sub(1, 3) == "dde" or id:sub(1, 3) == "cde") then return id:sub(4, 15) end
+    if #id == 32 and id:match("^[cd][dD]e") then return id:sub(4, 15) end
 end
 
 local function newMarkerID(channel, flags, audience)
-    -- Server time keeps a player's IDs in order even after they restart their computer.
-    local now = GetServerTime()
-    sequence = sequence + 1
+    -- Capital D marks server seconds. Older clients lowercase the ID before reading the group tag.
+    sequence = math.max(math.floor(GetServerTime()) * 4096, sequence + 1)
+    local seconds, counter = math.floor(sequence / 4096), sequence % 4096
     local random = math.random(0, 0xffffff)
     local origin = audience and channelOrigin(channel, audience)
     if origin then
-        -- Keep the ID opaque to legacy peers and preserve the custom-text prefix.
-        local millis = math.floor(now * 1000 + 0.5) % 4294967296
-        return ("%se%s%08x%06x%03x"):format(flags, origin, millis, random, sequence % 4096)
+        return ("%se%s%08x%06x%03x"):format(flags, origin, seconds, random, counter)
     end
-    return ("%s%.0f%06x%08x"):format(flags, now * 1000, random, sequence)
+    return ("%s%d%06x%08x"):format(flags, seconds, random, counter)
 end
 
--- Every release puts the sender's clock and a counter in its IDs, so one player's breaks can be put in order.
 local function sentAt(id)
-    local millis = markerOrigin(id) and tonumber(id:sub(16, 23), 16)
-        or tonumber(id:sub(1, -15):match("^[cd]?d?(%d+)$"))
-    return millis and millis + tonumber(id:sub(-3), 16) / 4096
+    local clock = markerOrigin(id) and tonumber(id:sub(16, 23), 16)
+        or tonumber(id:sub(1, -15):match("^[cd]?[dD]?(%d+)$"))
+    return clock and clock + tonumber(id:sub(-3), 16) / 4096
 end
 
 local function isNewer(id, other)
     if id == other then return false end
     local at, before = sentAt(id), sentAt(other)
     if not at or not before then return end
-    -- The clock field wraps every 49 days.
+    local current, prior = id:sub(2, 2) == "D", other:sub(2, 2) == "D"
+    if current ~= prior then return current end
+    if current then return at > before end
+    -- The legacy uptime field wraps every 49 days.
     local gap = (at - before) % 4294967296
     return gap > 0 and gap < 2147483648
 end
@@ -218,7 +218,7 @@ local function sendMana(pending)
             text = false
         end
         if route then
-            local id = newMarkerID(route, "dd", channelGroup(route))
+            local id = newMarkerID(route, "dD", channelGroup(route))
             local sent, _, restricted = sendMarker(route, "M1:" .. id)
             if sent then manaSent, delivery = true, "sent" end
             blocked = restricted
@@ -317,7 +317,7 @@ local function hold(channel, markerAttempted)
     if banner then
         local overlapsDone = text == banner and (message == finishMessage or message == doneText())
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
-        local id = newMarkerID(banner, overlapsDone and "cd" or "dd", audience)
+        local id = newMarkerID(banner, overlapsDone and "cD" or "dD", audience)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
         local payload = "D3:" .. id .. ":0"
         local sent
@@ -455,7 +455,7 @@ local function done(delivery, channel, recheck, interruptChat)
     else
         -- The player can share a finish without sharing the start of the break.
         if not route or not prefixRegistered then return true end
-        local id = newMarkerID(route, "dd", channelGroup(route))
+        local id = newMarkerID(route, "dD", channelGroup(route))
         return sendMarker(route, kind .. "2:" .. id, recheck)
     end
 end
@@ -698,7 +698,7 @@ local function receive(tag, payload, channel, sender)
         end
         if standalone ~= "Mana" then kind = code:sub(1, 1) end
     end
-    id = id and #id <= 32 and id:lower()
+    id = id and #id <= 32 and (id:match("^[cd]D") and id or id:lower())
     local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
@@ -724,7 +724,7 @@ local function receive(tag, payload, channel, sender)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
         -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
         -- Keep opaque legacy IDs on their original per-sender interval.
-        local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd]d%d+$"))
+        local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd][dD]%d+$"))
         showPeerBanner(channel, canonical, id, standalone or isBreakID, unit, fullName, standalone)
         return
     end
@@ -851,6 +851,10 @@ end
 
 local function restoreEntry(entry)
     local reload = not isSecret(entry.reload) and entry.reload == true
+    local last = HoldThePullDB.markerSequence
+    HoldThePullDB.markerSequence = nil
+    if not isSecret(last) and type(last) == "number" and last > 0 and last % 1 == 0
+        and last < (GetServerTime() + 1) * 4096 then sequence = last end
     local sent = HoldThePullDB.manaSent
     HoldThePullDB.manaSent = nil
     if reload and not isSecret(sent) and sent == true then manaSent = true end
@@ -909,6 +913,7 @@ local function savePeerHistory(recent, route, now, serverNow)
 end
 
 local function save(enteringWorld)
+    HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
     HoldThePullDB.manaSent = manaSent
     HoldThePullDB.blockedMana = blockedMana()
     HoldThePullDB.peerHolds, HoldThePullDB.peerFinishes = nil, nil

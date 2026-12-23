@@ -43,7 +43,7 @@ files["HoldThePull/Power.lua"].read_globals = {
 }
 files["HoldThePull/Comms.lua"].globals = {
     "HoldThePullDB.peerHolds", "HoldThePullDB.peerFinishes", "HoldThePullDB.blockedMana",
-    "HoldThePullDB.manaSent",
+    "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence",
 }
 -- Chat and banners use the same lockdown check.
 files["HoldThePull/Comms.lua"].read_globals = {
