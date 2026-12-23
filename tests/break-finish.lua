@@ -2425,6 +2425,19 @@ test("a second reload still ends quietly when the meal ended in the fight", func
     expect(w.warnings)
 end)
 
+test("a second fight interrupts a restored break even if death is already visible", function()
+    for _, deathFirst in ipairs({ false, true }) do
+        local w, finish = reloadIntoCombat()
+        client.setCombat(w, false)
+        w.dead, w.combat = true, true
+        if deathFirst then w:event("PLAYER_DEAD") end
+        client.setCombat(w, true)
+        expect(w.chat, "PARTY " .. interrupted)
+        expect(w.markers, (finish:gsub("F1:", "I1:")))
+        expect(w.warnings, interruptedBanner)
+    end
+end)
+
 for _, case in ipairs({
     { name = "early loss", eventAt = 2 },
     { name = "loss just before expiry", eventAt = 5 - 1 / 64 },
@@ -3380,7 +3393,7 @@ end)
 for _, blocked in ipairs({ false, true }) do
     test("dying after a reload into a fight ends " .. (blocked and "a blocked" or "the") .. " break", function()
         for _, order in ipairs({ "dead regen alive", "dead alive regen", "regen dead alive" }) do
-            for _, meal in ipairs({ "new", "same" }) do
+            for _, meal in ipairs({ "new", "same", "refreshed" }) do
                 local w = party()
                 w:event("GROUP_JOINED", 1, "Party-A")
                 w.locked = blocked
@@ -3397,10 +3410,10 @@ for _, blocked in ipairs({ false, true }) do
                     fullUpdate(w)
                 end
                 w.aurasSecret = false
-                w:buffs(meal == "new" and w:drink(82, 90) or drink)
+                w:buffs(meal == "same" and drink or w:drink(meal == "new" and 82 or 81, 90))
                 w:nextFrame()
                 w:buffs()
-                if meal == "new" then expect(w.chat, hold, done) else expect(w.chat) end
+                if meal == "same" then expect(w.chat) else expect(w.chat, hold, done) end
                 w:buffs(w:drink(83, 90))
                 client.assert(w.chat[#w.chat] == hold)
             end
@@ -3457,4 +3470,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 285 + interruptionCases)
+report("Break finish scenarios", 286 + interruptionCases)
