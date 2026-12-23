@@ -4849,7 +4849,7 @@ test("party markers and click targets show only in a party, even if the party fr
     local w, icons = markedParty()
     local function expectShown(shown)
         for row, unit in ipairs({ "player", "party1", "party2" }) do
-            assert(not w:marker(row) == not shown, unit .. " marker")
+            assert((w:marker(row) or false) == (shown and (unit == "party1" and 6 or 4)), unit .. " marker")
             assert(icons[unit]:Click("RightButton") == shown, unit .. " click target")
         end
     end
