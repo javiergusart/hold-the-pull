@@ -453,8 +453,7 @@ local function recovery(breakState, now)
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous and not continuing then
         if breakState.phase == "watching" then comms.dropHold(breakState) end
-        if breakState.ownMeal then hideOwnHolds(breakState) end
-        breakState.holdUntil, breakState.ownShown = nil, nil
+        breakState.holdUntil = nil
     end
 end
 
@@ -1463,6 +1462,7 @@ local function restoreWatchWindow(savedWindow)
     end
     local owner = watcher(zone, route)
     if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
+    owner.ownShown = savedFlag(savedWindow.ownShown)
     owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
         deadline = deadline, clock = now, offset = currentOffset }
     return owner
@@ -1690,6 +1690,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     save = function()
         local window = saveWatchWindow()
         save(window)
+        if window then window.ownShown = state.ownShown end
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
         if state and comms.holdBlocked(state) then
             if window then window.blockedHold = true

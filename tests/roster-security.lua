@@ -1189,17 +1189,45 @@ test("a waiting personal Hold clears when combat starts just after a switch betw
     end
 end)
 
-test("a replacement meal clears only the previous local Hold", function()
-    local w = new(copySave(personalHold))
-    local frame = nativeWarnings(w)
-    w:buffs(w:drink(1), w:food(3))
-    w:buffs(w:drink(2), w:food(3))
-    assert(not frame.slots[1].hidden)
-    w:buffs(w:drink(4))
-    assert(frame.slots[1].hidden, "the replaced meal's Hold is still visible")
-    assert(not frame.slots[2].hidden)
+test("replacing a meal without a gap keeps one personal Hold until the break ends", function()
+    for _, blocked in ipairs({ false, true }) do
+        local w = new(not blocked and copySave(personalHold) or nil)
+        local frame = nativeWarnings(w)
+        w.locked = blocked
+        w:buffs(w:drink(1), w:food(3))
+        w:buffs(w:drink(2), w:food(3))
+        w:buffs(w:drink(4))
+        expect(w.warnings, holdText("Mira"))
+        assert(not frame.slots[1].hidden, "the personal Hold cleared while drinking")
+        w:buffs()
+        assert(frame.slots[1].hidden, "the personal Hold is still visible after the break")
+        w:buffs(w:drink(5))
+        expect(w.warnings, holdText("Mira"), holdText("Mira"))
+    end
+end)
+
+test("reloading during a blocked break does not repeat the personal Hold", function()
+    local w = new(nil, function(world) world.locked = true end)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:buffs(w:drink())
+    expect(w.warnings, holdText("Mira"))
+    for _ = 1, 2 do
+        w:event("PLAYER_LOGOUT")
+        w = new(copySave(w.api.HoldThePullDB), function(world)
+            world.locked, world.reloading, world.auras = true, true, { world:drink() }
+        end)
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:nextFrame()
+        expect(w.warnings)
+        expect(w.sounds)
+    end
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, "PARTY " .. client.hold)
+    expect(w.warnings)
+    w:nextFrame()
     w:buffs()
-    assert(frame.slots[2].hidden)
+    expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
 end)
 
 for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
@@ -1467,4 +1495,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 117)
+report("Roster security scenarios", 118)
