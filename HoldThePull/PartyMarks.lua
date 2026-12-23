@@ -195,8 +195,13 @@ local function initParty()
     syncParty()
 end
 
+local visibleRaidRows = {}
 local function prepareRaidIcon(member)
-    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or member.frameType == "flagged" then return end
+    local unit = member.unit
+    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or not unit or not member:IsVisible() then return end
+    -- Combined groups can show a player only in the Main Tank or Main Assist row.
+    if member.frameType == "flagged" and visibleRaidRows[unit] then return end
+    visibleRaidRows[unit] = member
     if not raidMarkers[member] then
         raidMarkers[member] = { icon = raidLayer:CreateTexture(nil, "OVERLAY") }
     end
@@ -216,10 +221,13 @@ local function syncRaid()
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
     raidLayer:SetShown(enabled)
-    if enabled then raid:ApplyToFrames("normal", prepareRaidIcon) end
+    if enabled then
+        for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
+        raid:ApplyToFrames("normal", prepareRaidIcon)
+    end
     local active = enabled and not hideAll and raid:IsVisible()
     for member, row in pairs(raidMarkers) do
-        syncMember(member, row, active, combat, true)
+        syncMember(member, row, active and visibleRaidRows[member.unit] == member, combat, true)
     end
 end
 
