@@ -2321,8 +2321,61 @@ test("reloading into combat without a combat entry event does not infer Interrup
     reloaded.aurasSecret = false
     client.setCombat(reloaded, false)
     fullUpdate(reloaded)
-    expect(reloaded.chat, done)
-    expect(reloaded.markers, "PARTY F1:" .. id)
+    expect(reloaded.chat)
+    expect(reloaded.markers)
+    expect(reloaded.warnings)
+    expect(reloaded.printed)
+
+    reloaded:buffs(reloaded:drink(82, reloaded.now + 30))
+    reloaded:nextFrame()
+    reloaded:buffs()
+    expect(reloaded.chat, hold, done)
+end)
+
+local function reload(w, combat, ...)
+    w:event("PLAYER_LOGOUT")
+    local auras = { ... }
+    return client.new(client.copySave(w.api.HoldThePullDB), function(world)
+        world.combat, world.aurasSecret, world.auras = combat, combat, auras
+        world.reloading, world.zone = true, "party"
+        world.now, world.serverNow = w.now, w.serverNow
+    end, rejoinPartyA)
+end
+
+local function reloadIntoCombat()
+    local w = party()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    return reload(w, true, w:drink(81, 30)), "PARTY F1:" .. assert(w.markers[1]:match("D3:(%x+)"))
+end
+
+for _, ending in ipairs({ "running out", "moving", "running out during another reload" }) do
+    test("a meal that outlasts a reload into combat sends its real Done after " .. ending, function()
+        local w, finish = reloadIntoCombat()
+        w.aurasSecret = false
+        if ending == "moving" then
+            w.combat = false
+            w:event("PLAYER_STARTED_MOVING")
+        else
+            client.setCombat(w, false)
+            fullUpdate(w)
+            expect(w.chat)
+            if ending == "running out" then w:buffs() else w = reload(w, false) end
+        end
+        fullUpdate(w)
+        expect(w.chat, done)
+        expect(w.markers, finish)
+        expect(w.warnings, doneBanner)
+    end)
+end
+
+test("a second reload still ends quietly when the meal ended in the fight", function()
+    local w = reload(reloadIntoCombat(), false)
+    fullUpdate(w)
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.warnings)
 end)
 
 for _, case in ipairs({
@@ -3326,4 +3379,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 277 + interruptionCases)
+report("Break finish scenarios", 281 + interruptionCases)

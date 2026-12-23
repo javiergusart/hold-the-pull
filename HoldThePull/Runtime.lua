@@ -161,6 +161,11 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
         -- A separate dungeon group can still receive its own finish.
         delivery.homeDone, delivery.ownFinished = true, true
     end
+    -- The fight ended this break while the interface reloaded, so a Done now would be late.
+    if owner.quietAfterReloadCombat and not delivery.interrupted then
+        owner.delivery = nil
+        return
+    end
     if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
         delivery.ownFinished = addon.banner.show(kind, "player")
     end
@@ -944,6 +949,10 @@ local function observe(event, update, roster)
         end
     end
     if state and state.phase == "holding" then
+        -- A meal that outlasted the fight still gets its real Done.
+        if state.quietAfterReloadCombat and combat == false and observation.live then
+            state.quietAfterReloadCombat = nil
+        end
         if state.endConfirmed then
             if homeChanged and zone then
                 local kind = delivery.interrupted and "Interrupted" or "Done"
@@ -1185,6 +1194,7 @@ save = function(watchWindow)
     local mealEnded, auraCleared = delivery and state.mealEnded, delivery and state.auraCleared
     local finished = watching or state.phase == "finished"
     local rearm = watching and "clear" or state.rearm
+    local quiet = not finished and state.quietAfterReloadCombat or nil
     local kinds = not finished and (state.resumeKinds or state.samples) or nil
     local drink, food = kinds and kinds.drink and true, kinds and kinds.food and true
     local qualifiedIDs = not finished and state.qualifiedDrink and state.qualifiedDrink.ids or nil
@@ -1197,6 +1207,7 @@ save = function(watchWindow)
         and previous.bannerOnly == bannerOnly
         and previous.home == home and previous.away == away
         and previous.interrupted == interrupted
+        and previous.quietAfterReloadCombat == quiet
         and previous.ownFinished == (delivery and delivery.ownFinished)
         and previous.finishSent == (delivery and delivery.finishSent)
         and previous.skipSharedDone == (delivery and delivery.skipSharedDone)
@@ -1220,6 +1231,7 @@ save = function(watchWindow)
     db.resumeBreak = { route = route, marker = marker, markerRoute = markerRoute, markerInstance = markerInstance,
         markerRoster = markerRoster, bannerOnly = bannerOnly, home = home, away = away,
         interrupted = interrupted, ownFinished = delivery and delivery.ownFinished,
+        quietAfterReloadCombat = quiet,
         finishSent = delivery and delivery.finishSent,
         skipSharedDone = delivery and delivery.skipSharedDone,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
@@ -1515,7 +1527,9 @@ local function restore(reloading)
     if gap and not stopped then stopped, rearm = true, "clear" end
     state = { phase = stopped and "finished" or "holding", samples = {}, rearm = rearm, resuming = true,
         delivery = delivery, mealEnded = gap or savedFlag(resume.mealEnded), expiry = expiry,
-        auraCleared = gap, signalEnd = savedFlag(resume.signalEnd) }
+        auraCleared = gap, signalEnd = savedFlag(resume.signalEnd),
+        quietAfterReloadCombat = delivery and not stopped
+            and (savedFlag(resume.quietAfterReloadCombat) or playerCombat() == true) or nil }
     local zone = resume.zone
     if delivery and not isSecret(zone) and type(zone) == "string" and zones[zone] then state.zone = zone end
     if stopped then
