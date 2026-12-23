@@ -952,6 +952,10 @@ local function observe(event, update, roster)
                 if not addon.banner.enabled("share", kind, zone) then delivery.skipSharedDone = true end
             end
             stop(not state.auraCleared)
+        elseif homeChanged and delivery.home and channels.senderHome(channel) and next(seen)
+            and zoneReadable and not interrupted and not unchangedRoster then
+            -- A different group hasn't heard about this break. The old group's Done goes with the old group.
+            prior, state = state, nil
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
             return
         else
@@ -1005,7 +1009,7 @@ local function observe(event, update, roster)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if prior and prior.ownHolds then
+    if prior and (prior.ownHolds or prior.delivery) then
         -- Only the group announcement needs the new route.
         state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
         pendingOwnHold = nil

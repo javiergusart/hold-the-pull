@@ -4248,10 +4248,6 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
             w:event("GROUP_ROSTER_UPDATE")
             w.roster.party1 = { "Lin" }
         end,
-        function(w)
-            w:event("GROUP_LEFT", 1, "Home-A")
-            w:event("GROUP_JOINED", 1, "Home-B")
-        end,
         function(w) w.locked = true end,
         function(w) w:event("LOADING_SCREEN_ENABLED") end,
     }) do
@@ -4267,6 +4263,18 @@ test("a throttled Hold cannot retry after the meal ends or the audience changes"
             expect(w.warnings, ownBanner)
         end
     end
+end)
+
+test("switching groups replaces a throttled Hold with the new group's own", function()
+    local w = new({ breaksEnabled = false })
+    local attempts = client.captureSends(w, { 3 })
+    w:event("GROUP_JOINED", 1, "Home-A")
+    w:buffs(w:drink())
+    w:event("GROUP_LEFT", 1, "Home-A")
+    w:event("GROUP_JOINED", 1, "Home-B")
+    w:advance(2)
+    assert(#attempts == 2 and attempts[1] ~= attempts[2])
+    expect(w.markers, attempts[2])
 end)
 
 test("only incoming Holds use the sender interval through its expiry", function()
@@ -5599,4 +5607,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 319)
+report("Settings and messaging scenarios", 320)

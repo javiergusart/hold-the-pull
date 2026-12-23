@@ -2223,15 +2223,65 @@ test("an interruption never announces to a replacement group", function()
     w:nextFrame()
     w.group = nil
     w:event("GROUP_LEFT", 1, "Party-A")
+    client.setCombat(w, true)
     w.group = "PARTY"
     w:event("GROUP_JOINED", 1, "Party-B")
-    client.setCombat(w, true)
     w:event("PLAYER_STARTED_MOVING")
     w:buffs()
     client.setCombat(w, false)
     fullUpdate(w)
     expect(w.chat, hold)
     expect(w.markers, start)
+end)
+
+for _, order in ipairs({ "leave, roster, join", "leave and join at once", "roster before join" }) do
+    for _, ending in ipairs({ "Done", "Interrupted" }) do
+        test("switching groups mid-break tells the new group Hold and " .. ending .. ", " .. order, function()
+            local w = party()
+            w:event("GROUP_JOINED", 1, "Party-A")
+            w:event("GROUP_ROSTER_UPDATE")
+            w:buffs(w:drink(81, 30))
+            w:nextFrame()
+            if order == "leave and join at once" then
+                w:event("GROUP_LEFT", 1, "Party-A")
+            else
+                w.group = nil
+                w:event("GROUP_LEFT", 1, "Party-A")
+                w:event("GROUP_ROSTER_UPDATE")
+                w:advance(draw(3))
+                w.group = "PARTY"
+                if order == "roster before join" then w:event("GROUP_ROSTER_UPDATE") end
+            end
+            w:event("GROUP_JOINED", 1, "Party-B")
+            w:event("GROUP_ROSTER_UPDATE")
+            expect(w.chat, hold, hold)
+            fullUpdate(w)
+            w:nextFrame()
+            if ending == "Done" then w:buffs() else client.setCombat(w, true) end
+            local first, second = w.markers[1], w.markers[2]
+            local id = assert(second:match("^PARTY D3:(%x+):0$"))
+            assert(first ~= second)
+            expect(w.chat, hold, hold, ending == "Done" and done or "PARTY " .. interrupted)
+            expect(w.markers, first, second, "PARTY " .. (ending == "Done" and "F1:" or "I1:") .. id)
+            expect(w.warnings, "Hold the pull, Mira is eating/drinking.",
+                ending == "Done" and doneBanner or interruptedBanner)
+        end)
+    end
+end
+
+test("returning to the same group mid-break sends no second Hold", function()
+    local w = party()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    w.group = nil
+    w:event("GROUP_LEFT", 1, "Party-A")
+    w.group = "PARTY"
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, hold)
+    w:buffs()
+    expect(w.chat, hold, done)
 end)
 
 test("death and regen do not finish an already interrupted break again", function()
@@ -3276,4 +3326,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 270 + interruptionCases)
+report("Break finish scenarios", 277 + interruptionCases)
