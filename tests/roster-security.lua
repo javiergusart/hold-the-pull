@@ -1310,6 +1310,30 @@ test("returning to party after a raid conversion restores the matching Done and 
     client.expectAudibleBanners(peer, hold, done)
 end)
 
+test("a party that becomes a raid mid-break gets the shared Done, which clears the original Hold", function()
+    for _, transition in ipairs({ { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
+        local origin, destination = unpack(transition)
+        local sender, start, id = startTaggedBreak(origin, "Party-A", true)
+        local peer = new(nil, function(w) w.group = origin end)
+        local frame = nativeWarnings(peer)
+        peer:event("GROUP_JOINED", 1, "Party-A")
+        peer:receive(start, "Lin")
+        sender:nextFrame()
+        sender.group, peer.group = destination, destination
+        peer:event("GROUP_ROSTER_UPDATE")
+        sender:event("GROUP_ROSTER_UPDATE")
+        sender:buffs()
+        expect(sender.chat, origin .. " " .. client.hold, destination .. " " .. client.done)
+        expect(sender.markers, origin .. " " .. start, destination .. " F1:" .. id)
+        peer:receive("F1:a1", "Lin")
+        assert(not frame.slots[1].hidden, "an older break's Done cleared the open Hold")
+        peer:receive("F1:" .. id, "Lin")
+        assert(frame.slots[1].hidden, "the original native Hold is still visible")
+        peer:receive("F1:" .. id, "Lin")
+        client.expectAudibleBanners(peer, hold, done)
+    end
+end)
+
 test("a replacement home retires the old Hold and ignores its interruption after conversion", function()
     local sender, start, id = startTaggedBreak("PARTY", "Party-A")
     local peer = new()
@@ -1443,4 +1467,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 116)
+report("Roster security scenarios", 117)

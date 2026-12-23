@@ -803,7 +803,8 @@ test("unreadable or contradictory membership defers Done until the next confirme
         w:event("GROUP_ROSTER_UPDATE")
         w:advance(6)
         expect(w.chat, partyHold, "RAID " .. done)
-        assert(#w.markers == 1 and w.blockedCalls == 0)
+        expect(w.markers, w.markers[1], "RAID F1:" .. assert(w.markers[1]:match("D3:(%x+)")))
+        assert(w.blockedCalls == 0)
     end
 end)
 
@@ -826,9 +827,11 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
         expect(w.markers, first)
 
         w:buffs()
+        local finish = destination .. " F1:" .. firstId
+        expect(w.markers, first, finish)
         w:buffs(w:drink(4))
-        assert(#w.markers == 2, "fresh break did not send its Hold")
-        local second = w.markers[2]
+        assert(#w.markers == 3, "fresh break did not send its Hold")
+        local second = w.markers[3]
         local secondId = assert(second:match("^" .. destination .. " D3:(%x+):0$"))
         assert(secondId ~= firstId)
         w:power(100)
@@ -836,7 +839,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
         w:set("breaksEnabled", true)
         w:advance(6)
         expect(w.chat)
-        expect(w.markers, first, second, destination .. " F1:" .. secondId)
+        expect(w.markers, first, finish, second, destination .. " F1:" .. secondId)
         assert(w.blockedCalls == 0)
     end)
 
@@ -853,7 +856,9 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             w:event("GROUP_ROSTER_UPDATE")
             clearAurasNextFrame(w)
             w:advance(4)
-            expect(w.markers, first)
+            -- An unreadable route holds the finish back, and the next break replaces it.
+            local sent = trigger == "aura" and { first, destination .. " F1:" .. firstId } or { first }
+            expect(w.markers, unpack(sent))
 
             w.api.IsInRaid, w.secretIndex = raid, 2
             w.auras = { w:drink(2), { spellId = 17, name = "Shield" } }
@@ -864,15 +869,16 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
                 w:power(45)
                 w:power(55)
             end
-            assert(#w.markers == 2, "the visible successor did not send its Hold")
-            local second = w.markers[2]
+            assert(#w.markers == #sent + 1, "the visible successor did not send its Hold")
+            local second = w.markers[#sent + 1]
             local secondId = assert(second:match("^" .. destination .. " D3:(%x+):0$"))
             assert(secondId ~= firstId)
             w:power(100)
             w.secretIndex = nil
             clearAurasNextFrame(w)
             w:advance(6)
-            expect(w.markers, first, second, destination .. " F1:" .. secondId)
+            sent[#sent + 1], sent[#sent + 2] = second, destination .. " F1:" .. secondId
+            expect(w.markers, unpack(sent))
             expect(w.chat)
             assert(w.blockedCalls == 0 and not w.secretAuraRead)
         end)
@@ -949,7 +955,7 @@ end)
 
 test("with Done off, a raid finish stays silent after conversion and a replacement", function()
     for _, kind in ipairs({ "food", "drink" }) do
-        local w = new({ ready = false })
+        local w = new({ ready = false, shareDone = false })
         w:buffs(w:drink(1))
         local first = w.markers[1]
         w.group = "RAID"
@@ -976,7 +982,7 @@ test("with Done off, a raid finish stays silent after conversion and a replaceme
 end)
 
 test("turning Done back on after conversion and reload cannot revive a raid finish", function()
-    local w = new({ ready = false })
+    local w = new({ ready = false, shareDone = false })
     w:buffs(w:drink())
     w.group = "RAID"
     w:event("GROUP_ROSTER_UPDATE")
@@ -2620,7 +2626,7 @@ test("overlapping loading events finish through the current route", function()
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(6)
     expect(w.chat, partyHold, "RAID " .. done)
-    assert(#w.markers == 1)
+    expect(w.markers, w.markers[1], "RAID F1:" .. assert(w.markers[1]:match("D3:(%x+)")))
 end)
 
 test("return waits for a readable aura scan before resuming the same drink", function()

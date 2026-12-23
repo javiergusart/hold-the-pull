@@ -347,13 +347,9 @@ local function retryHold(owner, delivery, active)
     end
 end
 
-local function pairedMarkerRoute(delivery, channel)
-    if not delivery.marker then return false end
+local function pairedMarkerRoute(delivery)
     local route = delivery.markerRoute or delivery.route
-    if route ~= "INSTANCE_CHAT" then
-        if route == channel and group.homeRosterRoute() == route then return route end
-        return false
-    end
+    if not delivery.marker or route ~= "INSTANCE_CHAT" then return false end
     local member = group.instanceMembership()
     if member == nil or instanceJoinPending then return end
     if not member then return false end
@@ -387,11 +383,9 @@ end
 
 local function finishRoute(delivery, channel)
     if not delivery.marker then return group.bannerRoute() end
-    local route = pairedMarkerRoute(delivery, channel)
-    if delivery.interrupted and not route and delivery.home and delivery.home == group.senderHome(channel) then
-        return channel
-    end
-    return route
+    -- Runtime has matched this break to the current regular group, which can switch between party and raid.
+    if delivery.route ~= "INSTANCE_CHAT" then return group.homeRosterRoute() == channel and channel end
+    return pairedMarkerRoute(delivery)
 end
 
 local function finishLocked(delivery, channel, interruptChat)
@@ -611,14 +605,16 @@ local function matchPacket(version, kind, id, route, sender)
         local recent = channelHistory(route)[sender]
         if not recent then return route end
         local now, count = GetTime(), 0
-        if stillRecent(recent.ids[id], now, route) then return end
+        -- A Hold keeps its ready record until its Done arrives.
+        local unfinished = kind == "F" and recent.ids[id] == recent.ready
+        if not unfinished and stillRecent(recent.ids[id], now, route) then return end
         for _, record in pairs(recent.ids) do
             if stillRecent(record, now, route) then count = count + 1 end
         end
         if count < maxRecentPeerHolds then return route end
     elseif matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then
         return route
-    elseif kind == "I" and route ~= "INSTANCE_CHAT" then
+    elseif route ~= "INSTANCE_CHAT" then
         local other = route == "PARTY" and "RAID" or "PARTY"
         entry = holds[other][sender]
         if matchesHold(entry, id, other) and entry.home and entry.banner then return other end
@@ -703,7 +699,7 @@ local function receive(tag, payload, channel, sender)
     elseif enabled and addon.profile.groupDone then
         addon.banner.show("Done", unit, fullName)
     end
-    finishPeerHold(channel, canonical)
+    finishPeerHold(route, canonical, channel)
 end
 
 local function refreshRecipients()

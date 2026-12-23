@@ -3523,13 +3523,13 @@ test("an unavailable group roster never authorizes a banner from the other group
     expect(w.warnings)
 end)
 
-test("a replaced instance group ignores a previous group's finish and replay", function()
+test("a replaced instance group ignores a previous group's interruption and replay", function()
     local w = categoryClient(nil, "PARTY")
     w.zone = "party"
     w:event("GROUP_JOINED", 2, "Instance-A")
     w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     w:event("GROUP_JOINED", 2, "Instance-B")
-    w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
+    w:receive("I1:a1", "Lin", "INSTANCE_CHAT")
     w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
     expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
     w:advance(11)
@@ -3856,7 +3856,7 @@ end)
 
 for _, origin in ipairs({ "PARTY", "RAID" }) do
     for _, converted in ipairs({ true, false }) do
-        local scenario = converted and " banner-only break stays out of chat after conversion"
+        local scenario = converted and " banner-only break shares Done without chat after conversion"
             or " Hold gets a silent same-route Done"
         test(origin .. scenario, function()
             local sender = new({ breaksEnabled = false }, function(w) w.group = origin end)
@@ -3882,12 +3882,13 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             expect(sender.chat)
             if converted then
                 expect(sender.markers, origin .. " " .. first)
-                sender:set("dungeons", false)
                 sender:buffs()
                 sender:advance(6)
                 expect(sender.chat)
-                expect(sender.markers, origin .. " " .. first)
-                expect(peer.warnings, warning)
+                expect(sender.markers, origin .. " " .. first, destination .. " F1:" .. id)
+                peer:receive("F1:" .. id, "Mira", destination)
+                peer:receive("F1:" .. id, "Mira", destination)
+                expect(peer.warnings, warning, miraDone)
             else
                 local finish = "F1:" .. id
                 sender:advance(9)
