@@ -2082,6 +2082,22 @@ test("out of mana stays quiet outside combat until the next drink", function()
     expect(w.chat, line, "PARTY " .. hold, "PARTY " .. done, line)
 end)
 
+test("out of mana stays quiet while eating or drinking and works again in a fight or after the break", function()
+    for _, kind in ipairs({ "food", "drink" }) do
+        for _, fight in ipairs({ false, true }) do
+            local w = manaWorld({ announceOutOfMana = true })
+            w:buffs(w[kind](w))
+            w:nextFrame()
+            w:manaError(insufficientMana)
+            expect(w.chat, "PARTY " .. hold)
+            expect(w.warnings, ownBanner)
+            if fight then setCombat(w, true) else w:buffs() end
+            w:manaError(insufficientMana)
+            assert(w.chat[3] == "PARTY " .. outOfMana, "the mana alert did not come back")
+        end
+    end
+end)
+
 test("out of mana stays silent when only a lower rank of the selected spell is learned", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "205" }, {
         { spellID = 116, name = "Frostbolt", subName = "Rank 1", cost = 25 },
@@ -5607,4 +5623,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 320)
+report("Settings and messaging scenarios", 321)

@@ -1614,7 +1614,8 @@ end
 
 local function onEvent(event, unit, detail, roster)
     if event == "UI_ERROR_MESSAGE" then
-        if unit == LE_GAME_ERR_OUT_OF_MANA then
+        -- Between fights, someone already eating or drinking doesn't need to ask for a break.
+        if unit == LE_GAME_ERR_OUT_OF_MANA and (not next(seen) or playerCombat() ~= false) then
             comms.manaPress()
         end
         return
