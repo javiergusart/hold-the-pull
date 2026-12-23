@@ -336,7 +336,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
         -- The sender's breaks are numbered in order. "ended" is the newest one known to be over.
         local armed, ended, holds, finishes, others = nil, 0, 0, 0, 0
         local function packet(number)
-            return ("dd%d000abcdef%08x"):format(number, number)
+            return ("dd%d000abcdef%08x"):format(36000 + number, number)
         end
         for _, action in ipairs(trace) do
             w:advance(10)

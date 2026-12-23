@@ -6,6 +6,7 @@ local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
+local maxPacketDelay = 600
 local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
@@ -77,17 +78,20 @@ local function sentAt(id)
     return clock and clock + tonumber(id:sub(-3), 16) / 4096
 end
 
-local function isNewer(id, other)
-    if id == other then return false end
+local function isNewer(id, other, heardAt)
     local at, before = sentAt(id), sentAt(other)
     if not at or not before then return end
     local current, prior = id:sub(2, 2) == "D", other:sub(2, 2) == "D"
-    if current ~= prior then return current end
+    if current ~= prior then return current or nil end
     if at == before then return end
     if current then return at > before end
     -- The legacy uptime field wraps every 49 days.
-    local gap = (at - before) % 4294967296
-    return gap > 0 and gap < 2147483648
+    local gap = (before - at) % 4294967296
+    if gap >= 2147483648 then return true end
+    -- A lower uptime is an old packet, a restarted computer or a second one. If it came from the
+    -- same startup, this is how late it is. It can't be later than that computer had been on.
+    local late = gap / 1000 + (heardAt and GetServerTime() - heardAt or 0)
+    return late > math.min(maxPacketDelay, before / 1000)
 end
 
 local function restrictionAllows(method)
@@ -557,15 +561,15 @@ end
 local function rememberBreak(route, sender, id, open)
     local key = breakKey(route, sender)
     local last = latestBreaks[key]
-    local legacy
-    if id:sub(2, 2) ~= "D" and sentAt(id) then
-        legacy = last and last.legacy or {}
-        if not last or last.id ~= id then
-            if #legacy == maxRecentPeerHolds then table.remove(legacy, 1) end
-            legacy[#legacy + 1] = id
-        end
+    local known = last and last.id == id
+    local legacy = last and last.legacy
+    if not known and id:sub(2, 2) ~= "D" and sentAt(id) then
+        legacy = legacy or {}
+        if #legacy == maxRecentPeerHolds then table.remove(legacy, 1) end
+        legacy[#legacy + 1] = id
     end
-    latestBreaks[key] = { id = id, open = open, home = open and channelGroup(route), legacy = legacy }
+    latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
+        home = open and channelGroup(route), legacy = legacy }
 end
 
 local function openHold(route, sender)
@@ -584,17 +588,10 @@ local function isNewBreak(route, sender, id, kind)
         local home = channelGroup(route)
         return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
     end
-    local newer = isNewer(id, last.id)
-    if last.legacy then
-        -- 1.2.2 counts from computer startup. A reused counter with a different ID can
-        -- start a new run after a finished break, but a known packet is still a replay.
-        local reused
-        for _, seen in ipairs(last.legacy) do
-            if id == seen then return false end
-            if id:sub(-3) == seen:sub(-3) then reused = true end
-        end
-        if reused and not last.open and not entry then return true end
+    for _, seen in ipairs(last.legacy or {}) do
+        if id == seen then return false end
     end
+    local newer = isNewer(id, last.id, last.at)
     if kind and entry then return newer end
     return newer ~= false
 end
@@ -908,6 +905,7 @@ local function restoreEntry(entry)
                         end
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
+                        at = not isSecret(record.at) and type(record.at) == "number" and record.at or nil,
                         legacy = legacy, open = not isSecret(record.open) and record.open == true,
                         home = group.validHomeID(record.home) and record.home or nil }
                 end

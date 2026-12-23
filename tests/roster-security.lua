@@ -1501,6 +1501,53 @@ test("a 1.2.2 teammate can start again at lower uptime without replaying the pre
     end
 end)
 
+test("a 1.2.2 teammate's Holds still show after they restart their computer or change versions", function()
+    -- The released sender shares its Hold as a banner and its Done only as chat, so no finish arrives here.
+    local before = { "dde0000410000410225510025c400001", "dde00004100004102263b60b43266002" }
+    local after = { "dde0000410000410000ea60cc6690001", "dde00004100004100014c19e961b8002" }
+    for _, relog in ipairs({ false, true }) do
+        local peer = new()
+        peer:event("GROUP_JOINED", 1, "A")
+        for _, id in ipairs(before) do peer:receive("D3:" .. id .. ":0", "Lin") end
+        client.expectAudibleBanners(peer, hold, hold)
+        if relog then
+            peer:event("PLAYER_LOGOUT")
+            peer = new(copySave(peer.api.HoldThePullDB), function(w) w.serverNow = 1000090 end)
+            peer:event("GROUP_JOINED", 1, "A")
+        else
+            peer:advance(90)
+        end
+        local expected = { unpack(peer.warnings) }
+        for _, id in ipairs(after) do
+            peer:receive("D3:" .. id .. ":0", "Lin")
+            expected[#expected + 1] = hold
+        end
+        peer:receive("D3:" .. before[2] .. ":0", "Lin")
+        client.expectAudibleBanners(peer, unpack(expected))
+    end
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "A")
+    local start = taggedBreak("PARTY", "A")
+    peer:receive(start, "Lin")
+    peer:receive("D3:" .. before[1] .. ":0", "Lin")
+    client.expectAudibleBanners(peer, hold, hold)
+end)
+
+test("a late 1.2.2 finish leaves the open Hold alone but one from a restarted computer ends it", function()
+    local open = "dde000041000041022725c0cd3c0f003"
+    for _, case in ipairs({ { "dde0000410000410225510025c400001", false },
+        { "dde0000410000410000ea60cc6690001", true } }) do
+        local peer = new()
+        peer:event("GROUP_JOINED", 1, "A")
+        peer:receive("D3:" .. open .. ":0", "Lin")
+        peer:advance(90)
+        peer:receive("F1:" .. case[1], "Lin")
+        client.expectAudibleBanners(peer, hold, case[2] and done or nil)
+        peer:receive("F1:" .. open, "Lin")
+        client.expectAudibleBanners(peer, hold, done)
+    end
+end)
+
 test("a teammate's upgrade replaces the old uptime clock even if you miss their next Hold", function()
     local legacy = "dde0000410000411dcd6500d7168a001"
     local sender = new({ breaksEnabled = false }, function(w) w.serverNow = 1798063200 end)
@@ -1610,4 +1657,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 123)
+report("Roster security scenarios", 125)

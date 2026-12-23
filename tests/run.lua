@@ -4542,9 +4542,9 @@ test("a teammate's Done shows once when their Hold was missed", function()
     end
 end)
 
--- These follow the wire format of a sender that doesn't know its group yet, one second apart.
+-- These follow the 1.2.2 format before it knows its group, one second apart after ten hours of uptime.
 local function breakID(number)
-    return ("dd%d000abcdef%08x"):format(number, number)
+    return ("dd%d000abcdef%08x"):format(36000 + number, number)
 end
 
 test("a missed break's Done ends the sender's older Hold but never a newer one", function()
