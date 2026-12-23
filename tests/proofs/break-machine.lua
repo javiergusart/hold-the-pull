@@ -330,8 +330,7 @@ end
 assert(deadlines == 54, "B6 timer coverage changed")
 print(("B6: %d timer paths, all depth-3 histories for frame loss and natural expiry"):format(deadlines))
 
--- A Done consumes the open receipt. After ten seconds a replayed Hold can open
--- it again. Use the sender's actual marker ID and keep both players in home A.
+-- Replaying either half of a finished break must not reopen it, even after the rate limit expires.
 local sender = client.new({ breaksEnabled = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
@@ -353,15 +352,8 @@ local function receiver(elapsed, first, second)
     local expected = { banner, doneBanner }
     client.expectAudibleBanners(w, unpack(expected))
     w:advance(elapsed)
-    local eligible, armed = elapsed >= 10, false
     for _, action in ipairs({ first, second }) do
         w:receive(action == "D3" and packet or finish, "Mira")
-        if action == "D3" and eligible then
-            expected[#expected + 1] = banner
-            eligible, armed = false, true
-        elseif action == "F1" and armed then
-            expected[#expected + 1], armed = doneBanner, false
-        end
         assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == #expected,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
     end
@@ -377,5 +369,4 @@ for _, elapsed in ipairs({ 9.99, 10, 10.01 }) do
     end
 end
 assert(replays == 12, "B7 replay coverage changed")
-print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone stays silent")
-print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 4 sounds")
+print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; repeated Holds and finishes stay silent")

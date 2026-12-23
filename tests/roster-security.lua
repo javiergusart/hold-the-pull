@@ -605,7 +605,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             expect(peer.warnings)
             peer:receive(payload, "Lin")
             peer:receive(finish, "Lin")
-            client.expectAudibleBanners(peer, hold, done)
+            client.expectAudibleBanners(peer)
         end)
     end
 end
@@ -654,8 +654,7 @@ test("ac3b93b learning the home keeps live replay and saves only named-group Hol
     peer:receive(second, "Lin")
     expect(peer.warnings)
     peer:receive(first, "Lin")
-    expect(peer.warnings, hold)
-    expect(peer.sounds, 8959)
+    client.expectAudibleBanners(peer)
 end)
 
 test("receiver reload retains the sender's remaining capacity for distinct Holds", function()
@@ -716,9 +715,10 @@ test("8c5fc3c receiver reload keeps the current Hold when a recent earlier Hold 
         end)
         fresh:event("GROUP_JOINED", 1, "Party-A")
         fresh:receive(first, "Lin")
+        fresh:receive(firstDone, "Lin")
+        client.expectAudibleBanners(fresh)
         fresh:receive(secondDone, "Lin")
-        -- After ten seconds the repeated earlier Hold shows again. It can't silence the real Done.
-        client.expectAudibleBanners(fresh, unpack(elapsed < 8 and { done } or { hold, done }))
+        client.expectAudibleBanners(fresh, done)
     end
 end)
 

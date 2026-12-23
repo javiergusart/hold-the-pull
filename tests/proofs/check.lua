@@ -343,8 +343,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
             if action == "hold" or action == "duplicate" or action == "supersede" then
                 local id = action == "supersede" and 2 or 1
                 local packetID = action == "duplicate" and packet(id):upper() or packet(id)
-                if id ~= armed then
-                    if armed and id > armed then ended = math.max(ended, armed) end
+                if id > (armed or 0) and id > ended then
                     armed, holds = id, holds + 1
                 end
                 local sender = action == "duplicate" and "LIN" or "Lin"
