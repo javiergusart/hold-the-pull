@@ -44,6 +44,7 @@ files["HoldThePull/Power.lua"].read_globals = {
 files["HoldThePull/Comms.lua"].globals = {
     "HoldThePullDB.peerHolds", "HoldThePullDB.blockedMana", "HoldThePullDB.manaSent",
 }
+-- Chat and banners use the same lockdown check.
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_RestrictedActions.GetAddOnRestrictionState", "UnitIsDeadOrGhost",
