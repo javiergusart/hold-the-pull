@@ -42,7 +42,7 @@ files["HoldThePull/Power.lua"].read_globals = {
     "C_Spell.IsSpellUsable", "UnitClass",
 }
 files["HoldThePull/Comms.lua"].globals = {
-    "HoldThePullDB.peerHolds", "HoldThePullDB.peerFinishes", "HoldThePullDB.blockedMana",
+    "HoldThePullDB.peerHolds", "HoldThePullDB.peerBreaks", "HoldThePullDB.blockedMana",
     "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence",
 }
 -- Chat and banners use the same lockdown check.

@@ -10,7 +10,8 @@ local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
-local finishedBreaks = {}
+local latestBreaks = {}
+local recipient
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
 local instanceGeneration = 0
@@ -548,15 +549,13 @@ local function rememberPeerHold(sender, id, home, route, now)
     return recent
 end
 
--- The hashed key keeps character names out of the save.
-local function finishKey(route, sender)
-    return fingerprint((route == "INSTANCE_CHAT" and "instance\0" or "home\0") .. sender)
+local function breakKey(route, sender)
+    recipient = recipient or group.unitFullName("player")
+    if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
 end
 
-local function rememberFinish(route, sender, id)
-    local key = finishKey(route, sender)
-    local last = finishedBreaks[key]
-    if not last or isNewer(id, last) ~= false then finishedBreaks[key] = id end
+local function rememberBreak(route, sender, id, open)
+    latestBreaks[breakKey(route, sender)] = { id = id, open = open, home = open and channelGroup(route) }
 end
 
 local function openHold(route, sender)
@@ -567,25 +566,30 @@ end
 
 -- A late Hold must not reopen a finished break or replace a newer one.
 local function isNewBreak(route, sender, id, kind)
-    local entry, last = openHold(route, sender), finishedBreaks[finishKey(route, sender)]
-    if entry then
-        local newer = isNewer(id, entry.id)
-        if newer == false or (kind and not newer) then return false end
+    local entry = openHold(route, sender)
+    local last = latestBreaks[breakKey(route, sender)] or entry
+    if not last then return true end
+    if last.id == id then
+        -- A reload or a hidden zone can discard the banner while its Done is still due.
+        local home = channelGroup(route)
+        return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
     end
-    return not last or isNewer(id, last) ~= false
+    local newer = isNewer(id, last.id)
+    if kind and entry then return newer end
+    return newer ~= false
 end
 
 -- A tagged ID already names its group. An untagged one can't follow us into another group.
 local function forgetHolds(route)
     for sender, entry in pairs(holds[route]) do
-        if not markerOrigin(entry.id) then rememberFinish(route, sender, entry.id) end
+        if not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
     end
     holds[route] = {}
 end
 
 local function finishPeerHold(route, sender, receivedRoute)
     local entry = holds[route][sender]
-    rememberFinish(route, sender, entry.id)
+    rememberBreak(route, sender, entry.id)
     rememberPeerHold(sender, entry.id, entry.home, receivedRoute or route, GetTime())
     holds[route][sender] = nil
 end
@@ -622,11 +626,11 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         local finished, holdRoute
         if standalone ~= "Mana" then
             finished, holdRoute = openHold(route, sender)
-            rememberFinish(route, sender, id)
-        end
-        if finished then
-            addon.banner.hide(finished.banner)
-            finishPeerHold(holdRoute, sender, route)
+            if finished then
+                addon.banner.hide(finished.banner)
+                finishPeerHold(holdRoute, sender, route)
+            end
+            rememberBreak(route, sender, id)
         end
         local enabled = addon.banner.enabled("group", standalone, group.zone())
         if enabled then addon.banner.show(standalone, unit, fullName) end
@@ -645,11 +649,9 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= audience }
     end
-    if previous then
-        addon.banner.hide(previous.banner)
-        if isNewer(id, previous.id) then rememberFinish(route, sender, previous.id) end
-    end
+    if previous then addon.banner.hide(previous.banner) end
     clearConvertedHold(route, sender)
+    rememberBreak(route, sender, id, true)
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
 
@@ -755,7 +757,7 @@ local function receive(tag, payload, channel, sender)
     local enabled = recipientBannersEnabled()
     if enabled == nil then
         entry.showAfterCombat = true
-        rememberFinish(route, canonical, id)
+        rememberBreak(route, canonical, id)
         return
     elseif enabled and addon.profile.groupDone then
         addon.banner.show("Done", unit, fullName)
@@ -794,7 +796,7 @@ local function refreshRecipients()
             if enabled == false or (converted and not sameHome) or departed
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
-                if departed and not markerOrigin(entry.id) then rememberFinish(channel, sender, entry.id) end
+                if departed and not markerOrigin(entry.id) then rememberBreak(channel, sender, entry.id) end
                 if departed or (converted and holds[route]) then addon.banner.hide(entry.banner) end
                 entries[sender] = nil
             elseif converted then
@@ -869,11 +871,19 @@ local function restoreEntry(entry)
     if reload and not isSecret(mana) and mana == true then strings.blockedMessage("Mana") end
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
-    local finishes = HoldThePullDB.peerFinishes
-    HoldThePullDB.peerFinishes = nil
-    if reload and not isSecret(finishes) and type(finishes) == "table" then
-        for key, id in pairs(finishes) do
-            if validId(id) then finishedBreaks[key] = id end
+    local breaks = HoldThePullDB.peerBreaks
+    HoldThePullDB.peerBreaks = nil
+    if not isSecret(breaks) and type(breaks) == "table" then
+        for key, record in pairs(breaks) do
+            if validId(key) and not isSecret(record) and type(record) == "table" and validId(record.id) then
+                -- Keep only this login and the preceding one. Reloads stay in the same login.
+                local prior = not isSecret(record.prior) and record.prior == true
+                if reload or not prior then
+                    latestBreaks[key] = { id = record.id, prior = prior or not reload,
+                        open = not isSecret(record.open) and record.open == true,
+                        home = group.validHomeID(record.home) and record.home or nil }
+                end
+            end
         end
     end
     if reload and not isSecret(saved) and type(saved) == "table"
@@ -922,9 +932,9 @@ local function save(enteringWorld)
     HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
     HoldThePullDB.manaSent = manaSent
     HoldThePullDB.blockedMana = blockedMana()
-    HoldThePullDB.peerHolds, HoldThePullDB.peerFinishes = nil, nil
+    HoldThePullDB.peerHolds, HoldThePullDB.peerBreaks = nil, nil
     if enteringWorld then return end
-    if next(finishedBreaks) then HoldThePullDB.peerFinishes = finishedBreaks end
+    if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
     local route = knownHome and group.homeRosterRoute()
     local entries = holds[route]
     if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then
