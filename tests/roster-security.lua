@@ -1214,7 +1214,9 @@ test("reloading during a blocked break and replacing the meal does not repeat th
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
     expect(w.warnings, holdText("Mira"))
-    for _ = 1, 2 do
+    for _, hidden in ipairs({ false, true }) do
+        w.aurasSecret = hidden
+        w:event("UNIT_AURA", "player")
         w:event("PLAYER_LOGOUT")
         w = new(copySave(w.api.HoldThePullDB), function(world)
             world.locked, world.reloading, world.auras = true, true, { world:drink() }

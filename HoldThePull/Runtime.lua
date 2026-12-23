@@ -1143,7 +1143,8 @@ local function saveWatchWindow()
     if state.watchWindow then return state.watchWindow end
     local meals, deadline = {}, state.holdUntil
     for _, kind in ipairs(auraKinds) do
-        local sample = state.samples[kind]
+        -- A hidden Drink leaves the samples but keeps its history here.
+        local sample = state.samples[kind] or (kind == "drink" and state.entryDrink)
         local histories = sample and sample.histories
         local pending = state.pendingSamples and state.pendingSamples[kind]
         local ids = {}
