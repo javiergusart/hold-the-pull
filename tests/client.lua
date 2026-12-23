@@ -178,7 +178,6 @@ local function client(db, change, startup, character)
         LE_GAME_ERR_OUT_OF_MANA = "OUT_OF_MANA",
         GetNumGroupMembers = function() return 3 end,
         GetHomePartyInfo = function() return w.homeNames end,
-        GetNormalizedRealmName = function() return "MoonGuard" end,
         UnitGUID = function(unit) if w.roster[unit] then return unit end end,
         C_PartyInfo = { IsGUIDInGroup = function(guid, category)
             assert(category == 2)
@@ -207,8 +206,6 @@ local function client(db, change, startup, character)
             return w.playerUnits[unit] == true
         end,
         UnitClass = function() return "Priest", "PRIEST" end,
-        UnitIsGroupLeader = function(unit) assert(unit == "player") return w.leader == true end,
-        UnitIsGroupAssistant = function(unit) assert(unit == "player") return w.assist == true end,
         UnitAffectingCombat = function(unit)
             assert(unit == "player")
             if w.combat == nil then return false end
@@ -225,8 +222,6 @@ local function client(db, change, startup, character)
         end,
         UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
         UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
-        UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
-        UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
         C_UnitAuras = {
             GetAuraDataByAuraInstanceID = function(unit, id)
                 if id == secret then w.secretInstanceLookup = true end
