@@ -555,7 +555,17 @@ local function breakKey(route, sender)
 end
 
 local function rememberBreak(route, sender, id, open)
-    latestBreaks[breakKey(route, sender)] = { id = id, open = open, home = open and channelGroup(route) }
+    local key = breakKey(route, sender)
+    local last = latestBreaks[key]
+    local legacy
+    if id:sub(2, 2) ~= "D" and sentAt(id) then
+        legacy = last and last.legacy or {}
+        if not last or last.id ~= id then
+            if #legacy == maxRecentPeerHolds then table.remove(legacy, 1) end
+            legacy[#legacy + 1] = id
+        end
+    end
+    latestBreaks[key] = { id = id, open = open, home = open and channelGroup(route), legacy = legacy }
 end
 
 local function openHold(route, sender)
@@ -575,6 +585,16 @@ local function isNewBreak(route, sender, id, kind)
         return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
     end
     local newer = isNewer(id, last.id)
+    if last.legacy then
+        -- 1.2.2 counts from computer startup. A reused counter with a different ID can
+        -- start a new run after a finished break, but a known packet is still a replay.
+        local reused
+        for _, seen in ipairs(last.legacy) do
+            if id == seen then return false end
+            if id:sub(-3) == seen:sub(-3) then reused = true end
+        end
+        if reused and not last.open and not entry then return true end
+    end
     if kind and entry then return newer end
     return newer ~= false
 end
@@ -879,8 +899,16 @@ local function restoreEntry(entry)
                 -- Keep only this login and the preceding one. Reloads stay in the same login.
                 local prior = not isSecret(record.prior) and record.prior == true
                 if reload or not prior then
+                    local legacy
+                    if not isSecret(record.legacy) and type(record.legacy) == "table" then
+                        legacy = {}
+                        for i = 1, maxRecentPeerHolds do
+                            if not validId(record.legacy[i]) then break end
+                            legacy[i] = record.legacy[i]
+                        end
+                    end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
-                        open = not isSecret(record.open) and record.open == true,
+                        legacy = legacy, open = not isSecret(record.open) and record.open == true,
                         home = group.validHomeID(record.home) and record.home or nil }
                 end
             end
