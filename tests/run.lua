@@ -4845,6 +4845,25 @@ test("party markers use their own locations and can stay visible after a click",
     assert(icons.party1.shown and w:marker(2) == 6)
 end)
 
+test("party markers and click targets show only in a party, even if the party frames stay visible", function()
+    local w, icons = markedParty()
+    local function expectShown(shown)
+        for row, unit in ipairs({ "player", "party1", "party2" }) do
+            assert(not w:marker(row) == not shown, unit .. " marker")
+            assert(icons[unit]:Click("RightButton") == shown, unit .. " click target")
+        end
+    end
+    expectShown(true)
+    for _, raid in ipairs({ false, true }) do
+        w.group = raid and "RAID" or nil
+        w:event("GROUP_ROSTER_UPDATE")
+        expectShown(false)
+        w.group = "PARTY"
+        w:event("GROUP_ROSTER_UPDATE")
+        expectShown(true)
+    end
+end)
+
 test("a left-clicked party marker stays hidden through pause, settings and profile changes", function()
     local w, icons = markedParty()
     assert(icons.party1:Click("LeftButton"))
@@ -5338,6 +5357,16 @@ test("raid markers draw above the frames and skip the extra main tank frame and 
     assert(not w:marker(preview) and not preview.button)
 end)
 
+test("raid markers and click targets stay off frames that aren't raid member frames", function()
+    local w = new({ tankHealerMarks = true })
+    -- Both frames represent the same tank.
+    local member, other = compactRaidMember("raid2"), compactRaidMember("raid2")
+    other.groupType = 2
+    raidFrame(w, { raid2 = "TANK" }, { other, member })
+    assert(w:marker(member) == 6 and member.button:Click("RightButton"))
+    assert(not w:marker(other) and not other.button)
+end)
+
 test("raid icons skip an unreadable anchor without losing the next member", function()
     local w = new({ tankHealerMarks = true })
     local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
@@ -5496,4 +5525,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 313)
+report("Settings and messaging scenarios", 315)

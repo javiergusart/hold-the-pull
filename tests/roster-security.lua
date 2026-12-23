@@ -1165,6 +1165,23 @@ test("a personal Hold clears after a return to party before the first raid roste
     assert(original.hidden, "the personal Hold is still visible after drinking ends")
 end)
 
+test("a waiting personal Hold clears when combat starts just after a switch between raid and party", function()
+    for _, locked in ipairs({ false, true }) do
+        local w = new(not locked and copySave(personalHold) or nil)
+        local frame = nativeWarnings(w)
+        w.locked = locked
+        w.group = "RAID"
+        w:buffs(w:drink())
+        w:nextFrame()
+        local own = frame.slots[1]
+        w.group = "PARTY"
+        w:event("GROUP_ROSTER_UPDATE")
+        assert(not own.hidden)
+        client.setCombat(w, true)
+        assert(own.hidden, "the waiting Hold is still visible in combat")
+    end
+end)
+
 test("a replacement meal clears only the previous local Hold", function()
     local w = new(copySave(personalHold))
     local frame = nativeWarnings(w)
@@ -1419,4 +1436,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 112)
+report("Roster security scenarios", 113)
