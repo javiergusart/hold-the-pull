@@ -620,7 +620,8 @@ local function checkEnd(owner, event, now, combat)
         owner.signalEnd, owner.mealEnded = true, nil
         if observedMove then finishUncertain = nil end
     end
-    owner.endConfirmed = owner.signalEnd and ((visible and not finishUncertain) or ended)
+    owner.endConfirmed = owner.signalEnd
+        and ((visible and not finishUncertain) or ended or (hiddenMove and comms.finishLocked()))
         or (ended and owner.auraCleared) or (expired and owner.mealEnded)
 end
 

@@ -396,6 +396,7 @@ end
 
 local function finishLocked(delivery, channel, interruptChat)
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    if delivery == nil then return blocked == true end
     if not blocked or delivery.finishSent then return allowed == false end
     local home = channel and (channel == "INSTANCE_CHAT") == (delivery.route == "INSTANCE_CHAT")
     local text = home and finishText(delivery, channel, interruptChat)
