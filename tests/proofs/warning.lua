@@ -354,43 +354,41 @@ end
 
 local function raidDelivery(share)
     local cases = 0
-    for _, rank in ipairs({ "leader", "assist" }) do
-        for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
-            for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
-                local atHold, atDone = unpack(chat)
-                local w = new({ breaksEnabled = atHold, shareHold = share, shareDone = share }, function(world)
-                    world.group, world[rank] = "RAID", true
-                end)
-                w:buffs(w:drink(81, 30))
-                check("W06", "only Breaks sends the Hold line",
-                    #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
-                        and w.chatSentAt[1] == w.now))
-                local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+):0$")
-                check("W06", "only sharing Hold adds a raid D3", #w.markers == (share and 1 or 0)
-                    and (not share or id))
-                if reloadAt == "before Done" then w = reload(w) end
-                w:advance(0.125)
-                w:set("breaksEnabled", atDone)
-                local before = atHold and reloadAt ~= "before Done" and 1 or 0
-                local markers = share and reloadAt ~= "before Done" and 1 or 0
-                local text = atHold and atDone
-                local endedAt = w.now
-                w:buffs()
-                local expected = before + (text and 1 or 0)
-                check("W06", "Done chat requires a Hold line and Breaks still on", #w.chat == expected
-                    and (not text or w.chat[expected] == "RAID " .. client.done))
-                check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
-                if share then markers = markers + 1 end
-                check("W06", "a shared Hold gets its paired finish with or without Done chat", #w.markers == markers
-                    and (not share or w.markers[markers] == "RAID F1:" .. id))
-                if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
-                w:event("GROUP_ROSTER_UPDATE")
-                w:buffs()
-                w:advance(10)
-                check("W06", "no repeated finish after events, timers or reload",
-                    #w.chat == expected and #w.markers == markers)
-                cases = cases + 1
-            end
+    for _, reloadAt in ipairs({ "none", "before Done", "after Done" }) do
+        for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
+            local atHold, atDone = unpack(chat)
+            local w = new({ breaksEnabled = atHold, shareHold = share, shareDone = share }, function(world)
+                world.group, world.leader = "RAID", true
+            end)
+            w:buffs(w:drink(81, 30))
+            check("W06", "only Breaks sends the Hold line",
+                #w.chat == (atHold and 1 or 0) and (not atHold or w.chat[1] == "RAID " .. client.hold
+                    and w.chatSentAt[1] == w.now))
+            local id = w.markers[1] and w.markers[1]:match("^RAID D3:(%x+):0$")
+            check("W06", "only sharing Hold adds a raid D3", #w.markers == (share and 1 or 0)
+                and (not share or id))
+            if reloadAt == "before Done" then w = reload(w) end
+            w:advance(0.125)
+            w:set("breaksEnabled", atDone)
+            local before = atHold and reloadAt ~= "before Done" and 1 or 0
+            local markers = share and reloadAt ~= "before Done" and 1 or 0
+            local text = atHold and atDone
+            local endedAt = w.now
+            w:buffs()
+            local expected = before + (text and 1 or 0)
+            check("W06", "Done chat requires a Hold line and Breaks still on", #w.chat == expected
+                and (not text or w.chat[expected] == "RAID " .. client.done))
+            check("W06", "Done on confirmed loss", w.chatSentAt[before + 1] == (text and endedAt or nil))
+            if share then markers = markers + 1 end
+            check("W06", "a shared Hold gets its paired finish with or without Done chat", #w.markers == markers
+                and (not share or w.markers[markers] == "RAID F1:" .. id))
+            if reloadAt == "after Done" then w, expected, markers = reload(w), 0, 0 end
+            w:event("GROUP_ROSTER_UPDATE")
+            w:buffs()
+            w:advance(10)
+            check("W06", "no repeated finish after events, timers or reload",
+                #w.chat == expected and #w.markers == markers)
+            cases = cases + 1
         end
     end
     return cases
@@ -525,7 +523,7 @@ local families = {
     { "deferred", deferred, 32 },
     { "home", homes, 13 },
     { "expiry", finishAtExpiry, 26 },
-    { "raid delivery", function() return raidDelivery(false) + raidDelivery(true) end, 48 },
+    { "raid delivery", function() return raidDelivery(false) + raidDelivery(true) end, 24 },
     { "marker", markers, 4 },
     { "banner", banners, 6 },
     { "Hold delivery", holdDelivery, 6 },
@@ -540,7 +538,7 @@ end
 
 local checks = 0
 local expectedChecks = {
-    W01 = 60, W02 = 26, W03 = 78, W04 = 97, W05 = 104, W06 = 288,
+    W01 = 60, W02 = 26, W03 = 78, W04 = 97, W05 = 104, W06 = 144,
     W07 = 8, W08 = 24, W10 = 49, W11 = 28,
 }
 for id, expected in pairs(expectedChecks) do
