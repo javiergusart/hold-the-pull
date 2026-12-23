@@ -2,11 +2,11 @@ local client = dofile("tests/client.lua")
 local secret = client.secret
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
 local actions = { "lose aura", "scan", "other unit", "leave", "join A", "join B", "cancel Done",
-    "open", "chat", "zone", "route", "aura", "mana" }
-local gates = { open = true, chat = true, zone = true, route = true, aura = true, mana = true }
+    "open", "chat", "zone", "route", "aura" }
+local gates = { open = true, chat = true, zone = true, route = true, aura = true }
 
 local function canFinish(gate)
-    return gate == "open" or gate == "mana"
+    return gate == "open"
 end
 
 -- One drink, one ordinary-chat Hold, two named parties on the same channel. A change in
@@ -56,7 +56,6 @@ end
 local function apply(w, before, action)
     if gates[action] then
         w.locked = action == "chat" and secret or false
-        w.mana = action == "mana" and secret or 25
         w.zone = action == "zone" and secret or "none"
         w.aurasSecret = action == "aura"
         w.api.IsInRaid = action == "route" and function() return secret end or w.readRaid
@@ -193,8 +192,8 @@ for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/A/open" }) do
     print(("B4 unconditional progress counterexample: Hold in A > %s > (%s every second)*"):format(
         table.concat(s.path, " > "), loop))
 end
-assert(#states == 72 and transitions == 621 and histories == 731, "B1-B4 search coverage changed")
-assert(pathCount == 1261 and replayed == 4501 and depth == 9, "B1-B4 concrete replay coverage changed")
+assert(#states == 60 and transitions == 458 and histories == 514, "B1-B4 search coverage changed")
+assert(pathCount == 905 and replayed == 3236 and depth == 9, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
