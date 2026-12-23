@@ -148,14 +148,20 @@ local function packets(accepted)
     local prefix = accepted and "HoldPull" or "Other"
     local startMessage = w.addon.strings.warningMessage("Lin", "Hold")
     local finishMessage = w.addon.strings.warningMessage("Lin", "Done")
+    local payloads, index = {}, 0
+    for i = 1, warmup + 2 * count, 2 do
+        local id = ("dD%d00000000000000"):format(i)
+        payloads[i], payloads[i + 1] = "D3:" .. id .. ":0", "F1:" .. id
+    end
     local banners = 0
     function w.api.RaidWarningUtil.AddMessage(message)
         assert(message == (banners % 2 == 0 and startMessage or finishMessage))
         banners = banners + 1
     end
-    return function(i)
+    return function()
         w.now = w.now + 12
-        w:receive(i % 2 == 1 and "D3:a1:0" or "F1:a1", "Lin", "PARTY", prefix)
+        index = index + 1
+        w:receive(payloads[index], "Lin", "PARTY", prefix)
     end, function(n)
         assert(banners == (accepted and n or 0))
         return banners .. " banners total"
@@ -209,8 +215,7 @@ local function roster(raid, changing, busy)
         -- Finish outside both measured passes so stable rosters keep every receipt open.
         if finished then
             for i = first, slots do w:receive("F1:a1", "Member" .. i) end
-            -- A Done still shows when churn dropped its Hold.
-            assert(#w.warnings == peers * 2 and #w.sounds == peers)
+            assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
             for i = 1, #w.warnings - peers do
                 assert(w.warnings[peers + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
             end
