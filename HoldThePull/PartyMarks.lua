@@ -175,7 +175,6 @@ local function setupParty()
     party:HookScript("OnShow", syncParty)
     party:HookScript("OnHide", syncParty)
     hooksecurefunc(party, "RefreshMembers", syncParty)
-    hooksecurefunc(party, "SetScale", syncParty)
 end
 
 function syncParty()
