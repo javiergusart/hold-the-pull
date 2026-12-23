@@ -341,7 +341,7 @@ These checks need a live client. For chat and marks, have a second player record
 | Did the group see the message and banner? | Compare both screens for a chat-only break, a banner-only break and a break with both. Repeat across a fight. While in both groups, check whether `GetHomePartyInfo` supplies the [regular group's roster](https://github.com/javiergusart/hold-the-pull/blob/889c021cf8d90984a1561b82d662ca3d904c457b/HoldThePull/Channels.lua#L395-L405). |
 | When can a meal be recognized again? | Compare food and drink in each language, renew a meal before it ends, then try standing up, moving, entering combat, dying or reloading. Compare the buff IDs, group and messages on both screens. |
 | Which interface changes and message lengths work live? | Compare editing, opening Settings and dragging the minimap button before and during a fight. Scroll through the controls twice. Check short and accented messages near 255 bytes on both screens. |
-
+<!-- Keep this section in sync with CHANGELOG.md. -->
 ## What's new
 
 Version 1.3.0 · This is a big update! Thanks for your patience while I worked on it. You can now save different setups in profiles, see who needs mana, choose which alerts to share and spot your tank and healer during a fight.
