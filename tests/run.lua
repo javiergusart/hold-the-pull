@@ -5255,6 +5255,40 @@ test("party and raid markers and click targets stay below the role on both sides
     end
 end)
 
+test("party markers and click targets follow Edit Mode frame size changes outside combat", function()
+    local w, buttons = markedParty()
+    local party = w.api.CompactPartyFrame
+    local function setScale(scale)
+        for _, member in ipairs(party.memberUnitFrames) do member.scale = scale end
+        -- The test client stores the post-hook under the method name.
+        if party.SetScale then party:SetScale(scale) end
+    end
+    local function check(scale)
+        assert(w:marker(1) == 4 and w:marker(2) == 6)
+        assert(not w:marker(3) and not buttons.party2.shown)
+        for i = 1, 2 do
+            local member = party.memberUnitFrames[i]
+            assert(member.button.shown)
+            for _, marker in ipairs({ member.picture, member.button }) do
+                expect(marker.anchor, "TOP", "TOPLEFT", 11.5 * scale, -21 * scale)
+                expect({ marker.width, marker.height }, 11 * scale, 11 * scale)
+            end
+        end
+    end
+    assert(buttons.party2:Click("LeftButton"))
+    check(1)
+    setScale(2)
+    check(2)
+    setCombat(w, true)
+    setScale(1)
+    check(2)
+    setCombat(w, false)
+    check(1)
+    expect(w.chat)
+    expect(w.markers)
+    expect(w.printed)
+end)
+
 test("party markers and click targets fit short frames with 200% buff icons", function()
     local party = markedParty().api.CompactPartyFrame
     local member = party.memberUnitFrames[2]
@@ -5559,4 +5593,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 316)
+report("Settings and messaging scenarios", 317)
