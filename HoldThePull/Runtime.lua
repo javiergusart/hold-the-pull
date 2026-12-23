@@ -1154,6 +1154,7 @@ announce = function(candidate, channel, zone, now)
         if candidate.ownShown then candidate.ownHolds = { handle } end
     end
     local home = channels.senderHome(channel)
+    if channel ~= "INSTANCE_CHAT" and toldHomes[channels.pendingReturnHome()] then return end
     local told = home and toldHomes[home]
     if told then
         -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
@@ -1549,7 +1550,10 @@ local function restore(reloading)
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
     if savedFlag(resume.blockedHold) then addon.strings.blockedMessage("Hold") end
-    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    -- A blocked switch has no delivery to protect. The first live join can already be a return.
+    if resume.route or resume.deferredFinishes or not next(toldHomes) then
+        channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
+    end
     local remaining = 40
     local deferred = resume.deferredFinishes
     if not isSecret(deferred) and type(deferred) == "table" then
