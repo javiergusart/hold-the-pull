@@ -948,11 +948,15 @@ local function observe(event, update, roster)
             if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not enabled and not announced)
                 or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat, owner == prior)) then
                 hideOwnHolds(owner)
+                if owner == prior then owner.ownShown = nil end
                 pendingOwnHold = nil
             end
         end
     end
-    if not state and not next(seen) then return end
+    if not state and not next(seen) then
+        if unclear and previousWatcher and channel ~= "LOCAL" then state = previousWatcher end
+        return
+    end
     local watchWindow = state and state.watchWindow
     if watchWindow and not boundary and enabled and not unsafe(combat) then
         if not zoneReadable then return end
@@ -961,7 +965,7 @@ local function observe(event, update, roster)
         if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not sameGroup then return end
             state.blockedHold = nil
-        elseif state.zone ~= zone or not unclear then
+        elseif not unclear then
             comms.dropHold(state)
             local ownShown = next(seen) and state.ownShown
             state, watchWindow = watcher(zone, channel), nil
@@ -1081,7 +1085,7 @@ local function observe(event, update, roster)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if prior and (prior.ownHolds or prior.delivery) then
+    if prior and (prior.ownShown or prior.delivery) then
         -- Only the group announcement needs the new route.
         state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
         pendingOwnHold = nil
