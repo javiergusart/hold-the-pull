@@ -2262,6 +2262,33 @@ for _, ending in ipairs({ "Done", "Interrupted" }) do
     end)
 end
 
+test("a blocked group switch waits for the return to the party that already heard Hold", function()
+    local w = party()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    local drink = w:drink(81, 60)
+    w:buffs(drink)
+    w:nextFrame()
+    w.locked = true
+    w:event("GROUP_LEFT", 1, "Party-A")
+    w:event("GROUP_JOINED", 1, "Party-B")
+    w:event("GROUP_ROSTER_UPDATE")
+    expect(w.chat, hold)
+    w:event("PLAYER_LOGOUT")
+    w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
+        after.reloading, after.locked, after.zone, after.auras = true, true, "party", { drink }
+    end)
+    w:event("GROUP_JOINED", 1, "Party-B")
+    w:event("GROUP_JOINED", 1, "Party-A")
+    unlock(w)
+    expect(w.chat)
+    expect(w.markers)
+    w:event("GROUP_LEFT", 1, "Party-B")
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, done)
+    client.assert(#w.markers == 1 and w.markers[1]:find("^PARTY F2:"))
+end)
+
 test("an interruption never announces to a replacement group", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -3470,4 +3497,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 286 + interruptionCases)
+report("Break finish scenarios", 287 + interruptionCases)
