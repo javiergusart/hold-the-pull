@@ -3302,6 +3302,27 @@ test("leaving the home party before reload preserves the instance finish", funct
     end
 end)
 
+test("switching regular parties keeps the same dungeon group's Hold and finish", function()
+    for _, interrupted in ipairs({ false, true }) do
+        local w = categoryClient("PARTY", "PARTY")
+        w.zone = "party"
+        w:event("GROUP_JOINED", 1, "A")
+        w:event("GROUP_JOINED", 2, "Instance")
+        w:buffs(w:drink())
+        local id = assert(w.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+        w:nextFrame()
+        for _, home in ipairs({ "A", "B" }) do
+            w:event("GROUP_LEFT", 1, home)
+            w:event("GROUP_JOINED", 1, home == "A" and "B" or "A")
+            w:event("GROUP_ROSTER_UPDATE")
+            w:nextFrame()
+        end
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. hold)
+        if interrupted then setCombat(w, true) else w:buffs() end
+        expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0", "INSTANCE_CHAT " .. (interrupted and "I1:" or "F1:") .. id)
+    end
+end)
+
 test("inside an instance, public Hold and Done stay at home and the banners go to the instance", function()
     local w = categoryClient("PARTY", "PARTY")
     w.zone = "party"
@@ -5695,4 +5716,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 324)
+report("Settings and messaging scenarios", 325)
