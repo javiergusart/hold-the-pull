@@ -65,14 +65,13 @@ local changes = {
             .. " only post in chat if you announced the break there, even after a reload.",
         "If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay"
             .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
-        "If you switch groups while you eat or drink, the new group gets Hold the Pull right away and Done"
-            .. " when you finish. If your party becomes a raid, the raid gets the Done message and the shared"
-            .. " Done banner.",
+        "If you switch parties while you eat or drink, each party hears Hold the Pull once, even if you"
+            .. " switch back. The party you're with when you finish gets Done. If your party becomes a raid,"
+            .. " the raid gets the Done message and the shared Done banner.",
         "If you start a meal while HoldThePull is paused, turning it back on tells your group right away."
             .. " Done follows when you finish.",
-        "If you reload into a fight, HoldThePull checks your meal once the fight ends. If the meal is gone,"
-            .. " the break ends without a late Done. If you're still eating or drinking, Done goes out when"
-            .. " you finish." },
+        "If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal"
+            .. " is gone, the break ends without a late Done. Otherwise, Done goes out when you finish." },
     { "Editing your messages",
         "Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the"
             .. " pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed."
@@ -102,8 +101,9 @@ local changes = {
         "Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance"
             .. " group if you have one. You can share Done or Interrupted without sharing Hold the Pull.",
         "Show from Group replaces Show Banners From Others. Done and Interrupted name the player whose break"
-            .. " ended. A matching alert clears their break banner if it's still on screen. If you joined late"
-            .. " or missed someone's Hold the Pull, you still see their Done.",
+            .. " ended. A matching alert clears their break banner if it's still on screen. You can see Done"
+            .. " even if you missed Hold the Pull. With both players on 1.3.0, late alerts from an earlier"
+            .. " break won't clear a newer banner.",
         "Players on 1.2.2 can still see Hold the Pull. Update to 1.3.0 to see all four banners.",
         "Sound replaces Play Sound With Banner. Uncheck any alert you want to mute. Your choice covers"
             .. " your banners and your group's.",
