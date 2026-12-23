@@ -1474,6 +1474,25 @@ test("a teammate's Done still shows after they restart their computer and you mi
     client.expectAudibleBanners(peer, done, done)
 end)
 
+test("a teammate's upgrade replaces the old uptime clock even if you miss their next Hold", function()
+    local legacy = "dde0000410000411dcd6500d7168a001"
+    local sender = new({ breaksEnabled = false }, function(w) w.serverNow = 1798063200 end)
+    sender:event("GROUP_JOINED", 1, "A")
+    sender:buffs(sender:drink())
+    sender:nextFrame()
+    sender:buffs()
+    local finish = assert(sender.markers[2]:match("^PARTY (F1:%x+)$"))
+    for _, finished in ipairs({ false, true }) do
+        local peer = new()
+        peer:event("GROUP_JOINED", 1, "A")
+        peer:receive("D3:" .. legacy .. ":0", "Lin")
+        if finished then peer:receive("F1:" .. legacy, "Lin") end
+        peer:receive(finish, "Lin")
+        peer:receive("F1:" .. legacy, "Lin")
+        client.expectAudibleBanners(peer, hold, done, finished and done or nil)
+    end
+end)
+
 test("a second group Hold hides the first before an interruption clears the second", function()
     local w = new()
     local frame = nativeWarnings(w)
@@ -1564,4 +1583,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 121)
+report("Roster security scenarios", 122)
