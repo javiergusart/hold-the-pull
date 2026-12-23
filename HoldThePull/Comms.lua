@@ -780,11 +780,13 @@ local function refreshRecipients()
         for sender, entry in pairs(entries) do
             -- An ambiguous or self name is false. Only a missing name in a fully readable roster proves departure.
             local member = roster and roster.visible and roster.visible[sender]
+            local departed = roster and roster.complete and member == nil
             local keepBanner = converted and holds[route] and entry.banner and entry.home == knownHome and knownHome
-            if enabled == false or (converted and not keepBanner) or (roster and roster.complete and member == nil)
+            if enabled == false or (converted and not keepBanner) or departed
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
-                if converted and holds[route] then addon.banner.hide(entry.banner) end
+                if departed and not markerOrigin(entry.id) then rememberFinish(channel, sender, entry.id) end
+                if departed or (converted and holds[route]) then addon.banner.hide(entry.banner) end
                 entries[sender] = nil
             elseif converted then
                 -- A live native slot can still be cleared after conversion. Done stays on its original route.
