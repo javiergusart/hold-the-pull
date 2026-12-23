@@ -1226,10 +1226,19 @@ test("reloading during a blocked break and replacing the meal does not repeat th
         expect(w.warnings)
         expect(w.sounds)
     end
+    w:event("PLAYER_LEAVING_WORLD")
+    w.zone, w.aurasSecret = "party", true
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w.aurasSecret = false
     w:buffs(w:drink(2))
     w:buffs(w:drink(2), w:food(3))
     w:buffs(w:food(3))
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
     expect(w.warnings)
+    expect(w.sounds)
+    w.group = "PARTY"
+    w:event("GROUP_ROSTER_UPDATE")
     w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. client.hold)
