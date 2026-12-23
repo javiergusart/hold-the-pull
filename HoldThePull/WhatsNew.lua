@@ -95,8 +95,8 @@ local changes = {
         "Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally"
             .. " last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave"
             .. " the group. Pausing clears your break banner if HoldThePull hasn't told your group yet. You"
-            .. " see it once per break, even if a boss fight blocks sharing and you reload or start another"
-            .. " drink before the first one ends.",
+            .. " see it once per break while you stay in the same group, even if a boss fight blocks sharing"
+            .. " and you reload or start another drink before the first one ends.",
         "If your party becomes a raid as you start a new meal, the old break banner clears. Switching groups"
             .. " while you drink no longer leaves your break banner on screen after you finish.",
         "Send to Group replaces Send Banner to Group. Inside an instance, banners go to your instance"
