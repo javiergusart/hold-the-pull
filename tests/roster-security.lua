@@ -1075,6 +1075,10 @@ for _, case in ipairs({
     { "pause with personal finish banners", settings = { breaksEnabled = false, shareHold = false } },
     { "pause after a chat Hold", settings = { shareHold = false }, keep = true },
     { "pause after a shared banner", settings = { breaksEnabled = false }, keep = true },
+    { "disabling Banners", disable = "bannersEnabled" },
+    { "disabling personal Hold banners", disable = "ownHold" },
+    { "disabling personal Hold banners after returning to party", disable = "ownHold", pending = true,
+        settings = personalHold },
     { "going solo with a personal Hold", settings = personalHold, solo = true },
     { "going solo with a shared Hold", solo = true },
     { "death with a personal Hold", settings = personalHold, dead = true },
@@ -1084,8 +1088,13 @@ for _, case in ipairs({
         local w = new(copySave(case.settings))
         local frame = nativeWarnings(w)
         w.locked = case.locked
+        if case.pending then w.group = "RAID" end
         w:buffs(w:drink())
         w:nextFrame()
+        if case.pending then
+            w.group = "PARTY"
+            w:event("GROUP_ROSTER_UPDATE")
+        end
         w:receive("D3:a1", "Lin")
         local own, peer = unpack(frame.slots)
         local chat, marker = w.chat[1], w.markers[1]
@@ -1097,7 +1106,7 @@ for _, case in ipairs({
             w.dead = true
             w:event("PLAYER_DEAD")
         else
-            w:set("enabled", false)
+            w:set(case.disable or "enabled", false)
         end
         assert(own.hidden == (not case.keep), "unexpected personal Hold visibility")
         assert(not peer.hidden)
@@ -1436,4 +1445,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 113)
+report("Roster security scenarios", 116)
