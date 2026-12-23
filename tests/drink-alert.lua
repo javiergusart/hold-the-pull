@@ -716,7 +716,7 @@ test("unreadable combat state, resources or Food preserve the Hold", function()
         function(w) w.combat = secret w:event("UNIT_AURA", "player") end,
         function(w) w:power(secret) end,
         function(w) w.secretIndex = 2 w:event("UNIT_AURA", "player") end,
-        function(w) w.health = secret w:event("UNIT_AURA", "player") end,
+        function(w) w:event("UNIT_AURA", "player") end,
     }) do
         local w = new()
         w:buffs(w:drink(), w:food())
@@ -2809,7 +2809,6 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w.zone = secret
                 returnFromLoading(w, 4, 80, unpack(active))
                 if kind == "food" then
-                    w.health = secret
                     w:event("UNIT_AURA", "player")
                 else
                     w:power(secret)

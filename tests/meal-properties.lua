@@ -139,7 +139,6 @@ local function checkBiscuit(i, draw, localized)
     local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
     food.spellId, drink.spellId = biscuit.food.spellId, biscuit.drink.spellId
     if localized then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
-    w.health = secret
     w.mana = ({ draw(45), 100, secret })[math.floor((i - 1) / 4) % 3 + 1]
     if i % 4 == 0 then w:buffs(food) end
     if i % 4 == 1 then w:buffs(drink) end

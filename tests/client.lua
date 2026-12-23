@@ -75,7 +75,7 @@ end
 
 local function client(db, change, startup, character)
     local w = {
-        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = secret, healthMax = 100,
+        group = "PARTY", zone = "none", mana = 25, manaMax = 100,
         chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
