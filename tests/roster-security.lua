@@ -341,6 +341,7 @@ for _, args in ipairs({ { "GROUP_LEFT", 1, "Party-1" }, { "GROUP_ROSTER_UPDATE" 
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
         w:receive("I1:a1", "Lin")
+        w:receive("F1:a1", "Lin")
         w:receive("F1:a2", "Paz Other")
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.warnings, hold, pazHold)
@@ -373,6 +374,7 @@ test("a sender leaving the roster preserves another sender's Hold", function()
     w.roster.party1 = { "Lin" }
     w:advance(10)
     w:receive("I1:a1", "Lin")
+    w:receive("F1:a1", "Lin")
     w:receive("F1:a2", "Paz Other")
     client.expectAudibleBanners(w, hold, pazHold, pazDone)
 end)
@@ -800,7 +802,8 @@ for _, queued in ipairs({ false, true }) do
         w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
         w.combat = false
         w:event("PLAYER_REGEN_ENABLED")
-        w:receive(queued and "F1:a1" or "I1:a1", "Lin")
+        w:receive("I1:a1", "Lin")
+        w:receive("F1:a1", "Lin")
         expect(w.warnings, hold)
 
         w:advance(4)

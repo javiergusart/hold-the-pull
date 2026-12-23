@@ -3540,18 +3540,26 @@ test("an unavailable group roster never authorizes a banner from the other group
 end)
 
 test("a replaced instance group ignores a previous group's finish and replay", function()
-    local w = categoryClient(nil, "PARTY")
-    w.zone = "party"
-    w:event("GROUP_JOINED", 2, "Instance-A")
-    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
-    w:event("GROUP_JOINED", 2, "Instance-B")
-    w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
-    w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
-    w:advance(11)
-    w:receive("D3:a2", "Lin", "INSTANCE_CHAT")
-    w:receive("F1:a2", "Lin", "INSTANCE_CHAT")
-    expect(w.warnings, "Hold the pull, Lin is eating/drinking.", "Hold the pull, Lin is eating/drinking.", linDone)
+    local warning = "Hold the pull, Lin is eating/drinking."
+    for _, rosterFirst in ipairs({ false, true }) do
+        local w = categoryClient(nil, "PARTY")
+        w.zone = "party"
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
+        if rosterFirst then
+            w.roster.party1 = { "Nox" }
+            w:event("GROUP_ROSTER_UPDATE")
+            w.roster.party1 = { "Lin" }
+        end
+        w:event("GROUP_JOINED", 2, "Instance-B")
+        w:receive("F1:a1", "Lin", "INSTANCE_CHAT")
+        w:receive("D3:a1", "Lin", "INSTANCE_CHAT")
+        client.expectAudibleBanners(w, warning)
+        w:advance(11)
+        w:receive("D3:a2", "Lin", "INSTANCE_CHAT")
+        w:receive("F1:a2", "Lin", "INSTANCE_CHAT")
+        client.expectAudibleBanners(w, warning, warning, linDone)
+    end
 end)
 
 local function expectRaidBanner(w)
