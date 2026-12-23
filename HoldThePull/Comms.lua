@@ -81,10 +81,13 @@ end
 local function isNewer(id, other, heardAt)
     local at, before = sentAt(id), sentAt(other)
     if not at or not before then return end
-    local current, prior = id:sub(2, 2) == "D", other:sub(2, 2) == "D"
-    if current ~= prior then return current or nil end
-    if at == before then return end
-    if current then return at > before end
+    if id:sub(2, 2) == "D" then
+        -- Server time also shows whether this break began after we heard a 1.2.2 one.
+        if other:sub(2, 2) ~= "D" then before = heardAt or 0 end
+        if at ~= before then return at > before end
+        return
+    end
+    if at == before or other:sub(2, 2) == "D" then return end
     -- The legacy uptime field wraps every 49 days.
     local gap = (before - at) % 4294967296
     if gap >= 2147483648 then return true end
