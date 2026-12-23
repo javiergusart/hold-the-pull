@@ -40,6 +40,13 @@ local function placeMarker(member, icon, button)
         if available <= 0 then return end
         if available < size then size = available end
     end
+    -- Convert the clamped marker from member coordinates to the UIParent layers.
+    local memberScale, parentScale = member:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    if not missingAnchorValue(memberScale) and memberScale > 0
+        and not missingAnchorValue(parentScale) and parentScale > 0 then
+        local ratio = memberScale / parentScale
+        x, y, size = x * ratio, y * ratio, size * ratio
+    end
     icon:SetSize(size, size)
     icon:SetPoint("TOP", member, corner, x, y)
     if button then
