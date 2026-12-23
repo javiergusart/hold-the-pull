@@ -128,7 +128,6 @@ local function reload(w, configure)
     return new(client.copySave(w.api.HoldThePullDB), function(loaded)
         loaded.reloading, loaded.serverNow, loaded.now = true, w.serverNow, 1000
         loaded.group, loaded.mana = w.group, w.mana
-        loaded.leader, loaded.assist = w.leader, w.assist
         loaded.auras = client.copySave(w.auras)
         for _, aura in ipairs(loaded.auras) do
             if aura.expires then aura.expires = loaded.now + (aura.expires - w.now) end
@@ -358,7 +357,7 @@ local function raidDelivery(share)
         for _, chat in ipairs({ { true, true }, { true, false }, { false, true }, { false, false } }) do
             local atHold, atDone = unpack(chat)
             local w = new({ breaksEnabled = atHold, shareHold = share, shareDone = share }, function(world)
-                world.group, world.leader = "RAID", true
+                world.group = "RAID"
             end)
             w:buffs(w:drink(81, 30))
             check("W06", "only Breaks sends the Hold line",

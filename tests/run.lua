@@ -3573,9 +3573,9 @@ test("raid members send ordinary RAID chat and banners", function()
     assert(w.blockedCalls == 0)
 end)
 
-test("a raid leader can send banners with Breaks off in raids", function()
+test("raid members can send banners with Breaks off in raids", function()
     local w = new({ raids = false }, function(world)
-        world.group, world.zone, world.leader = "RAID", "raid", true
+        world.group, world.zone = "RAID", "raid"
     end)
     w:buffs(w:drink())
     expect(w.chat)
@@ -3728,8 +3728,8 @@ test("the PARTY sender sees one local banner independently of sending to the gro
     expect(disabled.sounds, 8959)
 end)
 
-test("a party leader uses party chat", function()
-    local w = new(nil, function(clientWorld) clientWorld.leader = true end)
+test("a party member uses party chat", function()
+    local w = new()
     w:buffs(w:drink())
     expect(w.chat, "PARTY " .. hold)
 end)
@@ -3858,7 +3858,7 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             peer:advance(1)
 
             local destination = converted and (origin == "PARTY" and "RAID" or "PARTY") or origin
-            sender.group, sender.leader, peer.group = destination, true, destination
+            sender.group, peer.group = destination, destination
             peer:event("GROUP_ROSTER_UPDATE")
             sender:event("GROUP_ROSTER_UPDATE")
             expect(sender.chat)

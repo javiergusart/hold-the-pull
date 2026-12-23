@@ -88,13 +88,12 @@ property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, fun
     client.expectAudibleBanners(peer, unpack(messages))
 end)
 
-property("rank leaves chat and banner settings unchanged in parties and raids", 24, function(random, index)
-    local rank = ({ "leader", "assist", "member" })[(index - 1) % 3 + 1]
-    local send = math.floor((index - 1) / 3) % 2 == 0
-    local route = math.floor((index - 1) / 6) % 2 == 0 and "RAID" or "PARTY"
-    local text = index <= 12
+property("chat and banner sharing work independently in parties and raids", 8, function(random, index)
+    local send = index % 2 == 1
+    local route = math.floor((index - 1) / 2) % 2 == 0 and "RAID" or "PARTY"
+    local text = index <= 4
     local w = client.new({ breaksEnabled = text, shareHold = send, shareDone = send }, function(world)
-        world.group, world[rank] = route, true
+        world.group = route
     end)
     w:buffs(w:drink(random(100000)))
     w:nextFrame()
@@ -198,7 +197,6 @@ property("regular party senders can hide their own banner without changing deliv
     local count = 1 + random(4)
     local w = client.new({ shareHold = send, shareDone = send, groupHold = showOthers, groupDone = showOthers,
         ownHold = showOwn, ownDone = showOwn, breaksEnabled = text }, function(world)
-        world.leader = true
         world.roster.player = { name }
         world.api.GetNumGroupMembers = function() return count end
         for slot = 1, count - 1 do world.roster["party" .. slot] = { "Member" .. slot } end
@@ -748,4 +746,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 283)
+report("Group properties (seed " .. seed .. ")", 267)

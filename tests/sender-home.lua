@@ -207,10 +207,7 @@ return function(test, property, client, immediate, namedHome)
                 local text = mode == "ordinary"
                 local w, a, b, idA, reload = visit(channel, draw, nil, text)
                 local raidHold = mode == "raid chat disabled before Done"
-                if raidHold then
-                    w.leader = true
-                    w:set("breaksEnabled", true)
-                end
+                if raidHold then w:set("breaksEnabled", true) end
                 afterSolo(w, channel, client.secret)
                 local holdB = assert(w.markers[2], "B missed its Hold banner")
                 local idB = assert(holdB:match("^" .. channel .. " D3:(%x+):0$"))
