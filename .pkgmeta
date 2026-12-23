@@ -1,6 +1,6 @@
 package-as: HoldThePull
 
-# Move the nested addon folder to the archive root.
+# Move the nested addon folder to the ZIP root.
 move-folders:
   HoldThePull/HoldThePull: HoldThePull
 
