@@ -962,14 +962,16 @@ local function observe(event, update, roster)
         if not zoneReadable then return end
         local sameGroup, certain = matchesWatcherGroup(watchWindow, channel)
         local newGroup = certain and not sameGroup
-        if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
+        local sameMeal = matchesWatcherMeal(watchWindow, observation.mealIDs)
+        if state.zone == zone and not newGroup and sameMeal then
             if not sameGroup then return end
             state.blockedHold = nil
         elseif not unclear then
             comms.dropHold(state)
             local ownShown = next(seen) and state.ownShown
+            local instance = sameMeal and state.instanceHold
             state, watchWindow = watcher(zone, channel), nil
-            state.ownShown = ownShown
+            state.ownShown, state.instanceHold = ownShown, instance
         else
             return
         end
@@ -1085,7 +1087,7 @@ local function observe(event, update, roster)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if prior and (prior.ownShown or prior.delivery) then
+    if prior and (prior.ownShown or prior.delivery or prior.instanceHold) then
         -- Only the group announcement needs the new route.
         state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
         state.instanceHold = prior.delivery and prior.delivery.markerRoute and prior.delivery or prior.instanceHold
@@ -1164,7 +1166,7 @@ announce = function(candidate, channel, zone, now)
     local home = channels.senderHome(channel)
     if channel ~= "INSTANCE_CHAT" and toldHomes[channels.pendingReturnHome()] then return end
     if candidate.instanceHold and (channels.bannerRoute() ~= "INSTANCE_CHAT"
-        or not comms.pairedMarkerRoute(candidate.instanceHold)) then candidate.instanceHold = nil end
+        or comms.pairedMarkerRoute(candidate.instanceHold) == false) then candidate.instanceHold = nil end
     local told = home and toldHomes[home]
     if told then
         -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
@@ -1536,6 +1538,14 @@ local function restoreWatchWindow(savedWindow)
     local owner = watcher(zone, route)
     if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
     owner.ownShown = savedFlag(savedWindow.ownShown)
+    if comms.validId(savedWindow.marker) then
+        local instance = channels.validHomeID(savedWindow.markerInstance) and savedWindow.markerInstance
+        local members = comms.validId(savedWindow.markerRoster) and savedWindow.markerRoster
+        if instance or members then
+            owner.instanceHold = { markerRoute = "INSTANCE_CHAT", marker = savedWindow.marker,
+                markerInstance = instance, markerRoster = members, markerRestored = true }
+        end
+    end
     local tracked = restoreTracked({ tracked = { ids = watcherIDs(meals),
         signalExpires = savedWindow.expires, clockOffset = offset } })
     owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
@@ -1783,7 +1793,14 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
     save = function()
         local window = saveWatchWindow()
         save(window)
-        if window then window.ownShown = state.ownShown end
+        if window then
+            window.ownShown = state.ownShown
+            local instance = state.instanceHold
+            if instance then
+                window.marker, window.markerInstance, window.markerRoster =
+                    instance.marker, instance.markerInstance, instance.markerRoster
+            end
+        end
         HoldThePullDB.toldHomes = next(toldHomes) and toldHomes or nil
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
         if state and comms.holdBlocked(state) then
