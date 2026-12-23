@@ -6,7 +6,7 @@ local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 488, S2 = 5576, S3 = 18,
     E1 = 330,
-    C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 80, C7 = 24, C8 = 180,
+    C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
     R1 = 72,
     T1 = 1886,
@@ -853,28 +853,28 @@ end)
 prove("C6 combat ends the break immediately and never retries Interrupted chat", function(check)
     local hold = "PARTY " .. client.hold
     local interrupted = "PARTY Break interrupted, back in the fight."
-    local domains = { { "food", "drink" }, booleans, booleans, booleans }
-    cases(domains, function(meal, announce, chatLocked, markerLocked)
-        local trace = table.concat({ meal, announce and "enabled" or "disabled",
-            chatLocked and "chat locked" or "chat open", markerLocked and "marker locked" or "marker open" }, " / ")
+    local domains = { { "food", "drink" }, booleans, { "open", "locked", "locked during send" } }
+    cases(domains, function(meal, announce, lock)
+        local trace = table.concat({ meal, announce and "enabled" or "disabled", lock }, " / ")
         local w = client.new({ announceInterrupted = announce }, function(world) world.zone = "party" end)
         w:buffs(w[meal](w, 81, 30))
         w:nextFrame()
-        w.aurasSecret, w.locked, w.addonRestricted = true, chatLocked, markerLocked
+        w.aurasSecret, w.locked = true, lock == "locked"
+        if lock == "locked during send" then client.lockDuringSend(w) end
         client.setCombat(w, true)
-        local expected = announce and not chatLocked and hold .. "|" .. interrupted or hold
-        check(table.concat(w.chat, "|") == expected and #w.markers == ((chatLocked or markerLocked) and 1 or 2)
+        local expected = announce and lock ~= "locked" and hold .. "|" .. interrupted or hold
+        check(table.concat(w.chat, "|") == expected and #w.markers == (lock == "open" and 2 or 1)
             and w.warnings[2] == "Mira's break was interrupted, back in the fight.", trace .. " at combat start")
         w:buffs()
         check(table.concat(w.chat, "|") == expected, trace .. " after meal loss")
 
-        w.locked, w.addonRestricted, w.aurasSecret = false, false, false
+        w.locked, w.aurasSecret = false, false
         client.setCombat(w, false)
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(30)
         local id = w.markers[1] and w.markers[1]:match("^PARTY D3:(%x+):0$")
         check(table.concat(w.chat, "|") == expected and #w.warnings == 2, trace .. " after combat and expiry")
-        local shared = not chatLocked and not markerLocked
+        local shared = lock == "open"
         check(id and #w.markers == (shared and 2 or 1) and (not shared or w.markers[2] == "PARTY I1:" .. id), trace)
         check(w.blockedCalls == 0, trace)
     end)

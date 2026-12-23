@@ -2169,7 +2169,7 @@ for _, chatLocked in ipairs({ false, true }) do
         local start = w.markers[1]:match("^PARTY (D3:%x+:0)$")
         assert(start)
         w:nextFrame()
-        w.locked, w.addonRestricted = chatLocked, true
+        if chatLocked then w.locked = true else client.lockDuringSend(w) end
         client.setCombat(w, true)
         w:event("PLAYER_STARTED_MOVING")
         w:buffs()
@@ -2180,12 +2180,12 @@ for _, chatLocked in ipairs({ false, true }) do
         w:event("PLAYER_LOGOUT")
 
         local reloaded = client.new(client.copySave(w.api.HoldThePullDB), function(world)
-            world.reloading, world.addonRestricted, world.combat = true, true, true
-            world.locked, world.zone, world.serverNow = chatLocked, "party", w.serverNow
+            world.reloading, world.locked, world.combat = true, true, true
+            world.zone, world.serverNow = "party", w.serverNow
         end, rejoinPartyA)
         expect(reloaded.chat)
         expect(reloaded.markers)
-        reloaded.locked, reloaded.addonRestricted = false, false
+        reloaded.locked = false
         reloaded:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(reloaded.markers)
         expect(reloaded.chat)
@@ -2728,7 +2728,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
     for _, order in ipairs({ "combat before loss", "combat after loss", "regen before next frame" }) do
         for _, evidence in ipairs({ "full scan", "exact removal" }) do
             for _, delivery in ipairs({ "chat and marker", "marker only" }) do
-                for _, blocked in ipairs({ "none", "chat", "addon", "both" }) do
+                for _, blocked in ipairs({ "none", "lock", "lock during send" }) do
                     interruptionCases = interruptionCases + 1
                     test(("INTERRUPT-ORDER %gs / %s / %s / %s / %s")
                         :format(lossAt, order, evidence, delivery, blocked), function()
@@ -2744,11 +2744,11 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         expect(w.markers, start)
 
                         w:advance(lossAt)
-                        w.locked = blocked == "chat" or blocked == "both"
-                        w.addonRestricted = blocked == "addon" or blocked == "both"
+                        w.locked = blocked == "lock"
+                        if blocked == "lock during send" then client.lockDuringSend(w) end
                         if combatLoss then
                             client.setCombat(w, true)
-                            if chatEnabled and not w.locked then chat[2] = "PARTY " .. interrupted end
+                            if chatEnabled and blocked ~= "lock" then chat[2] = "PARTY " .. interrupted end
                             expect(w.chat, unpack(chat))
                         end
                         if evidence == "full scan" then w:buffs()
@@ -2764,12 +2764,12 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
                         if order == "regen before next frame" then client.setCombat(w, false) end
                         w:nextFrame()
                         local finish = "PARTY " .. (combatLoss and "I1:" or "F1:") .. id
-                        if chatEnabled and not combatLoss and not w.locked then chat[2] = done end
-                        if not w.locked and not w.addonRestricted then markers[2] = finish end
+                        if chatEnabled and not combatLoss and blocked ~= "lock" then chat[2] = done end
+                        if blocked == "none" then markers[2] = finish end
                         expect(w.chat, unpack(chat))
                         expect(w.markers, unpack(markers))
 
-                        w.locked, w.addonRestricted = false, false
+                        w.locked = false
                         w:event("ADDON_RESTRICTION_STATE_CHANGED")
                         client.setCombat(w, false)
                         fullUpdate(w)
@@ -2783,7 +2783,7 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
         end
     end
 end
-assert(interruptionCases == 96)
+assert(interruptionCases == 72)
 
 test("Done and Interrupted chat settings leave both finish banners enabled", function()
     for _, ready in ipairs({ false, true }) do

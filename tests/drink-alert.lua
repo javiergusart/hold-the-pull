@@ -1383,7 +1383,8 @@ test("a delayed food Hold still announces with or without a drink", function()
 end)
 
 local function pendingTextOnlyDone(route, settings)
-    local w = new(settings, function(world) world.group, world.addonRestricted = route, true end)
+    local w = new(settings, function(world) world.group = route end)
+    client.lockDuringSend(w)
     w:buffs(w:drink(1))
     expect(w.chat, w.group .. " " .. hold)
     expect(w.markers)
@@ -1392,7 +1393,8 @@ local function pendingTextOnlyDone(route, settings)
     w:event("PLAYER_STARTED_MOVING")
     w:buffs()
     w:advance(4)
-    w.addonRestricted = false
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
     return w
 end
 
@@ -1400,7 +1402,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, outcome in ipairs({ "same Drink", "distinct Drink", "full while hidden", "past observed expiry" }) do
         test(route .. " rechecks a restricted Drink after a restricted slot: " .. outcome, function()
             local w = pendingTextOnlyDone(route)
-            w.addonRestricted = true
+            w.locked = true
             w:buffs(w:drink(81, w.now + 10))
             w.secretIndex = 1
             w:event("UNIT_AURA", "player")
@@ -1408,7 +1410,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             if outcome == "past observed expiry" then
                 w:advance(11)
             end
-            w.addonRestricted, w.secretIndex = false, nil
+            w.locked, w.secretIndex = false, nil
             w:buffs(w:drink(outcome == "distinct Drink" and 82 or 81, w.now + 40))
             w:advance(6)
             expect(w.chat, route .. " " .. hold)
@@ -1425,10 +1427,9 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, outage in ipairs({ "restriction", "setting" }) do
         test("a successor announces after " .. route .. " banner " .. outage, function()
             local w = pendingTextOnlyDone(route, { ownDone = false, ownInterrupted = false })
-            w.addonRestricted = true
+            w.locked = true
             w:buffs(w:drink(2))
             if outage == "restriction" then
-                w.addonRestricted = true
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             else
                 w:set("shareDone", false)
@@ -1437,7 +1438,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             end
             w:power(100)
             expect(w.markers)
-            w.addonRestricted = false
+            w.locked = false
             w:set("shareHold", true)
             w:set("shareDone", true)
             w:set("shareInterrupted", true)
@@ -2683,7 +2684,7 @@ end
 local function pendingDrink(route, owed)
     if owed then
         local w = pendingTextOnlyDone(route)
-        w.addonRestricted = true
+        w.locked = true
         return w
     end
     return new({ breaksEnabled = false }, function(w)
@@ -2856,7 +2857,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             local first, second, food = w:drink(81, 60), w:drink(82, 60), w:food(21, 60)
             second.spellId = 431
             w:buffs(first, second)
-            w.locked, w.addonRestricted = false, nil
+            w.locked = false
             returnFromLoading(w, 1, 80, food, secret, secret)
 
             local peer = markerRecipient(route)
@@ -2895,7 +2896,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 manaAfter(w, 0.25, 60)
                 manaAfter(w, 0.75, 61)
                 expect(w.markers)
-                w.locked, w.addonRestricted = false, nil
+                w.locked = false
                 if evidence == "hidden Drink" then w.secretIndex = 1 end
                 if evidence == "Food only" then returnFromLoading(w, 1, 61, food)
                 else returnFromLoading(w, 1, 61, drink, food) end
@@ -2932,7 +2933,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:power(80)
                 local raid = w.api.IsInRaid
                 w.api.IsInRaid = function() return secret end
-                w.zone, w.locked, w.addonRestricted = secret, false, nil
+                w.zone, w.locked = secret, false
                 returnFromLoading(w, 2, 80, drink)
                 expect(w.markers)
                 if intervening == "movement" then w:event("PLAYER_STARTED_MOVING") end
@@ -3027,7 +3028,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.zone = secret
             returnFromLoading(w, 2, 80)
             w:buffs()
-            w.zone, w.locked, w.addonRestricted = "none", false, nil
+            w.zone, w.locked = "none", false
             w:buffs(drink)
             w:advance(6)
             assert(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:0$"))
@@ -3042,7 +3043,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:power(80)
                 local raid = w.api.IsInRaid
                 w.api.IsInRaid = function() return secret end
-                w.locked, w.addonRestricted = false, nil
+                w.locked = false
                 returnFromLoading(w, 2, 80, w:drink(31, expires))
                 if outcome == "full" then w:power(100) end
                 if outcome == "absent" then w:buffs() end
@@ -3102,12 +3103,12 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         test(route .. " successor while group text is off after loading with " .. outcome, function()
             local admitted = outcome ~= "expired" and outcome ~= "restricted index"
             local w = pendingTextOnlyDone(route, { shareDone = admitted })
-            w.addonRestricted = true
+            w.locked = true
             local expires = outcome == "expired" and 10 or 60
             if outcome == "never timed" then expires = nil end
             w:buffs(w:drink(11, expires))
             w:power(80)
-            w.addonRestricted = nil
+            w.locked = false
             if outcome == "changed zone" then w.zone = "party" end
             if outcome == "delayed zone" then w.zone = secret end
             local id = outcome == "replacement" and 12 or 11
@@ -3210,7 +3211,7 @@ local function blockedDrinkWatcher(route, owed)
     local w
     if owed then
         w = pendingTextOnlyDone(route)
-        w.addonRestricted = true
+        w.locked = true
     else
         w = new({ [chat] = false }, function(world) world.group, world.locked = route, true end)
         w:advance(8)
@@ -3379,7 +3380,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w.secretIndex = 1
                 w:buffs(first, second)
                 w:advance(17.99 - w.now)
-                w.locked, w.addonRestricted, w.secretIndex = false, nil, nil
+                w.locked, w.secretIndex = false, nil
                 w.auras = present and { second } or {}
                 w:power(present and 25 or 80)
                 assert(#w.markers == (present and 1 or 0), "wrong Hold on the mana event")
@@ -3406,7 +3407,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w:advance(0.375)
                 w.secretIndex = scenario.hidden and 2 or nil
                 w:buffs(first, not scenario.removed and second or nil)
-                w.locked, w.addonRestricted = false, nil
+                w.locked = false
                 manaAfter(w, 0.375, 62)
 
                 local peer = markerRecipient(route)
@@ -3448,7 +3449,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 drink.expires, w.secretIndex = 12, 2
                 w:buffs(drink, outcome == "other qualified ID" and other or { name = "Stamina" })
                 w:advance(13 - w.now)
-                w.secretIndex, w.locked, w.addonRestricted = nil, false, nil
+                w.secretIndex, w.locked = nil, false
                 w:buffs(outcome == "other qualified ID" and other or w:drink(81, 48))
                 checkDrinkDelivery(w, chat, owed, true)
             end)
@@ -3464,7 +3465,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             w.secretIndex = 1
             w:buffs(drink)
             w:advance(13 - w.now)
-            w.locked, w.addonRestricted, w.secretIndex = false, nil, nil
+            w.locked, w.secretIndex = false, nil
             w:buffs(drink)
             checkDrinkDelivery(w, chat, owed, true)
         end)
@@ -3479,7 +3480,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w.secretIndex = 1
                 w:buffs(drink)
                 w:advance(time - w.now)
-                w.locked, w.addonRestricted, w.secretIndex = false, nil, nil
+                w.locked, w.secretIndex = false, nil
                 w:buffs(w:drink(81, 60))
                 checkDrinkDelivery(w, chat, owed, true)
             end)
@@ -3529,7 +3530,7 @@ for _, owed in ipairs({ false, true }) do
         w.secretIndex = 1
         w:event("UNIT_AURA", "player")
         w:advance(18 - w.now)
-        w.secretIndex, w.locked, w.addonRestricted = nil, false, nil
+        w.secretIndex, w.locked = nil, false
         w:buffs(w:drink(81, 60), w:food(82, 60))
         local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
         expect(w.markers, "PARTY D3:" .. id .. ":0")
@@ -3559,7 +3560,7 @@ for _, owed in ipairs({ false, true }) do
             w:buffs(drink)
             local reveal = observation == "shorter duration" and 16 or 20
             w:advance(reveal - w.now)
-            w.secretIndex, w.locked, w.addonRestricted = nil, false, nil
+            w.secretIndex, w.locked = nil, false
             w:buffs(w:drink(81, 60))
             checkDrinkDelivery(w, chat, owed, true)
         end)
@@ -3586,7 +3587,7 @@ for _, owed in ipairs({ false, true }) do
             w:buffs(w:drink(81, 18))
             w:power(80)
             w:advance(at - w.now)
-            w.auras, w.locked, w.addonRestricted = {}, false, nil
+            w.auras, w.locked = {}, false
             w:power(25)
             checkDrinkDelivery(w, chat, owed, false)
         end)
@@ -3691,23 +3692,23 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         local relayed = relayMarkers(w, peer, 0, 0)
 
         w:advance(0.25)
-        w.addonRestricted = secret
+        w.locked = secret
         moveHome(w, channel, "Party-A", "Party-B", true)
         w:buffs()
         w:event("GROUP_JOINED", 1, "Party-A")
         w:event("GROUP_JOINED", secret, "Party-A")
-        w.addonRestricted = false
+        w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(7.5)
         expect(w.markers, first)
         expect(w.warnings, peerHold)
         expect(w.chat)
 
-        w.addonRestricted = secret
+        w.locked = secret
         moveHome(w, channel, "Party-B", "Party-A", true)
         w:event("GROUP_FORMED", 1, "Party-B")
         w:event("GROUP_LEFT", secret, "Party-B")
-        w.addonRestricted = false
+        w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         relayMarkers(w, peer, 7.75, relayed)
         peer:receive("F1:" .. id, "Mira", channel)
@@ -3727,7 +3728,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs(w:drink())
         local first = assert(w.markers[1])
         local id = assert(first:match(" D3:(%x+):0$"))
-        w.addonRestricted = secret
+        w.locked = secret
         w:power(100)
         clearAurasNextFrame(w)
         w:advance(8)
@@ -3735,7 +3736,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_JOINED", 1, secret)
         w:event("GROUP_LEFT", secret, "Party-B")
         w:event("GROUP_JOINED", 2, "Instance-I")
-        w.addonRestricted = false
+        w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(w.markers, first, channel .. " F1:" .. id)
         expect(w.chat)
@@ -3758,7 +3759,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:buffs(w:drink(1, 30))
             local first = assert(w.markers[1])
             local id = assert(first:match(" D3:(%x+):0$"))
-            w.addonRestricted = secret
+            w.locked = secret
             w:power(100)
             clearAurasNextFrame(w)
             w:advance(8)
@@ -3770,7 +3771,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             routeHidden = restricted == "home route"
             local category = restricted == "home category" and secret or 1
             w:event("GROUP_JOINED", category, routeHidden and secret or "Party-B")
-            w.addonRestricted = false
+            w.locked = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             expect(w.markers, first)
 
@@ -3806,7 +3807,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
         assert(w.markers[1]:match(" D3:%x+:0$"))
-        w.addonRestricted = secret
+        w.locked = secret
         w:power(100)
         clearAurasNextFrame(w)
         moveHome(w, channel, "Party-A", "Party-B")
@@ -3943,8 +3944,10 @@ for _, case in ipairs({
     { name = "instance text", group = "INSTANCE_CHAT" },
     { name = "raid text", group = "RAID", settings = { shareHold = false, shareDone = false } },
     { name = "raid text and banner", group = "RAID", banner = true },
-    { name = "party text with a restricted banner",
-        configure = function(w) w.addonRestricted = true end },
+    { name = "party text when a lock rejects the banner",
+        configure = function(w)
+            w.markerFailure = function() return w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown end
+        end },
     { name = "party text without addon messaging",
         configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end },
     { name = "party text without addon send results",
@@ -4012,14 +4015,14 @@ end
 
 test("a banner-only drink sends Hold and Done when its route opens late", function()
     local w = new({ breaksEnabled = false, groupHold = false, groupDone = false }, function(world)
-        world.addonRestricted = true
+        world.locked = true
     end)
     w:buffs(w:drink(1, 60))
     manaAfter(w, 0.5, 30)
     manaAfter(w, 0.5, 35)
     w:advance(0.25)
     expectQuiet(w)
-    w.addonRestricted = false
+    w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     local peer = markerRecipient("PARTY")
     local count = relayMarkers(w, peer, w.now, 0)

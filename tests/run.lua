@@ -2262,6 +2262,48 @@ end
 
 local blockedManaNotice = noticePrefix .. "Your Out of mana alert was blocked and didn't go out.|r"
 
+test("a boss fight holds shared banners but Forever's outgoing message warning doesn't", function()
+    for _, locked in ipairs({ false, true }) do
+        local w = manaWorld({ breaksEnabled = false, watchedSpell = "Lesser Heal" })
+        assert(w.api.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() == true)
+        local function expectShared(...)
+            local kinds = {}
+            for index, marker in ipairs(w.markers) do kinds[index] = marker:match("^PARTY (%u%d):%x+") end
+            expect(kinds, ...)
+        end
+        w.locked = locked
+        w:manaError(insufficientMana)
+        if locked then
+            expectShared()
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        expectShared("M1")
+        w.locked = locked
+        w:buffs(w:drink(1))
+        if locked then
+            expectShared("M1")
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        end
+        expectShared("M1", "D3")
+        w:nextFrame()
+        w.locked = locked
+        w:buffs()
+        if locked then
+            expectShared("M1", "D3")
+        else
+            expectShared("M1", "D3", "F1")
+            w:buffs(w:drink(2))
+            w:nextFrame()
+            setCombat(w, true)
+            expectShared("M1", "D3", "F1", "D3", "I1")
+        end
+        expect(w.chat)
+        assert(w.blockedCalls == 0)
+    end
+end)
+
 test("out of mana waits for the boss fight to end and posts once if still short", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     setCombat(w, true)
@@ -2365,10 +2407,10 @@ end)
 test("blocked mana sharing rechecks the picked spell without repeating chat or the local banner", function()
     for _, state in ipairs({ insufficientMana, affordable }) do
         local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
-        w.addonRestricted = true
+        client.lockDuringSend(w)
         w:manaError(insufficientMana)
         expect(w.markers)
-        w.addonRestricted, w.usability = false, state
+        w.locked, w.usability = false, state
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(w.chat, "PARTY " .. outOfMana)
         expect(w.warnings, "Mira is out of mana.")
@@ -2502,7 +2544,7 @@ end)
 test("out of mana reports a lost warning only on UI reload and never resends it", function()
     for _, path in ipairs({ "reload", "login", "chat sent" }) do
         local w = manaWorld({ announceOutOfMana = true })
-        w.locked, w.addonRestricted = path ~= "chat sent", true
+        if path == "chat sent" then client.lockDuringSend(w) else w.locked = true end
         w:manaError(insufficientMana)
         w:event("PLAYER_LOGOUT")
         expect(w.printed)
@@ -3266,12 +3308,12 @@ for _, first in ipairs({ "drink", "food" }) do
             w:buffs(w[first](w, 1))
             local start = assert(w.markers[1]:match("^INSTANCE_CHAT D3:%x+:0$"))
             w:nextFrame()
-            w.addonRestricted = true
+            w.locked = true
             w:buffs()
-            expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
             w:buffs(w[second](w, 2))
             w:nextFrame()
-            w.addonRestricted = false
+            expect(w.chat, "PARTY " .. hold)
+            w.locked = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             local id = assert(w.markers[2]:match("^INSTANCE_CHAT D3:(%x+):0$"))
             local nextStart = "INSTANCE_CHAT D3:" .. id .. ":0"
@@ -3279,13 +3321,13 @@ for _, first in ipairs({ "drink", "food" }) do
             expect(w.markers, start, nextStart)
             w:buffs()
             w:advance(2)
-            expect(w.chat, "PARTY " .. hold, "PARTY " .. done, "PARTY " .. hold, "PARTY " .. done)
+            expect(w.chat, "PARTY " .. hold, "PARTY " .. hold, "PARTY " .. done)
             expect(w.markers, start, nextStart, "INSTANCE_CHAT F1:" .. id)
         end)
     end
 end
 
-test("a blocked instance Done banner expires without affecting home chat", function()
+test("a blocked instance Done banner never goes out later", function()
     for _, path in ipairs({ "restriction event", "lockdown result", "reload", "different instance", "next break",
         "reload during next break", "roster becomes readable" }) do
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
@@ -3302,22 +3344,21 @@ test("a blocked instance Done banner expires without affecting home chat", funct
                 return 11
             end
         else
-            w.addonRestricted = true
+            w.locked = true
         end
         w:buffs()
-        local lines, markers = { "PARTY " .. hold, "PARTY " .. done }, { start }
+        local lines, markers = { "PARTY " .. hold, path == "lockdown result" and "PARTY " .. done or nil }, { start }
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
         local nextBreak = path == "next break" or path == "reload during next break"
         if nextBreak then
             w:buffs(w:drink(2))
-            lines[#lines + 1] = "PARTY " .. hold
             w:nextFrame()
         end
         if path == "reload" or path == "reload during next break" or path == "roster becomes readable" then
             w:event("PLAYER_LOGOUT")
             w = categoryClient("PARTY", "PARTY", w.api.HoldThePullDB, function(world)
-                world.zone, world.reloading, world.addonRestricted = "party", true, true
+                world.zone, world.reloading, world.locked = "party", true, true
                 if path == "roster becomes readable" then world.roster.party1 = { secret } end
                 if nextBreak then world.auras = { world:drink(2) } end
             end)
@@ -3325,13 +3366,10 @@ test("a blocked instance Done banner expires without affecting home chat", funct
         elseif path == "different instance" then
             w:event("GROUP_JOINED", 2, "Instance-B")
         end
-        if nextBreak then
-            w:buffs()
-            lines[#lines + 1] = "PARTY " .. done
-        end
+        if nextBreak then w:buffs() end
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
-        w.addonRestricted, w.markerFailure = false, nil
+        w.locked, w.markerFailure = false, nil
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         if path == "roster becomes readable" then
             expect(w.markers)
@@ -3359,12 +3397,11 @@ test("a locked interruption skips both home chat and the instance banner", funct
     w:buffs()
     expect(w.chat, "PARTY " .. hold)
     assert(w.blockedCalls == 0)
-    w.locked, w.addonRestricted = false, true
     setCombat(w, false)
     w:advance(2)
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
-    w.addonRestricted = false
+    w.locked = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(w.chat, "PARTY " .. hold)
     expect(w.markers, "INSTANCE_CHAT D3:" .. id .. ":0")
@@ -5459,4 +5496,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 312)
+report("Settings and messaging scenarios", 313)

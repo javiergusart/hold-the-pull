@@ -572,7 +572,7 @@ local function breakClient(home, homeID, count, name, other, previous)
         if previous then
             world.reloading, world.inFinder, world.zone = true, true, "party"
             world.now, world.serverNow = previous.now, previous.serverNow
-            world.addonRestricted = previous.addonRestricted
+            world.locked = previous.locked
         end
     end)
     w:event("GROUP_JOINED", 1, homeID)
@@ -660,13 +660,13 @@ local function splitBreak(random, home, result, audience, order)
     sender:advance(gap)
     peer:advance(gap)
 
-    sender.addonRestricted = client.secret
+    sender.locked = client.secret
     sender:event("PLAYER_STARTED_MOVING")
     expectLocalBanner(done)
-    expect(sender.chat, home .. " " .. client.hold, home .. " " .. client.done)
+    local sent, chat = { attempt }, { home .. " " .. client.hold }
+    expect(sender.chat, unpack(chat))
     expect(sender.markers, attempt)
     expect(attempts, unpack(expectedAttempts))
-    local sent, chat = { attempt }, { home .. " " .. client.hold, home .. " " .. client.done }
     local instanceReplaced = audience == "new instance" or audience == "new roster"
     local homeReplaced = audience == "new home"
     if audience == "recover roster" or audience == "new roster" then
@@ -692,11 +692,12 @@ local function splitBreak(random, home, result, audience, order)
     if instanceReplaced then enterFinder(peer, instanceID .. "-next") end
     if homeReplaced then peer:event("GROUP_JOINED", 1, homeID .. "-next") end
 
-    sender.addonRestricted = false
+    sender.locked = false
     local finishLine = "INSTANCE_CHAT " .. instanceDone
     if audience == "same instance" or homeReplaced then
         sent[#sent + 1], expectedAttempts[#expectedAttempts + 1] = finishLine, finishLine
     end
+    if not homeReplaced then chat[#chat + 1] = home .. " " .. client.done end
     sender:event("ADDON_RESTRICTION_STATE_CHANGED")
     expect(sender.markers, unpack(sent))
     expect(attempts, unpack(expectedAttempts))

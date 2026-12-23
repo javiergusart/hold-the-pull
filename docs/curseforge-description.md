@@ -283,6 +283,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 **Fixed**
 
+- Shared banners now reach other players in your group who have HoldThePull.
 - A raid warning no longer delays or blocks your break message.
 
 **Feedback and bug reports**

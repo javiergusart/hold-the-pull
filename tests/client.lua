@@ -39,6 +39,14 @@ local function captureSends(w, results, attempts)
     return attempts
 end
 
+-- A boss-fight lock can start after the chat line and reject the shared banner.
+local function lockDuringSend(w)
+    w.markerFailure = function()
+        w.locked, w.markerFailure = true, nil
+        return w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
+    end
+end
+
 local function setSpellBook(world, items)
     local api = world.api
     local book = api.C_SpellBook
@@ -279,7 +287,7 @@ local function client(db, change, startup, character)
                 return w.emoteResult ~= false
             end,
             InChatMessagingLockdown = function() return w.locked or false end,
-            AreOutgoingAddonChatMessagesRestricted = function() return w.addonRestricted or false end,
+            AreOutgoingAddonChatMessagesRestricted = function() return true end,
             RegisterAddonMessagePrefix = function(prefix)
                 assert(prefix == "HoldPull")
                 return w.prefixResult or 0
@@ -298,7 +306,7 @@ local function client(db, change, startup, character)
                 local validChannel = ((channel == "PARTY" or channel == "RAID") and channel == w.group)
                     or (channel == "INSTANCE_CHAT" and w.api.IsInGroup(2) == true)
                 local allowed = prefix == "HoldPull" and validChannel
-                    and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
+                    and not w.locked and w.zone ~= "pvp"
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 if w.markerFailure then return w.markerFailure(payload, channel) end
@@ -406,5 +414,6 @@ return {
     new = current, fromSave = client, setSpellBook = setSpellBook,
     assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
+    lockDuringSend = lockDuringSend,
     secret = secret, hold = hold, done = done,
 }

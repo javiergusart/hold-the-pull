@@ -180,6 +180,7 @@ local changes = {
             .. " General changes nothing. For HoldThePull, All Settings resets only the active profile. On"
             .. " Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone." },
     { "Fixed",
+        "Shared banners now reach other players in your group who have HoldThePull.",
         "A raid warning no longer delays or blocks your break message." },
     { "Feedback and bug reports",
         "Thanks for playing with Hold the Pull! I'd love to hear what works for your group and what could"

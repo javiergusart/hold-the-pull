@@ -125,17 +125,12 @@ local function profileChanged(resetMana)
     end
 end
 
-local function markerAllowed(channel)
-    if not markerAvailable(channel) then return false end
-    return restrictionAllows("AreOutgoingAddonChatMessagesRestricted")
-end
-
 local function sendMarker(channel, payload, recheck)
     if isSecret(payload) then return end
     local kind = payload:sub(1, 1)
     local finish = kind == "F" or kind == "I"
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
-    if allowed then allowed, blocked = markerAllowed(channel) end
+    if allowed and not markerAvailable(channel) then allowed = false end
     if sendBlocked or not allowed then
         blocked = sendBlocked or blocked
         if finish and (sendBlocked or allowed == false) then return false, false, blocked end
@@ -287,10 +282,7 @@ local function hold(channel, markerAttempted)
     local track = addon.banner.enabled("own", "Done", zone) or addon.banner.enabled("own", "Interrupted", zone)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
-    if banner and not text then
-        local allowed, blocked = markerAllowed(banner)
-        if not allowed then return nil, nil, blocked and { banner = banner } end
-    end
+    if banner and not text and not markerAvailable(banner) then return end
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
     if not allowed then
         return nil, nil, blocked and (text or banner) and { text = text, banner = banner }
