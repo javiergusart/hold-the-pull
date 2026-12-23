@@ -1474,6 +1474,25 @@ test("a teammate's Done still shows after they restart their computer and you mi
     client.expectAudibleBanners(peer, done, done)
 end)
 
+test("a 1.2.2 teammate can start again at lower uptime without replaying the previous break", function()
+    local first, second = "dde0000410000411dcd6500d7168a001", "dde0000410000411dcdc6b964f647002"
+    local restarted, nextDrink = "dde0000410000410000ea60cc6690001", "dde00004100004100014c19e961b8002"
+    for _, missed in ipairs({ false, true }) do
+        local peer = new()
+        peer:event("GROUP_JOINED", 1, "A")
+        peer:receive("F1:" .. first, "Lin")
+        peer:receive("F1:" .. second, "Lin")
+        peer:advance(90)
+        if not missed then peer:receive("D3:" .. restarted .. ":0", "Lin") end
+        peer:receive("F1:" .. restarted, "Lin")
+        peer:receive("F1:" .. nextDrink, "Lin")
+        peer:receive("D3:" .. first .. ":0", "Lin")
+        peer:receive("F1:" .. second, "Lin")
+        if missed then client.expectAudibleBanners(peer, done, done, done, done)
+        else client.expectAudibleBanners(peer, done, done, hold, done, done) end
+    end
+end)
+
 test("a teammate's upgrade replaces the old uptime clock even if you miss their next Hold", function()
     local legacy = "dde0000410000411dcd6500d7168a001"
     local sender = new({ breaksEnabled = false }, function(w) w.serverNow = 1798063200 end)
@@ -1583,4 +1602,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 122)
+report("Roster security scenarios", 123)
