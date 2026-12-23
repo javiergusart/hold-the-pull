@@ -209,7 +209,8 @@ local function roster(raid, changing, busy)
         -- Finish outside both measured passes so stable rosters keep every receipt open.
         if finished then
             for i = first, slots do w:receive("F1:a1", "Member" .. i) end
-            assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
+            -- A Done still shows when churn dropped its Hold.
+            assert(#w.warnings == peers * 2 and #w.sounds == peers)
             for i = 1, #w.warnings - peers do
                 assert(w.warnings[peers + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
             end

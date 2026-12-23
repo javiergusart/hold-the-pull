@@ -325,7 +325,7 @@ prove("C1 group routes and zone detection", function(check)
     end
 end)
 
-local linDone = "Lin is done eating/drinking, ready."
+local linDone, pazDone = "Lin is done eating/drinking, ready.", "Paz Other is done eating/drinking, ready."
 
 prove("C2 recipient Hold deduplication and Done correlation", function(check)
     local actions = { "hold", "duplicate", "supersede", "done", "wrongID", "wrongSender", "wrongRoute",
@@ -333,7 +333,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
     cases({ actions, actions, actions, actions }, function(...)
         local w = client.new(nil, function(world) world.api.Settings = nil end)
         local trace = { ... }
-        local armed, holds, finishes = nil, 0, 0
+        local armed, holds, finishes, others = nil, 0, 0, 0
         for _, action in ipairs(trace) do
             w:advance(10)
             if action == "hold" or action == "duplicate" or action == "supersede" then
@@ -348,16 +348,22 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 local sender = action == "wrongSender" and "Paz Other" or "Lin"
                 local id = action == "wrongID" and "c" or "a"
                 local channel = action == "wrongRoute" and "RAID" or "PARTY"
-                if id == armed and sender == "Lin" and channel == "PARTY" then
+                -- Without an open Hold, a Done still shows. An open Hold accepts only its own.
+                if channel == "PARTY" and sender ~= "Lin" then
+                    others = others + 1
+                elseif channel == "PARTY" and (not armed or id == armed) then
                     armed, finishes = nil, finishes + 1
                 end
                 w:receive("F1:" .. id, sender, channel)
             end
-            local expected = holds + finishes
+            local expected = holds + finishes + others
             check(#w.sounds == expected and #w.warnings == expected, table.concat(trace, ", "))
-            local done = 0
-            for _, line in ipairs(w.warnings) do if line == linDone then done = done + 1 end end
-            check(done == finishes)
+            local done, otherDone = 0, 0
+            for _, line in ipairs(w.warnings) do
+                if line == linDone then done = done + 1
+                elseif line == pazDone then otherDone = otherDone + 1 end
+            end
+            check(done == finishes and otherDone == others)
         end
     end)
 end)
@@ -385,6 +391,11 @@ prove("C4 pending Done expires when leaving its group", function(check)
     local function expectedDone(route, markerOnly, hold)
         if markerOnly then return route .. " F1:" .. assert(hold:match("D3:(%x+):0$")) end
         return route .. " " .. client.done
+    end
+
+    local function isHold(route, markerOnly, line)
+        if markerOnly then return line:match("^" .. route .. " D3:%x+:0$") ~= nil end
+        return line == route .. " " .. client.hold
     end
 
     local function endBreak(w)
@@ -715,9 +726,11 @@ prove("C4 pending Done expires when leaving its group", function(check)
         check(#delivered == before)
         leaveHome(w, "C")
         enter(stale)
-        check(#delivered == before, "no replay on return")
+        check(#delivered == before + 1 and isHold(route, markerOnly, delivered[before + 1]),
+            "the group hears about the current drink, with no replay on return")
         endBreak(w)
-        check(#delivered == before)
+        check(#delivered == before + 2
+            and delivered[before + 2] == expectedDone(route, markerOnly, delivered[before + 1]))
     end)
     cases({ routes, booleans, booleans }, function(route, markerOnly, finishC)
         local w, delivered = sender(route, markerOnly)
@@ -738,14 +751,20 @@ prove("C4 pending Done expires when leaving its group", function(check)
             w:event("GROUP_LEFT", 1, "C")
             check(#delivered == 2, "a leave with a grouped roster cannot promote an old join")
             w:event("GROUP_JOINED", 1, "D")
-            check(#delivered == 2, "the replacement cannot consume an old Done")
+            check(#delivered == 3 and isHold(route, markerOnly, delivered[3]),
+                "the replacement hears about the current drink, not an old Done")
         end
         local beforeReturn = #delivered
         leaveHome(w, finishC and "C" or "D")
         w.group = route
         w:event("GROUP_JOINED", 1, "A")
-        if not finishC then endBreak(w) end
-        check(#delivered == beforeReturn)
+        if finishC then
+            check(#delivered == beforeReturn)
+        else
+            endBreak(w)
+            check(#delivered == beforeReturn + 2 and isHold(route, markerOnly, delivered[beforeReturn + 1])
+                and delivered[beforeReturn + 2] == expectedDone(route, markerOnly, delivered[beforeReturn + 1]))
+        end
     end)
     cases({ routes, booleans }, function(route, markerOnly)
         local w, delivered = sender(route, markerOnly)

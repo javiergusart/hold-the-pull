@@ -2307,7 +2307,7 @@ test("reloading into combat without a combat entry event does not infer Interrup
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(81, 30))
     expect(w.chat, hold)
-    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    client.assert(w.markers[1]:match("^PARTY D3:%x+:0$"))
     w:nextFrame()
     w:event("PLAYER_LOGOUT")
 
@@ -3185,7 +3185,7 @@ test("MEAL-COMBAT a reload neither repeats Interrupted nor silences the next dri
 end)
 
 test("switching profiles retires an announced meal, including across reload", function()
-    for _, reload in ipairs({ false, true }) do
+    for _, reloads in ipairs({ false, true }) do
         local w = party()
         client.assert(w.addon.profiles.create(1, "Raid"))
         w:set("doneMessage", "Raid ready.")
@@ -3196,7 +3196,7 @@ test("switching profiles retires an announced meal, including across reload", fu
         fullUpdate(w)
         expect(w.chat, hold)
         client.assert(#w.markers == 1)
-        if reload then
+        if reloads then
             w:event("PLAYER_LOGOUT")
             w = client.fromSave(client.copySave(w.api.HoldThePullDB), function(world)
                 world.reloading, world.zone, world.auras = true, w.zone, w.auras
@@ -3205,7 +3205,7 @@ test("switching profiles retires an announced meal, including across reload", fu
         w:nextFrame()
         w:buffs(w:drink(81, 30))
         w:buffs()
-        local expected = reload and {} or { hold }
+        local expected = reloads and {} or { hold }
         expect(w.chat, unpack(expected))
         expect(w.printed)
         w:buffs(w:drink(83, 30))

@@ -11,8 +11,11 @@ end
 
 -- One drink, one ordinary-chat Hold, two named parties on the same channel. A change in
 -- a client reading and the registered event that observes it are separate transitions.
+-- Switching parties during the drink tells the new party. "told" is the party that gets
+-- Done, and "owed" means its Hold still waits for chat. An owed Hold goes out on a scan.
 local function step(s, action)
-    local phase, home, gate = s.phase, s.home, s.gate
+    local phase, home, gate, told, owed = s.phase, s.home, s.gate, s.told, s.owed
+    local says
     local observe = action == "scan"
     if gates[action] then
         if action == gate then return end
@@ -30,11 +33,16 @@ local function step(s, action)
         if phase ~= "gone" or gate ~= "chat" then return end
         phase = "expired"
     end
-    if observe and phase == "gone" then
-        if home ~= "A" and gate ~= "aura" then phase = "expired"
-        elseif home == "A" and canFinish(gate) then phase = "done" end
+    if observe and phase == "gone" and gate ~= "aura" then
+        if home ~= told or owed then phase = "expired"
+        elseif canFinish(gate) then phase, says = "done", done end
+    elseif observe and phase == "live" then
+        local retry = not owed or action == "scan"
+        local readable = gate == "open" or gate == "chat"
+        if home ~= "solo" and home ~= told and readable then told, owed = home, true end
+        if owed and home == told and gate == "open" and retry then owed, says = false, hold end
     end
-    return { phase = phase, home = home, gate = gate }
+    return { phase = phase, home = home, gate = gate, told = told, owed = owed }, says
 end
 
 local function start()
@@ -80,10 +88,11 @@ local function apply(w, before, action)
 end
 
 local function key(s)
-    return table.concat({ s.phase, s.home, s.gate }, "/")
+    return table.concat({ s.phase, s.home, s.gate, s.told, s.owed and "owed" or "heard" }, "/")
 end
 
-local root = { phase = "live", home = "A", gate = "open", path = {}, edges = {} }
+local root = { phase = "live", home = "A", gate = "open", told = "A", owed = false,
+    path = {}, edges = {}, says = {} }
 local states, byKey = { root }, { [key(root)] = root }
 local function extend(path, action)
     local result = { unpack(path) }
@@ -94,14 +103,14 @@ end
 local transitions = 0
 for _, s in ipairs(states) do
     for _, action in ipairs(actions) do
-        local nextState = step(s, action)
+        local nextState, says = step(s, action)
         if nextState then
             local id = key(nextState)
             if not byKey[id] then
-                nextState.path, nextState.edges = extend(s.path, action), {}
+                nextState.path, nextState.edges, nextState.says = extend(s.path, action), {}, {}
                 byKey[id], states[#states + 1] = nextState, nextState
             end
-            s.edges[action] = byKey[id]
+            s.edges[action], s.says[action] = byKey[id], says
             transitions = transitions + 1
         end
     end
@@ -113,17 +122,19 @@ local paths, pathCount, replayed, depth = {}, 0, 0, 0
 local function replay(path)
     local trace = table.concat(path, " > ")
     if paths[trace] then return end
-    local w, s = start(), root
+    local w, s, expected = start(), root, { hold }
     for index, action in ipairs(path) do
         local nextState = assert(s.edges[action])
         local ok, reason = pcall(apply, w, s, action)
-        local delivered = nextState.phase == "done"
-        if not ok or #w.chat ~= (delivered and 2 or 1) or (delivered and w.chat[2] ~= done)
+        expected[#expected + 1] = s.says[action]
+        if not ok or table.concat(w.chat, "\n") ~= table.concat(expected, "\n")
             or #w.markers ~= 0 or w.blockedCalls ~= 0 or w.secretAuraRead or w.secretInstanceLookup or w.otherAuraRead
         then
             error(("B1-B4 Hold in A > %s [%s], got [%s], %s"):format(
                 table.concat(path, " > ", 1, index), key(nextState), table.concat(w.chat, ", "), tostring(reason)), 0)
         end
+        -- B6 covers a loss on the Hold frame.
+        if s.says[action] == hold then w:nextFrame() end
         s = nextState
         replayed = replayed + 1
     end
@@ -158,42 +169,44 @@ for _, s in ipairs(states) do
             path, cursor = extend(path, action), assert(cursor.edges[action])
         end
         if cursor.phase == "live" then take("lose aura") end
-        if cursor.home == "B" then take("leave") end
-        if cursor.home == "solo" then take("join A") end
+        local elsewhere = s.home ~= "solo" and s.home ~= s.told
+        if elsewhere then take("leave") end
+        if cursor.home == "solo" then take("join " .. s.told) end
         if cursor.gate ~= "open" then take("open") end
         take("scan")
-        local expected = s.home == "B" and s.gate ~= "aura" and "expired" or "done"
+        local expected = (s.owed or (elsewhere and s.gate ~= "aura")) and "expired" or "done"
         assert(cursor.phase == expected, "B4 fair continuation from " .. key(s))
         take("scan")
         replay(path)
     end
-    -- If loss, readable inputs and return to A persist, a fair scan discharges
+    -- If loss, readable inputs and return to the told party persist, a fair scan discharges
     -- every outstanding obligation. Every edge preserves both terminal outcomes.
-    if s.phase == "gone" and canFinish(s.gate) and s.home == "A" then
+    if s.phase == "gone" and canFinish(s.gate) and s.home == s.told and not s.owed then
         assert(s.edges.scan.phase == "done")
         opportunities = opportunities + 1
     end
     for _, nextState in pairs(s.edges) do
         if s.phase == "done" or s.phase == "expired" then assert(nextState.phase == s.phase) end
         if nextState.phase == "done" and s.phase ~= "done" then
-            assert(s.phase == "gone" and nextState.home == "A" and canFinish(nextState.gate))
+            assert(s.phase == "gone" and nextState.home == s.told and not s.owed and canFinish(nextState.gate))
         end
     end
 end
-assert(opportunities > 0 and byKey["expired/A/open"] and byKey["done/B/open"])
+assert(opportunities > 0 and byKey["expired/A/open/A/heard"] and byKey["done/B/open/B/heard"])
 
-local away = assert(byKey["gone/B/open"])
+local away = assert(byKey["gone/B/open/A/heard"])
 assert(away.edges.scan.phase == "expired")
 replay(extend(extend(away.path, "scan"), "scan"))
-for _, id in ipairs({ "gone/A/chat", "gone/A/aura", "gone/A/open" }) do
-    local s, loop = assert(byKey[id]), id == "gone/A/open" and "other unit" or "scan"
+for _, id in ipairs({ "gone/A/chat/A/heard", "gone/A/aura/A/heard", "gone/A/open/A/heard" }) do
+    local s = assert(byKey[id])
+    local loop = s.gate == "open" and "other unit" or "scan"
     assert(s.edges[loop] == s)
     replay(extend(extend(s.path, loop), loop))
     print(("B4 unconditional progress counterexample: Hold in A > %s > (%s every second)*"):format(
         table.concat(s.path, " > "), loop))
 end
-assert(#states == 60 and transitions == 458 and histories == 514, "B1-B4 search coverage changed")
-assert(pathCount == 905 and replayed == 3236 and depth == 9, "B1-B4 concrete replay coverage changed")
+assert(#states == 210 and transitions == 1612 and histories == 514, "B1-B4 search coverage changed")
+assert(pathCount == 2133 and replayed == 12137 and depth == 15, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
@@ -317,7 +330,8 @@ assert(deadlines == 54, "B6 timer coverage changed")
 print(("B6: %d timer paths, all depth-3 histories for frame loss and natural expiry"):format(deadlines))
 
 -- A Done consumes the open receipt. After ten seconds a replayed Hold can open
--- it again. Use the sender's actual marker ID and keep both players in home A.
+-- it again, or a lone Done shows as one whose Hold was missed.
+-- Use the sender's actual marker ID and keep both players in home A.
 local sender = client.new({ breaksEnabled = false })
 sender:event("GROUP_JOINED", 1, "A")
 sender:buffs(sender:drink(1))
@@ -345,8 +359,9 @@ local function receiver(elapsed, first, second)
         if action == "D3" and eligible then
             expected[#expected + 1] = banner
             eligible, armed = false, true
-        elseif action == "F1" and armed then
-            expected[#expected + 1], armed = doneBanner, false
+        elseif action == "F1" and (armed or eligible) then
+            expected[#expected + 1] = doneBanner
+            eligible, armed = false, false
         end
         assert(table.concat(w.warnings, "\n") == table.concat(expected, "\n") and #w.sounds == #expected,
             ("B7 D3 > F1 > +%gs > %s > %s after %s"):format(elapsed, first, second, action))
@@ -363,5 +378,5 @@ for _, elapsed in ipairs({ 9.99, 10, 10.01 }) do
     end
 end
 assert(replays == 12, "B7 replay coverage changed")
-print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone stays silent")
+print("B7: 12 two-packet paths at 9.99, 10 and 10.01s; F1 alone shows Done once after 10s")
 print("B7 eternal exactly-once counterexample: D3 > F1 > +10s > same D3 > same F1 = 4 banners, 4 sounds")
