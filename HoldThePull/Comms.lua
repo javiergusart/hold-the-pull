@@ -82,6 +82,7 @@ local function isNewer(id, other)
     if not at or not before then return end
     local current, prior = id:sub(2, 2) == "D", other:sub(2, 2) == "D"
     if current ~= prior then return current end
+    if at == before then return end
     if current then return at > before end
     -- The legacy uptime field wraps every 49 days.
     local gap = (at - before) % 4294967296
@@ -564,10 +565,14 @@ local function openHold(route, sender)
     return holds[other][sender], other
 end
 
--- A finish without a matching Hold counts only if it's newer than the open Hold and every finish so far.
-local function isNewFinish(route, sender, id)
+-- A late Hold must not reopen a finished break or replace a newer one.
+local function isNewBreak(route, sender, id, kind)
     local entry, last = openHold(route, sender), finishedBreaks[finishKey(route, sender)]
-    return (not entry or isNewer(id, entry.id)) and (not last or isNewer(id, last) ~= false)
+    if entry then
+        local newer = isNewer(id, entry.id)
+        if newer == false or (kind and not newer) then return false end
+    end
+    return not last or isNewer(id, last) ~= false
 end
 
 -- A tagged ID already names its group. An untagged one can't follow us into another group.
@@ -589,7 +594,7 @@ local function clearConvertedHold(route, sender)
     if route == "INSTANCE_CHAT" then return end
     local other = holds[route == "PARTY" and "RAID" or "PARTY"]
     local entry = other[sender]
-    if entry and entry.clearOnly then
+    if entry then
         addon.banner.hide(entry.banner)
         other[sender] = nil
     end
@@ -663,11 +668,11 @@ local function matchPacket(version, kind, id, route, sender)
     elseif entry and not entry.clearOnly and entry.id == id then
         return
     end
-    if kind and not isNewFinish(route, sender, id) then return end
+    if kind ~= "M" and not isNewBreak(route, sender, id, kind) then return end
     local recent = channelHistory(route)[sender]
     if not recent then return route, not version end
     local now, count = GetTime(), 0
-    if not kind and stillRecent(recent.ids[id], now, route) then return end
+    if (not kind or kind == "M") and stillRecent(recent.ids[id], now, route) then return end
     for _, record in pairs(recent.ids) do
         if stillRecent(record, now, route) then count = count + 1 end
     end
@@ -696,17 +701,18 @@ local function receive(tag, payload, channel, sender)
         elseif code ~= "F1" and code ~= "I1" and code ~= "C1" then
             return
         end
-        if standalone ~= "Mana" then kind = code:sub(1, 1) end
+        kind = code:sub(1, 1)
     end
     id = id and #id <= 32 and (id:match("^[cd]D") and id or id:lower())
     local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
+    local needsBanners = not kind or kind == "M"
     local route, missed
     if not pending then
         route, missed = matchPacket(version, kind, id, channel, canonical)
-        if not route or (not kind and not recipientBannersEnabled()) then return end
+        if not route or (needsBanners and not recipientBannersEnabled()) then return end
     end
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
@@ -718,7 +724,7 @@ local function receive(tag, payload, channel, sender)
     if missed then version, standalone = "3", "Done" end
 
     if version then
-        if pending and not kind and not recipientBannersEnabled() then return end
+        if pending and needsBanners and not recipientBannersEnabled() then return end
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
