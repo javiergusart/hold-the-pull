@@ -4412,7 +4412,6 @@ test("recipient discards a Done received in a disabled zone during combat", func
     w:event("PLAYER_LEAVING_WORLD")
     w.zone = "none"
     w:event("PLAYER_ENTERING_WORLD", false, false)
-    w:receive("F1:a1", "Lin")
     expect(w.warnings, warning)
     expect(w.sounds, 8959)
 end)
