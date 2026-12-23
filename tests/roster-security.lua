@@ -1214,7 +1214,7 @@ test("reloading during a blocked break and replacing the meal does not repeat th
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
     expect(w.warnings, holdText("Mira"))
-    for _, hidden in ipairs({ false, true }) do
+    for _, hidden in ipairs({ true, false }) do
         w.aurasSecret = hidden
         w:event("UNIT_AURA", "player")
         w:event("PLAYER_LOGOUT")
