@@ -2361,6 +2361,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["drink solo mixed +B strangers roster"] = { hold, hold, done },
         ["drink solo strangers +B mixed +A"] = { hold, hold },
         ["drink solo strangers +B mixed +A friends roster"] = { hold, hold, done },
+        ["drink solo strangers +B mixed +A reload loading +B"] = { hold, hold, done },
         ["drink solo mixed +B reload stand drink"] = { hold, done },
         ["+A lock drink upgrade unlock +B"] = { hold, hold, done },
     }) do
