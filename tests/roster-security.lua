@@ -1547,15 +1547,19 @@ test("a 1.2.2 teammate's Holds still show after they restart their computer or c
         peer:receive("D3:" .. before[2] .. ":0", "Lin")
         client.expectAudibleBanners(peer, unpack(expected))
     end
-    local peer = new()
-    peer:event("GROUP_JOINED", 1, "A")
     local start, _, finish = taggedBreak("PARTY", "A")
-    peer:receive(start, "Lin")
-    peer:advance(30)
-    peer:receive("D3:" .. before[1] .. ":0", "Lin")
-    peer:receive(start, "Lin")
-    peer:receive(finish, "Lin")
-    client.expectAudibleBanners(peer, hold, hold)
+    for _, missed in ipairs({ false, true }) do
+        local peer = new()
+        peer:event("GROUP_JOINED", 1, "A")
+        peer:receive(start, "Lin")
+        peer:advance(30)
+        if missed then peer:receive("F1:" .. before[1], "Lin")
+        else peer:receive("D3:" .. before[1] .. ":0", "Lin") end
+        client.expectAudibleBanners(peer, hold, missed and done or hold)
+        peer:receive(start, "Lin")
+        peer:receive(finish, "Lin")
+        client.expectAudibleBanners(peer, hold, missed and done or hold)
+    end
 end)
 
 test("a late 1.2.2 finish leaves the open Hold alone but one from a restarted computer ends it", function()
