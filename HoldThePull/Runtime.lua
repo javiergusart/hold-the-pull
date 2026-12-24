@@ -36,7 +36,7 @@ local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
 -- Entry 1 lists the members of a party the game never named. True members were there for Hold,
--- "later" ones belong to a party we joined afterward.
+-- "joined" ones came later and "later" ones belong to a party we joined afterward.
 local toldHomes = {}
 local rosterUntil
 local savedGroups
@@ -101,7 +101,7 @@ local function membersHeard(channel)
     local found = {}
     for member in pairs(members) do found[before[member] or "new"] = true end
     local heard = found[true] or false
-    local missed = found.new or found.later or false
+    local missed = found.new or found.later or (found.joined and not heard) or false
     if heard == missed then return end
     if found.later and rosterUntil and GetTime() < rosterUntil then return waitUntil(rosterUntil) end
     return heard
@@ -1017,6 +1017,9 @@ local function observe(event, update, roster)
             unchangedRoster = false
         end
     end
+    if rosterCheck and delivery and not homeChanged and not delivery.home then
+        rememberMembers(channel, "joined")
+    end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
     local interrupted = boundary or not enabled or unsafe(combat)
@@ -1165,7 +1168,6 @@ local function commitHold(candidate, delivery, zone, now)
     if delivery.home then
         rememberMembers(channel, "later")
     elseif not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
-        toldHomes[1] = nil
         rememberMembers(channel, true)
     end
     state = candidate
