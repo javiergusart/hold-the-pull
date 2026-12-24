@@ -53,6 +53,10 @@ local function releaseNotes()
                 .. " everyone else.",
             "Announce When Eating or Drinking replaces the separate switches for food and drink. Between"
                 .. " fights, Hold the Pull goes out as soon as you start a meal the addon recognizes.",
+            "HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea and Fizzy"
+                .. " Energy Drink. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew, Egg Nog,"
+                .. " Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple"
+                .. " and Restorative Bread.",
             "Only Announce Below Mana % and Only When Low on a Key Heal are gone. You can announce a drink at"
                 .. " any mana level.",
             "Include Time to Full and Banner Countdown are gone. Chat and banners no longer show a timer or"
@@ -76,8 +80,9 @@ local function releaseNotes()
                 .. " when your break ends, even while you're paused.",
             "If you resume during a meal you started while paused, HoldThePull tells your group right away."
                 .. " Done follows when you finish. This also works if you switch or reset your profile while paused.",
-            "If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal"
-                .. " is gone, the break ends without a late Done. Otherwise, Done goes out when you finish." },
+            "If you reload into a fight or combat starts during a loading screen, HoldThePull checks your meal"
+                .. " after the fight. If you died or the meal is gone, the break ends without a late Done."
+                .. " Otherwise, Done goes out when you finish." },
         { "Editing your messages",
             "Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the"
                 .. " pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed."
@@ -95,6 +100,8 @@ local function releaseNotes()
             "Enable Banners works even with chat off. Banners look like raid warnings and only players with"
                 .. " HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't"
                 .. " change banners.",
+            "When all four raid warning slots are full, you see the next Hold the Pull banner as a private"
+                .. " chat line. Your leader's warning stays on screen.",
             "Find Hold the Pull, Done, Interrupted or Out of Mana on the left. Read across to choose what you"
                 .. " see, share and hear. All available boxes start checked. Hover over a heading for help.",
             "Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally"
@@ -137,9 +144,8 @@ local function releaseNotes()
                 .. " send one while dead or a ghost." },
         { "Ordinary fights and boss fights",
             "In ordinary fights, group chat and shared banners go out right away. During dungeon and raid boss"
-                .. " fights, WoW Forever can block them. Your own Hold the Pull and Out of Mana banners can"
-                .. " appear even when sharing is blocked. You can also see Done or Interrupted if HoldThePull"
-                .. " is already tracking your break.",
+                .. " fights, WoW Forever can block them. You can still see your own banners, including Done"
+                .. " and Interrupted, even if sharing was blocked before you started your break.",
             "When the block ends, Hold the Pull goes out only if you're still on break. The addon skips"
                 .. " blocked Done and Interrupted messages and shared banners.",
             "A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell."
@@ -158,9 +164,9 @@ local function releaseNotes()
         { "Tank & Healer Markers",
             "Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for"
                 .. " each assigned healer. Change either marker with Tank Marker or Healer Marker.",
-            "In raids and parties using raid frames, markers sit just below the role icons at every frame"
-                .. " size. They follow players who join, change roles or move in the list. During a fight, you"
-                .. " can see the markers but can't click them.",
+            "In parties and raids, markers appear only on Blizzard's raid frames. They sit just below the role"
+                .. " icons at every frame size and follow players who join, change roles or move in the list."
+                .. " During a fight, you can see the markers but can't click them.",
             "Between fights, left-click a party marker to request a mark. If the game allows it, the new mark"
                 .. " replaces the old one. The marker hides after the click unless Keep Party Markers After"
                 .. " Left-Click is on. A left-clicked party marker comes back when the party changes outside"
