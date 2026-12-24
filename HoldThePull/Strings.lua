@@ -219,7 +219,7 @@ enUS.sections = {
     { name = "Tank & Healer Markers", tab = "extras", extra = true, restoreMarks = true,
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = addon.profile
-            return ("Use raid frames in parties and raids to see %s for tanks and %s for healers."
+            return ("Use Blizzard's raid frames in parties and raids to see %s for tanks and %s for healers."
                 .. " Between fights, right-click a marker to hide it or hide all markers."
                 .. " In a party, you can also left-click to request a mark. If allowed, it replaces the old one."
                 .. " In combat, you can see the markers but can't click them.")
