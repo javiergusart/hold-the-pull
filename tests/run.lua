@@ -5677,6 +5677,50 @@ test("raid icons skip an unreadable anchor without losing the next member", func
     assert(w:marker(tank) == 6 and w:marker(healer) == 4)
 end)
 
+test("raid markers stop refreshing after disable or Hide All and resume with current roles", function()
+    local w = new({ tankHealerMarks = true })
+    local roles = { raid2 = "TANK" }
+    local member = raidFrame(w, roles)
+    local raid, icon, button = w.api.CompactRaidFrameContainer, member.picture, member.button
+    local apply, hideIcon, hideButton = raid.ApplyToFrames, icon.Hide, button.Hide
+    local walks, iconHides, buttonHides = 0, 0, 0
+    raid.ApplyToFrames = function(...) walks = walks + 1 return apply(...) end
+    icon.Hide = function(...) iconHides = iconHides + 1 return hideIcon(...) end
+    button.Hide = function(...) buttonHides = buttonHides + 1 return hideButton(...) end
+    local function refreshWhileOff()
+        raid:RefreshSize()
+        w:event("GROUP_ROSTER_UPDATE")
+        w:event("PLAYER_ROLES_ASSIGNED")
+        assert(not w:marker(member) and not button:Click("RightButton"))
+    end
+
+    setCombat(w, true)
+    w:set("markRaids", false)
+    assert(not icon.shown)
+    refreshWhileOff()
+    expect({ walks, iconHides, buttonHides }, 0, 1, 0)
+    setCombat(w, false)
+    assert(not button.shown)
+    refreshWhileOff()
+    expect({ walks, iconHides, buttonHides }, 0, 1, 1)
+
+    w:set("markRaids", true)
+    assert(w:marker(member) == 6 and button:Click("RightButton"))
+    walks, iconHides, buttonHides = 0, 0, 0
+    w.menu["Hide all markers"]()
+    roles.raid2 = "HEALER"
+    refreshWhileOff()
+    expect({ walks, iconHides, buttonHides }, 0, 1, 1)
+    settings.findRow(w.option, restoreLabel).buttonClick()
+    assert(w:marker(member) == 4 and button:Click("RightButton"))
+    roles.raid2 = "TANK"
+    raid:RefreshSize()
+    assert(w:marker(member) == 6)
+    roles.raid2 = "HEALER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(w:marker(member) == 4)
+end)
+
 test("turning raid markers back on in combat shows the hidden overlay immediately", function()
     local w = new({ tankHealerMarks = true })
     local member = raidFrame(w, { raid2 = "TANK" })
@@ -5819,4 +5863,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 330)
+report("Settings and messaging scenarios", 331)

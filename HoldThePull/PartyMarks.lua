@@ -214,10 +214,22 @@ local function prepareRaidIcon(member)
     end
 end
 
+local raidIconsActive, raidButtonsActive
 local function syncRaid()
-    local enabled = markersEnabled() and IsInRaid() or false
     local combat = addon.access.inCombat()
-    if not raidLayer and (combat or not enabled) then return end
+    if hideAll or not markersEnabled() or not IsInRaid() then
+        local hideButtons = raidButtonsActive and not combat
+        if not raidIconsActive and not hideButtons then return end
+        if raidIconsActive then raidLayer:SetShown(false) end
+        for _, row in pairs(raidMarkers) do
+            if raidIconsActive then row.icon:Hide() end
+            if hideButtons and row.button then row.button:Hide() end
+        end
+        raidIconsActive = false
+        if hideButtons then raidButtonsActive = false end
+        return
+    end
+    if not raidLayer and combat then return end
     local raid = CompactRaidFrameContainer
     if not raid then return end
     if not raidLayer then
@@ -227,12 +239,12 @@ local function syncRaid()
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
-    raidLayer:SetShown(enabled)
-    if enabled then
-        for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
-        raid:ApplyToFrames("normal", prepareRaidIcon)
-    end
-    local active = enabled and not hideAll and raid:IsVisible()
+    raidIconsActive = true
+    if not combat then raidButtonsActive = true end
+    raidLayer:SetShown(true)
+    for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
+    raid:ApplyToFrames("normal", prepareRaidIcon)
+    local active = raid:IsVisible()
     for member, row in pairs(raidMarkers) do
         syncMember(member, row, active and visibleRaidRows[member.unit] == member, combat, true)
     end
