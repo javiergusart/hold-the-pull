@@ -527,6 +527,10 @@ end
 local function matchesWatcherGroup(window, route)
     local group = watcherGroup(route)
     if group and window.group then return group == window.group, true end
+    -- Dungeon unit slots cannot identify the regular party, and reload may not repeat its join.
+    if not window.roster and window.group and route ~= "INSTANCE_CHAT" then
+        return route == window.route and channels.homeHistory() == window.group
+    end
     return route == window.route and window.roster and watcherRoster(route) == window.roster
 end
 
