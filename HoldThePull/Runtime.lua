@@ -1570,10 +1570,7 @@ local function restore(reloading)
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
     if savedFlag(resume.blockedHold) then addon.strings.blockedMessage("Hold") end
-    -- A blocked switch has no delivery to protect. The first live join can already be a return.
-    if resume.route or resume.deferredFinishes or not next(toldHomes) then
-        channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
-    end
+    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
     local remaining = 40
     local deferred = resume.deferredFinishes
     if not isSecret(deferred) and type(deferred) == "table" then

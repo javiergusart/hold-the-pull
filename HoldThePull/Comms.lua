@@ -602,10 +602,11 @@ end
 
 -- A tagged ID already names its group. An untagged one can't follow us into another group.
 local function forgetHolds(route)
-    for sender, entry in pairs(holds[route]) do
+    local entries = holds[route]
+    for sender, entry in pairs(entries) do
         if not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
+        entries[sender] = nil
     end
-    holds[route] = {}
 end
 
 local function finishPeerHold(route, sender, receivedRoute)
