@@ -7,7 +7,7 @@ local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
 local legacyDelayWindow = 60
-local prefixRegistered
+local prefixRegistered, bannerErrorShown
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
@@ -975,6 +975,13 @@ local function usesGroupBanners()
             or profile.shareMana and addon.power.canWatch())
 end
 
+local function notifyBannerFailure()
+    if prefixRegistered == false and not bannerErrorShown and usesGroupBanners() then
+        bannerErrorShown = true
+        print(strings.enUS.groupBannerError)
+    end
+end
+
 local function savePeerHistory(recent, route, now, serverNow)
     if not recent or now >= recent.expires then return end
     local function deadline(record)
@@ -1024,7 +1031,7 @@ local function onEvent(event, ...)
         receive(...)
         return true
     elseif event == "PLAYER_LOGIN" then
-        if prefixRegistered == false and usesGroupBanners() then print(strings.enUS.groupBannerError) end
+        notifyBannerFailure()
         return false
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         local category, id = ...
@@ -1064,6 +1071,7 @@ addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = 
     holdBlocked = holdBlocked, finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
     cancelPendingMana = cancelPendingMana, profileChanged = profileChanged,
+    notifyBannerFailure = notifyBannerFailure,
     finishSeparateBanner = finishSeparateBanner, pairedMarkerRoute = pairedMarkerRoute,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
     groupMembers = groupMembers, restoreEntry = restoreEntry }

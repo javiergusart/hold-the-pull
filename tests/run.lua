@@ -3826,7 +3826,28 @@ test("group banner registration failures give one private notice only to players
     w:buffs(w:drink())
     expect(w.printed)
     expect(start("DuplicatePrefix").printed)
-    expect(start("InvalidPrefix", { bannersEnabled = false }).printed)
+    w = start("InvalidPrefix", { bannersEnabled = false })
+    expect(w.printed)
+    w:set("bannersEnabled", true)
+    expect(w.printed, notice)
+    w:set("bannersEnabled", false)
+    w:set("bannersEnabled", true)
+    expect(w.printed, notice)
+
+    w = start("MaxPrefixes", { enabled = false })
+    expect(w.printed)
+    w.api.SlashCmdList.HTP("toggle")
+    expect(w.printed, notice, noticePrefix .. "Back on.|r")
+
+    w = start("InvalidPrefix", { profilesVersion = 1, profiles = {
+        { values = { bannersEnabled = false } }, { name = "Raid" } } })
+    expect(w.printed)
+    w:set("profileID", 2)
+    expect(w.printed, notice)
+    w:set("profileID", 1)
+    w:set("profileID", 2)
+    expect(w.printed, notice)
+
     local function choices(shareMana, groupMana)
         return { shareHold = false, shareDone = false, shareInterrupted = false, shareMana = shareMana,
             groupHold = false, groupDone = false, groupInterrupted = false, groupMana = groupMana }

@@ -34,6 +34,7 @@ local function changed(key, deferMarks)
     elseif strings.messageDefaults[key] then
         addon.discardPendingMessage(key)
     else
+        addon.comms.notifyBannerFailure()
         addon.runtime.update(key)
     end
 end
@@ -75,6 +76,7 @@ local function refreshSettings(tab)
     end
     if tab ~= "extras" then notify("watchedSpell") end
     refreshPausedNotice()
+    addon.comms.notifyBannerFailure()
     if not tab or tab == "extras" then
         addon.partyMarks.update()
         addon.thankBuffers.onEvent("SETTINGS")
