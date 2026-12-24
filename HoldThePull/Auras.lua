@@ -7,11 +7,14 @@ local mealSpells = {
     [430] = drink, [431] = drink, [432] = drink, [1133] = drink, [1135] = drink, [1137] = drink,
     [22734] = drink, [24355] = drink, [25696] = drink, [26261] = drink, [26475] = drink, [29007] = drink,
     [1226814] = drink, [23692] = drink, [25990] = drink, [468767] = drink, [1330734] = drink,
+    [833] = drink, [18140] = drink, [23698] = drink, [29038] = drink, [29039] = drink,
     [433] = food, [434] = food, [435] = food, [18233] = food,
     [1127] = food, [1129] = food, [1131] = food, [2639] = food, [5004] = food, [5007] = food,
     [6410] = food, [7737] = food, [10256] = food, [24005] = food, [24707] = food, [24869] = food,
     [25660] = food, [25695] = food, [26260] = food, [29008] = food, [29073] = food,
     [470362] = food, [470369] = food, [1225769] = food, [1225771] = food, [1225772] = food,
+    [18124] = food, [21149] = food, [26030] = food, [26263] = food, [29055] = food,
+    [1269354] = food, [1312719] = food,
 }
 
 local names = { Drink = "drink", Food = "food" }
