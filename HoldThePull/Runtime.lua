@@ -954,7 +954,9 @@ local function observe(event, update, roster)
         end
     end
     if not state and not next(seen) then
-        if unclear and previousWatcher and channel ~= "LOCAL" then state = previousWatcher end
+        if unclear and previousWatcher and channel ~= "LOCAL" then
+            state, previousWatcher.route = previousWatcher, channel
+        end
         return
     end
     local watchWindow = state and state.watchWindow

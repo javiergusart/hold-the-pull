@@ -1220,6 +1220,28 @@ test("replacing a meal without a gap keeps one personal Hold until the break end
     end
 end)
 
+test("hidden buffs keep the personal Hold through a raid conversion followed by a reload", function()
+    local w = new(nil, function(world) world.locked = true end)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:buffs(w:drink())
+    expect(w.warnings, holdText("Mira"))
+    w.aurasSecret = true
+    w:event("UNIT_AURA", "player")
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    w:event("PLAYER_LOGOUT")
+    w = new(copySave(w.api.HoldThePullDB), function(world)
+        world.group, world.locked, world.reloading, world.auras = "RAID", true, true, { world:drink() }
+    end)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "RAID " .. client.hold, "RAID " .. client.done)
+    expect(w.warnings, doneText("Mira"))
+end)
+
 test("reloading during a blocked break and replacing the meal does not repeat the personal Hold", function()
     local w = new(nil, function(world) world.locked = true end)
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -1660,4 +1682,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 125)
+report("Roster security scenarios", 126)
