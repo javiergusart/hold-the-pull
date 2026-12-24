@@ -932,7 +932,7 @@ local function observe(event, update, roster)
                     suspendFinish(pending)
                     observeDeferred(pending, event, now, combat)
                 end
-                state, toldHomes = nil, {}
+                state = nil
             else
                 interruptChat = checkEnd(state, event, now, combat)
             end
@@ -1187,7 +1187,7 @@ announce = function(candidate, channel, zone, now)
         if heard ~= false then told, mixed = how, heard == nil end
     end
     if told then
-        -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
+        -- We know how this party heard Hold but no longer have its marker.
         candidate.blockedHold = nil
         local delivery = { route = channel, home = not mixed and home or nil, bannerOnly = told == "banner" or nil }
         -- This may be the unnamed party again. A roster update can still settle it.
