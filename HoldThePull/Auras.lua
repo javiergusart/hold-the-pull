@@ -40,8 +40,6 @@ local function observeAura(seen, kind, id, expires, spell, count)
     end
     if kind == "drink" and (not id or not previous.ids[id]) then
         previous.size = (previous.size or 0) + count
-        previous.spells = previous.spells or {}
-        previous.spells[spell] = (previous.spells[spell] or 0) + count
         if id then
             previous.byID = previous.byID or {}
             previous.byID[id] = spell
