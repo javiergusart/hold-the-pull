@@ -2218,7 +2218,7 @@ end)
 
 for _, ending in ipairs({ "Done", "Interrupted" }) do
     test("going back to a group that already heard Hold sends it only " .. ending, function()
-        for _, reload in ipairs({ false, true }) do
+        for _, reload in ipairs({ false, "with logout", "without logout" }) do
             local w = party()
             local function move(from, to)
                 w.group = nil
@@ -2238,7 +2238,7 @@ for _, ending in ipairs({ "Done", "Interrupted" }) do
             expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
             local sent = 2
             if reload then
-                w:event("PLAYER_LOGOUT")
+                if reload == "with logout" then w:event("PLAYER_LOGOUT") end
                 w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
                     after.reloading, after.zone, after.auras = true, "party", { drink }
                     after.now, after.serverNow = w.now, w.serverNow

@@ -1225,6 +1225,7 @@ end
 save = function(watchWindow)
     if saved then return end
     local db = HoldThePullDB
+    db.toldHomes = next(toldHomes) and toldHomes or nil
     local previous = db.resumeBreak
     local watching = not state or state.phase == "watching"
     local homeFinishes = next(savedHomeFinishes) and savedHomeFinishes or nil
@@ -1800,7 +1801,6 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
                     instance.marker, instance.markerInstance, instance.markerRoster
             end
         end
-        HoldThePullDB.toldHomes = next(toldHomes) and toldHomes or nil
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
         if state and comms.holdBlocked(state) then
             if window then window.blockedHold = true
