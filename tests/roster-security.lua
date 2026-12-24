@@ -1244,6 +1244,35 @@ test("hidden buffs keep the personal Hold through a raid conversion followed by 
     expect(w.warnings, doneText("Mira"))
 end)
 
+test("a blocked break in a party the game never named keeps one Hold after a reload", function()
+    for _, dungeon in ipairs({ false, true }) do
+        local function setup(w)
+            w.locked = true
+            if not dungeon then return end
+            w.zone = "party"
+            local member = w.api.IsInGroup
+            w.api.IsInGroup = function(category) return category == 2 or member(category) end
+        end
+        local w = new(nil, setup)
+        w:buffs(w:drink())
+        expect(w.warnings, holdText("Mira"))
+        w:event("PLAYER_LOGOUT")
+        w = new(copySave(w.api.HoldThePullDB), function(world)
+            setup(world)
+            world.reloading, world.auras = true, { world:drink() }
+        end)
+        w:nextFrame()
+        w.roster.party2 = { "Nox" }
+        w:event("GROUP_ROSTER_UPDATE")
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+        client.expectAudibleBanners(w, doneText("Mira"))
+    end
+end)
+
 test("reloading during a blocked break and replacing the meal does not repeat the personal Hold", function()
     local w = new(nil, function(world) world.locked = true end)
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -1700,4 +1729,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 126)
+report("Roster security scenarios", 127)

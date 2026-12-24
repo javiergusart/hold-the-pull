@@ -473,21 +473,6 @@ local function watcher(zone, channel)
     return { phase = "watching", samples = {}, zone = zone, route = channel }
 end
 
-local function watcherGroup(route)
-    if route == "INSTANCE_CHAT" then return channels.senderInstance() end
-    -- A reload may not repeat the join.
-    return channels.homeHistory()
-end
-
-local function watcherRoster(route)
-    if route == "INSTANCE_CHAT" then return end
-    local members = channels.observeRoster(route)
-    if members and #members > 0 and #members == members.count - (route == "PARTY" and 1 or 0) then
-        table.sort(members)
-        return table.concat(members, "\n")
-    end
-end
-
 local function saveWatchWindow()
     if not state or state.phase ~= "watching" or not state.route or not state.zone then return end
     if state.watchWindow then return state.watchWindow end
@@ -510,13 +495,8 @@ local function saveWatchWindow()
         if next(ids) then meals[kind] = ids end
     end
     if not deadline or not next(meals) then return end
-    local route = state.route
-    -- Between parties the last named group is the only one we can compare against on reload.
-    local current, departed = watcherGroup(route)
-    local group, roster = current or departed, watcherRoster(route)
-    if not group and not roster and not state.instanceHold then return end
     local now = GetTime()
-    return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
+    return { route = state.route, zone = state.zone, meals = meals,
         expires = expires, deadline = deadline, clock = now, offset = GetServerTime() - now }
 end
 
@@ -526,12 +506,6 @@ local function watcherIDs(meals)
         for id, spell in pairs(spells) do ids[id] = spell end
     end
     return ids
-end
-
-local function matchesWatcherGroup(window, route)
-    local group = watcherGroup(route)
-    if (group and window.group) or not (window.group or window.roster) then return group == window.group, true end
-    return route == window.route and window.roster and watcherRoster(route) == window.roster
 end
 
 local function matchesWatcherMeal(window, meals)
@@ -966,11 +940,8 @@ local function observe(event, update, roster)
     local watchWindow = state and state.watchWindow
     if watchWindow and not boundary and enabled and not unsafe(combat) then
         if not zoneReadable then return end
-        local sameGroup, certain = matchesWatcherGroup(watchWindow, channel)
-        local newGroup = certain and not sameGroup
-        if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
-            if not sameGroup then return end
-            watchWindow.group = watchWindow.group or watcherGroup(channel)
+        if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
+            if not channel or channel == "LOCAL" then return end
             state.blockedHold = nil
         elseif not unclear then
             comms.dropHold(state)
@@ -1525,10 +1496,7 @@ local function restoreWatchWindow(savedWindow)
     if isSecret(savedWindow) or type(savedWindow) ~= "table" then return end
     local route, zone = savedWindow.route, savedWindow.zone
     if isSecret(route) or not routes[route] or isSecret(zone) or not zones[zone] then return end
-    local group, roster, savedMeals = savedWindow.group, savedWindow.roster, savedWindow.meals
-    if not channels.validHomeID(group) then group = nil end
-    if isSecret(roster) or type(roster) ~= "string" or #roster == 0 or #roster > 40 * 129 then roster = nil end
-    if not group and not roster and not comms.validId(savedWindow.marker) then return end
+    local savedMeals = savedWindow.meals
     if isSecret(savedMeals) or type(savedMeals) ~= "table" then return end
     local meals = {}
     for _, kind in ipairs(auraKinds) do
@@ -1558,7 +1526,7 @@ local function restoreWatchWindow(savedWindow)
     end
     local tracked = restoreTracked({ tracked = { ids = watcherIDs(meals),
         signalExpires = savedWindow.expires, clockOffset = offset } })
-    owner.watchWindow = { route = route, zone = zone, group = group, roster = roster, meals = meals,
+    owner.watchWindow = { route = route, zone = zone, meals = meals,
         expires = tracked.signalExpires, deadline = deadline, clock = now,
         offset = tracked.clockOffset or currentOffset }
     return owner
