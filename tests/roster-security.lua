@@ -1531,8 +1531,10 @@ test("a 1.2.2 teammate's Holds still show after they restart their computer or c
     for _, change in ipairs({ "restart", "relog", "switch" }) do
         local peer = new()
         peer:event("GROUP_JOINED", 1, "A")
-        for _, id in ipairs(before) do peer:receive("D3:" .. id .. ":0", "Lin") end
-        client.expectAudibleBanners(peer, hold, hold)
+        -- We join too late to hear the other computer's first break before the switch.
+        if change ~= "switch" then peer:receive("D3:" .. before[1] .. ":0", "Lin") end
+        peer:receive("D3:" .. before[2] .. ":0", "Lin")
+        client.expectAudibleBanners(peer, unpack({ hold, hold }, change == "switch" and 2 or 1))
         if change == "relog" then
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w) w.serverNow = 1000090 end)
@@ -1543,7 +1545,7 @@ test("a 1.2.2 teammate's Holds still show after they restart their computer or c
         if change == "switch" then
             peer:receive("D3:" .. secondComputer .. ":0", "Lin")
             peer:receive("F1:" .. secondComputer, "Lin")
-            client.expectAudibleBanners(peer, hold, hold, hold, done)
+            client.expectAudibleBanners(peer, hold, hold, done)
         else
             for _, id in ipairs(restart) do peer:receive("D3:" .. id .. ":0", "Lin") end
             peer:receive("D3:" .. before[2] .. ":0", "Lin")
@@ -1582,6 +1584,7 @@ test("a late 1.2.2 finish leaves the open Hold alone but one from a restarted co
         peer:receive("F1:" .. case[1], "Lin")
         client.expectAudibleBanners(peer, hold, case[2] and done or nil)
         peer:receive("F1:" .. open, "Lin")
+        peer:receive("F1:" .. case[1], "Lin")
         client.expectAudibleBanners(peer, hold, done)
     end
 end)

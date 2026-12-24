@@ -4567,16 +4567,16 @@ test("a teammate's repeated Done stays quiet after you reload", function()
     local w = new()
     for number = 2, 19 do
         w:receive("F1:" .. breakID(number), "Lin")
-        w:advance(40)
+        w:advance(20)
     end
     assert(#w.warnings == 18 and #w.sounds == 18)
     w:event("PLAYER_LOGOUT")
     w = new(client.copySave(w.api.HoldThePullDB), function(world)
         world.reloading, world.serverNow = true, w.serverNow
     end)
-    w:advance(30)
     w:receive("F1:" .. breakID(1), "Lin")
     w:advance(601)
+    w:receive("F1:" .. breakID(1), "Lin")
     w:receive("D3:" .. breakID(2) .. ":0", "Lin")
     w:receive("F1:" .. breakID(2), "Lin")
     expect(w.warnings)
