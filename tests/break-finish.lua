@@ -2289,6 +2289,37 @@ test("a blocked group switch waits for the return to the party that already hear
     client.assert(#w.markers == 1 and w.markers[1]:find("^PARTY F2:"))
 end)
 
+test("a return before the old party leaves survives unlock and reload", function()
+    for _, blocked in ipairs({ false, true }) do
+        local w = party()
+        w.locked = blocked
+        w:event("GROUP_JOINED", 1, "A")
+        w:buffs(w:drink(81, 60))
+        w:nextFrame()
+        w.locked = true
+        w:event("GROUP_LEFT", 1, "A")
+        w:event("GROUP_JOINED", 1, "B")
+        w:event("GROUP_JOINED", 1, "A")
+        unlock(w)
+        expect(w.chat, hold)
+        local peer = party()
+        peer:event("GROUP_JOINED", 1, "A")
+        peer:receive(w.markers[1]:match("^PARTY (.+)$"), "Lin")
+        client.expectAudibleBanners(peer, "Hold the pull, Lin is eating/drinking.")
+        local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
+        w:event("PLAYER_LOGOUT")
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
+            after.reloading, after.zone, after.auras = true, "party", w.auras
+        end)
+        if not blocked then w:event("GROUP_LEFT", 1, "B") end
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, done)
+        if blocked then expect(w.markers, "PARTY F1:" .. id)
+        else client.assert(#w.markers == 1 and w.markers[1]:find("^PARTY F2:")) end
+    end
+end)
+
 test("an interruption never announces to a replacement group", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -3497,4 +3528,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 287 + interruptionCases)
+report("Break finish scenarios", 288 + interruptionCases)
