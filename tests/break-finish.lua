@@ -1861,6 +1861,24 @@ for _, gate in ipairs({ "route", "zone", "lockdown", "secret lockdown", "throwin
     end)
 end
 
+test("combat during loading skips a late Done but preserves a meal that continues", function()
+    for _, continues in ipairs({ false, true }) do
+        local w = startedDrink(81, 30)
+        local start = w.markers[1]
+        w:event("LOADING_SCREEN_ENABLED")
+        client.setCombat(w, true)
+        if not continues then w:buffs() end
+        w:event("LOADING_SCREEN_DISABLED")
+        client.setCombat(w, false)
+        expect(w.chat, hold)
+        expect(w.markers, start)
+        w:buffs()
+        expect(w.chat, hold, continues and done or nil)
+        expect(w.markers, start, continues and "PARTY F1:" .. assert(start:match("D3:(%x+)")) or nil)
+        expect(w.warnings, "Hold the pull, Mira is eating/drinking.", continues and doneBanner or nil)
+    end
+end)
+
 test("loading after combat entry does not repeat Interrupted", function()
     local w = startedDrink(81, 30)
     local start = assert(w.markers[1])
@@ -3667,4 +3685,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 292 + interruptionCases)
+report("Break finish scenarios", 293 + interruptionCases)

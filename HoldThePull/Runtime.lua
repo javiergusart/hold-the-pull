@@ -193,7 +193,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     local canFinish = finishChannel(delivery, channel, zoneEnabled)
     local away = delivery.away and not delivery.needsName
     if away and owner == state and delivery.route ~= "INSTANCE_CHAT" then departedBreak = true end
-    -- The fight ended this break while the interface reloaded, so a Done now would be late.
+    -- A fight during loading or a reload can end the break before we can see the meal again.
     if owner.quietAfterReloadCombat and not delivery.interrupted then
         owner.delivery = nil
         return
@@ -614,14 +614,17 @@ local function observeMealChanges(tracked)
     return newIdentity, refreshed, uncertain
 end
 
+local function canInterrupt(owner)
+    return owner.phase == "holding" and not (owner.auraCleared or owner.mealEnded or owner.signalEnd)
+end
+
 local function checkEnd(owner, event, now, combat)
     local delivery = owner.delivery
     if delivery.interrupted then
         owner.endConfirmed = true
         return
     end
-    if event == "PLAYER_REGEN_DISABLED" and owner.phase == "holding"
-        and not (owner.auraCleared or owner.mealEnded or owner.signalEnd) then
+    if event == "PLAYER_REGEN_DISABLED" and canInterrupt(owner) then
         -- Combat can hide the meal. Only this event gets a chance to announce the interruption.
         delivery.interrupted, owner.endConfirmed = true, true
         return not delivery.bannerOnly and addon.profile.announceInterrupted
@@ -1359,7 +1362,10 @@ end
 refresh = function(event, update, roster)
     if saved then return end
     if leaving or loading then
-        if state and not state.delivery and boundaries[event] then
+        if event == "PLAYER_REGEN_DISABLED" and state and canInterrupt(state) then
+            state.quietAfterReloadCombat = true
+            save()
+        elseif state and not state.delivery and boundaries[event] then
             stop(not state.rearm)
             save()
         end
