@@ -166,7 +166,7 @@ local function rememberLaterHome(homes, id)
     homes[id] = true
 end
 
-local function observeSenderHome(event, category, id, homeFinish, delivery, liveMeal, observed)
+local function observeSenderHome(event, category, id, homeFinish, delivery, observed)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -189,15 +189,15 @@ local function observeSenderHome(event, category, id, homeFinish, delivery, live
             return roster == "PARTY" or roster == "RAID"
         end
         if (current and current ~= id) or (unidentifiedDelivery and not laterHomes) then
-            -- A pending finish needs the leave as confirmation. A live meal follows the join immediately.
-            if id == lastDepartedHomeID and (not current or not liveMeal or homeFinish(id)
+            -- A finish owed to an earlier group needs the leave as confirmation. Otherwise follow the join.
+            if id == lastDepartedHomeID and (not current or homeFinish(id)
                 or (delivery and delivery.previousHome == id)) then
                 returnHomeID = id
                 return
             end
             if homeFinish(id) or (current and id == olderHomeID) then return end
         end
-        if laterHomes then rememberLaterHome(laterHomes, id) else identifyDelivery(id) end
+        if laterHomes then rememberLaterHome(laterHomes, id) else identifyDelivery(current or id) end
         if current and current ~= id then
             lastDepartedHomeID = current
         elseif id == lastDepartedHomeID then
@@ -236,6 +236,7 @@ local function observeSenderHome(event, category, id, homeFinish, delivery, live
     end
     if solo or (departure and id == leaving) then
         -- Keep the previous visit available for matching a later named leave.
+        if departure and id == restoredHomeID and not laterHomes then identifyDelivery(id) end
         if unidentifiedDelivery then
             if unidentifiedDelivery.afterHome then unidentifiedDelivery.away = true end
             if solo then rememberHomeDeparture(unidentifiedDelivery) end
@@ -262,7 +263,7 @@ local function admitDelivery(delivery)
         instanceJoinPendingRoster = nil
     elseif delivery.home then
         returnHomeID = nil
-    elseif (senderSawSolo or senderHomeID == nil) and matchesHomeRoute(delivery.route) then
+    elseif not senderHomeID and matchesHomeRoute(delivery.route) then
         if senderSawSolo then
             -- A late leave could name the previous unidentified home instead of this Hold's group.
             if unidentifiedDelivery and unidentifiedDelivery.laterHomes then delivery.needsJoin = true end

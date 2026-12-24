@@ -2319,6 +2319,51 @@ test("a return before the old party leaves survives unlock and reload", function
     end
 end)
 
+test("each party hears one Hold when joins and leaves arrive in either order around a reload or unlock", function()
+    -- "+B" joins B and "-B" leaves it. Forever may not repeat the join after a reload.
+    for script, expected in pairs({
+        ["+A drink stand reload drink +B -A"] = { hold, hold, done },
+        ["+A drink stand reload drink -A +B"] = { hold, hold, done },
+        ["+A drink stand +B -A +A reload -B drink +B -A"] = { hold, hold, done },
+        ["+A drink +B lock -A -B +C -C unlock +A"] = { hold, hold, done },
+        ["+A lock drink -A unlock +B +C -B"] = { hold, hold, done },
+    }) do
+        local w = party()
+        local chat, meals = {}, 0
+        for step in script:gmatch("%S+") do
+            local sent = #w.chat
+            if step == "reload" then
+                w:event("PLAYER_LOGOUT")
+                w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
+                    after.reloading, after.auras, after.locked = true, w.auras, w.locked
+                    after.now, after.serverNow = w.now, w.serverNow
+                end)
+                sent = 0
+            elseif step == "drink" then
+                meals = meals + 1
+                w:buffs(w:drink(meals))
+            elseif step == "stand" then
+                w:buffs()
+            elseif step == "lock" or step == "unlock" then
+                w.locked = step == "lock"
+                w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            else
+                w:event(step:sub(1, 1) == "+" and "GROUP_JOINED" or "GROUP_LEFT", 1, step:sub(2))
+            end
+            w:nextFrame()
+            -- Only the last meal counts.
+            if step == "stand" then chat = {} else
+                for i = sent + 1, #w.chat do chat[#chat + 1] = w.chat[i] end
+            end
+        end
+        local sent = #w.chat
+        w:buffs()
+        w:nextFrame()
+        for i = sent + 1, #w.chat do chat[#chat + 1] = w.chat[i] end
+        client.assert(table.concat(chat, "|") == table.concat(expected, "|"), script .. ": " .. table.concat(chat, "|"))
+    end
+end)
+
 test("an interruption never announces to a replacement group", function()
     local w = party()
     w:event("GROUP_JOINED", 1, "Party-A")
@@ -3527,4 +3572,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 288 + interruptionCases)
+report("Break finish scenarios", 289 + interruptionCases)

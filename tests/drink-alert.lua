@@ -1175,8 +1175,8 @@ test("reload retires active, finished and deferred solo deliveries", function()
 end)
 
 test("removing a saved solo delivery drops the original party's pending finish", function()
-    local db = { breaksEnabled = false, resumeBreak = {
-        route = "LOCAL", finished = false, zone = "openWorld", currentHome = "original",
+    local db = { breaksEnabled = false, currentHome = "original", resumeBreak = {
+        route = "LOCAL", finished = false, zone = "openWorld",
         deferredFinishes = { ["home:original"] = {
             route = "PARTY", home = "original", marker = "abcd", zone = "openWorld", auraCleared = true,
         } },

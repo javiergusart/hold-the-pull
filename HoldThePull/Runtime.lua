@@ -36,6 +36,7 @@ local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
 local toldHomes = {}
+local savedGroups
 local refresh, announce, save
 local rosterRoute, rosterMembers
 local pendingOwnHold
@@ -1162,6 +1163,10 @@ announce = function(candidate, channel, zone, now)
     local lostHome = pending and pending.delivery.laterHomes and pending.delivery.laterHomes[""]
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
+    -- When the leave comes first, the join can still name a group that already heard Hold.
+    local unnamed = next(toldHomes) and channel ~= "INSTANCE_CHAT" and not channels.homeHistory()
+    candidate.nameUntil = unnamed and (candidate.nameUntil or now + holdTimeLimit) or nil
+    if unnamed and now < candidate.nameUntil then return waitUntil(candidate.nameUntil) end
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
         local handle
         candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
@@ -1230,6 +1235,7 @@ save = function(watchWindow)
     if saved then return end
     local db = HoldThePullDB
     db.toldHomes = next(toldHomes) and toldHomes or nil
+    db.currentHome, db.departedHome = channels.homeHistory()
     local previous = db.resumeBreak
     local watching = not state or state.phase == "watching"
     local homeFinishes = next(savedHomeFinishes) and savedHomeFinishes or nil
@@ -1251,7 +1257,6 @@ save = function(watchWindow)
     local home, away = delivery and delivery.home, delivery and delivery.away
     local instance = delivery and delivery.instance
     local pendingInstanceJoin = instance and not away and channels.pendingInstanceJoin() or nil
-    local currentHome, departedHome = channels.homeHistory()
     local afterHome, laterHomes = delivery and delivery.afterHome, delivery and delivery.laterHomes
     local zone = delivery and state.zone
     local mealEnded, auraCleared = delivery and state.mealEnded, delivery and state.auraCleared
@@ -1277,7 +1282,6 @@ save = function(watchWindow)
         and previous.instance == instance and previous.pendingInstanceJoin == pendingInstanceJoin
         and previous.previousHome == (delivery and delivery.previousHome)
         and previous.needsJoin == (delivery and delivery.needsJoin)
-        and previous.currentHome == currentHome and previous.departedHome == departedHome
         and previous.deferredFinishes == homeFinishes and previous.afterHome == afterHome
         and previous.laterHomes == laterHomes
         and previous.zone == zone and previous.rearm == rearm
@@ -1299,7 +1303,6 @@ save = function(watchWindow)
         skipSharedDone = delivery and delivery.skipSharedDone,
         instance = instance, pendingInstanceJoin = pendingInstanceJoin,
         previousHome = delivery and delivery.previousHome, needsJoin = delivery and delivery.needsJoin,
-        currentHome = currentHome, departedHome = departedHome,
         finished = finished, zone = zone, deferredFinishes = homeFinishes,
         watchWindow = watchWindow,
         afterHome = afterHome, laterHomes = laterHomes,
@@ -1357,6 +1360,8 @@ end
 local function initialize()
     local db = HoldThePullDB
     thankBuffers.loadCooldowns()
+    -- Login can save again before the reload is restored.
+    savedGroups = { told = db.toldHomes, current = db.currentHome, departed = db.departedHome }
     saved = loadResume(db)
     if not saved then db.resumeBreak = nil end
 end
@@ -1559,10 +1564,11 @@ local function restoreWatchWindow(savedWindow)
 end
 
 local function restore(reloading)
-    local told = HoldThePullDB.toldHomes
-    HoldThePullDB.toldHomes = nil
-    if not isSecret(reloading) and reloading == true and not isSecret(told) and type(told) == "table" then
-        for home, how in pairs(told) do
+    local groups = savedGroups
+    savedGroups = nil
+    if not isSecret(reloading) and reloading == true then
+        channels.restoreHomeHistory(groups.current, groups.departed)
+        for home, how in pairs(not isSecret(groups.told) and type(groups.told) == "table" and groups.told or {}) do
             if channels.validHomeID(home) and not isSecret(how) and (how == "chat" or how == "banner") then
                 toldHomes[home] = how
             end
@@ -1574,7 +1580,6 @@ local function restore(reloading)
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
     if savedFlag(resume.blockedHold) then addon.strings.blockedMessage("Hold") end
-    channels.restoreHomeHistory(resume.currentHome, resume.departedHome)
     local remaining = 40
     local deferred = resume.deferredFinishes
     if not isSecret(deferred) and type(deferred) == "table" then
@@ -1681,8 +1686,7 @@ end
 
 local function observeHome(event, unit, detail, observed)
     local delivery = state and state.delivery
-    local liveMeal = state and state.phase ~= "finished" and not state.mealEnded
-    local changed = channels.observeSenderHome(event, unit, detail, homeFinish, delivery, liveMeal, observed)
+    local changed = channels.observeSenderHome(event, unit, detail, homeFinish, delivery, observed)
     if not next(suspendedFinishes) then return changed end
     for _, key in ipairs({ unnamedHome, "home" }) do
         local pending = suspendedFinishes[key]
