@@ -93,7 +93,7 @@ end
 -- Nil when some heard it and some didn't, or a name is hidden.
 local function membersHeard(channel)
     local before = toldHomes[1]
-    local members = before and channels.homeHistory() and comms.groupMembers(channel)
+    local members = before and comms.groupMembers(channel)
     if not members then return end
     local heard, missed = false, false
     for member in pairs(members) do
@@ -986,11 +986,14 @@ local function observe(event, update, roster)
     local zoneChanged = (resuming or checkingSamples) and state.zone and zone and not sameZone
     local homeChanged = delivery and not channels.inDeliveryHome(delivery)
         and not (delivery.home and delivery.needsName)
+    local home = homeChanged and channels.homeHistory()
     local heard
-    if homeChanged and delivery.laterHomes then
-        heard = membersHeard(channel)
+    if home and delivery.laterHomes then
+        local told = toldHomes[home]
+        heard = told or membersHeard(channel)
         if heard then
-            channels.identifyDelivery((channels.homeHistory()))
+            channels.identifyDelivery(home)
+            if told then delivery.bannerOnly = told == "banner" or nil end
             homeChanged = not channels.inDeliveryHome(delivery)
         elseif heard == false then
             unchangedRoster = false
@@ -1023,8 +1026,8 @@ local function observe(event, update, roster)
                 if not addon.banner.enabled("share", kind, zone) then delivery.skipSharedDone = true end
             end
             stop(not state.auraCleared)
-        elseif homeChanged and (delivery.home or heard == false) and channel ~= "INSTANCE_CHAT"
-            and channels.homeHistory() and next(seen) and zoneReadable and not interrupted and not unchangedRoster then
+        elseif homeChanged and home and (delivery.home or heard == false) and channel ~= "INSTANCE_CHAT"
+            and next(seen) and zoneReadable and not interrupted and not unchangedRoster then
             -- A different group hasn't heard about this break. The old group's Done goes with the old group.
             if not delivery.bannerOnly or delivery.marker then
                 local how = delivery.bannerOnly and "banner" or "chat"
