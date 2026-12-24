@@ -233,7 +233,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Tank & Healer Markers / Works In | **Open World** | On | Show tank and healer markers outside instances, even in a raid group. |
 | Tank & Healer Markers | **Tank Marker** | Square | Choose the marker for tanks. |
 | Tank & Healer Markers | **Healer Marker** | Triangle | Choose the marker for healers. |
-| Tank & Healer Markers | **Keep Party Markers After Left-Click** | Off | Right-clicking "Hide this marker" or "Hide all markers", or typing /htp marks, still hides markers. Raid markers aren't affected. In combat, you can see the markers but can't click them. |
+| Tank & Healer Markers | **Keep Party Markers After Left-Click** | Off | Turn this on to keep a party marker on the frame after you left-click it. If you leave it off, HoldThePull hides the marker you clicked. You can still hide markers with /htp marks or by right-clicking a marker and choosing "Hide this marker" or "Hide all markers". This setting doesn't affect raid markers. In combat, you can see the markers but can't click them. |
 | Tank & Healer Markers | **Bring Back Hidden Markers on Frames** | Button | Between fights, click Show to bring back hidden party and raid markers wherever markers are on. |
 
 </details>

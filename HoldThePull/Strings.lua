@@ -229,8 +229,10 @@ enUS.sections = {
         { "tankMarker", 6, "Tank Marker", "Choose the marker for tanks." },
         { "healerMarker", 4, "Healer Marker", "Choose the marker for healers." },
         { "keepMarkIcons", false, "Keep Party Markers After Left-Click",
-            "Right-clicking \"Hide this marker\" or \"Hide all markers\", or typing /htp marks,"
-                .. " still hides markers. Raid markers aren't affected."
+            "Turn this on to keep a party marker on the frame after you left-click it."
+                .. " If you leave it off, HoldThePull hides the marker you clicked."
+                .. " You can still hide markers with /htp marks or by right-clicking a marker and choosing"
+                .. " \"Hide this marker\" or \"Hide all markers\". This setting doesn't affect raid markers."
                 .. " In combat, you can see the markers but can't click them." },
     },
 }
