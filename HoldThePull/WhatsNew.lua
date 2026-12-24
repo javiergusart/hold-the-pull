@@ -1,8 +1,8 @@
 local addonName, addon = ...
 local installedVersion, window, openMode, manualRequested
-local inWorld, loading, combat, eligibleAt, readingSince, retryQueued, closedByGame
+local inWorld, loading, combat, eligibleAt, readingSince, pendingRetry, closedByGame
 local frameName = "HoldThePullWhatsNewFrame"
-local startDelay, readDelay, retryDelay = 5, 5, 1
+local startDelay, readDelay, retryDelay, combatDelay = 5, 5, 1, 3
 local scrollTop, scrollBottom, scrollLeft, scrollRight = 42, 50, 26, 40
 
 local function releaseNotes()
@@ -418,7 +418,7 @@ local function open(mode)
     if window:IsVisible() then manualRequested = nil end
 end
 
-local function update()
+local function update(combatRecheck)
     if not installedVersion or not inWorld or loading or (combat and not manualRequested) then return end
     if openMode and not window:IsVisible() then interrupt() end
     local db = HoldThePullDB
@@ -455,15 +455,17 @@ local function update()
         end
     end
 
-    -- A reload can miss combat start. Wait for PLAYER_REGEN_ENABLED only when combat is confirmed.
-    if safeToRead == false and not manualRequested then return end
-    if not retryQueued then
-        retryQueued = true
-        C_Timer.After(delay, function()
-            retryQueued = nil
-            update()
-        end)
+    if pendingRetry then return end
+    -- Combat can still read true on PLAYER_REGEN_ENABLED. Recheck once without polling through a fight.
+    local confirmedCombat = safeToRead == false and not manualRequested
+    if confirmedCombat and combatRecheck then return end
+    local function retry()
+        if pendingRetry ~= retry then return end
+        pendingRetry = nil
+        update(confirmedCombat)
     end
+    pendingRetry = retry
+    C_Timer.After(confirmedCombat and combatDelay or delay, retry)
 end
 
 local function load(freshInstall)
@@ -513,7 +515,7 @@ local function onEvent(event)
         combat = true
         interrupt()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        combat = nil
+        combat, pendingRetry = nil, nil
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
         if window then placeWindow(window, HoldThePullDB.whatsNewWindow) end
         return

@@ -484,7 +484,7 @@ test("combat defers automatic notes through the login delay", function()
     assertSeen(w, "1.1.0")
 end)
 
-test("reloading in combat pauses automatic checks until combat ends", function()
+test("reloading in combat rechecks once and then waits for combat to end", function()
     local w = upgrade()
     w.combat = true
     w:login(true)
@@ -493,14 +493,31 @@ test("reloading in combat pauses automatic checks until combat ends", function()
         checks = checks + 1
         return inCombatLockdown()
     end
-    w:advance(8)
-    assert(checks == 0, "expected no combat checks after reload, got " .. checks)
+    w:advance(60)
+    assert(checks == 1, "expected one combat recheck after reload, got " .. checks)
     assert(#w.windows == 0)
     w:manual()
     assert(w:visible() and w:escape())
     assertUnseen(w, "1.1.0", "1.0.0")
     client.setCombat(w, false)
     assert(w:visible())
+end)
+
+test("automatic notes recover when the combat flag clears after PLAYER_REGEN_ENABLED", function()
+    for _, duration in ipairs({ 2.875, 60 }) do
+        local w = upgrade()
+        w.combat = true
+        w:login(true)
+        w:advance(duration)
+        local fighting = true
+        function w.api.UnitAffectingCombat() return fighting end
+        client.setCombat(w, false)
+        w:advance(1)
+        assert(not w:visible())
+        fighting = false
+        w:advance(3)
+        assert(w:visible() and #w.windows == 1, "notes stayed closed after " .. duration .. "s of combat")
+    end
 end)
 
 test("combat hides unread notes and invalidates the previous reading timer", function()
@@ -1156,4 +1173,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 53 + readingCases)
+report("What's New", 54 + readingCases)
