@@ -83,17 +83,15 @@ local function isNewer(id, other, heardAt)
     if not at or not before then return end
     if id:sub(2, 2) == "D" then
         -- Server time also shows whether this break began after we heard a 1.2.2 one.
-        if other:sub(2, 2) ~= "D" then before = heardAt or 0 end
+        if other:sub(2, 2) ~= "D" then before = heardAt end
         if at ~= before then return at > before end
         return
     end
     if at == before or other:sub(2, 2) == "D" then return end
-    -- The legacy uptime field wraps every 49 days.
-    local gap = (before - at) % 4294967296
-    if gap >= 2147483648 then return true end
+    if at > before then return true end
     -- A lower uptime is an old packet, a restarted computer or a second one. If it came from the
     -- same startup, this is how late it is. It can't be later than that computer had been on.
-    local late = gap / 1000 + (heardAt and GetServerTime() - heardAt or 0)
+    local late = (before - at) / 1000 + GetServerTime() - heardAt
     return late > math.min(maxPacketDelay, before / 1000)
 end
 
@@ -584,7 +582,7 @@ end
 -- A late Hold must not reopen a finished break or replace a newer one.
 local function isNewBreak(route, sender, id, kind)
     local entry = openHold(route, sender)
-    local last = latestBreaks[breakKey(route, sender)] or entry
+    local last = latestBreaks[breakKey(route, sender)]
     if not last then return true end
     if last.id == id then
         -- A reload or a hidden zone can discard the banner while its Done is still due.
@@ -895,7 +893,8 @@ local function restoreEntry(entry)
     HoldThePullDB.peerBreaks = nil
     if not isSecret(breaks) and type(breaks) == "table" then
         for key, record in pairs(breaks) do
-            if validId(key) and not isSecret(record) and type(record) == "table" and validId(record.id) then
+            if validId(key) and not isSecret(record) and type(record) == "table" and validId(record.id)
+                and not isSecret(record.at) and type(record.at) == "number" then
                 -- Keep only this login and the preceding one. Reloads stay in the same login.
                 local prior = not isSecret(record.prior) and record.prior == true
                 if reload or not prior then
@@ -908,8 +907,7 @@ local function restoreEntry(entry)
                         end
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
-                        at = not isSecret(record.at) and type(record.at) == "number" and record.at or nil,
-                        legacy = legacy, open = not isSecret(record.open) and record.open == true,
+                        at = record.at, legacy = legacy, open = not isSecret(record.open) and record.open == true,
                         home = group.validHomeID(record.home) and record.home or nil }
                 end
             end
