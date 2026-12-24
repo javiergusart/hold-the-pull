@@ -296,7 +296,7 @@ local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
             end
         end
         delivery.away, delivery.laterHomes = true, homes
-        senderSawSolo, unidentifiedDelivery = true, delivery
+        senderSawSolo, unidentifiedDelivery = not restoredHomeID, delivery
         return
     end
     if senderSawSolo and homeRosterRoute() == "LOCAL" and outsideHome() then rememberHomeDeparture(delivery) end
