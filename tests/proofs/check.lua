@@ -357,8 +357,8 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
                 -- A Done shows for the open Hold, or for a missed Hold newer than everything so far.
                 if channel == "PARTY" and sender ~= "Lin" then
                     others = 1
-                elseif channel == "PARTY" and (id == armed or (id > (armed or 0) and id > ended)) then
-                    armed, ended, finishes = nil, math.max(ended, id), finishes + 1
+                elseif channel == "PARTY" and id >= (armed or 0) and id > ended then
+                    armed, ended, finishes = nil, id, finishes + 1
                 end
                 w:receive("F1:" .. packet(id), sender, channel)
             end

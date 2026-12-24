@@ -2363,7 +2363,6 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
                 w:event(step:sub(1, 1) == "+" and "GROUP_JOINED" or "GROUP_LEFT", 1, step:sub(2))
             end
             w:nextFrame()
-            -- Only the last meal counts.
             if step == "stand" then chat = {} else
                 for i = sent + 1, #w.chat do chat[#chat + 1] = w.chat[i] end
             end

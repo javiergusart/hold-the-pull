@@ -582,7 +582,6 @@ local function openHold(route, sender)
     return holds[other][sender], other
 end
 
--- A late Hold must not reopen a finished break or replace a newer one.
 local function isNewBreak(route, sender, id, kind)
     local entry = openHold(route, sender)
     local last = latestBreaks[breakKey(route, sender)]
@@ -590,9 +589,7 @@ local function isNewBreak(route, sender, id, kind)
     -- A reload or a hidden zone can discard the banner while its Done is still due.
     local home = channelGroup(route)
     local pending = last.open and (not last.home or not home or last.home == home)
-    if last.id == id then
-        return kind == "F" and pending and not entry
-    end
+    if last.id == id then return kind == "F" and pending and not entry end
     if last.legacy and last.legacy[id] ~= nil then return false end
     local newer = isNewer(id, last)
     if newer or (newer == nil and not (kind and (entry or pending))) then return true end
