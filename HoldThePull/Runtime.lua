@@ -156,22 +156,25 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     local recheck = not delivery.interrupted and canSendDone
     local kind = delivery.interrupted and "Interrupted" or "Done"
     local canFinish = finishChannel(delivery, channel, zoneEnabled)
-    if delivery.away and not delivery.needsName then
-        if owner == state and delivery.route ~= "INSTANCE_CHAT" then departedBreak = true end
+    local away = delivery.away and not delivery.needsName
+    if away and owner == state and delivery.route ~= "INSTANCE_CHAT" then departedBreak = true end
+    -- The fight ended this break while the interface reloaded, so a Done now would be late.
+    if owner.quietAfterReloadCombat and not delivery.interrupted then
+        owner.delivery = nil
+        return
+    end
+    -- Your own finish doesn't need to identify the party you left.
+    local regrouped = owner == state and delivery.laterHomes and (channel == "PARTY" or channel == "RAID")
+    if (canFinish or regrouped) and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
+        delivery.ownFinished = addon.banner.show(kind, "player")
+    end
+    if away then
         if not delivery.markerRoute then
             owner.delivery = nil
             return
         end
         -- A separate dungeon group can still receive its own finish.
         delivery.homeDone, delivery.ownFinished = true, true
-    end
-    -- The fight ended this break while the interface reloaded, so a Done now would be late.
-    if owner.quietAfterReloadCombat and not delivery.interrupted then
-        owner.delivery = nil
-        return
-    end
-    if canFinish and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
-        delivery.ownFinished = addon.banner.show(kind, "player")
     end
     if (not delivery.interrupted and readable and not zoneEnabled)
         or comms.finishLocked(delivery, canFinish and channel, interruptChat) then
