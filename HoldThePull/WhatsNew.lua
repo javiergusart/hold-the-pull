@@ -140,7 +140,8 @@ local changes = {
             .. " With Any Spell, the addon checks whether you still lack mana for a spell in your spellbook"
             .. " that costs close to 30% of your maximum mana."
             .. " If it can't find a suitable spell, it skips the alert.",
-        "Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.",
+        "Drinking, pausing, dying, reloading your interface, leaving the group or"
+            .. " starting a new fight cancels a waiting mana alert.",
         "Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private"
             .. " notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.",
         "If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull"

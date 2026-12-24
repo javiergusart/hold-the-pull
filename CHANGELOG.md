@@ -71,7 +71,7 @@
 - In ordinary fights, group chat and shared banners go out right away. During dungeon and raid boss fights, WoW Forever can block them. Your own Hold the Pull and Out of Mana banners can appear even when sharing is blocked. You can also see Done or Interrupted if HoldThePull is already tracking your break.
 - When the block ends, Hold the Pull goes out only if you're still on break. The addon skips blocked Done and Interrupted messages and shared banners.
 - A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. With Any Spell, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If it can't find a suitable spell, it skips the alert.
-- Drinking, pausing, dying, leaving the group or starting a new fight cancels a waiting mana alert.
+- Drinking, pausing, dying, reloading your interface, leaving the group or starting a new fight cancels a waiting mana alert.
 - Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.
 - If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
 - Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
