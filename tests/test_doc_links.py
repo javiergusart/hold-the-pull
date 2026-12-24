@@ -22,6 +22,9 @@ class DocumentationLinks(unittest.TestCase):
         notes = changelog.split("\n## v", 2)[1].split("\n- ", 1)[1].strip()
         notes = re.sub(r"^### (.+)$", r"**\1**", notes, flags=re.M)
         for guide in (readme, draft):
+            intro = guide.split("\n## Break alerts\n", 1)[0]
+            self.assertIn("Version 1.3.0 gives everyone a fresh start with clean defaults.", intro)
+            self.assertIn("Hold the Pull clears all data saved by earlier versions", intro)
             published = guide.split("## What's new\n\n", 1)[1].split("\nSee the [changelog]", 1)[0].strip()
             self.assertEqual(published, f"Version {version} · {notes}")
         self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
