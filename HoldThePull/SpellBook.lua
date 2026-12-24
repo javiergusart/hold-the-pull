@@ -53,12 +53,12 @@ end
 local function scan()
     if not addon.power.canWatch() then return end
     deferred = addon.access.inCombat()
-    if deferred then return end
+    if deferred and next(spells) then return end
 
     local checkedCosts
     spells, checkedCosts = readBook()
     watchedName, watchedID, sortedChoices = nil, nil, nil
-    addon.settings.refreshSpells()
+    if not deferred then addon.settings.refreshSpells() end
 
     if next(spells) then
         loginRetries = 0

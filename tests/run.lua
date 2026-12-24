@@ -1947,14 +1947,14 @@ end)
 
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
-local function manaWorld(db, items, class, reloading, character)
+local function manaWorld(db, items, class, reloading, character, combat)
     items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
         if character then w.api.HoldThePullCharDB = character end
         local checked
         w.usability = affordable
-        w.reloading = reloading
+        w.reloading, w.combat = reloading, combat
         w.api.UnitClass = function() return class, class:upper() end
         client.setSpellBook(w, items)
         w.api.C_Spell.IsSpellUsable = function(id)
@@ -2065,6 +2065,15 @@ test("out of mana keeps Frostbolt Rank 2 after learning Rank 3 and reloading", f
     w = manaWorld(client.copySave(w.api.HoldThePullDB), frostboltThroughRank3, "Mage", true, w.api.HoldThePullCharDB)
     assert(w.option.settings.watchedSpell:GetValue() == "205" and w.api.HoldThePullCharDB.watchedSpell == "205")
     w:manaError(affordable, 205)
+end)
+
+test("Mana Check Spell uses the saved exact rank or Highest Rank after a reload in combat", function()
+    for _, case in ipairs({ { "205", 205 }, { "Frostbolt", 837 } }) do
+        local w = manaWorld({ announceOutOfMana = true }, frostboltThroughRank3, "Mage", true,
+            { watchedSpell = case[1] }, true)
+        w:manaError(insufficientMana, case[2])
+        expect(w.chat, "PARTY " .. outOfMana)
+    end
 end)
 
 test("out of mana stays quiet outside combat until the next drink", function()
@@ -5765,4 +5774,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 326)
+report("Settings and messaging scenarios", 327)
