@@ -36,6 +36,7 @@ local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
 -- Entry 1 records who heard Hold in an unnamed party (true) and who joined it afterward ("joined").
+-- Earlier 1.3.0 saves also marked members of the next party "later".
 local toldHomes = {}
 local savedGroups
 local refresh, announce, save
