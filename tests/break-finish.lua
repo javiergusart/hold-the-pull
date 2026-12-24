@@ -2319,6 +2319,19 @@ test("a return before the old party leaves survives unlock and reload", function
     end
 end)
 
+test("a personal Hold turned on while chat is blocked still shows after a reload", function()
+    local before = client.new({ ownHold = false }, function(w) w.locked = true end)
+    before:buffs(before:drink(81))
+    before:set("ownHold", true)
+    before:event("PLAYER_LOGOUT")
+    local w = client.new(client.copySave(before.api.HoldThePullDB), function(after)
+        after.reloading, after.locked, after.auras = true, true, before.auras
+    end)
+    unlock(w)
+    client.expectAudibleBanners(w, "Hold the pull, Mira is eating/drinking.")
+    expect(w.chat, hold)
+end)
+
 test("each party hears one Hold when joins and leaves arrive in either order around a reload or unlock", function()
     -- "+B" joins B and "-B" leaves it. Forever may not repeat the join after a reload.
     for script, expected in pairs({
@@ -3598,4 +3611,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 289 + interruptionCases)
+report("Break finish scenarios", 290 + interruptionCases)
