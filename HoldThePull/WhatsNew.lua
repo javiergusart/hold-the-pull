@@ -68,8 +68,8 @@ local changes = {
         "If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull"
             .. " once, even if you switch back. The party you're with when you finish gets Done. After you"
             .. " go solo, the addon may skip both group messages if it can't tell who heard Hold the Pull."
-            .. " You can still see your own finish. If your party becomes a raid, the raid gets the Done"
-            .. " message and the shared Done banner.",
+            .. " If it skips them, you can still see your own Done or Interrupted banner on your screen."
+            .. " If your party becomes a raid, the raid gets the Done message and the shared Done banner.",
         "If you start a meal while HoldThePull is paused, turning it back on tells your group right away."
             .. " Done follows when you finish.",
         "If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal"
