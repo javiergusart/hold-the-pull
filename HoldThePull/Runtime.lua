@@ -1523,7 +1523,9 @@ local function restoreWatchWindow(savedWindow)
     end
     local owner = watcher(zone, route)
     if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
+    -- The personal banner precedes the blocked send, even in builds that didn't save ownShown.
     owner.ownShown = savedFlag(savedWindow.ownShown)
+        or (owner.blockedHold and addon.banner.enabled("own", "Hold", zone))
     if comms.validId(savedWindow.marker) then
         local instance = channels.validHomeID(savedWindow.markerInstance) and savedWindow.markerInstance
         local members = comms.validId(savedWindow.markerRoster) and savedWindow.markerRoster
