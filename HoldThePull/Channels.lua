@@ -166,7 +166,7 @@ local function rememberLaterHome(homes, id)
     homes[id] = true
 end
 
-local function observeSenderHome(event, category, id, homeFinish, delivery, observed)
+local function observeSenderHome(event, category, id, homeFinish, delivery, observed, toldHomes)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -211,15 +211,22 @@ local function observeSenderHome(event, category, id, homeFinish, delivery, obse
     local departure = event == "GROUP_LEFT" and explicitHome and validHomeID(id)
     if departure and id == returnHomeID then returnHomeID = nil end
     local leaving = current
-    local namesOldHome = departure and laterHomes and not laterHomes[""] and not laterHomes[id] and id ~= leaving
+    -- After a switch and reload, the old Hold survives only in this meal's history.
+    local unnamed = toldHomes[1] and toldHomes[1].how
+    local visits = laterHomes or (unnamed and toldHomes)
+    local namesOldHome = departure and visits and not visits[""] and not visits[id] and id ~= leaving
         and id ~= lastDepartedHomeID and not (delivery and id == delivery.home)
     if namesOldHome then
         local pending = unidentifiedDelivery
         identifyDelivery(id)
-        olderHomeID = id
-        if solo and not leaving and not next(laterHomes) then leaving = id end
+        if unnamed then
+            toldHomes[id], toldHomes[1] = unnamed, nil
+        elseif pending ~= delivery then
+            olderHomeID = id
+        end
+        if solo and not leaving and not next(visits) then leaving = id end
         if not solo then
-            if not leaving then pending.away = true end
+            if not leaving and pending then pending.away = true end
             return true
         end
     end
