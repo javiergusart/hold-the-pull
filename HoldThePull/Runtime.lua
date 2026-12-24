@@ -717,16 +717,25 @@ local function resumedMeal(tracked)
     end
 end
 
-local function watchedHoldEnded(owner, event, combat, changingRoute)
-    if event == "PLAYER_REGEN_DISABLED" then return true end
-    if unsafe(combat) then return end
-    if event == "PLAYER_STARTED_MOVING" and owner.blockedHold then return true end
+local function watchedHoldFinish(owner, event, combat, changingRoute)
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" then return "Interrupted" end
     local tracked = owner.ownMeal
+    if unsafe(combat) then
+        local dead = owner.blockedHold and UnitIsDead("player")
+        if not isSecret(dead) and dead == true and auras.observeEnd(tracked, observation, event == "UNIT_AURA") then
+            return "Interrupted"
+        end
+        return
+    end
+    local moved = event == "PLAYER_STARTED_MOVING"
+    if moved and owner.blockedHold then return "Done" end
     -- observeEnd updates the tracked IDs to the current meal.
     local replaced = changingRoute and mealReplaced(tracked)
     local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
-    return readable and (ended or replaced or auras.mealExpired(tracked, observation)
-        or (event == "PLAYER_STARTED_MOVING" and observation.live and auras.allVisible(tracked.ids, observation.ids)))
+    if readable and (ended or replaced or auras.mealExpired(tracked, observation)
+        or (moved and observation.live and auras.allVisible(tracked.ids, observation.ids))) then
+        return "Done"
+    end
 end
 
 local function continuesAfterLoading(id, sample, after)
@@ -968,13 +977,13 @@ local function observe(event, update, roster)
         local owner = state or prior
         if owner and (owner.ownHolds or owner.ownMeal) then
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
-            local ended = owner.phase == "watching" and watchedHoldEnded(owner, event, combat, owner == prior)
-            if ended or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
+            local kind = owner.phase == "watching" and watchedHoldFinish(owner, event, combat, owner == prior)
+            if kind or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
                 or (not enabled and not announced) then
                 hideOwnHolds(owner)
-                if ended and owner.blockedHold and channel and channel ~= "LOCAL" then
-                    local kind = event == "PLAYER_REGEN_DISABLED" and "Interrupted" or "Done"
-                    if addon.banner.enabled("own", kind, zone) then addon.banner.show(kind, "player") end
+                if kind and owner.blockedHold and channel and channel ~= "LOCAL"
+                    and addon.banner.enabled("own", kind, zone) then
+                    addon.banner.show(kind, "player")
                 end
                 if owner == prior then owner.ownShown = nil end
                 pendingOwnHold = nil

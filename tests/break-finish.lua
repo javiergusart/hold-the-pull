@@ -1660,15 +1660,18 @@ test("a blocked Hold gets one private notice only if the break ends before it go
 end)
 
 test("a chat lock at the start of a break keeps the finish on your screen only", function()
-    for _, ending in ipairs({ "expiry", "move", "combat" }) do
+    for _, ending in ipairs({ "expiry", "move", "combat", "death" }) do
         local w = party({ ownHold = false, breaksEnabled = false, shareHold = false })
         w.locked = true
         w:buffs(w:food(81, 5))
         w:nextFrame()
         if ending == "expiry" then w:advance(5)
         elseif ending == "move" then w:event("PLAYER_STARTED_MOVING")
+        elseif ending == "death" then
+            w.dead = true
+            w:buffs()
         else client.setCombat(w, true) end
-        local banner = ending == "combat" and interruptedBanner or doneBanner
+        local banner = (ending == "combat" or ending == "death") and interruptedBanner or doneBanner
         expect(w.warnings, banner)
         w:buffs()
         unlock(w)
