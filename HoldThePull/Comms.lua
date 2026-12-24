@@ -6,7 +6,7 @@ local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
-local maxPacketDelay = 60
+local legacyDelayWindow = 60
 local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
@@ -90,10 +90,12 @@ local function isNewer(id, last)
     end
     -- After a downgrade the first unseen legacy packet can be Done if we missed its Hold.
     if other:sub(2, 2) == "D" or at >= before then return true end
+    -- The counter orders breaks within a millisecond but adds no elapsed time.
+    at, before = math.floor(at), math.floor(before)
     local elapsed = GetServerTime() - last.at
-    if math.floor(at) <= elapsed * 1000 then return true end -- The computer had time to restart.
-    -- What remains is an old packet or a second computer, and only a short delay settles it.
-    if (before - at) / 1000 + elapsed <= maxPacketDelay then return false end
+    if at <= elapsed * 1000 then return true end -- The computer had time to restart.
+    -- Within a minute, favor a late packet over a second computer.
+    if (before - at) / 1000 + elapsed <= legacyDelayWindow then return false end
 end
 
 local function restrictionAllows(method)
