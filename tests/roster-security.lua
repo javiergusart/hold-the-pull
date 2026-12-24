@@ -1526,33 +1526,30 @@ end)
 test("a 1.2.2 teammate's Holds still show after they restart their computer or change versions", function()
     -- The released sender shares its Hold as a banner and its Done only as chat, so no finish arrives here.
     local before = { "dde0000410000410225510025c400001", "dde00004100004102263b60b43266002" }
-    local after = { "dde0000410000410000ea60cc6690001", "dde00004100004100014c19e961b8002" }
-    local switch = new()
-    switch:event("GROUP_JOINED", 1, "A")
-    for _, id in ipairs(before) do switch:receive("D3:" .. id .. ":0", "Lin") end
-    switch:advance(90)
-    switch:receive("D3:dde00004100004102237c404ae261001:0", "Lin")
-    switch:receive("F1:dde00004100004102237c404ae261001", "Lin")
-    client.expectAudibleBanners(switch, hold, hold, hold, done)
-    for _, relog in ipairs({ false, true }) do
+    local restart = { "dde0000410000410000ea60cc6690001", "dde00004100004100014c19e961b8002" }
+    local secondComputer = "dde00004100004102237c404ae261001"
+    for _, change in ipairs({ "restart", "relog", "switch" }) do
         local peer = new()
         peer:event("GROUP_JOINED", 1, "A")
         for _, id in ipairs(before) do peer:receive("D3:" .. id .. ":0", "Lin") end
         client.expectAudibleBanners(peer, hold, hold)
-        if relog then
+        if change == "relog" then
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w) w.serverNow = 1000090 end)
             peer:event("GROUP_JOINED", 1, "A")
         else
             peer:advance(90)
         end
-        local expected = { unpack(peer.warnings) }
-        for _, id in ipairs(after) do
-            peer:receive("D3:" .. id .. ":0", "Lin")
-            expected[#expected + 1] = hold
+        if change == "switch" then
+            peer:receive("D3:" .. secondComputer .. ":0", "Lin")
+            peer:receive("F1:" .. secondComputer, "Lin")
+            client.expectAudibleBanners(peer, hold, hold, hold, done)
+        else
+            for _, id in ipairs(restart) do peer:receive("D3:" .. id .. ":0", "Lin") end
+            peer:receive("D3:" .. before[2] .. ":0", "Lin")
+            if change == "relog" then client.expectAudibleBanners(peer, hold, hold)
+            else client.expectAudibleBanners(peer, hold, hold, hold, hold) end
         end
-        peer:receive("D3:" .. before[2] .. ":0", "Lin")
-        client.expectAudibleBanners(peer, unpack(expected))
     end
     local start, _, finish = taggedBreak("PARTY", "A")
     for _, missed in ipairs({ false, true }) do

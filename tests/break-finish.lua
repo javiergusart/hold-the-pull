@@ -2262,27 +2262,36 @@ for _, ending in ipairs({ "Done", "Interrupted" }) do
     end)
 end
 
-test("a blocked group switch waits for the return to the party that already heard Hold", function()
+local function blockedSwitch(blockedInA)
     local w = party()
-    w:event("GROUP_JOINED", 1, "Party-A")
-    local drink = w:drink(81, 60)
-    w:buffs(drink)
+    w.locked = blockedInA
+    w:event("GROUP_JOINED", 1, "A")
+    w:buffs(w:drink(81, 60))
     w:nextFrame()
     w.locked = true
-    w:event("GROUP_LEFT", 1, "Party-A")
-    w:event("GROUP_JOINED", 1, "Party-B")
+    w:event("GROUP_LEFT", 1, "A")
+    w:event("GROUP_JOINED", 1, "B")
+    return w
+end
+
+local function reloadSwitch(w)
+    w:event("PLAYER_LOGOUT")
+    return client.new(client.copySave(w.api.HoldThePullDB), function(after)
+        after.reloading, after.locked, after.zone, after.auras = true, w.locked, "party", w.auras
+    end)
+end
+
+test("reloading in the blocked party keeps the first party's Hold", function()
+    local w = blockedSwitch(false)
     w:event("GROUP_ROSTER_UPDATE")
     expect(w.chat, hold)
-    w:event("PLAYER_LOGOUT")
-    w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
-        after.reloading, after.locked, after.zone, after.auras = true, true, "party", { drink }
-    end)
-    w:event("GROUP_JOINED", 1, "Party-B")
-    w:event("GROUP_JOINED", 1, "Party-A")
+    w = reloadSwitch(w)
+    w:event("GROUP_JOINED", 1, "B")
+    w:event("GROUP_JOINED", 1, "A")
     unlock(w)
     expect(w.chat)
     expect(w.markers)
-    w:event("GROUP_LEFT", 1, "Party-B")
+    w:event("GROUP_LEFT", 1, "B")
     w:nextFrame()
     w:buffs()
     expect(w.chat, done)
@@ -2291,14 +2300,7 @@ end)
 
 test("a return before the old party leaves survives unlock and reload", function()
     for _, blocked in ipairs({ false, true }) do
-        local w = party()
-        w.locked = blocked
-        w:event("GROUP_JOINED", 1, "A")
-        w:buffs(w:drink(81, 60))
-        w:nextFrame()
-        w.locked = true
-        w:event("GROUP_LEFT", 1, "A")
-        w:event("GROUP_JOINED", 1, "B")
+        local w = blockedSwitch(blocked)
         w:event("GROUP_JOINED", 1, "A")
         unlock(w)
         expect(w.chat, hold)
@@ -2307,10 +2309,7 @@ test("a return before the old party leaves survives unlock and reload", function
         peer:receive(w.markers[1]:match("^PARTY (.+)$"), "Lin")
         client.expectAudibleBanners(peer, "Hold the pull, Lin is eating/drinking.")
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
-        w:event("PLAYER_LOGOUT")
-        w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
-            after.reloading, after.zone, after.auras = true, "party", w.auras
-        end)
+        w = reloadSwitch(w)
         if not blocked then w:event("GROUP_LEFT", 1, "B") end
         w:nextFrame()
         w:buffs()
