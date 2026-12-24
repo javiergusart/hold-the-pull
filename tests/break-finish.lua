@@ -2327,8 +2327,12 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A drink stand +B -A +A reload -B drink +B -A"] = { hold, hold, done },
         ["+A drink +B lock -A -B +C -C unlock +A"] = { hold, hold, done },
         ["+A lock drink -A unlock +B +C -B"] = { hold, hold, done },
+        ["+A drink hide +B -A reload show"] = { hold, hold, done },
+        ["+A drink -A +B hide +A reload -B show"] = { hold, hold, done },
+        ["+A lock drink reload raid unlock"] = { hold, done },
+        ["+A lock drink -A reload +B raid unlock"] = { hold, done },
     }) do
-        local w = party()
+        local w = client.new()
         local chat, meals = {}, 0
         for step in script:gmatch("%S+") do
             local sent = #w.chat
@@ -2336,7 +2340,8 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
                 w:event("PLAYER_LOGOUT")
                 w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
                     after.reloading, after.auras, after.locked = true, w.auras, w.locked
-                    after.now, after.serverNow = w.now, w.serverNow
+                    after.now, after.serverNow, after.group = w.now, w.serverNow, w.group
+                    after.aurasSecret = w.aurasSecret
                 end)
                 sent = 0
             elseif step == "drink" then
@@ -2347,6 +2352,12 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
             elseif step == "lock" or step == "unlock" then
                 w.locked = step == "lock"
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            elseif step == "hide" or step == "show" then
+                w.aurasSecret = step == "hide"
+                w:event("UNIT_AURA", "player")
+            elseif step == "raid" then
+                w.group = "RAID"
+                w:event("GROUP_ROSTER_UPDATE")
             else
                 w:event(step:sub(1, 1) == "+" and "GROUP_JOINED" or "GROUP_LEFT", 1, step:sub(2))
             end
@@ -2360,7 +2371,8 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         w:buffs()
         w:nextFrame()
         for i = sent + 1, #w.chat do chat[#chat + 1] = w.chat[i] end
-        client.assert(table.concat(chat, "|") == table.concat(expected, "|"), script .. ": " .. table.concat(chat, "|"))
+        local heard = table.concat(chat, "|"):gsub("RAID ", "PARTY ")
+        client.assert(heard == table.concat(expected, "|"), script .. ": " .. heard)
     end
 end)
 

@@ -511,7 +511,7 @@ local function saveWatchWindow()
     if not deadline or not next(meals) then return end
     local route = state.route
     local group, roster = watcherGroup(route), watcherRoster(route)
-    if not group and not roster then return end
+    if not group and not roster and not state.instanceHold then return end
     local now = GetTime()
     return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
         expires = expires, deadline = deadline, clock = now, offset = GetServerTime() - now }
@@ -526,12 +526,9 @@ local function watcherIDs(meals)
 end
 
 local function matchesWatcherGroup(window, route)
-    local group = watcherGroup(route)
-    if group and window.group then return group == window.group, true end
-    -- Dungeon unit slots cannot identify the regular party, and reload may not repeat its join.
-    if not window.roster and window.group and route ~= "INSTANCE_CHAT" then
-        return route == window.route and channels.homeHistory() == window.group
-    end
+    -- A reload may not repeat the join.
+    local group = watcherGroup(route) or (route ~= "INSTANCE_CHAT" and channels.homeHistory())
+    if (group and window.group) or not (window.group or window.roster) then return group == window.group, true end
     return route == window.route and window.roster and watcherRoster(route) == window.roster
 end
 
@@ -971,6 +968,7 @@ local function observe(event, update, roster)
         local newGroup = certain and not sameGroup
         if state.zone == zone and not newGroup and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not sameGroup then return end
+            watchWindow.group = watchWindow.group or watcherGroup(channel)
             state.blockedHold = nil
         elseif not unclear then
             comms.dropHold(state)
@@ -1025,7 +1023,7 @@ local function observe(event, update, roster)
                 if not addon.banner.enabled("share", kind, zone) then delivery.skipSharedDone = true end
             end
             stop(not state.auraCleared)
-        elseif homeChanged and delivery.home and channels.senderHome(channel) and next(seen)
+        elseif homeChanged and delivery.home and channel ~= "INSTANCE_CHAT" and channels.homeHistory() and next(seen)
             and zoneReadable and not interrupted and not unchangedRoster then
             -- A different group hasn't heard about this break. The old group's Done goes with the old group.
             if not delivery.bannerOnly or delivery.marker then
@@ -1164,7 +1162,8 @@ announce = function(candidate, channel, zone, now)
     if pending and not lostHome and (channel == "PARTY" or channel == "RAID")
         and not channels.senderHome(channel) then return end
     -- When the leave comes first, the join can still name a group that already heard Hold.
-    local unnamed = next(toldHomes) and channel ~= "INSTANCE_CHAT" and not channels.homeHistory()
+    local home = channel ~= "INSTANCE_CHAT" and channels.homeHistory()
+    local unnamed = next(toldHomes) and channel ~= "INSTANCE_CHAT" and not home
     candidate.nameUntil = unnamed and (candidate.nameUntil or now + holdTimeLimit) or nil
     if unnamed and now < candidate.nameUntil then return waitUntil(candidate.nameUntil) end
     if channel and not candidate.ownShown and addon.banner.enabled("own", "Hold", zone) then
@@ -1172,7 +1171,6 @@ announce = function(candidate, channel, zone, now)
         candidate.ownShown, handle = addon.banner.show("Hold", "player", nil, true)
         if candidate.ownShown then candidate.ownHolds = { handle } end
     end
-    local home = channels.senderHome(channel)
     if candidate.instanceHold and (channels.bannerRoute() ~= "INSTANCE_CHAT"
         or comms.pairedMarkerRoute(candidate.instanceHold) == false) then candidate.instanceHold = nil end
     local told = home and toldHomes[home]
@@ -1528,7 +1526,8 @@ local function restoreWatchWindow(savedWindow)
     local group, roster, savedMeals = savedWindow.group, savedWindow.roster, savedWindow.meals
     if not channels.validHomeID(group) then group = nil end
     if isSecret(roster) or type(roster) ~= "string" or #roster == 0 or #roster > 40 * 129 then roster = nil end
-    if (not group and not roster) or isSecret(savedMeals) or type(savedMeals) ~= "table" then return end
+    if not group and not roster and not comms.validId(savedWindow.marker) then return end
+    if isSecret(savedMeals) or type(savedMeals) ~= "table" then return end
     local meals = {}
     for _, kind in ipairs(auraKinds) do
         local ids = readDrinkSpells(savedMeals[kind], nil, nil, maxDrinkIDs)

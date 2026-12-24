@@ -3325,7 +3325,7 @@ end)
 
 test("reloading during a blocked party switch keeps the dungeon Hold only for the same group", function()
     for _, case in ipairs({ { "Instance" }, { "Replacement" }, { false }, { "Instance", "new drink" },
-        { false, "no join" } }) do
+        { false, "no join" }, { "Instance", "between parties" }, { "Replacement", "between parties" } }) do
         local instance, change = unpack(case)
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
         w:event("GROUP_JOINED", 1, "A")
@@ -3337,6 +3337,7 @@ test("reloading during a blocked party switch keeps the dungeon Hold only for th
         w:event("GROUP_LEFT", 1, "A")
         w:event("GROUP_JOINED", 1, "B")
         w:event("GROUP_ROSTER_UPDATE")
+        if change == "between parties" then w:event("GROUP_LEFT", 1, "B") end
         w:event("PLAYER_LOGOUT")
         w = categoryClient("PARTY", "PARTY", client.copySave(w.api.HoldThePullDB), function(world)
             world.zone, world.locked, world.reloading, world.auras = "party", true, true, { world:drink() }
