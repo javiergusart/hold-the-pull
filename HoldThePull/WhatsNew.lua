@@ -312,19 +312,29 @@ local function createWindow()
         end
     end
 
-    local function reflow(_, width, height)
-        local textWidth = math.max(1, width - scrollLeft - scrollRight)
+    local function layoutRows(textWidth)
         local textHeight = 0
         for _, row in ipairs(rows) do
             local label = row.label
             textHeight = textHeight + row.gap
-            label:ClearAllPoints()
-            label:SetPoint("TOPLEFT", content, "TOPLEFT", row.inset, -textHeight)
+            if row.top ~= textHeight then
+                row.top = textHeight
+                label:ClearAllPoints()
+                label:SetPoint("TOPLEFT", content, "TOPLEFT", row.inset, -textHeight)
+            end
             label:SetWidth(math.max(1, textWidth - row.inset))
             textHeight = textHeight + label:GetStringHeight()
         end
-        textHeight = textHeight + 4
-        content:SetSize(textWidth, textHeight)
+        return textHeight + 4
+    end
+
+    local lastWidth, textHeight
+    local function reflow(_, width, height)
+        local textWidth = math.max(1, width - scrollLeft - scrollRight)
+        if lastWidth ~= textWidth then
+            lastWidth, textHeight = textWidth, layoutRows(textWidth)
+            content:SetSize(textWidth, textHeight)
+        end
         scroll:UpdateScrollChildRect()
         scroll.ScrollBar:SetShown(textHeight - (height - scrollTop - scrollBottom) >= 1)
     end

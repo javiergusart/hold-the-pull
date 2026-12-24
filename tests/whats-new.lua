@@ -876,12 +876,14 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
             label:SetText(string.rep(label:GetText() .. " ", 10))
         end
     end
-    frame:GetScript("OnSizeChanged")(frame, frame:GetSize())
+    frame:SetWidth(frame:GetWidth() - 1)
     local defaultHeight = assertNotesLayout(scroll)
     local defaultRange = scroll:GetVerticalScrollRange()
     assert(scroll.ScrollBar:IsShown() == (defaultRange > 0) and scroll:GetVerticalScroll() == 0)
 
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
+    frame:SetHeight(maxHeight)
+    assert(assertNotesLayout(scroll) == defaultHeight and scroll:GetVerticalScrollRange() < defaultRange)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)
     local narrowRange = scroll:GetVerticalScrollRange()
