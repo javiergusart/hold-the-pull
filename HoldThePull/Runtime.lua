@@ -1332,8 +1332,9 @@ local function initialize()
     local db = HoldThePullDB
     thankBuffers.loadCooldowns()
     -- Login can save again before the reload is restored.
-    savedGroups = { told = db.toldHomes, current = db.currentHome, departed = db.departedHome }
     saved = loadResume(db)
+    savedGroups = { told = db.toldHomes, current = db.currentHome or (saved and saved.currentHome),
+        departed = db.departedHome or (saved and saved.departedHome) }
     if not saved then db.resumeBreak = nil end
 end
 
