@@ -171,9 +171,9 @@ local changes = {
             .. " grouped. You can now choose where it works.",
         "You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips"
             .. " Battle Shout, buffs under 30 seconds and most buffs you get by standing nearby.",
-        "Thanks wait until you finish fighting, casting or channeling. If none of that player's new buffs"
-            .. " are left, the addon skips the thank. Otherwise it tries once and waits five minutes before"
-            .. " thanking that player again." },
+        "Thanks wait until you finish fighting, casting or channeling. If the addon can't identify the"
+            .. " player or none of their new buffs are left, it skips the thank. Otherwise it tries once"
+            .. " and waits five minutes before thanking that player again." },
     { "Shortcuts and reset",
         "The Enable HoldThePull checkbox is gone. Use /htp toggle or right-click either shortcut to pause"
             .. " or resume all four features for this character. While paused, no new automatic banners"

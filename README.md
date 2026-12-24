@@ -430,7 +430,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 - On Extras, turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
 - You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips Battle Shout, buffs under 30 seconds and most buffs you get by standing nearby.
-- Thanks wait until you finish fighting, casting or channeling. If none of that player's new buffs are left, the addon skips the thank. Otherwise it tries once and waits five minutes before thanking that player again.
+- Thanks wait until you finish fighting, casting or channeling. If the addon can't identify the player or none of their new buffs are left, it skips the thank. Otherwise it tries once and waits five minutes before thanking that player again.
 
 **Shortcuts and reset**
 
