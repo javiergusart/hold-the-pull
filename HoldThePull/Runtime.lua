@@ -371,7 +371,6 @@ local function scanAuras(now, update, prefix)
         end
         for id in pairs(occupiedIDs) do
             drinkDeadlines[id] = nil
-            expiredDrinks[id] = 0
             if owner then removeQualifiedDrink(owner, pending, id) end
         end
     end
