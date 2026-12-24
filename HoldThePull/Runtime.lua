@@ -109,14 +109,16 @@ local function membersHeard(channel, before)
     return heard
 end
 
-local function rememberMembers(channel, home)
-    local known = toldHomes[1]
+local function rememberMembers(channel, heard)
+    local home = channels.homeHistory()
+    local known = toldHomes[1] or (heard and not home and {})
     local members = known and comms.groupMembers(channel)
     if not members then return end
     if home then
         known.lastRoster = members
     else
-        for member in pairs(members) do known[member] = known[member] or "joined" end
+        for member in pairs(members) do known[member] = heard or known[member] or "joined" end
+        toldHomes[1] = known
     end
 end
 
@@ -1025,7 +1027,7 @@ local function observe(event, update, roster)
         end
     end
     if rosterCheck and delivery and not homeChanged then
-        rememberMembers(channel, delivery.home)
+        rememberMembers(channel)
     end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
@@ -1172,11 +1174,7 @@ local function commitHold(candidate, delivery, zone, now)
     if previousHome ~= delivery.home then delivery.previousHome = previousHome end
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
-    if delivery.home then
-        rememberMembers(channel, delivery.home)
-    elseif not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
-        toldHomes[1] = comms.groupMembers(channel)
-    end
+    if not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then rememberMembers(channel, true) end
     state = candidate
     state.entryDrink = nil
     state.ownMeal = nil
