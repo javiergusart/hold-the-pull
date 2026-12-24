@@ -516,7 +516,7 @@ addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = 
     homeRosterRoute = homeRosterRoute, senderKey = senderKey, validName = validName,
     rosterMember = rosterMember, unitFullName = unitFullName, displayName = displayName,
     observeSenderHome = observeSenderHome, senderHome = senderHome, inDeliveryHome = inDeliveryHome,
-    admitDelivery = admitDelivery,
+    admitDelivery = admitDelivery, identifyDelivery = identifyDelivery,
     homeHistory = function() return senderHomeID or restoredHomeID, lastDepartedHomeID end,
     restoreHomeHistory = restoreHomeHistory,
     pendingReturnHome = function() return returnHomeID end,

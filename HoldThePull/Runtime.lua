@@ -35,6 +35,7 @@ local wakeAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
+-- Entry 1 lists the members of a party the game never named.
 local toldHomes = {}
 local savedGroups
 local refresh, announce, save
@@ -86,6 +87,19 @@ local function audienceKey(delivery)
     if delivery.route == "INSTANCE_CHAT" then return "instance:" .. (delivery.instance or "") end
     if delivery.home then return "home:" .. delivery.home end
     return delivery.laterHomes and unnamedHome or "home"
+end
+
+-- After you leave an unnamed party, the members of the next one show whether it heard Hold.
+-- Nil when some heard it and some didn't, or a name is hidden.
+local function membersHeard(channel)
+    local before = toldHomes[1]
+    local members = before and channels.homeHistory() and comms.groupMembers(channel)
+    if not members then return end
+    local heard, missed = false, false
+    for member in pairs(members) do
+        if before[member] then heard = true else missed = true end
+    end
+    if heard ~= missed then return heard end
 end
 
 local function homeFinish(home)
@@ -972,6 +986,16 @@ local function observe(event, update, roster)
     local zoneChanged = (resuming or checkingSamples) and state.zone and zone and not sameZone
     local homeChanged = delivery and not channels.inDeliveryHome(delivery)
         and not (delivery.home and delivery.needsName)
+    local heard
+    if homeChanged and delivery.laterHomes then
+        heard = membersHeard(channel)
+        if heard then
+            channels.identifyDelivery((channels.homeHistory()))
+            homeChanged = not channels.inDeliveryHome(delivery)
+        elseif heard == false then
+            unchangedRoster = false
+        end
+    end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
     local interrupted = boundary or not enabled or unsafe(combat)
@@ -999,11 +1023,12 @@ local function observe(event, update, roster)
                 if not addon.banner.enabled("share", kind, zone) then delivery.skipSharedDone = true end
             end
             stop(not state.auraCleared)
-        elseif homeChanged and delivery.home and channel ~= "INSTANCE_CHAT" and channels.homeHistory() and next(seen)
-            and zoneReadable and not interrupted and not unchangedRoster then
+        elseif homeChanged and (delivery.home or heard == false) and channel ~= "INSTANCE_CHAT"
+            and channels.homeHistory() and next(seen) and zoneReadable and not interrupted and not unchangedRoster then
             -- A different group hasn't heard about this break. The old group's Done goes with the old group.
             if not delivery.bannerOnly or delivery.marker then
-                toldHomes[delivery.home] = delivery.bannerOnly and "banner" or "chat"
+                local how = delivery.bannerOnly and "banner" or "chat"
+                if delivery.home then toldHomes[delivery.home] = how else toldHomes[1].how = how end
             end
             prior, state = state, nil
         elseif interrupted or routeChanged or homeChanged or not zoneReadable then
@@ -1116,6 +1141,9 @@ local function commitHold(candidate, delivery, zone, now)
     if previousHome ~= delivery.home then delivery.previousHome = previousHome end
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
+    if not delivery.home and not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
+        toldHomes[1] = comms.groupMembers(channel)
+    end
     state = candidate
     state.entryDrink = nil
     state.ownMeal = nil
@@ -1149,11 +1177,19 @@ announce = function(candidate, channel, zone, now)
     end
     if candidate.instanceHold and (channels.bannerRoute() ~= "INSTANCE_CHAT"
         or comms.pairedMarkerRoute(candidate.instanceHold) == false) then candidate.instanceHold = nil end
-    local told = home and toldHomes[home]
+    local told, mixed = home and toldHomes[home]
+    local how = home and not told and toldHomes[1] and toldHomes[1].how
+    if how then
+        local heard = membersHeard(channel)
+        if heard ~= false then told, mixed = how, heard == nil end
+    end
     if told then
         -- Teammates forgot the first Hold when we left, so this group's finish goes out without its ID.
         candidate.blockedHold = nil
-        commitHold(candidate, { route = channel, home = home, bannerOnly = told == "banner" or nil }, zone, now)
+        local delivery = { route = channel, home = not mixed and home or nil, bannerOnly = told == "banner" or nil }
+        -- This may be the unnamed party again. A roster update can still settle it.
+        if mixed then channels.restoreUnidentifiedDelivery(delivery, nil, { [home] = true }) end
+        commitHold(candidate, delivery, zone, now)
         return
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted or candidate.instanceHold)
@@ -1555,6 +1591,8 @@ local function restore(reloading)
         for home, how in pairs(not isSecret(groups.told) and type(groups.told) == "table" and groups.told or {}) do
             if channels.validHomeID(home) and not isSecret(how) and (how == "chat" or how == "banner") then
                 toldHomes[home] = how
+            elseif home == 1 and not isSecret(how) and type(how) == "table" then
+                toldHomes[1] = how
             end
         end
     end

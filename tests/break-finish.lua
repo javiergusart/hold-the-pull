@@ -2333,6 +2333,8 @@ test("a personal Hold turned on while chat is blocked still shows after a reload
 end)
 
 test("each party hears one Hold when joins and leaves arrive in either order around a reload or unlock", function()
+    local rosters = { friends = { { "Lin" }, { "Paz", "Other" } }, strangers = { { "Nox" }, { "Zed" } },
+        mixed = { { "Nox" }, { "Paz", "Other" } }, loading = { { "Placeholder" }, { "Nox" } } }
     -- "+B" joins B and "-B" leaves it. Forever may not repeat the join after a reload.
     for script, expected in pairs({
         ["+A drink stand reload drink +B -A"] = { hold, hold, done },
@@ -2347,8 +2349,19 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A lock drink -A reload +B raid unlock"] = { hold, done },
         ["+A reload drink solo +B"] = { hold, hold, done },
         ["+A drink -A stand +B drink reload"] = { hold, done },
-        ["drink solo +B reload"] = { hold },
-        ["drink solo +B reload stand drink"] = { hold, done },
+        -- The first party has no name here, so who is in the next one decides.
+        ["drink solo +B reload"] = { hold, done },
+        ["drink solo strangers +B reload"] = { hold, hold, done },
+        ["drink reload solo strangers +B reload friends +A"] = { hold, hold, done },
+        ["drink solo strangers lock +B reload unlock"] = { hold, hold, done },
+        ["drink solo loading +B strangers roster"] = { hold, hold, done },
+        ["raid drink solo strangers raid +B"] = { hold, hold, done },
+        ["drink solo mixed +B reload"] = { hold },
+        ["drink solo loading +B mixed roster"] = { hold },
+        ["drink solo mixed +B strangers roster"] = { hold, hold, done },
+        ["drink solo strangers +B mixed +A"] = { hold, hold },
+        ["drink solo strangers +B mixed +A friends roster"] = { hold, hold, done },
+        ["drink solo mixed +B reload stand drink"] = { hold, done },
         ["+A lock drink upgrade unlock +B"] = { hold, hold, done },
     }) do
         local w = client.new()
@@ -2366,7 +2379,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
                 w = client.new(db, function(after)
                     after.reloading, after.auras, after.locked = true, w.auras, w.locked
                     after.now, after.serverNow, after.group = w.now, w.serverNow, w.group
-                    after.aurasSecret = w.aurasSecret
+                    after.aurasSecret, after.roster = w.aurasSecret, w.roster
                 end)
                 if step == "upgrade" then client.expectAudibleBanners(w) end
                 sent = 0
@@ -2381,6 +2394,12 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
             elseif step == "hide" or step == "show" then
                 w.aurasSecret = step == "hide"
                 w:event("UNIT_AURA", "player")
+            elseif rosters[step] then
+                for i, name in ipairs(rosters[step]) do
+                    w.roster["party" .. i], w.roster["raid" .. i + 1] = name, name
+                end
+            elseif step == "roster" then
+                w:event("GROUP_ROSTER_UPDATE")
             elseif step == "raid" or step == "solo" then
                 w.group = step == "raid" and "RAID" or nil
                 w:event("GROUP_ROSTER_UPDATE")

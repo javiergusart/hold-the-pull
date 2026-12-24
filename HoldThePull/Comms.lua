@@ -197,6 +197,17 @@ local function rosterFingerprint(route)
     return fingerprint(table.concat(members, "\0"))
 end
 
+-- Everyone else in the group, hashed. Nil while any name is hidden.
+local function groupMembers(route)
+    local members = peerRoster(route)
+    if not members or not members.complete then return end
+    local hashed = {}
+    for _, name in ipairs(members) do
+        if name ~= members.viewer then hashed[fingerprint(name)] = true end
+    end
+    return hashed
+end
+
 local function manaAudience(channel)
     return channelGroup(channel) or rosterFingerprint(channel)
 end
@@ -1037,4 +1048,4 @@ addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = 
     cancelPendingMana = cancelPendingMana, profileChanged = profileChanged,
     finishSeparateBanner = finishSeparateBanner, pairedMarkerRoute = pairedMarkerRoute,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,
-    restoreEntry = restoreEntry }
+    groupMembers = groupMembers, restoreEntry = restoreEntry }
