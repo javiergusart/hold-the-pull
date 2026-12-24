@@ -18,7 +18,7 @@ local boundaries = { PLAYER_STARTED_MOVING = true, PLAYER_DEAD = true, PLAYER_RE
 local thankBufferEvents = { PLAYER_REGEN_DISABLED = true, PLAYER_REGEN_ENABLED = true, [restriction] = true,
     LOADING_SCREEN_ENABLED = true, LOADING_SCREEN_DISABLED = true, PLAYER_LEAVING_WORLD = true,
     PLAYER_ENTERING_WORLD = true, PLAYER_DEAD = true }
-local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true }
+local rosterEvents = { GROUP_ROSTER_UPDATE = true, GROUP_LEFT = true, PLAYER_ENTERING_WORLD = true }
 local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = true, GROUP_ROSTER_UPDATE = true,
     PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true }
 local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true,
@@ -881,7 +881,7 @@ local function observe(event, update, roster)
 
     local channel = channels.route()
     local rosterChanged
-    if rosterCheck or event == "PLAYER_ENTERING_WORLD" then rosterChanged = refreshRoster(channel, roster) end
+    if rosterCheck then rosterChanged = refreshRoster(channel, roster) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
     if unchangedRoster and not state and not next(suspendedFinishes) then return end
     local now, combat = GetTime(), playerCombat()
