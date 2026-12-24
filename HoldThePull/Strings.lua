@@ -98,7 +98,7 @@ local enUS = {
         interruptedMessage = { "Interrupted Chat Line",
             "Edit the message your group sees when combat interrupts your break." },
         outOfManaMessage = { "Out of Mana Chat Line",
-            "Edit the message your group sees when you're out of mana." },
+            "Edit the message your group sees when a spell fails for lack of mana." },
     },
 }
 
