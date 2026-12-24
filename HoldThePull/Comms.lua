@@ -87,7 +87,9 @@ local function isNewer(id, other, heardAt)
         if at ~= before then return at > before end
         return
     end
-    if at == before or other:sub(2, 2) == "D" then return end
+    -- After a downgrade the first unseen legacy packet can be Done if we missed its Hold.
+    if other:sub(2, 2) == "D" then return true end
+    if at == before then return end
     if at > before then return true end
     -- A lower uptime is an old packet, a restarted computer or a second one. If it came from the
     -- same startup, this is how late it is. It can't be later than that computer had been on.
@@ -566,6 +568,7 @@ local function rememberBreak(route, sender, id, open)
     local legacy = last and last.legacy
     if id:sub(2, 2) ~= "D" and sentAt(id) then
         legacy = legacy or {}
+        if last and last.id:sub(2, 2) == "D" then legacy[last.id] = true end
         legacy[id] = true
     end
     latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,

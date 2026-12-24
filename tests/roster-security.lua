@@ -1552,10 +1552,14 @@ test("a 1.2.2 teammate's Holds still show after they restart their computer or c
         local peer = new()
         peer:event("GROUP_JOINED", 1, "A")
         peer:receive(start, "Lin")
-        peer:advance(30)
-        if missed then peer:receive("F1:" .. before[1], "Lin")
-        else peer:receive("D3:" .. before[1] .. ":0", "Lin") end
+        if missed then
+            peer:receive("F1:" .. before[1], "Lin")
+        else
+            peer:advance(30)
+            peer:receive("D3:" .. before[1] .. ":0", "Lin")
+        end
         client.expectAudibleBanners(peer, hold, missed and done or hold)
+        peer:advance(30)
         peer:receive(start, "Lin")
         peer:receive(finish, "Lin")
         client.expectAudibleBanners(peer, hold, missed and done or hold)
