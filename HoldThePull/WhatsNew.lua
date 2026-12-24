@@ -71,8 +71,10 @@ local changes = {
             .. " group messages when it can't tell who heard Hold the Pull."
             .. " If it skips them, you can still see your own Done or Interrupted banner on your screen."
             .. " If your party becomes a raid, the raid gets the Done message and the shared Done banner.",
+        "If you rejoin a party that heard Hold the Pull, it can still get Done or Interrupted in chat"
+            .. " when your break ends, even while you're paused.",
         "If you resume during a meal you started while paused, HoldThePull tells your group right away."
-            .. " Done follows when you finish.",
+            .. " Done follows when you finish. This also works if you switch or reset your profile while paused.",
         "If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal"
             .. " is gone, the break ends without a late Done. Otherwise, Done goes out when you finish." },
     { "Editing your messages",
@@ -124,6 +126,8 @@ local changes = {
             .. " and hear their group's mana alerts.",
         "Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank"
             .. " follows new ranks as you learn them. Pick a specific rank to keep checking it.",
+        "Your Mana Check Spell keeps working if you reload your interface during a fight, whether you"
+            .. " chose a specific rank or Highest Rank.",
         "Mana Check Spell is saved separately for each character. If your class uses mana and you see"
             .. " Previous Spell Unavailable, learn the missing spell or rank, choose another spell or"
             .. " select Any Spell to get alerts again.",
