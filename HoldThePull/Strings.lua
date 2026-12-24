@@ -39,6 +39,7 @@ local enUS = {
     pendingPause = "Will pause after combat.",
     pendingResume = "Will resume after combat.",
     toggleCanceled = "Pending toggle canceled.",
+    groupBannerError = "Hold the Pull couldn't start group banners. You can still use chat and see your own banners.",
     slashHelp = "- /htp opens Settings.\n- /htp test previews a banner just for you. Use it between fights."
         .. "\n- /htp toggle pauses or resumes breaks, banners, thanks and markers."
         .. " Breaks you already announced in chat can still send a final chat message while paused."

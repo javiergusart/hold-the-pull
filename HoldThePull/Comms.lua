@@ -955,14 +955,24 @@ end
 local function registerEvents(frame)
     local register = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix
     local results = Enum and Enum.RegisterAddonMessagePrefixResult
-    if register and results then
-        local ok, result = pcall(register, prefix)
-        prefixRegistered = ok and not isSecret(result) and type(result) == "number"
-            and (result == results.Success or result == results.DuplicatePrefix)
-    end
-    if prefixRegistered then
+    if not register or not results then return end
+    local ok, result = pcall(register, prefix)
+    if not ok or isSecret(result) or type(result) ~= "number" then return end
+    if result == results.Success or result == results.DuplicatePrefix then
+        prefixRegistered = true
         frame:RegisterEvent("CHAT_MSG_ADDON")
+    elseif result == results.InvalidPrefix or result == results.MaxPrefixes then
+        prefixRegistered = false
     end
+end
+
+local function usesGroupBanners()
+    local profile = addon.profile
+    return addon.character.enabled and profile.bannersEnabled
+        and (profile.bannerDungeons or profile.bannerRaids or profile.bannerOpenWorld)
+        and (profile.groupHold or profile.groupDone or profile.groupInterrupted or profile.groupMana
+            or profile.shareHold or profile.shareDone or profile.shareInterrupted
+            or profile.shareMana and addon.power.canWatch())
 end
 
 local function savePeerHistory(recent, route, now, serverNow)
@@ -1013,6 +1023,9 @@ local function onEvent(event, ...)
     if event == "CHAT_MSG_ADDON" then
         receive(...)
         return true
+    elseif event == "PLAYER_LOGIN" then
+        if prefixRegistered == false and usesGroupBanners() then print(strings.enUS.groupBannerError) end
+        return false
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         local category, id = ...
         if event == "GROUP_LEFT" and pendingMana and not isSecret(category) then

@@ -3801,6 +3801,42 @@ test("a banner-only meal cannot create finish chat when Breaks comes back on", f
     expect(w.warnings)
 end)
 
+test("group banner registration failures give one private notice only to players using group banners", function()
+    local notice = "Hold the Pull couldn't start group banners. You can still use chat and see your own banners."
+    local function start(result, profile, warrior)
+        return new(profile, function(w)
+            local results = w.api.Enum.RegisterAddonMessagePrefixResult
+            results.InvalidPrefix, results.MaxPrefixes = 2, 3
+            w.prefixResult = assert(results[result])
+            if warrior then w.api.UnitClass = function() return "Warrior", "WARRIOR" end end
+        end)
+    end
+    local w = start("MaxPrefixes")
+    expect(w.printed, notice)
+    w:buffs(w:drink())
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+    expect(w.warnings, ownBanner, miraDone)
+    expect(w.markers)
+    expect(w.printed, notice)
+
+    w = start("Success")
+    w.locked = true
+    w:buffs(w:drink())
+    expect(w.printed)
+    expect(start("DuplicatePrefix").printed)
+    expect(start("InvalidPrefix", { bannersEnabled = false }).printed)
+    local function choices(shareMana, groupMana)
+        return { shareHold = false, shareDone = false, shareInterrupted = false, shareMana = shareMana,
+            groupHold = false, groupDone = false, groupInterrupted = false, groupMana = groupMana }
+    end
+    expect(start("InvalidPrefix", choices(false, false)).printed)
+    expect(start("InvalidPrefix", choices(false, true)).printed, notice)
+    expect(start("InvalidPrefix", choices(true, false)).printed, notice)
+    expect(start("InvalidPrefix", choices(true, false), true).printed)
+end)
+
 test("disabling Banners leaves Breaks chat independent of incoming and outgoing banners", function()
     local w = new({ bannersEnabled = false })
     w:receive("D3:a1", "Lin")
@@ -5783,4 +5819,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 329)
+report("Settings and messaging scenarios", 330)
