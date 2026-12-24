@@ -35,8 +35,7 @@ local wakeAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
--- Entry 1 lists the members of a party the game never named. True members were there for Hold,
--- "joined" ones came later and "later" ones belong to a party we joined afterward.
+-- Entry 1 records who heard Hold in an unnamed party (true) and who joined it afterward ("joined").
 local toldHomes = {}
 local savedGroups
 local refresh, announce, save
@@ -95,23 +94,30 @@ end
 -- The last party's names can outlast a join, so they get a second to change.
 local function membersHeard(channel, before)
     local members = before and comms.groupMembers(channel)
-    if not members then return end
-    local found = {}
-    for member in pairs(members) do found[before[member] or "new"] = true end
-    local heard = found[true] or false
-    local missed = found.new or found.later or (found.joined and not heard) or false
-    if heard == missed then return end
+    if not members or not next(members) then return end
+    local last = before.lastRoster
+    local heard, missed, overlap = false, false, false
+    for member in pairs(members) do
+        local status = before[member]
+        if status == true then heard = true
+        elseif status ~= "joined" then missed = true end
+        if status == "later" or (type(last) == "table" and last[member]) then overlap = true end
+    end
+    if heard and missed then return end
     local deadline = before.rosterUntil
-    if found.later and deadline and GetTime() < deadline then return waitUntil(deadline) end
+    if not heard and overlap and deadline and GetTime() < deadline then return waitUntil(deadline) end
     return heard
 end
 
-local function rememberMembers(channel, as)
-    local known = toldHomes[1] or (as == true and {})
+local function rememberMembers(channel, home)
+    local known = toldHomes[1]
     local members = known and comms.groupMembers(channel)
     if not members then return end
-    for member in pairs(members) do known[member] = known[member] or as end
-    toldHomes[1] = known
+    if home then
+        known.lastRoster = members
+    else
+        for member in pairs(members) do known[member] = known[member] or "joined" end
+    end
 end
 
 local function homeFinish(home)
@@ -1018,8 +1024,8 @@ local function observe(event, update, roster)
             unchangedRoster = false
         end
     end
-    if rosterCheck and delivery and not homeChanged and not delivery.home then
-        rememberMembers(channel, "joined")
+    if rosterCheck and delivery and not homeChanged then
+        rememberMembers(channel, delivery.home)
     end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
@@ -1167,9 +1173,9 @@ local function commitHold(candidate, delivery, zone, now)
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
     if delivery.home then
-        rememberMembers(channel, "later")
+        rememberMembers(channel, delivery.home)
     elseif not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
-        rememberMembers(channel, true)
+        toldHomes[1] = comms.groupMembers(channel)
     end
     state = candidate
     state.entryDrink = nil
