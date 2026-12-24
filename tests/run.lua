@@ -4568,9 +4568,10 @@ test("a teammate's repeated Done stays quiet after you reload", function()
     local w = new()
     for number = 2, 19 do
         w:receive("F1:" .. breakID(number), "Lin")
-        w:advance(20)
+        w:advance(1)
     end
     assert(#w.warnings == 18 and #w.sounds == 18)
+    w:advance(41) -- The unseen first break is exactly one minute old at reload.
     w:event("PLAYER_LOGOUT")
     w = new(client.copySave(w.api.HoldThePullDB), function(world)
         world.reloading, world.serverNow = true, w.serverNow
@@ -4597,6 +4598,7 @@ test("a reload keeps the latest break in order even without a saved party roster
             setup(world)
             world.reloading = true
         end)
+        w:advance(60)
         w:receive("F1:" .. breakID(1), "Lin")
         client.expectAudibleBanners(w)
         w:receive("F1:" .. breakID(2), "Lin")
