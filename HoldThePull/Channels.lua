@@ -166,7 +166,7 @@ local function rememberLaterHome(homes, id)
     homes[id] = true
 end
 
-local function observeSenderHome(event, category, id, homeFinish, activeHome, observed, liveMeal)
+local function observeSenderHome(event, category, id, homeFinish, delivery, liveMeal, observed)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -190,7 +190,8 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
         end
         if (current and current ~= id) or (unidentifiedDelivery and not laterHomes) then
             -- A pending finish needs the leave as confirmation. A live meal follows the join immediately.
-            if id == lastDepartedHomeID and (not liveMeal or homeFinish(id)) then
+            if id == lastDepartedHomeID and (not current or not liveMeal or homeFinish(id)
+                or (delivery and delivery.previousHome == id)) then
                 returnHomeID = id
                 return
             end
@@ -211,7 +212,7 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
     if departure and id == returnHomeID then returnHomeID = nil end
     local leaving = current
     local namesOldHome = departure and laterHomes and not laterHomes[""] and not laterHomes[id] and id ~= leaving
-        and id ~= lastDepartedHomeID and id ~= activeHome
+        and id ~= lastDepartedHomeID and not (delivery and id == delivery.home)
     if namesOldHome then
         local pending = unidentifiedDelivery
         identifyDelivery(id)

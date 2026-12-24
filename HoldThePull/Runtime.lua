@@ -1680,8 +1680,7 @@ end
 local function observeHome(event, unit, detail, observed)
     local delivery = state and state.delivery
     local liveMeal = state and state.phase ~= "finished" and not state.mealEnded
-    local changed = channels.observeSenderHome(event, unit, detail, homeFinish,
-        delivery and delivery.home, observed, liveMeal)
+    local changed = channels.observeSenderHome(event, unit, detail, homeFinish, delivery, liveMeal, observed)
     if not next(suspendedFinishes) then return changed end
     for _, key in ipairs({ unnamedHome, "home" }) do
         local pending = suspendedFinishes[key]
