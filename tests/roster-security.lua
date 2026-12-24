@@ -1084,8 +1084,8 @@ test("only the player's native Hold clears when their break ends", function()
         { combat = true, finish = "Mira's break was interrupted, back in the fight." },
         { finish = doneText("Mira") },
         { ownDone = false },
-        { locked = true },
-        { locked = true, combat = true },
+        { locked = true, finish = doneText("Mira") },
+        { locked = true, combat = true, finish = "Mira's break was interrupted, back in the fight." },
     }
     for _, case in ipairs(cases) do
         local w = new({ ownDone = case.ownDone })
@@ -1101,6 +1101,9 @@ test("only the player's native Hold clears when their break ends", function()
         assert(not peer.hidden)
         expect(w.warnings, holdText("Mira"), hold, case.finish)
         if case.locked then
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.warnings, holdText("Mira"), hold, case.finish)
             expect(w.markers)
             expect(w.chat)
         else
@@ -1247,7 +1250,11 @@ test("replacing a meal without a gap keeps one personal Hold until the break end
         w:buffs()
         assert(frame.slots[1].hidden, "the personal Hold is still visible after the break")
         w:buffs(w:drink(5))
-        expect(w.warnings, holdText("Mira"), holdText("Mira"))
+        if blocked then
+            expect(w.warnings, holdText("Mira"), doneText("Mira"), holdText("Mira"))
+        else
+            expect(w.warnings, holdText("Mira"), holdText("Mira"))
+        end
     end
 end)
 

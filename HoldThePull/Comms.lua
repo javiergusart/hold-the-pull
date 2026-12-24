@@ -331,7 +331,7 @@ local function hold(channel, markerAttempted)
     if banner and not text and not markerAvailable(banner) then return end
     local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
     if not allowed then
-        return nil, nil, blocked and (text or banner) and { text = text, banner = banner }
+        return nil, nil, blocked and { text = text, banner = banner }
     end
     local home = group.senderHome(channel)
     local message

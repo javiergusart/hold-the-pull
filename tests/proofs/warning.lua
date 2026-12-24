@@ -479,12 +479,14 @@ local function holdDelivery()
             local w = client.new()
             w.locked = replaced or gains > 0
             w:buffs(w:drink(1, 20))
-            local localHolds = replaced and 2 or 1
+            local localBanners = replaced and 3 or 1
             if replaced then
                 w:advance(0.125)
                 w:power(30)
                 w:advance(0.375)
                 w:buffs()
+                check("W11", "a blocked Hold still gets a personal Done",
+                    w.warnings[2] == "Mira is done eating/drinking, ready.")
                 w.locked = gains > 0
                 w:buffs(w:drink(2, 20))
             end
@@ -494,19 +496,19 @@ local function holdDelivery()
                     w:power(w.mana + 5)
                 end
                 check("W11", "chat lock leaves local banners visible",
-                    #w.chat == 0 and #w.markers == 0 and #w.warnings == localHolds)
+                    #w.chat == 0 and #w.markers == 0 and #w.warnings == localBanners)
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
             check("W11", "first eligible event sends plain Hold",
                 #w.chat == 1 and w.chat[1] == hold and w.chatSentAt[1] == w.now)
             check("W11", "group delivery does not replay local banners",
-                #w.warnings == localHolds and w.warnings[localHolds] == "Hold the pull, Mira is eating/drinking."
+                #w.warnings == localBanners and w.warnings[localBanners] == "Hold the pull, Mira is eating/drinking."
                     and #w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
             w:advance(1.125)
             w:power(w.mana + 5)
             check("W11", "a late gain cannot revise Hold",
-                #w.chat == 1 and #w.warnings == localHolds and #w.markers == 1)
+                #w.chat == 1 and #w.warnings == localBanners and #w.markers == 1)
             w:power(100)
             endBreak(w)
             w:advance(5)
@@ -538,7 +540,7 @@ end
 local checks = 0
 local expectedChecks = {
     W01 = 60, W02 = 26, W03 = 78, W04 = 97, W05 = 104, W06 = 144,
-    W07 = 8, W08 = 24, W10 = 49, W11 = 28,
+    W07 = 8, W08 = 24, W10 = 49, W11 = 31,
 }
 for id, expected in pairs(expectedChecks) do
     local count = checksByRule[id] or 0

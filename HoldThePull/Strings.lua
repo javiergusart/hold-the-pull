@@ -167,8 +167,8 @@ enUS.sections = {
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances, even in a raid group." },
         own = { "Show to Me",
-            "Your own Hold the Pull and Out of Mana banners can appear even when sharing is blocked."
-                .. " You can also see Done or Interrupted if HoldThePull is already tracking your break." },
+            "You can see your own Hold the Pull, Done, Interrupted and Out of Mana banners"
+                .. " even when sharing is blocked." },
         { "ownHold", true, "Hold the Pull",
             "See a banner when you start eating or drinking. It normally lasts five seconds but clears sooner"
                 .. " if you finish, enter combat, die or leave the group."

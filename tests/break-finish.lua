@@ -1652,9 +1652,29 @@ test("a blocked Hold gets one private notice only if the break ends before it go
         w:nextFrame()
         w:buffs()
         unlock(w)
+        expect(w.warnings, doneBanner)
         expect(w.printed, not late and blockedNotice("Hold the pull alert") or nil)
         expect(w.chat, late and hold or nil, late and done or nil)
         client.assert(#w.markers == (late and 2 or 0))
+    end
+end)
+
+test("a chat lock at the start of a break keeps the finish on your screen only", function()
+    for _, ending in ipairs({ "expiry", "move", "combat" }) do
+        local w = party({ ownHold = false, breaksEnabled = false, shareHold = false })
+        w.locked = true
+        w:buffs(w:food(81, 5))
+        w:nextFrame()
+        if ending == "expiry" then w:advance(5)
+        elseif ending == "move" then w:event("PLAYER_STARTED_MOVING")
+        else client.setCombat(w, true) end
+        local banner = ending == "combat" and interruptedBanner or doneBanner
+        expect(w.warnings, banner)
+        w:buffs()
+        unlock(w)
+        expect(w.warnings, banner)
+        expect(w.chat)
+        expect(w.markers)
     end
 end)
 
@@ -3685,4 +3705,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 293 + interruptionCases)
+report("Break finish scenarios", 294 + interruptionCases)

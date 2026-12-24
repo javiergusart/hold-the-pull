@@ -474,7 +474,7 @@ local function trackAuras(owner, kind, aura)
 end
 
 local function hideOwnHolds(owner)
-    for _, handle in ipairs(owner.ownHolds) do addon.banner.hide(handle) end
+    for _, handle in ipairs(owner.ownHolds or {}) do addon.banner.hide(handle) end
     owner.ownHolds, owner.ownMeal = nil, nil
 end
 
@@ -717,9 +717,11 @@ local function resumedMeal(tracked)
     end
 end
 
-local function watchedHoldEnded(tracked, event, combat, changingRoute)
+local function watchedHoldEnded(owner, event, combat, changingRoute)
     if event == "PLAYER_REGEN_DISABLED" then return true end
     if unsafe(combat) then return end
+    if event == "PLAYER_STARTED_MOVING" and owner.blockedHold then return true end
+    local tracked = owner.ownMeal
     -- observeEnd updates the tracked IDs to the current meal.
     local replaced = changingRoute and mealReplaced(tracked)
     local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
@@ -963,11 +965,16 @@ local function observe(event, update, roster)
             end
         end
         local owner = state or prior
-        if owner and owner.ownHolds then
+        if owner and (owner.ownHolds or owner.ownMeal) then
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
-            if owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL" or (not enabled and not announced)
-                or (owner.phase == "watching" and watchedHoldEnded(owner.ownMeal, event, combat, owner == prior)) then
+            local ended = owner.phase == "watching" and watchedHoldEnded(owner, event, combat, owner == prior)
+            if ended or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
+                or (not enabled and not announced) then
                 hideOwnHolds(owner)
+                if ended and owner.blockedHold and channel and channel ~= "LOCAL" then
+                    local kind = event == "PLAYER_REGEN_DISABLED" and "Interrupted" or "Done"
+                    if addon.banner.enabled("own", kind, zone) then addon.banner.show(kind, "player") end
+                end
                 if owner == prior then owner.ownShown = nil end
                 pendingOwnHold = nil
             end
@@ -1233,12 +1240,16 @@ announce = function(candidate, channel, zone, now)
     elseif blocked then
         candidate.blockedHold = blocked
     end
-    if (not delivery or delivery.retryOnly) and candidate.ownHolds and not candidate.ownMeal then
-        -- A blocked or local-only Hold can be visible before there is a delivery to track its end.
+    if (not delivery or delivery.retryOnly) and (candidate.ownHolds or blocked) and not candidate.ownMeal then
+        -- A chat lock can delay Hold, but your own finish still follows the meal.
         candidate.ownMeal = { ids = {} }
         auras.observeEnd(candidate.ownMeal, observation, false)
     end
     if not delivery then
+        if blocked then
+            observeMealExpiry(candidate, candidate.ownMeal)
+            if candidate.expiry then waitUntil(candidate.expiry) end
+        end
         if result ~= nil then candidate.markerAttempted = true end
         return
     end
