@@ -2332,6 +2332,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A lock drink reload raid unlock"] = { hold, done },
         ["+A reload lock drink reload raid unlock"] = { hold, done },
         ["+A lock drink -A reload +B raid unlock"] = { hold, done },
+        ["+A reload drink solo +B"] = { hold, hold, done },
     }) do
         local w = client.new()
         local chat, meals = {}, 0
@@ -2356,10 +2357,11 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
             elseif step == "hide" or step == "show" then
                 w.aurasSecret = step == "hide"
                 w:event("UNIT_AURA", "player")
-            elseif step == "raid" then
-                w.group = "RAID"
+            elseif step == "raid" or step == "solo" then
+                w.group = step == "raid" and "RAID" or nil
                 w:event("GROUP_ROSTER_UPDATE")
             else
+                w.group = w.group or "PARTY"
                 w:event(step:sub(1, 1) == "+" and "GROUP_JOINED" or "GROUP_LEFT", 1, step:sub(2))
             end
             w:nextFrame()

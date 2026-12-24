@@ -236,7 +236,9 @@ local function observeSenderHome(event, category, id, homeFinish, delivery, obse
     end
     if solo or (departure and id == leaving) then
         -- Keep the previous visit available for matching a later named leave.
-        if departure and id == restoredHomeID and not laterHomes then identifyDelivery(id) end
+        if restoredHomeID and not laterHomes and (not departure or id == restoredHomeID) then
+            identifyDelivery(restoredHomeID)
+        end
         if unidentifiedDelivery then
             if unidentifiedDelivery.afterHome then unidentifiedDelivery.away = true end
             if solo then rememberHomeDeparture(unidentifiedDelivery) end
