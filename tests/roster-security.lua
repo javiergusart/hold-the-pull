@@ -1389,6 +1389,32 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
     end)
 end
 
+test("a returning teammate can finish an untagged Hold after their banner clears", function()
+    for _, fight in ipairs({ false, true }) do
+        local sender = new({ breaksEnabled = false }, function(w)
+            w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
+        end)
+        local peer = new()
+        local frame = nativeWarnings(peer)
+        peer:event("GROUP_JOINED", 1, "A")
+        sender:buffs(sender:drink())
+        peer:receive(sender.markers[1]:match("^PARTY (.+)$"), "Lin")
+        sender:nextFrame()
+        sender.group, peer.roster.party1 = nil, { "Nox" }
+        sender:event("GROUP_ROSTER_UPDATE")
+        peer:event("GROUP_ROSTER_UPDATE")
+        assert(frame.slots[1].hidden)
+        sender.group, peer.roster.party1 = "PARTY", { "Lin" }
+        sender:event("GROUP_JOINED", 1, "A")
+        peer:event("GROUP_ROSTER_UPDATE")
+        if fight then client.setCombat(sender, true) else sender:buffs() end
+        local finish = sender.markers[2]:match("^PARTY (.+)$")
+        peer:receive(finish, "Lin")
+        peer:receive(finish, "Lin")
+        client.expectAudibleBanners(peer, hold, fight and linInterrupted or done)
+    end
+end)
+
 test("a new group Hold replaces the same sender's banner across a raid conversion", function()
     local peer = new()
     local frame = nativeWarnings(peer)
@@ -1729,4 +1755,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 127)
+report("Roster security scenarios", 128)
