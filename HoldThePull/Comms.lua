@@ -587,14 +587,15 @@ local function isNewBreak(route, sender, id, kind)
     local entry = openHold(route, sender)
     local last = latestBreaks[breakKey(route, sender)]
     if not last then return true end
+    -- A reload or a hidden zone can discard the banner while its Done is still due.
+    local home = channelGroup(route)
+    local pending = last.open and (not last.home or not home or last.home == home)
     if last.id == id then
-        -- A reload or a hidden zone can discard the banner while its Done is still due.
-        local home = channelGroup(route)
-        return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
+        return kind == "F" and pending and not entry
     end
     if last.legacy and last.legacy[id] ~= nil then return false end
     local newer = isNewer(id, last)
-    if newer or (newer == nil and not (kind and entry)) then return true end
+    if newer or (newer == nil and not (kind and (entry or pending))) then return true end
     if last.legacy then last.legacy[id] = true end
     return false
 end
