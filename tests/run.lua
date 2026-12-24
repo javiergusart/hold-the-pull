@@ -3752,11 +3752,13 @@ test("resuming during a drink does not repeat a local-only banner or its sound",
     client.expectAudibleBanners(w, ownBanner, miraDone, ownBanner)
 end)
 
-test("resuming during a meal started while paused sends Hold right away and Done when it ends", function()
+local function resumePausedMeal(change)
     for _, kind in ipairs({ "drink", "food" }) do
         local w = new({ enabled = false })
+        if change == "switch" then assert(w.addon.profiles.create(1, "Raid")) end
         w:buffs(w[kind](w))
         w:nextFrame()
+        if change then assert(w.addon.profiles[change](1)) end
         expect(w.chat)
         w.api.SlashCmdList.HTP("toggle")
         expect(w.chat, "PARTY " .. client.hold)
@@ -3768,7 +3770,14 @@ test("resuming during a meal started while paused sends Hold right away and Done
         local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
         expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
     end
-end)
+end
+
+test("resuming during a meal started while paused sends Hold right away and Done when it ends", resumePausedMeal)
+for _, change in ipairs({ "switch", "reset" }) do
+    test("resuming a meal started while paused after a profile " .. change, function()
+        resumePausedMeal(change)
+    end)
+end
 
 test("others' banners still appear with both own display and sending off", function()
     local w = new({ ownHold = false, shareHold = false, breaksEnabled = false })
@@ -5774,4 +5783,4 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 327)
+report("Settings and messaging scenarios", 329)
