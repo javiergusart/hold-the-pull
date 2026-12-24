@@ -151,7 +151,7 @@ Manage profiles between fights. Switching profiles cancels waiting alerts and en
 ### Shortcuts
 
 - `/htp help` lists the commands and shows your active profile and Pause state. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
-- `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you start a meal while paused, resuming tells your group right away. You can still edit settings while **General** shows **Paused**.
+- `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you resume during a meal you started while paused, HoldThePull tells your group right away. You can still edit settings while **General** shows **Paused**.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. Reload your UI after hiding the compartment shortcut.
 - Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
 - **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
@@ -377,7 +377,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - All three break announcements start on. You can turn Done and Interrupted off separately. They only post in chat if you announced the break there, even after a reload.
 - If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay after death, a group change or a reload. Turning an alert back on won't replay a missed finish.
 - If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull once, even if you switch back. The party you're with when you finish gets Done. After you go solo, the addon may skip both group messages if it can't tell who heard Hold the Pull. If it skips them, you can still see your own Done or Interrupted banner on your screen. If your party becomes a raid, the raid gets the Done message and the shared Done banner.
-- If you start a meal while HoldThePull is paused, turning it back on tells your group right away. Done follows when you finish.
+- If you resume during a meal you started while paused, HoldThePull tells your group right away. Done follows when you finish.
 - If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal is gone, the break ends without a late Done. Otherwise, Done goes out when you finish.
 
 **Editing your messages**
