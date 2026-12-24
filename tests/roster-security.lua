@@ -1032,7 +1032,13 @@ end
 
 local function nativeWarnings(w)
     local frame = { messageCounter = 0, slots = {} }
-    function frame:GetSortedMessages() return self.slots end
+    function frame:GetSortedMessages()
+        local visible = {}
+        for _, slot in ipairs(self.slots) do
+            if not slot.hidden then visible[#visible + 1] = slot end
+        end
+        return visible
+    end
     function frame:add(slot)
         if not slot then
             slot = { Hide = function(target) target.hidden = true end }
@@ -1044,11 +1050,34 @@ local function nativeWarnings(w)
     end
     w.api.RaidWarningFrame = frame
     w.api.RaidWarningUtil.AddMessage = function(message)
+        local visible = frame:GetSortedMessages()
+        if #visible == 4 then visible[1]:Hide() end
         frame:add()
         w.warnings[#w.warnings + 1] = message
     end
     return frame
 end
+
+test("a fourth Hold goes to local chat and leaves the leader's raid warning visible", function()
+    local w = new({ groupDone = false }, function(world)
+        world.roster.party3, world.roster.party4 = { "Nox" }, { "Zed" }
+        world.api.GetNumGroupMembers = function() return 5 end
+    end)
+    local frame = nativeWarnings(w)
+    local leader = frame:add()
+    for _, sender in ipairs({ "Lin", "Paz Other", "Nox", "Zed" }) do
+        w:receive("D3:a1", sender)
+    end
+    w:receive("F1:a1", "Zed")
+    assert(not leader.hidden and #frame:GetSortedMessages() == 4)
+    expect(w.warnings, hold, pazHold, holdText("Nox"))
+    expect(w.printed, "|cffFFD100HoldThePull:|r |cffFF9C85" .. holdText("Zed") .. "|r")
+    expect(w.sounds, 8959, 8959, 8959, 8959)
+    w:receive("F1:a1", "Lin")
+    w:buffs(w:drink())
+    expect(w.warnings, hold, pazHold, holdText("Nox"), holdText("Mira"))
+    assert(not leader.hidden)
+end)
 
 test("only the player's native Hold clears when their break ends", function()
     local cases = {
@@ -1755,4 +1784,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 128)
+report("Roster security scenarios", 129)

@@ -6,6 +6,7 @@ local isSecret = addon.isSecret
 -- Use the addon color if the client supplies no readable RGB values.
 local RAID_WARNING_COLOR = { r = 1, g = 72 / 255, b = 9 / 255 }
 local warningSeconds = 5
+local warningCapacity = 4
 
 local function warningColor()
     local info = ChatTypeInfo and ChatTypeInfo.RAID_WARNING
@@ -30,13 +31,20 @@ local function messageCounter(frame)
     if not isSecret(counter) and type(counter) == "number" then return counter end
 end
 
+local function visibleWarnings(frame)
+    local list = frame.GetSortedMessages
+    if isSecret(list) or type(list) ~= "function" then return end
+    local ok, messages = pcall(list, frame)
+    if ok and not isSecret(messages) and type(messages) == "table" then return messages end
+end
+
 local function findWarning(frame, before)
     local current = _G.RaidWarningFrame
     if isSecret(current) or frame ~= current then return end
-    local order, list = messageCounter(frame), frame.GetSortedMessages
-    if order ~= before + 1 or isSecret(list) or type(list) ~= "function" then return end
-    local ok, messages = pcall(list, frame)
-    if not ok or isSecret(messages) or type(messages) ~= "table" then return end
+    local order = messageCounter(frame)
+    if order ~= before + 1 then return end
+    local messages = visibleWarnings(frame)
+    if not messages then return end
     local match
     for _, slot in ipairs(messages) do
         if not isSecret(slot) and type(slot) == "table" then
@@ -71,11 +79,16 @@ local function showWarning(kind, unit, fullName, dismissible)
     local color = warningColor()
     local handle
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
-        local frame = dismissible and _G.RaidWarningFrame
+        local frame = kind == "Hold" and _G.RaidWarningFrame
         local before = messageCounter(frame)
-        -- A raid warning from a boss fight can leave secret text on this frame. Adding a line then errors.
-        if not pcall(RaidWarningUtil.AddMessage, message, color, warningSeconds) then localMessage(message) end
-        if before then handle = findWarning(frame, before) end
+        local visible = before and visibleWarnings(frame)
+        local full = visible and #visible >= warningCapacity
+        -- A full frame would evict the oldest warning. Secret boss text can also make AddMessage fail.
+        if full or not pcall(RaidWarningUtil.AddMessage, message, color, warningSeconds) then
+            localMessage(message)
+        elseif dismissible and before then
+            handle = findWarning(frame, before)
+        end
     elseif type(print) == "function" then
         localMessage(message)
     else
