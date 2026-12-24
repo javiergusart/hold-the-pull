@@ -564,10 +564,9 @@ local function rememberBreak(route, sender, id, open)
     local last = latestBreaks[key]
     local known = last and last.id == id
     local legacy = last and last.legacy
-    if not known and id:sub(2, 2) ~= "D" and sentAt(id) then
+    if id:sub(2, 2) ~= "D" and sentAt(id) then
         legacy = legacy or {}
-        if #legacy == maxRecentPeerHolds then table.remove(legacy, 1) end
-        legacy[#legacy + 1] = id
+        legacy[id] = true
     end
     latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
         home = open and channelGroup(route), legacy = legacy }
@@ -589,9 +588,7 @@ local function isNewBreak(route, sender, id, kind)
         local home = channelGroup(route)
         return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
     end
-    for _, seen in ipairs(last.legacy or {}) do
-        if id == seen then return false end
-    end
+    if last.legacy and last.legacy[id] ~= nil then return false end
     local newer = isNewer(id, last.id, last.at)
     if kind and entry then return newer end
     return newer ~= false
@@ -901,9 +898,11 @@ local function restoreEntry(entry)
                     local legacy
                     if not isSecret(record.legacy) and type(record.legacy) == "table" then
                         legacy = {}
-                        for i = 1, maxRecentPeerHolds do
-                            if not validId(record.legacy[i]) then break end
-                            legacy[i] = record.legacy[i]
+                        for id, current in pairs(record.legacy) do
+                            if validId(id) and not isSecret(current) and type(current) == "boolean"
+                                and (reload or current) then
+                                legacy[id] = reload and current
+                            end
                         end
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
