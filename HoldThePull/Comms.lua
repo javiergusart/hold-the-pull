@@ -828,7 +828,12 @@ local function refreshRecipients()
             local member = roster and roster.visible and roster.visible[sender]
             local departed = roster and roster.complete and member == nil
             local sameHome = converted and holds[route] and knownHome and entry.home == knownHome
-            if enabled == false or (converted and not sameHome) or departed
+            if departed and not instanceChannel and not converted and not entry.showAfterCombat
+                and entry.id:sub(2, 2) == "D" then
+                -- 1.3.0 sends no second Hold on return. Keep the ID until our party changes.
+                addon.banner.hide(entry.banner)
+                entry.banner = nil
+            elseif enabled == false or (converted and not sameHome) or departed
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
                 if departed and not markerOrigin(entry.id) then rememberBreak(channel, sender, entry.id) end
