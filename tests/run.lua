@@ -3324,8 +3324,9 @@ test("switching regular parties keeps the same dungeon group's Hold and finish",
 end)
 
 test("reloading during a blocked party switch keeps the dungeon Hold only for the same group", function()
-    for _, case in ipairs({ { "Instance" }, { "Replacement" }, { false }, { "Instance", "new drink" } }) do
-        local instance, replaced = unpack(case)
+    for _, case in ipairs({ { "Instance" }, { "Replacement" }, { false }, { "Instance", "new drink" },
+        { false, "no join" } }) do
+        local instance, change = unpack(case)
         local w = categoryClient("PARTY", "PARTY", nil, function(world) world.zone = "party" end)
         w:event("GROUP_JOINED", 1, "A")
         w:event("GROUP_JOINED", 2, "Instance")
@@ -3340,9 +3341,9 @@ test("reloading during a blocked party switch keeps the dungeon Hold only for th
         w = categoryClient("PARTY", "PARTY", client.copySave(w.api.HoldThePullDB), function(world)
             world.zone, world.locked, world.reloading, world.auras = "party", true, true, { world:drink() }
         end)
-        w:event("GROUP_JOINED", 1, "B")
+        if change ~= "no join" then w:event("GROUP_JOINED", 1, "B") end
         if instance then w:event("GROUP_JOINED", 2, instance) end
-        if replaced then w:buffs(w:drink(2)) end
+        if change == "new drink" then w:buffs(w:drink(2)) end
         w.locked = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:nextFrame()
