@@ -143,7 +143,8 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
-                .. " When chat reopens, send a blocked alert only if you still lack mana for your chosen spell."
+                .. " When chat reopens, HoldThePull sends a blocked alert only if you still lack mana"
+                .. " for your chosen spell."
                 .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
                 .. " If it can't find one, it skips the alert. Banners work even with chat off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
