@@ -475,7 +475,8 @@ end
 
 local function watcherGroup(route)
     if route == "INSTANCE_CHAT" then return channels.senderInstance() end
-    return channels.senderHome(route)
+    -- A reload may not repeat the join.
+    return channels.homeHistory()
 end
 
 local function watcherRoster(route)
@@ -510,7 +511,9 @@ local function saveWatchWindow()
     end
     if not deadline or not next(meals) then return end
     local route = state.route
-    local group, roster = watcherGroup(route), watcherRoster(route)
+    -- Between parties the last named group is the only one we can compare against on reload.
+    local current, departed = watcherGroup(route)
+    local group, roster = current or departed, watcherRoster(route)
     if not group and not roster and not state.instanceHold then return end
     local now = GetTime()
     return { route = route, zone = state.zone, group = group, roster = roster, meals = meals,
@@ -526,8 +529,7 @@ local function watcherIDs(meals)
 end
 
 local function matchesWatcherGroup(window, route)
-    -- A reload may not repeat the join.
-    local group = watcherGroup(route) or (route ~= "INSTANCE_CHAT" and channels.homeHistory())
+    local group = watcherGroup(route)
     if (group and window.group) or not (window.group or window.roster) then return group == window.group, true end
     return route == window.route and window.roster and watcherRoster(route) == window.roster
 end
