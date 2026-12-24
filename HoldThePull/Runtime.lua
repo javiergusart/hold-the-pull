@@ -94,8 +94,7 @@ end
 -- After you leave an unnamed party, the members of the next one show whether it heard Hold.
 -- Nil when some heard it and some didn't, or a name is hidden.
 -- The last party's names can outlast a join, so they get a second to change.
-local function membersHeard(channel)
-    local before = toldHomes[1]
+local function membersHeard(channel, before)
     local members = before and comms.groupMembers(channel)
     if not members then return end
     local found = {}
@@ -892,6 +891,8 @@ local function observe(event, update, roster)
         drinkSpellZone = zone
     end
     local auraGap = scanned and scanAuras(now, update, prefix)
+    -- The same event can end the meal and identify the party that should hear its finish.
+    local deliveryHomes = toldHomes
     if auraGap or event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" then toldHomes = {} end
     local previousHome, interruptChat
     if scanned then
@@ -1002,8 +1003,8 @@ local function observe(event, update, roster)
     local home = homeChanged and channels.homeHistory()
     local heard
     if home and delivery.laterHomes and not delivery.home then
-        local told = toldHomes[home]
-        heard = told or membersHeard(channel)
+        local told = deliveryHomes[home]
+        heard = told or membersHeard(channel, deliveryHomes[1])
         if heard then
             if told then
                 channels.identifyDelivery(home)
@@ -1206,7 +1207,7 @@ announce = function(candidate, channel, zone, now)
     local told, mixed = home and toldHomes[home]
     local how = home and not told and toldHomes[1] and toldHomes[1].how
     if how then
-        local heard = membersHeard(channel)
+        local heard = membersHeard(channel, toldHomes[1])
         if heard ~= false then told, mixed = how, heard == nil end
     end
     if told then
