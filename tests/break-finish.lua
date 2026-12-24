@@ -2334,6 +2334,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A lock drink -A reload +B raid unlock"] = { hold, done },
         ["+A reload drink solo +B"] = { hold, hold, done },
         ["+A drink -A stand +B drink reload"] = { hold, done },
+        ["drink solo +B reload"] = { hold },
         ["drink solo +B reload stand drink"] = { hold, done },
         ["+A lock drink upgrade unlock +B"] = { hold, hold, done },
     }) do
@@ -2385,6 +2386,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         for i = sent + 1, #w.chat do chat[#chat + 1] = w.chat[i] end
         local heard = table.concat(chat, "|"):gsub("RAID ", "PARTY ")
         client.assert(heard == table.concat(expected, "|"), script .. ": " .. heard)
+        client.assert(w.warnings[#w.warnings] == doneBanner, script .. ": missing personal Done")
     end
 end)
 
