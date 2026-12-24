@@ -100,8 +100,8 @@ local function releaseNotes()
             "Enable Banners works even with chat off. Banners look like raid warnings and only players with"
                 .. " HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't"
                 .. " change banners.",
-            "When all four raid warning slots are full, you see the next Hold the Pull banner as a private"
-                .. " chat line. Your leader's warning stays on screen.",
+            "When all four raid warning slots are full, the next banner appears in private chat."
+                .. " Your leader's warning stays on screen. You still hear the banner sound if it's on.",
             "Find Hold the Pull, Done, Interrupted or Out of Mana on the left. Read across to choose what you"
                 .. " see, share and hear. All available boxes start checked. Hover over a heading for help.",
             "Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally"

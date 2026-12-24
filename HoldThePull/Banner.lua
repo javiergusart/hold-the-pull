@@ -79,7 +79,7 @@ local function showWarning(kind, unit, fullName, dismissible)
     local color = warningColor()
     local handle
     if RaidWarningUtil and RaidWarningUtil.AddMessage then
-        local frame = kind == "Hold" and _G.RaidWarningFrame
+        local frame = _G.RaidWarningFrame
         local before = messageCounter(frame)
         local visible = before and visibleWarnings(frame)
         local full = visible and #visible >= warningCapacity

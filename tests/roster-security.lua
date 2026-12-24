@@ -1079,6 +1079,21 @@ test("a fourth Hold goes to local chat and leaves the leader's raid warning visi
     assert(not leader.hidden)
 end)
 
+test("finish and mana banners keep their sound and go to private chat when raid warnings are full", function()
+    local w = new()
+    local frame = nativeWarnings(w)
+    local leader = frame:add()
+    for _ = 1, 3 do frame:add() end
+    w:receive("F2:a1", "Lin")
+    w:receive("I2:a2", "Lin")
+    w:receive("M1:a3", "Lin")
+    assert(not leader.hidden)
+    expect(w.warnings)
+    local line = "|cffFFD100HoldThePull:|r |cffFF9C85%s|r"
+    expect(w.printed, line:format(done), line:format(linInterrupted), line:format("Lin is out of mana."))
+    expect(w.sounds, 8959, 8959, 8959)
+end)
+
 test("only the player's native Hold clears when their break ends", function()
     local cases = {
         { combat = true, finish = "Mira's break was interrupted, back in the fight." },
@@ -1791,4 +1806,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 129)
+report("Roster security scenarios", 130)
