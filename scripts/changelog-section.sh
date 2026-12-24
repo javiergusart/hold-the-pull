@@ -35,11 +35,8 @@ awk -v ver="$ver" '
     }
 
     fence == "" && /^## / {
-        if (is_target($0, ver)) {
-            keep = 1
-        } else if (keep) {
-            exit
-        }
+        keep = is_target($0, ver)
+        if (keep) sections++
     }
     /^[ \t\r]*$/ { paragraph = 0 }
     fence == "" && $0 !~ /^[ \t\r]*$/ {
@@ -86,8 +83,12 @@ awk -v ver="$ver" '
         }
     }
     END {
-        if (n == 0) {
+        if (sections == 0) {
             printf "No CHANGELOG section for %s.\n", ver > "/dev/stderr"
+            exit 1
+        }
+        if (sections > 1) {
+            printf "Duplicate CHANGELOG section for %s.\n", ver > "/dev/stderr"
             exit 1
         }
         if (!body) {

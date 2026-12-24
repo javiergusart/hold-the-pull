@@ -49,6 +49,13 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertIn("No CHANGELOG section for v9.9.9", run.stderr)
         self.assertEqual(run.stdout, "")
 
+    def test_duplicate_version_after_another_release_fails(self):
+        text = "## v1.0.0\nFirst.\n\n## v0.9.0\nOlder.\n\n## v1.0.0\nSecond.\n"
+        run = self.extract("v1.0.0", text)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Duplicate CHANGELOG section for v1.0.0", run.stderr)
+        self.assertEqual(run.stdout, "")
+
     def test_prefix_collision_is_guarded(self):
         text = "## v1.0.0\n\nFirst.\n\n## v1.0.01\n\nSecond.\n"
         first = self.extract("v1.0.0", text)
