@@ -48,6 +48,12 @@ local function channelGroup(channel)
     return knownHome
 end
 
+-- A reload may not repeat the join, so an unknown group can't rule out a match.
+local function maybeSameGroup(home, channel)
+    local current = channelGroup(channel)
+    return not home or not current or home == current
+end
+
 local function channelHistory(channel)
     return channel == "INSTANCE_CHAT" and recentInstanceHolds or recentPeerHolds
 end
@@ -587,8 +593,7 @@ local function isNewBreak(route, sender, id, kind)
     local last = latestBreaks[breakKey(route, sender)]
     if not last then return true end
     -- A reload or a hidden zone can discard the banner while its Done is still due.
-    local home = channelGroup(route)
-    local pending = last.open and (not last.home or not home or last.home == home)
+    local pending = last.open and maybeSameGroup(last.home, route)
     if last.id == id then return kind == "F" and pending and not entry end
     if last.legacy and last.legacy[id] ~= nil then return false end
     local newer = isNewer(id, last)
@@ -624,7 +629,7 @@ local function clearConvertedHold(route, sender)
 end
 
 local function matchesHold(entry, id, route)
-    return entry and entry.id == id and (not entry.home or entry.home == channelGroup(route))
+    return entry and entry.id == id and maybeSameGroup(entry.home, route)
 end
 
 local function stillRecent(record, now, route)
