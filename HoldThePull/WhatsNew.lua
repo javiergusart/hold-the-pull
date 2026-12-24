@@ -410,7 +410,7 @@ local function open(mode)
 end
 
 local function update()
-    if not installedVersion or not inWorld or loading then return end
+    if not installedVersion or not inWorld or loading or (combat and not manualRequested) then return end
     if openMode and not window:IsVisible() then interrupt() end
     local db = HoldThePullDB
     local unseen = not db.seenVersions[installedVersion]
