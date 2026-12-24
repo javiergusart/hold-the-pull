@@ -227,9 +227,10 @@ end
 local function outsideCombat()
     if combat then return false end
     local ok, locked = pcall(InCombatLockdown)
-    if not ok or addon.isSecret(locked) or (locked ~= false and locked ~= nil) then return false end
+    if not ok or addon.isSecret(locked) or (locked ~= nil and type(locked) ~= "boolean") then return end
+    if locked then return false end
     local readable, fighting = pcall(UnitAffectingCombat, "player")
-    return readable and not addon.isSecret(fighting) and fighting == false
+    if readable and not addon.isSecret(fighting) and type(fighting) == "boolean" then return not fighting end
 end
 
 local function outsideInstance()
@@ -454,6 +455,8 @@ local function update()
         end
     end
 
+    -- A reload can miss combat start. Wait for PLAYER_REGEN_ENABLED only when combat is confirmed.
+    if safeToRead == false and not manualRequested then return end
     if not retryQueued then
         retryQueued = true
         C_Timer.After(delay, function()

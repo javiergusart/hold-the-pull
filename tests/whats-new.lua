@@ -484,6 +484,25 @@ test("combat defers automatic notes through the login delay", function()
     assertSeen(w, "1.1.0")
 end)
 
+test("reloading in combat pauses automatic checks until combat ends", function()
+    local w = upgrade()
+    w.combat = true
+    w:login(true)
+    local inCombatLockdown, checks = w.api.InCombatLockdown, 0
+    function w.api.InCombatLockdown()
+        checks = checks + 1
+        return inCombatLockdown()
+    end
+    w:advance(8)
+    assert(checks == 0, "expected no combat checks after reload, got " .. checks)
+    assert(#w.windows == 0)
+    w:manual()
+    assert(w:visible() and w:escape())
+    assertUnseen(w, "1.1.0", "1.0.0")
+    client.setCombat(w, false)
+    assert(w:visible())
+end)
+
 test("combat hides unread notes and invalidates the previous reading timer", function()
     local w = upgrade()
     w:login()
@@ -1137,4 +1156,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 52 + readingCases)
+report("What's New", 53 + readingCases)
