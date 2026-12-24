@@ -195,9 +195,9 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Breaks / Works In | **Open World** | On | Use your selected chat messages outside instances, even in a raid group. |
 | Breaks | **Announce When Eating or Drinking** | On | Tell your group when you start eating or drinking between fights. Both use the same chat line. If chat is blocked, HoldThePull tries again only while you're still on break. |
 | Breaks | **Break Chat Line** | `Hold the pull, eating/drinking.` | Edit the words after the fixed opening. Clear them and HoldThePull sends just the opening with a period. |
-| Breaks | **Announce When Done** | On | If you announced a break in chat, tell your group when your food or drink runs out or you move away. If you eat and drink together, Done waits until both have finished or you move away. You don't need full mana. Skip the message if chat is blocked. |
+| Breaks | **Announce When Done** | On | If you announced a break in chat, tell your group when your food or drink runs out or you move away. If you eat and drink together, Done waits until both have finished or you move away. You don't need full mana. HoldThePull skips the message if chat is blocked. |
 | Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
-| Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, skip the message. |
+| Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, HoldThePull skips the message. |
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
 | Breaks | **Announce When Out of Mana** | On for classes that use mana | Tell your group when a spell fails for lack of mana, even in combat. When chat reopens, HoldThePull sends a blocked alert only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. Banners work even with chat off. |
 | Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when you're out of mana. |
@@ -211,9 +211,9 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Banners / Show to Me | **Interrupted** | On | See a banner when combat interrupts your break. |
 | Banners / Show to Me | **Out of Mana** | On (Off for Warriors and Rogues) | See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off. |
 | Banners / Send to Group | **Hold the Pull** | On | Share a banner when you start eating or drinking. If sharing is blocked, HoldThePull tries again only while you're still on break. |
-| Banners / Send to Group | **Done** | On | Share a banner when your meal ends or you move away. Skip it if sharing is blocked. |
-| Banners / Send to Group | **Interrupted** | On | Share a banner when combat interrupts your break. Skip it if sharing is blocked. |
-| Banners / Send to Group | **Out of Mana** | On (Off for Warriors and Rogues) | Share a banner when a spell fails for lack of mana. After a block, share it only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. This works even with chat off. |
+| Banners / Send to Group | **Done** | On | Share a banner when your meal ends or you move away. HoldThePull skips it if sharing is blocked. |
+| Banners / Send to Group | **Interrupted** | On | Share a banner when combat interrupts your break. HoldThePull skips it if sharing is blocked. |
+| Banners / Send to Group | **Out of Mana** | On (Off for Warriors and Rogues) | Share a banner when a spell fails for lack of mana. After a block, HoldThePull shares it only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert. This works even with chat off. |
 | Banners / Show from Group | **Hold the Pull** | On | See when a group member starts eating or drinking. A matching Done or Interrupted alert clears their break banner if it's still on screen. |
 | Banners / Show from Group | **Done** | On | See when a group member finishes a break or moves away. |
 | Banners / Show from Group | **Interrupted** | On | See when combat interrupts a group member's break. |

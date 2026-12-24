@@ -135,11 +135,11 @@ enUS.sections = {
         { "ready", true, "Announce When Done",
             "If you announced a break in chat, tell your group when your food or drink runs out or you move away."
                 .. " If you eat and drink together, Done waits until both have finished or you move away."
-                .. " You don't need full mana. Skip the message if chat is blocked." },
+                .. " You don't need full mana. HoldThePull skips the message if chat is blocked." },
         { "doneMessage", enUS.finishMessage, unpack(enUS.options.doneMessage) },
         { "announceInterrupted", true, "Announce When Interrupted",
             "Tell your group once if a fight starts during a break you announced in chat."
-                .. " If the game blocks chat, skip the message." },
+                .. " If the game blocks chat, HoldThePull skips the message." },
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
@@ -183,12 +183,12 @@ enUS.sections = {
             "Share a banner when you start eating or drinking."
                 .. " If sharing is blocked, HoldThePull tries again only while you're still on break." },
         { "shareDone", true, "Done",
-            "Share a banner when your meal ends or you move away. Skip it if sharing is blocked." },
+            "Share a banner when your meal ends or you move away. HoldThePull skips it if sharing is blocked." },
         { "shareInterrupted", true, "Interrupted",
-            "Share a banner when combat interrupts your break. Skip it if sharing is blocked." },
+            "Share a banner when combat interrupts your break. HoldThePull skips it if sharing is blocked." },
         { "shareMana", true, "Out of Mana",
             "Share a banner when a spell fails for lack of mana."
-                .. " After a block, share it only if you still lack mana for your chosen spell."
+                .. " After a block, HoldThePull shares it only if you still lack mana for your chosen spell."
                 .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
                 .. " If it can't find one, it skips the alert. This works even with chat off." },
         group = { "Show from Group",
