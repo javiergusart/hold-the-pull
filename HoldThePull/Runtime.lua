@@ -1447,6 +1447,11 @@ local function restoreTracked(record)
     return restored, expiry
 end
 
+-- A break still going in the party we saved needs no join. A finish already owed still waits for one.
+local function stillInHome(resume, home)
+    return resume.finished == false and home == channels.homeHistory()
+end
+
 local function restoreDelivery(resume)
     local route = resume.route
     local tracked, expiry = restoreTracked(resume)
@@ -1485,7 +1490,9 @@ local function restoreDelivery(resume)
         end
         if channels.validHomeID(resume.previousHome) then
             delivery.previousHome = resume.previousHome
-            if delivery.home then delivery.away, delivery.needsName = true, true end
+            if delivery.home and not stillInHome(resume, delivery.home) then
+                delivery.away, delivery.needsName = true, true
+            end
         end
         if not delivery.home then delivery.needsJoin = savedFlag(resume.needsJoin) end
     end
@@ -1569,7 +1576,7 @@ local function restore(reloading)
     local delivery, expiry
     if route then delivery, expiry = restoreDelivery(resume) end
     if delivery and not rosterRoute then rosterRoute = route end
-    if delivery and delivery.home then
+    if delivery and delivery.home and not stillInHome(resume, delivery.home) then
         for _, pending in pairs(suspendedFinishes) do
             if not pending.delivery.homeDone then
                 delivery.away, delivery.needsName = true, true
