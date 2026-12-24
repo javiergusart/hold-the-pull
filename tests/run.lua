@@ -4564,14 +4564,22 @@ end)
 
 test("a teammate's repeated Done stays quiet after you reload", function()
     local w = new()
-    w:receive("F1:" .. breakID(2), "Lin")
+    for number = 2, 19 do
+        w:receive("F1:" .. breakID(number), "Lin")
+        w:advance(40)
+    end
+    assert(#w.warnings == 18 and #w.sounds == 18)
     w:event("PLAYER_LOGOUT")
-    w = new(client.copySave(w.api.HoldThePullDB), function(world) world.reloading = true end)
+    w = new(client.copySave(w.api.HoldThePullDB), function(world)
+        world.reloading, world.serverNow = true, w.serverNow
+    end)
     w:advance(30)
     w:receive("F1:" .. breakID(1), "Lin")
+    w:advance(601)
+    w:receive("D3:" .. breakID(2) .. ":0", "Lin")
     w:receive("F1:" .. breakID(2), "Lin")
     expect(w.warnings)
-    w:receive("F1:" .. breakID(3), "Lin")
+    w:receive("F1:" .. breakID(20), "Lin")
     client.expectAudibleBanners(w, linDone)
 end)
 
