@@ -2345,14 +2345,16 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
                 w:event("PLAYER_LOGOUT")
                 local db = client.copySave(w.api.HoldThePullDB)
                 if step == "upgrade" then
-                    -- Earlier 1.3.0 builds kept the party ID with the break.
+                    -- Early 1.3.0 saves kept the party ID with the break and omitted the personal banner flag.
                     db.resumeBreak.currentHome, db.currentHome = db.currentHome, nil
+                    db.resumeBreak.watchWindow.ownShown = nil
                 end
                 w = client.new(db, function(after)
                     after.reloading, after.auras, after.locked = true, w.auras, w.locked
                     after.now, after.serverNow, after.group = w.now, w.serverNow, w.group
                     after.aurasSecret = w.aurasSecret
                 end)
+                if step == "upgrade" then client.expectAudibleBanners(w) end
                 sent = 0
             elseif step == "drink" then
                 meals = meals + 1
