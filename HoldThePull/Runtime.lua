@@ -865,7 +865,8 @@ local function observe(event, update, roster)
         if not ok or not prefix then return end
     end
     local rosterCheck = rosterEvents[event]
-    local idleDrinkUpdate = not state and seen.drink and manaEvents[event]
+    -- A drink can still be listed at expiry. The next mana update may see its replacement.
+    local idleDrinkUpdate = not state and manaEvents[event] and observation and observation.drink
     local scan = scanEvents[event] or rosterCheck or idleDrinkUpdate or next(suspendedFinishes)
         or (state and state.delivery)
     local boundary = boundaries[event]
