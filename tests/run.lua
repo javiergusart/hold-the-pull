@@ -3802,7 +3802,8 @@ test("a banner-only meal cannot create finish chat when Breaks comes back on", f
 end)
 
 test("group banner registration failures give one private notice only to players using group banners", function()
-    local notice = "Hold the Pull couldn't start group banners. You can still use chat and see your own banners."
+    local notice = "|cffFF9C85Hold the Pull couldn't start group banners."
+        .. " You can still use chat and see your own banners.|r"
     local function start(result, profile, warrior)
         return new(profile, function(w)
             local results = w.api.Enum.RegisterAddonMessagePrefixResult

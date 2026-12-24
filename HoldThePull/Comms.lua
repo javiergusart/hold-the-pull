@@ -978,7 +978,7 @@ end
 local function notifyBannerFailure()
     if prefixRegistered == false and not bannerErrorShown and usesGroupBanners() then
         bannerErrorShown = true
-        print(strings.enUS.groupBannerError)
+        print("|cffFF9C85" .. strings.enUS.groupBannerError .. "|r")
     end
 end
 
