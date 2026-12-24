@@ -1843,7 +1843,8 @@ local function profileChanged(resetMana)
     if state and state.ownHolds then hideOwnHolds(state) end
 
     -- Keep only the meal identity so a reload or retry cannot announce it again.
-    if (tracked and next(seen)) or (state and not state.auraCleared and state.rearm ~= "clear") then
+    if (next(seen) and (addon.character.enabled or tracked))
+        or (state and not state.auraCleared and state.rearm ~= "clear") then
         if not tracked and observation then
             tracked = { ids = {} }
             auras.observeEnd(tracked, observation, false, GetServerTime() - GetTime())
