@@ -2330,6 +2330,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A drink hide +B -A reload show"] = { hold, hold, done },
         ["+A drink -A +B hide +A reload -B show"] = { hold, hold, done },
         ["+A lock drink reload raid unlock"] = { hold, done },
+        ["+A reload lock drink reload raid unlock"] = { hold, done },
         ["+A lock drink -A reload +B raid unlock"] = { hold, done },
     }) do
         local w = client.new()
