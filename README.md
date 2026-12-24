@@ -30,7 +30,7 @@ Type `/htp` and select **Breaks** under **HoldThePull**. **Enable Breaks** contr
 - **Announce When Done** posts when your meal ends or you move away, even if you still need mana. If you eat and drink together, **Done** waits until both have finished or you move away.
 - **Announce When Interrupted** posts once when combat interrupts your break. **Done** won't follow.
 
-All three start on. **Done** and **Interrupted** only post in chat if you announced the break there. If your break ends while you're out of the group, rejoining won't send a late alert. If you switch parties mid-break and the game identifies both parties, each hears **Hold the Pull** once, even if you switch back. The party you're with when you finish gets **Done**. After you go solo, the addon may skip both group messages if it can't tell who heard **Hold the Pull**. If it skips them, you can still see your own Done or Interrupted banner on your screen.
+All three start on. **Done** and **Interrupted** only post in chat if you announced the break there. If your break ends while you're out of the group, rejoining won't send a late alert. If you switch parties mid-break and the game identifies both parties, each hears **Hold the Pull** once, even if you switch back. The party you're with when you finish gets **Done**. If you go solo mid-break and you're in a group when it ends, the addon may skip both group messages when it can't tell who heard **Hold the Pull**. If it skips them, you can still see your own Done or Interrupted banner on your screen.
 
 ## Out of Mana
 
@@ -376,7 +376,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Announce When Interrupted tries once as soon as a fight cuts your break short. It no longer waits for the food or drink buff to disappear. Done won't follow.
 - All three break announcements start on. You can turn Done and Interrupted off separately. They only post in chat if you announced the break there, even after a reload.
 - If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay after death, a group change or a reload. Turning an alert back on won't replay a missed finish.
-- If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull once, even if you switch back. The party you're with when you finish gets Done. After you go solo, the addon may skip both group messages if it can't tell who heard Hold the Pull. If it skips them, you can still see your own Done or Interrupted banner on your screen. If your party becomes a raid, the raid gets the Done message and the shared Done banner.
+- If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull once, even if you switch back. The party you're with when you finish gets Done. If you go solo mid-break and you're in a group when it ends, the addon may skip both group messages when it can't tell who heard Hold the Pull. If it skips them, you can still see your own Done or Interrupted banner on your screen. If your party becomes a raid, the raid gets the Done message and the shared Done banner.
 - If you resume during a meal you started while paused, HoldThePull tells your group right away. Done follows when you finish.
 - If you reload into a fight, HoldThePull checks your meal after the fight. If you died or the meal is gone, the break ends without a late Done. Otherwise, Done goes out when you finish.
 

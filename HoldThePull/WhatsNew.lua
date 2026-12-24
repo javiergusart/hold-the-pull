@@ -66,8 +66,9 @@ local changes = {
         "If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay"
             .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
         "If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull"
-            .. " once, even if you switch back. The party you're with when you finish gets Done. After you"
-            .. " go solo, the addon may skip both group messages if it can't tell who heard Hold the Pull."
+            .. " once, even if you switch back. The party you're with when you finish gets Done."
+            .. " If you go solo mid-break and you're in a group when it ends, the addon may skip both"
+            .. " group messages when it can't tell who heard Hold the Pull."
             .. " If it skips them, you can still see your own Done or Interrupted banner on your screen."
             .. " If your party becomes a raid, the raid gets the Done message and the shared Done banner.",
         "If you resume during a meal you started while paused, HoldThePull tells your group right away."
