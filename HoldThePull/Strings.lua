@@ -70,10 +70,12 @@ local enUS = {
     resetConfirm = "Reset “%s” to its default settings?"
         .. "\n\nThis replaces its custom chat lines and settings for every character using this profile."
         .. " Your Mana Check Spell, Pause state and account settings stay the same."
-        .. " On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line.",
+        .. " On Warriors and Rogues, resets preserve the profile's Out of Mana chat line"
+        .. " and its choices for chat, Show to Me and Send to Group.",
     resetSettingsTooltip = "Between fights, reset the active profile for every character using it."
         .. " Your Mana Check Spell, Pause state and account settings stay the same."
-        .. " On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line.",
+        .. " On Warriors and Rogues, resets preserve the profile's Out of Mana chat line"
+        .. " and its choices for chat, Show to Me and Send to Group.",
     hideMark = "Hide this marker",
     hideAllMarks = "Hide all markers",
     addonDisabled = "Type /htp toggle to resume first.",

@@ -171,7 +171,7 @@ Between fights, open **General** and click **Reset Active Profile**. Check the p
 | **Defaults** on **Extras** | Resets both **Thank Buffers** and **Tank & Healer Markers**. |
 | **Reset** beside a chat line | Restores just that line. |
 
-Every reset keeps your selected profile, **Mana Check Spell**, **Pause** state, account settings and other profiles. On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line.
+Every reset keeps your selected profile, **Mana Check Spell**, **Pause** state, account settings and other profiles. On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its choices for chat, Show to Me and Send to Group.
 
 Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts and ends the current break announcement. Resetting **Extras** leaves those alerts alone.
 
@@ -188,7 +188,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | HoldThePull | **View Changelog** | Button | Open the current update notes. |
 | HoldThePull | **Show Minimap Button** | On | Left-click the minimap button for Settings or right-click to pause or resume the addon. |
 | HoldThePull | **Show in Addon Compartment** | On | List HoldThePull in the numbered menu beside the minimap. If you turn this off, reload your interface to hide it. |
-| HoldThePull | **Reset Active Profile** | Button | Between fights, reset the active profile for every character using it. Your Mana Check Spell, Pause state and account settings stay the same. On Warriors and Rogues, resets also preserve the profile's outgoing mana alerts and mana chat line. |
+| HoldThePull | **Reset Active Profile** | Button | Between fights, reset the active profile for every character using it. Your Mana Check Spell, Pause state and account settings stay the same. On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its choices for chat, Show to Me and Send to Group. |
 | Breaks | **Enable Breaks** | On | Everyone in your party or raid can read the messages you choose here. Banners work separately. Both stay quiet when you're solo. Messages go out right away in ordinary fights. During a dungeon or raid boss fight, Forever can block them. While alerts are on, you get one private chat notice if neither the chat line nor the shared banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if the alert is off when HoldThePull checks again. Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same. |
 | Breaks / Works In | **Dungeons** | On | Use your selected chat messages in dungeons. |
 | Breaks / Works In | **Raids** | On | Use your selected chat messages in raid instances. |
@@ -439,7 +439,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes any time with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.
 - Between fights, choose Reset Active Profile on General and confirm to restore that profile's settings and chat lines for everyone using it. You keep your selected profile, Mana Check Spell, Pause state and account settings. Other profiles stay the same.
-- Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone.
+- Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its choices for chat, Show to Me and Send to Group.
 
 **Fixed**
 

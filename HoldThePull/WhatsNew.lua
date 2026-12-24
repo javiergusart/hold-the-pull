@@ -191,7 +191,8 @@ local changes = {
             .. " Spell, Pause state and account settings. Other profiles stay the same.",
         "Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on"
             .. " General changes nothing. For HoldThePull, All Settings resets only the active profile. On"
-            .. " Warriors and Rogues, resets leave the profile's outgoing mana alerts and chat line alone." },
+            .. " Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its"
+            .. " choices for chat, Show to Me and Send to Group." },
     { "Fixed",
         "Shared banners now reach other players in your group who have HoldThePull.",
         "A raid warning no longer delays or blocks your break message." },
