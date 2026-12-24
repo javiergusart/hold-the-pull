@@ -1164,7 +1164,6 @@ announce = function(candidate, channel, zone, now)
         if candidate.ownShown then candidate.ownHolds = { handle } end
     end
     local home = channels.senderHome(channel)
-    if channel ~= "INSTANCE_CHAT" and toldHomes[channels.pendingReturnHome()] then return end
     if candidate.instanceHold and (channels.bannerRoute() ~= "INSTANCE_CHAT"
         or comms.pairedMarkerRoute(candidate.instanceHold) == false) then candidate.instanceHold = nil end
     local told = home and toldHomes[home]
@@ -1680,8 +1679,9 @@ end
 
 local function observeHome(event, unit, detail, observed)
     local delivery = state and state.delivery
+    local liveMeal = state and state.phase ~= "finished" and not state.mealEnded
     local changed = channels.observeSenderHome(event, unit, detail, homeFinish,
-        delivery and delivery.home, observed)
+        delivery and delivery.home, observed, liveMeal)
     if not next(suspendedFinishes) then return changed end
     for _, key in ipairs({ unnamedHome, "home" }) do
         local pending = suspendedFinishes[key]

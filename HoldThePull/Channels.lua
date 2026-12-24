@@ -166,7 +166,7 @@ local function rememberLaterHome(homes, id)
     homes[id] = true
 end
 
-local function observeSenderHome(event, category, id, homeFinish, activeHome, observed)
+local function observeSenderHome(event, category, id, homeFinish, activeHome, observed, liveMeal)
     local home = _G.LE_PARTY_CATEGORY_HOME
     if isSecret(home) or home == nil then return end
     local explicitHome = not isSecret(category) and category == home
@@ -189,8 +189,8 @@ local function observeSenderHome(event, category, id, homeFinish, activeHome, ob
             return roster == "PARTY" or roster == "RAID"
         end
         if (current and current ~= id) or (unidentifiedDelivery and not laterHomes) then
-            -- Only the last observed departure can support a return before the current leave.
-            if id == lastDepartedHomeID then
+            -- A pending finish needs the leave as confirmation. A live meal follows the join immediately.
+            if id == lastDepartedHomeID and (not liveMeal or homeFinish(id)) then
                 returnHomeID = id
                 return
             end
