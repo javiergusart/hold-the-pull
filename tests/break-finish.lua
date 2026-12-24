@@ -2363,6 +2363,9 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["drink solo strangers +B mixed +A friends roster"] = { hold, hold, done },
         ["drink solo strangers +B mixed +A reload loading +B"] = { hold, hold, done },
         ["drink solo strangers +B reload -A -B mixed +A"] = { hold, hold, done },
+        -- B's names can stay up for a moment after we return to A. A new party with B's members still hears Hold.
+        ["drink solo strangers +B +A friends roster"] = { hold, hold, done },
+        ["drink solo strangers +B +C wait"] = { hold, hold, hold, done },
         ["drink solo mixed +B -A +A -B"] = { hold, hold, done },
         ["drink solo +B reload -A"] = { hold, hold, done },
         ["drink solo mixed +B reload -A"] = { hold, hold, done },
@@ -2405,6 +2408,8 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
                 end
             elseif step == "roster" then
                 w:event("GROUP_ROSTER_UPDATE")
+            elseif step == "wait" then
+                w:advance(1)
             elseif step == "raid" or step == "solo" then
                 w.group = step == "raid" and "RAID" or nil
                 w:event("GROUP_ROSTER_UPDATE")

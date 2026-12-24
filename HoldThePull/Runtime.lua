@@ -35,8 +35,10 @@ local wakeAt
 local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
--- Entry 1 lists the members of a party the game never named.
+-- Entry 1 lists the members of a party the game never named. True members were there for Hold,
+-- "later" ones belong to a party we joined afterward.
 local toldHomes = {}
+local rosterUntil
 local savedGroups
 local refresh, announce, save
 local rosterRoute, rosterMembers
@@ -91,15 +93,26 @@ end
 
 -- After you leave an unnamed party, the members of the next one show whether it heard Hold.
 -- Nil when some heard it and some didn't, or a name is hidden.
+-- The last party's names can outlast a join, so they get a second to change.
 local function membersHeard(channel)
     local before = toldHomes[1]
     local members = before and comms.groupMembers(channel)
     if not members then return end
-    local heard, missed = false, false
-    for member in pairs(members) do
-        if before[member] then heard = true else missed = true end
-    end
-    if heard ~= missed then return heard end
+    local found = {}
+    for member in pairs(members) do found[before[member] or "new"] = true end
+    local heard = found[true] or false
+    local missed = found.new or found.later or false
+    if heard == missed then return end
+    if found.later and rosterUntil and GetTime() < rosterUntil then return waitUntil(rosterUntil) end
+    return heard
+end
+
+local function rememberMembers(channel, as)
+    local known = toldHomes[1] or (as == true and {})
+    local members = known and comms.groupMembers(channel)
+    if not members then return end
+    for member in pairs(members) do known[member] = known[member] or as end
+    toldHomes[1] = known
 end
 
 local function homeFinish(home)
@@ -1149,8 +1162,11 @@ local function commitHold(candidate, delivery, zone, now)
     if previousHome ~= delivery.home then delivery.previousHome = previousHome end
     -- Inferred members from before this Hold can turn a newly readable slot into a false departure.
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel)
-    if not delivery.home and not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
-        toldHomes[1] = comms.groupMembers(channel)
+    if delivery.home then
+        rememberMembers(channel, "later")
+    elseif not delivery.laterHomes and channel ~= "INSTANCE_CHAT" then
+        toldHomes[1] = nil
+        rememberMembers(channel, true)
     end
     state = candidate
     state.entryDrink = nil
@@ -1770,7 +1786,10 @@ local function onEvent(event, unit, detail, roster)
         else
             channels.observeInstanceRoster(delivery, channels.instanceMembership(), suspendedFinishes)
         end
-        if not changed and (event == "GROUP_JOINED" or event == "GROUP_FORMED") then return end
+        if event == "GROUP_JOINED" or event == "GROUP_FORMED" then
+            if not changed then return end
+            rosterUntil = GetTime() + holdTimeLimit
+        end
     end
     if event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
         if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
