@@ -1295,6 +1295,31 @@ test("hidden buffs keep the personal Hold through a raid conversion followed by 
     expect(w.warnings, doneText("Mira"))
 end)
 
+test("an unnamed raid reads each slot once at Hold and only a new raid hears it again", function()
+    local raidHold = "RAID " .. client.hold
+    for _, replaced in ipairs({ false, true }) do
+        local w = new(nil, function(world) world.group = "RAID" end)
+        local read, slots = w.api.GetUnitName, {}
+        w.api.GetUnitName = function(unit)
+            if unit:match("^raid") then slots[#slots + 1] = unit end
+            return read(unit)
+        end
+        w:buffs(w:drink())
+        expect(w.chat, raidHold)
+        table.sort(slots)
+        expect(slots, "raid1", "raid2", "raid3")
+
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_ROSTER_UPDATE")
+        w:nextFrame()
+        if replaced then w.roster.raid2, w.roster.raid3 = { "Nox" }, { "Zed" } end
+        w.group = "RAID"
+        w:event("GROUP_JOINED", 1, "Raid-B")
+        expect(w.chat, raidHold, replaced and raidHold or nil)
+    end
+end)
+
 test("a blocked break in a party the game never named keeps one Hold after a reload", function()
     for _, dungeon in ipairs({ false, true }) do
         local function setup(w)
@@ -1806,4 +1831,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 130)
+report("Roster security scenarios", 131)

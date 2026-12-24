@@ -205,7 +205,7 @@ local function groupMembers(route)
     for _, name in ipairs(members) do
         if name ~= members.viewer then hashed[fingerprint(name)] = true end
     end
-    return hashed
+    return hashed, members
 end
 
 local function manaAudience(channel)
