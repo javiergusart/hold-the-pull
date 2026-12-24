@@ -6,7 +6,6 @@ local prefix = "HoldPull"
 local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
-local maxPacketDelay = 600
 local prefixRegistered
 local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
@@ -78,23 +77,27 @@ local function sentAt(id)
     return clock and clock + tonumber(id:sub(-3), 16) / 4096
 end
 
-local function isNewer(id, other, heardAt)
+local function isNewer(id, last)
+    local other = last.id
     local at, before = sentAt(id), sentAt(other)
     if not at or not before then return end
     if id:sub(2, 2) == "D" then
         -- Server time also shows whether this break began after we heard a 1.2.2 one.
-        if other:sub(2, 2) ~= "D" then before = heardAt end
+        if other:sub(2, 2) ~= "D" then before = last.at end
         if at ~= before then return at > before end
         return
     end
     -- After a downgrade the first unseen legacy packet can be Done if we missed its Hold.
-    if other:sub(2, 2) == "D" then return true end
-    if at == before then return end
-    if at > before then return true end
-    -- A lower uptime is an old packet, a restarted computer or a second one. If it came from the
-    -- same startup, this is how late it is. It can't be later than that computer had been on.
-    local late = (before - at) / 1000 + GetServerTime() - heardAt
-    return late > math.min(maxPacketDelay, before / 1000)
+    if other:sub(2, 2) == "D" or at >= before then return true end
+    -- Legacy IDs lack a boot ID. A restart can fit in the elapsed time. A counter
+    -- that advanced or was already used also conflicts with a single ordered run.
+    if math.floor(at) <= (GetServerTime() - last.at) * 1000 then return true end
+    local counter = id:sub(-3)
+    if counter >= other:sub(-3) then return true end
+    for seen in pairs(last.legacy or {}) do
+        if seen:sub(2, 2) ~= "D" and seen:sub(-3) == counter then return true end
+    end
+    return false
 end
 
 local function restrictionAllows(method)
@@ -592,7 +595,7 @@ local function isNewBreak(route, sender, id, kind)
         return kind == "F" and last.open and not entry and (not last.home or not home or last.home == home)
     end
     if last.legacy and last.legacy[id] ~= nil then return false end
-    local newer = isNewer(id, last.id, last.at)
+    local newer = isNewer(id, last)
     if kind and entry then return newer end
     return newer ~= false
 end
