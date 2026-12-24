@@ -112,7 +112,7 @@ local changes = {
             .. " try again after the fight." },
     { "Out of Mana",
         "When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight."
-            .. " Between fights, it stays quiet if you're already eating or drinking."
+            .. " Between fights, a failed spell won't trigger a new alert while you're eating or drinking."
             .. " To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of"
             .. " Mana Chat Line defaults to 'Out of mana, need a drink.'",
         "Mana Check Spell replaces Key Heal. To change it, enable a mana alert in at least one location"
