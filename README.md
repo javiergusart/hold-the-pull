@@ -34,7 +34,7 @@ All three start on. **Done** and **Interrupted** only post in chat if you announ
 
 ## Out of Mana
 
-If your class uses mana, the **Out of Mana** banner appears when a spell fails for lack of mana, even in a fight. Between fights, a failed spell won't trigger a new alert while you're eating or drinking. Both the banner and the chat message start on.
+If your class uses mana, the **Out of Mana** banner appears when a spell fails for lack of mana, even in a fight. Between fights, a failed spell won't trigger a new alert during a meal HoldThePull recognizes. Both the banner and the chat message start on.
 
 To turn off the chat message, uncheck **Announce When Out of Mana** under **Breaks**. It uses the same **Works In** choices as break chat.
 
@@ -402,7 +402,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 **Out of Mana**
 
-- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. Between fights, a failed spell won't trigger a new alert while you're eating or drinking. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
+- When a spell fails for lack of mana, a new banner shows who needs a drink, even during a fight. Between fights, a failed spell won't trigger a new alert during a meal HoldThePull recognizes. To use banners alone, turn off Announce When Out of Mana under Breaks. The new Out of Mana Chat Line defaults to 'Out of mana, need a drink.'
 - Mana Check Spell replaces Key Heal. To change it, enable a mana alert in at least one location for chat, Show to Me or Send to Group. Any Spell uses the game's 'Not enough mana' message. Warriors and Rogues can still see and hear their group's mana alerts.
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again.
