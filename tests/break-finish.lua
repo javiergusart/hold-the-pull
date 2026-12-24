@@ -2260,6 +2260,25 @@ for _, ending in ipairs({ "Done", "Interrupted" }) do
             client.assert(#w.chat == sent + 2 and w.chat[sent + 2] == hold)
         end
     end)
+
+    test("returning while paused sends only " .. ending .. " to a party that heard Hold", function()
+        local w = party()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:buffs(w:drink(81, 60))
+        w:nextFrame()
+        w:event("GROUP_LEFT", 1, "Party-A")
+        w:event("GROUP_JOINED", 1, "Party-B")
+        w:nextFrame()
+        expect(w.chat, hold, hold)
+        w:set("enabled", false)
+        w:event("GROUP_LEFT", 1, "Party-B")
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:nextFrame()
+        expect(w.chat, hold, hold)
+        if ending == "Done" then w:buffs() else client.setCombat(w, true) end
+        expect(w.chat, hold, hold, ending == "Done" and done or "PARTY " .. interrupted)
+        client.assert(#w.markers == 2)
+    end)
 end
 
 local function blockedSwitch(blockedInA)
@@ -3648,4 +3667,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 290 + interruptionCases)
+report("Break finish scenarios", 292 + interruptionCases)

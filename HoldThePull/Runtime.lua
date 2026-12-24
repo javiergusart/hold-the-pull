@@ -1031,8 +1031,9 @@ local function observe(event, update, roster)
     end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
     local cleared = scanned and not partialDrinkIDs and not next(seen)
-    local interrupted = boundary or not enabled or unsafe(combat)
-        or zoneBlocked or channel == "LOCAL"
+    local pauseBlocks = not enabled
+        and not (home and toldHomes[home] == "chat" and channels.senderHome(channel) == home)
+    local interrupted = boundary or pauseBlocks or unsafe(combat) or zoneBlocked or channel == "LOCAL"
     if (resuming or checkingSamples) and state.phase == "watching" and not boundary then
         if interrupted or zoneChanged then
             state = nil
