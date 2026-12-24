@@ -38,7 +38,6 @@ local departedBreak
 -- Entry 1 lists the members of a party the game never named. True members were there for Hold,
 -- "joined" ones came later and "later" ones belong to a party we joined afterward.
 local toldHomes = {}
-local rosterUntil
 local savedGroups
 local refresh, announce, save
 local rosterRoute, rosterMembers
@@ -102,7 +101,8 @@ local function membersHeard(channel, before)
     local heard = found[true] or false
     local missed = found.new or found.later or (found.joined and not heard) or false
     if heard == missed then return end
-    if found.later and rosterUntil and GetTime() < rosterUntil then return waitUntil(rosterUntil) end
+    local deadline = before.rosterUntil
+    if found.later and deadline and GetTime() < deadline then return waitUntil(deadline) end
     return heard
 end
 
@@ -1619,6 +1619,10 @@ local function restore(reloading)
             if channels.validHomeID(home) and not isSecret(how) and (how == "chat" or how == "banner") then
                 toldHomes[home] = how
             elseif home == 1 and not isSecret(how) and type(how) == "table" then
+                local deadline = how.rosterUntil
+                if isSecret(deadline) or type(deadline) ~= "number" or deadline > GetTime() + holdTimeLimit then
+                    how.rosterUntil = nil
+                end
                 toldHomes[1] = how
             end
         end
@@ -1735,7 +1739,11 @@ end
 
 local function observeHome(event, unit, detail, observed)
     local delivery = state and state.delivery
+    local previous = channels.homeHistory()
     local changed = channels.observeSenderHome(event, unit, detail, homeFinish, delivery, observed, toldHomes)
+    if changed and toldHomes[1] and (event == "GROUP_JOINED" or event == "GROUP_FORMED") and detail ~= previous then
+        toldHomes[1].rosterUntil = GetTime() + holdTimeLimit
+    end
     if not next(suspendedFinishes) then return changed end
     for _, key in ipairs({ unnamedHome, "home" }) do
         local pending = suspendedFinishes[key]
@@ -1789,10 +1797,7 @@ local function onEvent(event, unit, detail, roster)
         else
             channels.observeInstanceRoster(delivery, channels.instanceMembership(), suspendedFinishes)
         end
-        if event == "GROUP_JOINED" or event == "GROUP_FORMED" then
-            if not changed then return end
-            rosterUntil = GetTime() + holdTimeLimit
-        end
+        if not changed and (event == "GROUP_JOINED" or event == "GROUP_FORMED") then return end
     end
     if event == "PLAYER_LEAVING_WORLD" or event == "LOADING_SCREEN_ENABLED" then
         if event == "PLAYER_LEAVING_WORLD" then leaving = true else loading = true end
