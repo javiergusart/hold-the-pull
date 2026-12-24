@@ -2365,6 +2365,7 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["drink solo strangers +B reload -A -B mixed +A"] = { hold, hold, done },
         -- B's names can stay up for a moment after we return to A. A new party with B's members still hears Hold.
         ["drink solo strangers +B +A friends roster"] = { hold, hold, done },
+        ["drink solo strangers +B +A friends"] = { hold, hold, done },
         ["drink solo strangers +B +C wait"] = { hold, hold, hold, done },
         -- Someone who joined the first party after Hold doesn't decide whether the next one heard it.
         ["drink mixed roster solo mixed +A"] = { hold, done },
