@@ -988,12 +988,17 @@ local function observe(event, update, roster)
         and not (delivery.home and delivery.needsName)
     local home = homeChanged and channels.homeHistory()
     local heard
-    if home and delivery.laterHomes then
+    if home and delivery.laterHomes and not delivery.home then
         local told = toldHomes[home]
         heard = told or membersHeard(channel)
         if heard then
-            channels.identifyDelivery(home)
-            if told then delivery.bannerOnly = told == "banner" or nil end
+            if told then
+                channels.identifyDelivery(home)
+                delivery.bannerOnly = told == "banner" or nil
+            else
+                -- Keep the roster match provisional until a leave can name the original party.
+                delivery.home, delivery.away = home, nil
+            end
             homeChanged = not channels.inDeliveryHome(delivery)
         elseif heard == false then
             unchangedRoster = false
@@ -1522,14 +1527,14 @@ local function restoreDelivery(resume)
     end
     if route == "PARTY" or route == "RAID" then
         local afterHome = resume.afterHome
-        if channels.validHomeID(resume.home) then
-            delivery.home = resume.home
-        elseif not isSecret(resume.laterHomes) and type(resume.laterHomes) == "table" then
+        if not isSecret(resume.laterHomes) and type(resume.laterHomes) == "table" then
             channels.restoreUnidentifiedDelivery(delivery, nil, resume.laterHomes)
-        elseif not isSecret(afterHome) and (afterHome == true or channels.validHomeID(afterHome)) then
-            channels.restoreUnidentifiedDelivery(delivery, afterHome)
-        else
-            channels.restoreUnidentifiedDelivery(delivery)
+        end
+        if channels.validHomeID(resume.home) then
+            delivery.home, delivery.away = resume.home, savedFlag(resume.away)
+        elseif not delivery.laterHomes then
+            local valid = not isSecret(afterHome) and (afterHome == true or channels.validHomeID(afterHome))
+            channels.restoreUnidentifiedDelivery(delivery, valid and afterHome)
         end
         if channels.validHomeID(resume.previousHome) then
             delivery.previousHome = resume.previousHome

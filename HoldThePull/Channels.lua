@@ -226,7 +226,7 @@ local function observeSenderHome(event, category, id, homeFinish, delivery, obse
         end
         if solo and not leaving and not next(visits) then leaving = id end
         if not solo then
-            if not leaving and pending then pending.away = true end
+            if pending and not senderHomeID then pending.away = true end
             return true
         end
     end
