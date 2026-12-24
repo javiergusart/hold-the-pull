@@ -2335,14 +2335,20 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["+A reload drink solo +B"] = { hold, hold, done },
         ["+A drink -A stand +B drink reload"] = { hold, done },
         ["drink solo +B reload stand drink"] = { hold, done },
+        ["+A lock drink upgrade unlock +B"] = { hold, hold, done },
     }) do
         local w = client.new()
         local chat, meals = {}, 0
         for step in script:gmatch("%S+") do
             local sent = #w.chat
-            if step == "reload" then
+            if step == "reload" or step == "upgrade" then
                 w:event("PLAYER_LOGOUT")
-                w = client.new(client.copySave(w.api.HoldThePullDB), function(after)
+                local db = client.copySave(w.api.HoldThePullDB)
+                if step == "upgrade" then
+                    -- Earlier 1.3.0 builds kept the party ID with the break.
+                    db.resumeBreak.currentHome, db.currentHome = db.currentHome, nil
+                end
+                w = client.new(db, function(after)
                     after.reloading, after.auras, after.locked = true, w.auras, w.locked
                     after.now, after.serverNow, after.group = w.now, w.serverNow, w.group
                     after.aurasSecret = w.aurasSecret
