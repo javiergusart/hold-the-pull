@@ -418,7 +418,6 @@ test("Extras places Show beside the marker label and clears the layout on reuse"
 end)
 
 test("each line and its Reset button follow Breaks and the matching announcement", function()
-    local w = new()
     local function check(row, enabled)
         row:EvaluateState()
         assert(row.enabled == enabled and row.Editor.enabled == enabled and row.Reset.enabled == enabled)
@@ -426,6 +425,7 @@ test("each line and its Reset button follow Breaks and the matching announcement
     end
     for key, label in pairs({ meals = "Break Chat Line", ready = "Done Chat Line",
         announceInterrupted = "Interrupted Chat Line", announceOutOfMana = "Out of Mana Chat Line" }) do
+        local w = new()
         local row = settings.createMessageRow(w.api, settings.findRow(w.option, label))
         w:set(key, true)
         check(row, true)

@@ -447,15 +447,39 @@ test("reused message rows reserve the measured opening width only for Break Chat
     end
 end)
 
-local function available(w, key)
+local function control(w, key)
     local setting = check(w.option.settings[key], key)
     for _, row in ipairs(w.option.rows) do
-        if row.setting == setting or row.data and row.data.setting == setting then
-            return not row.predicate or row.predicate()
-        end
+        if row.setting == setting or row.data and row.data.setting == setting then return row end
     end
     error("Missing control for " .. key)
 end
+
+local function available(w, key)
+    local row = control(w, key)
+    return not row.predicate or row.predicate()
+end
+
+local function trackEnabled(w, key)
+    local row = control(w, key)
+    local function refresh() row.enabled = row.predicate() end
+    for variable in pairs(row.evaluateOn) do w.api.Settings.SetOnValueChangedCallback(variable, refresh) end
+    refresh()
+    return row
+end
+
+test("Done and Interrupted follow meal announcements without losing custom lines", function()
+    local w = client.new({ doneMessage = "Ready now.", interruptedMessage = "In combat." })
+    local rows = {}
+    for _, key in ipairs({ "ready", "announceInterrupted", "doneMessage", "interruptedMessage" }) do
+        rows[key] = trackEnabled(w, key)
+    end
+    for _, enabled in ipairs({ false, true }) do
+        w:set("meals", enabled)
+        for key, row in pairs(rows) do check(row.enabled == enabled, key) end
+        check(w.addon.profile.doneMessage == "Ready now." and w.addon.profile.interruptedMessage == "In combat.")
+    end
+end)
 
 test("Works In leaves each location usable when the last one is cleared", function()
     local w = client.new({ meals = true, ready = true, announceInterrupted = true, announceOutOfMana = true,
@@ -796,4 +820,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 213)
+report("Group properties (seed " .. seed .. ")", 214)

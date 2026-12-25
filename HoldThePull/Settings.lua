@@ -291,6 +291,12 @@ local function linkControls(rows)
     link("announceOutOfMana", "outOfManaMessage")
     rows.restoreMarks:SetParentInitializer(rows.tankHealerMarks, active.tankHealerMarks)
 
+    local function mealsEnabled() return registered.meals:GetValue() end
+    for _, key in ipairs({ "ready", "announceInterrupted", "doneMessage", "interruptedMessage" }) do
+        rows[key]:AddModifyPredicate(mealsEnabled)
+        rows[key]:AddEvaluateStateCVar(registered.meals:GetVariable())
+    end
+
     for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
         rows[key]:AddModifyPredicate(addon.power.canWatch)
         spell:AddEvaluateStateCVar(registered[key]:GetVariable())
