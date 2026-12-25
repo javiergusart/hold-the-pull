@@ -448,7 +448,7 @@ local function actionButton(name, click, tooltip, label)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
                 row:EvaluateState()
-                row:DisplayEnabled(row:EvaluateModifyPredicates())
+                row:DisplayEnabled(self:EvaluateModifyPredicates())
             end
             refresh()
             -- One owner keeps one callback, so this replaces the row's own parent callback.

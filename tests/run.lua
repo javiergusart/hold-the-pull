@@ -388,8 +388,8 @@ test("Extras places Show beside the marker label and clears the layout on reuse"
         Init = noop, Release = noop, Text = text, Button = button, Tooltip = { SetPoint = setPoint },
         cbrHandles = {},
     }
-    row.EvaluateModifyPredicates = restore.predicate
-    function row:EvaluateState() self.Button.enabled = self:EvaluateModifyPredicates() end
+    restore.EvaluateModifyPredicates = restore.predicate
+    function row:EvaluateState() self.Button.enabled = restore:EvaluateModifyPredicates() end
     function row:DisplayEnabled(enabled) self.Text.enabled = enabled end
     function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
         assert(owner == row, "the marker row must own the callback")
