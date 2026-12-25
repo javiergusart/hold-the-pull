@@ -159,7 +159,7 @@ local function releaseNotes()
             "If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull"
                 .. " checks whether the alert is still on. If it is, you get one private chat notice. The"
                 .. " notice can appear even during the block.",
-            "Private notices now have a gold 'HoldThePull:' prefix and salmon text. For example,"
+            "Blocked alert notices now have a gold 'HoldThePull:' prefix and salmon text. For example,"
                 .. " 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'" },
         { "Tank & Healer Markers",
             "Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for"
