@@ -1945,6 +1945,39 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
 end)
 
+test("combat UI keeps the minimap tooltip open when the same icon is re-entered", function()
+    local w = new()
+    local minimap = w.api.LibStub("LibDBIcon-1.0")
+    local icon = minimap:GetMinimapButton("HoldThePull")
+    local tip = minimap.tooltip
+    icon:GetScript("OnEnter")(icon)
+    local writes = #tip.writes
+
+    setCombat(w, true)
+    icon:GetScript("OnLeave")(icon)
+    assert(tip:IsOwned(icon) and tip:IsShown())
+    icon:GetScript("OnEnter")(icon)
+    setCombat(w, false)
+    assert(tip:IsShown() and #tip.writes == writes)
+end)
+
+test("combat UI still hides the minimap tooltip after hovering a compartment row", function()
+    local w = new()
+    local minimap = w.api.LibStub("LibDBIcon-1.0")
+    local icon = minimap:GetMinimapButton("HoldThePull")
+    local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
+    local tip = minimap.tooltip
+    icon:GetScript("OnEnter")(icon)
+    local writes = #tip.writes
+
+    setCombat(w, true)
+    icon:GetScript("OnLeave")(icon)
+    entry.funcOnEnter({})
+    assert(tip:IsOwned(icon) and tip:IsShown() and #tip.writes == writes)
+    setCombat(w, false)
+    assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
+end)
+
 test("combat-deferred minimap leave runs LibDBIcon onLeave fade-out after combat", function()
     local w = new()
     local minimap = w.api.LibStub("LibDBIcon-1.0")
@@ -5945,4 +5978,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 333)
+report("Settings and messaging scenarios", 335)

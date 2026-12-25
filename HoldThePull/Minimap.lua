@@ -35,6 +35,9 @@ end
 local function guardHover(button)
     local enter, leave = button:GetScript("OnEnter"), button:GetScript("OnLeave")
     button:SetScript("OnEnter", function(frame)
+        if icon.tooltip:IsOwned(frame) then
+            pendingTooltipLeave = nil
+        end
         if access.inCombat() then return end
         pendingTooltipLeave = nil
         enter(frame)
@@ -128,6 +131,9 @@ local function refresh()
             click(nil, input.buttonName)
         end,
         funcOnEnter = function(frame)
+            if icon.tooltip:IsOwned(frame) then
+                pendingTooltipLeave = nil
+            end
             if access.inCombat() then return end
             pendingTooltipLeave = nil
             local tip = icon.tooltip
