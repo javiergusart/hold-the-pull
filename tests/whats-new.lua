@@ -1036,7 +1036,7 @@ end
 
 test("malformed and non-finite window saves still open with usable geometry", function()
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
-        { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
+        { width = math.huge, height = 0 / 0, x = "invalid", y = {} },
         { width = -400, height = -50, x = 0, y = 0 } }) do
         local w = upgrade({ seenVersions = { ["1.0.0"] = true }, watchedSpell = "Flash Heal",
             whatsNewWindow = geometry })

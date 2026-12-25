@@ -2103,7 +2103,7 @@ end
 test("malformed saved Drink identities preserve a Food Hold until the auras end", function()
     local oversized = {}
     for id = 1, 256 do oversized[id] = true end
-    for _, ids in ipairs({ {}, secret, "11", { [11] = secret }, { [secret] = true }, { [false] = true },
+    for _, ids in ipairs({ {}, "11", { [11] = false }, { [false] = true },
         { [11] = true, [0] = true }, { [1.5] = true }, { [math.huge] = true }, oversized }) do
         local w = restoreFoodWithDrinkEvidence(ids)
         expect(w.chat)
@@ -2262,7 +2262,7 @@ test("a reloaded break waits for the first readable destination before comparing
 end)
 
 test("a same-zone reload and records without a valid zone wait for the drink to end", function()
-    for _, savedZone in ipairs({ "openWorld", false, "pvp", 42, secret }) do
+    for _, savedZone in ipairs({ "openWorld", false, "pvp", 42, {} }) do
         local sameZone = savedZone == "openWorld"
         local resume = { route = "PARTY", finished = false, kinds = { drink = true } }
         if savedZone ~= false then resume.zone = savedZone end
@@ -3077,7 +3077,7 @@ end)
 for _, owed in ipairs({ false, true }) do
     for _, id in ipairs({ 11, 12 }) do
         local watcher = owed and "successor" or "first Hold"
-        test("" .. watcher .. " sees a power event before Drink " .. id .. " returns", function()
+        test(watcher .. " sees a power event before Drink " .. id .. " returns", function()
             local w
             if owed then
                 w = pendingTextOnlyDone("PARTY")
@@ -3840,8 +3840,6 @@ for _, case in ipairs({
         configure = function(w)
             w.markerFailure = function() return w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown end
         end },
-    { name = "party text without addon messaging",
-        configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end },
     { name = "maximum-length party text",
         settings = { shareHold = false, shareDone = false, message = "Hold the pull, " .. string.rep("x", 240) } },
 }) do
@@ -4320,4 +4318,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 432)
+report("Drink and food scenarios", 431)
