@@ -14,7 +14,7 @@ Type `/htp` and select **Breaks** under **HoldThePull**. **Enable Breaks** contr
 - **Announce When Done** posts when your meal ends or you move away, even if you still need mana. If you eat and drink together, **Done** waits until both have finished or you move away.
 - **Announce When Interrupted** posts once when combat interrupts your break. **Done** won't follow.
 
-If combat starts during a loading screen and ends your meal, your group won't get a late **Done**. If you're still eating or drinking after the fight, **Done** goes out when you finish.
+If combat starts while the game is loading, HoldThePull skips **Interrupted**. Your group won't get a late **Done** if the fight ends your meal. If you're still eating or drinking after the fight, **Done** goes out when you finish.
 
 All three start on. **Done** and **Interrupted** only post in chat if you announced the break there. If your break ends while you're out of the group, rejoining won't send a late alert. If you switch parties mid-break and the game identifies both parties, each hears **Hold the Pull** once, even if you switch back. The party you're with when you finish gets **Done**. If you go solo mid-break and you're in a group when it ends, the addon may skip both group messages when it can't tell who heard **Hold the Pull**. If it skips them, you can still see your own Done or Interrupted banner on your screen.
 
@@ -98,9 +98,9 @@ The addon skips buffs under 30 seconds, Battle Shout and most buffs you get just
 
 **Enable Tank & Healer Markers** starts off. Turn it on to see a square for each assigned tank and a triangle for each assigned healer. Use **Tank Marker** and **Healer Marker** to change the markers. They show assigned roles, even if a player has a different mark.
 
-In parties and raids, markers appear only on Blizzard's raid frames, just below the role icons. They follow players who join, change roles or move in the list. During a fight, you can see the markers but can't click them.
+In parties and raids, markers appear only on Blizzard's raid frames, just below the role icons. They follow players who join, change roles or move in the list. During a fight, markers already set up can still appear, but you can't click them. If your party markers aren't set up yet, HoldThePull waits until combat ends to create them.
 
-- Between fights, left-click a **party** marker to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The marker hides after you click unless **Keep Party Markers After Left-Click** is on. The addon can't tell whether the mark took effect.
+- Between fights, left-click a **party** marker to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The addon can't tell whether the mark took effect. With **Keep Party Markers After Left-Click** off, the marker hides after you click. A party roster or role update can bring it back. If that happens during a fight, the marker reappears after combat.
 - Between fights, right-click a **party or raid** marker. **Hide this marker** keeps that player's marker hidden even if someone joins, leaves or changes roles. **Hide all markers** also hides markers for players who join later.
 - Type `/htp marks` to hide all party markers or bring them back if none are showing. This works only where you've enabled markers. During a fight, you'll see a reminder to try again afterward.
 - Leaving the group completely or reloading your interface brings hidden markers back. On **Extras**, find **Bring Back Hidden Markers on Frames**. Between fights, click **Show** to bring back hidden party and raid markers wherever markers are on.
@@ -138,11 +138,11 @@ Manage profiles between fights. Switching profiles cancels waiting alerts and en
 
 - `/htp help` lists the commands and shows your active profile and Pause state. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you resume during a meal you started while paused, HoldThePull tells your group right away. You can still edit settings while **General** shows **Paused**.
-- **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. Reload your UI after hiding the compartment shortcut.
+- **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. To hide the compartment shortcut, turn off **Show in Addon Compartment**, then reload your interface.
 - Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
 - **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
 
-Only you see chat notices with the gold `HoldThePull:` prefix and salmon text. When you resume, you'll see `HoldThePull: Back on.`
+When you resume, only you see `HoldThePull: Back on.` in chat. Private notices about blocked alerts start with `HoldThePull:` in gold, followed by salmon text. The one-time notice that Hold the Pull couldn't start group banners is all salmon.
 
 ### Reset profile settings
 

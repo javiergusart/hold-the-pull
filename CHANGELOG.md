@@ -1,4 +1,7 @@
 # Changelog
+
+In the 1.3.0 notes below, the gold `HoldThePull:` prefix and salmon text refer to notices about blocked alerts. The one-time notice that Hold the Pull couldn't start group banners is all salmon.
+
 <!-- Each ## heading starts a release. -->
 ## v1.3.0
 

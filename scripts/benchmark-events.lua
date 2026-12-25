@@ -4,7 +4,7 @@ assert(count and count >= 2 and count % 2 == 0, "expected a positive even event 
 local only = arg[2]
 local fixtures = os.getenv("HTP_BENCH_FIXTURES") or arg[0]:match("^(.*)/scripts/[^/]+$") or "."
 
--- Only fixture scripts come from this directory. TOC entries, XML and addon Lua come from cwd.
+-- Only fixtures come from this directory. The loader compiles the Lua files listed in the checkout's manifest.
 local function loadClient()
     local env = setmetatable({}, { __index = _G })
     function env.dofile(path)

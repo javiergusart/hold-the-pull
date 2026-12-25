@@ -3,7 +3,7 @@ local _, addon = ...
 local isSecret, readableBoolean, channels = addon.isSecret, addon.readableBoolean, addon.channels
 local readableID = addon.isPositiveInteger
 
--- Buffs excluded from thanks in Forever 1.60.1.71346.
+-- Buffs excluded from thanks in Forever 1.60.1.71619.
 local ignoredBuffs = {
     [13159] = true, -- Aspect of the Pack
     [20043] = true, [20190] = true, -- Aspect of the Wild

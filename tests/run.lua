@@ -5554,7 +5554,7 @@ test("party marks and raid icons wait until combat ends before accessing compact
     assert(party and raid)
 end)
 
-test("a 1.3.0 break reaches the 1.2.2 banner reader without a countdown", function()
+test("the 1.3.0 reader shows a break in the 1.2.2 packet format without a countdown", function()
     local sender = new()
     sender:buffs(sender:drink())
     local payload = assert(sender.markers[1]:match("^PARTY (.+)$"))

@@ -5,7 +5,8 @@ usage() {
     printf '%s\n' \
         'Usage: scripts/check.sh [--lua lua5.1|luajit | --proofs | --help]' \
         '  No arguments  Run the Lua suites on both interpreters, Luacheck, the warning-model' \
-        '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
+        '                and invariant checks on Lua 5.1, the Python tests, the art check' \
+        '                and a two-event smoke check (lua5.1 scripts/benchmark-events.lua 2).' \
         '  --lua ENGINE  Run all Lua suites and proofs with one interpreter.' \
         '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
         '  --help        Show this help.' \
