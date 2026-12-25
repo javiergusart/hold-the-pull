@@ -1149,7 +1149,10 @@ local function observe(event, update, roster)
     recovery(state, now)
     if prior and (prior.ownShown or prior.delivery or prior.instanceHold) then
         -- Only the group announcement needs the new route.
-        state.ownHolds, state.ownMeal, state.ownShown = prior.ownHolds, prior.ownMeal, prior.ownShown
+        state.ownHolds = prior.ownHolds
+        state.ownMeal = prior.ownMeal or (prior.ownHolds and prior.delivery and prior.delivery.tracked)
+        state.ownShown = prior.ownShown
+        if state.ownMeal and not state.expiry then state.expiry = prior.expiry end
         state.instanceHold = prior.delivery and prior.delivery.markerRoute and prior.delivery or prior.instanceHold
         pendingOwnHold = nil
     end

@@ -1023,6 +1023,27 @@ test("saved size and position are clamped again when the display or UI scale cha
     assert(frame:IsVisible())
 end)
 
+test("display and scale changes while hidden keep saved window geometry intact", function()
+    local w = upgrade({ whatsNewWindow = { width = 750, height = 600, x = 48, y = -30 } })
+    w:login()
+    w:manual()
+    local ui, frame = w.api.UIParent, w.api.HoldThePullWhatsNewFrame
+    assert(frame:GetWidth() == 750 and frame:GetHeight() == 600)
+    assert(w:escape())
+    assert(not frame:IsShown())
+
+    ui:SetSize(640, 480)
+    w:event("DISPLAY_SIZE_CHANGED")
+    w:event("UI_SCALE_CHANGED")
+    local saved = w.db.whatsNewWindow
+    assert(saved.width == 750 and saved.height == 600 and saved.x == 48 and saved.y == -30)
+
+    ui:SetSize(1440, 900)
+    w:manual()
+    local x, y = position(frame, ui)
+    assert(frame:GetWidth() == 750 and frame:GetHeight() == 600 and x == 48 and y == -30)
+end)
+
 for _, event in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
     test(event .. " leaves the group's active drink announcement alone", function()
         local w = upgrade()
@@ -1173,4 +1194,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
 end
 assert(readingCases == 30)
 
-report("What's New", 54 + readingCases)
+report("What's New", 55 + readingCases)

@@ -24,7 +24,11 @@ end
 local function hideTooltip(owner)
     local tip = icon.tooltip
     if tip:IsOwned(owner) and tip:IsShown() then
-        if access.inCombat() then pendingTooltipLeave = owner else tip:Hide() end
+        if access.inCombat() then
+            pendingTooltipLeave = function() hideTooltip(owner) end
+        else
+            tip:Hide()
+        end
     end
 end
 
@@ -39,7 +43,9 @@ local function guardHover(button)
         local tip = icon.tooltip
         if not tip:IsOwned(frame) or not tip:IsShown() then return end
         if access.inCombat() then
-            pendingTooltipLeave = frame
+            pendingTooltipLeave = function()
+                if tip:IsOwned(frame) and tip:IsShown() then leave(frame) end
+            end
         else
             leave(frame)
         end
@@ -123,6 +129,7 @@ local function refresh()
         end,
         funcOnEnter = function(frame)
             if access.inCombat() then return end
+            pendingTooltipLeave = nil
             local tip = icon.tooltip
             tip:SetOwner(frame, "ANCHOR_LEFT")
             tooltip(tip)
@@ -138,7 +145,7 @@ local function afterCombat()
     local settleRelease, settleTooltip = pendingRelease, pendingTooltipLeave
     pendingRelease, pendingTooltipLeave = nil, nil
     if settleRelease then settleRelease() end
-    if settleTooltip then hideTooltip(settleTooltip) end
+    if settleTooltip then settleTooltip() end
     refresh()
 end
 

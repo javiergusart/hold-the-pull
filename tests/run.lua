@@ -1945,6 +1945,44 @@ test("combat UI hides a minimap tooltip once after combat and blocks new hover",
     assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
 end)
 
+test("combat-deferred minimap leave runs LibDBIcon onLeave fade-out after combat", function()
+    local w = new()
+    local minimap = w.api.LibStub("LibDBIcon-1.0")
+    local icon = minimap:GetMinimapButton("HoldThePull")
+    local tip = minimap.tooltip
+    local fadeStops, fadePlays = 0, 0
+    local sibling = {
+        showOnMouseover = true,
+        alpha = 0,
+        SetAlpha = function(self, value) self.alpha = value end,
+        fadeOut = {
+            Stop = function() fadeStops = fadeStops + 1 end,
+            Play = function() fadePlays = fadePlays + 1 end,
+        },
+    }
+    minimap.objects.Sibling = sibling
+
+    icon:GetScript("OnEnter")(icon)
+    assert(tip:IsOwned(icon) and tip:IsShown() and sibling.alpha == 1 and fadeStops == 1 and fadePlays == 0)
+
+    setCombat(w, true)
+    icon:GetScript("OnLeave")(icon)
+    assert(tip:IsShown() and fadePlays == 0)
+
+    setCombat(w, false)
+    assert(not tip:IsShown() and fadePlays == 1)
+
+    icon:GetScript("OnEnter")(icon)
+    assert(tip:IsOwned(icon) and tip:IsShown() and fadeStops == 2)
+    setCombat(w, true)
+    icon:GetScript("OnLeave")(icon)
+    local other = {}
+    tip:SetOwner(other, "ANCHOR_LEFT")
+    tip:Show()
+    setCombat(w, false)
+    assert(tip:IsOwned(other) and tip:IsShown() and fadePlays == 1)
+end)
+
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
 local function manaWorld(db, items, class, reloading, character, combat)
@@ -3819,6 +3857,15 @@ test("group banner registration failures give one private notice only to players
     w:buffs()
     expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
     expect(w.warnings, ownBanner, miraDone)
+    expect(w.markers)
+    expect(w.printed, notice)
+
+    w = start("MaxPrefixes", { openWorld = false, ownMana = false })
+    w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+    expect(w.chat)
+    w.zone = "party"
+    w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA)
+    expect(w.chat, "PARTY " .. outOfMana)
     expect(w.markers)
     expect(w.printed, notice)
 
@@ -5885,4 +5932,17 @@ test("only Out of mana retries a lockdown result without repeating chat or the l
     end
 end)
 
-report("Settings and messaging scenarios", 331)
+test("locked default chat messages, prefix, and break banner text stay exact", function()
+    local w = new()
+    local strings = w.addon.strings
+    local L = strings.enUS
+    assert(strings.holdPrefix == "Hold the pull, ")
+    assert(L.defaultHold == "Hold the pull, eating/drinking.")
+    assert(L.finishMessage == "Done eating/drinking, ready.")
+    assert(L.interruptedMessage == "Break interrupted, back in the fight.")
+    assert(L.warning == "Hold the pull, %s is eating/drinking.")
+    assert(strings.chatHold() == "Hold the pull, eating/drinking.")
+    assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
+end)
+
+report("Settings and messaging scenarios", 333)

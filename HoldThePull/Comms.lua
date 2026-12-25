@@ -219,6 +219,7 @@ local function sendMana(pending)
     local text = manaTextEnabled(channel, zone)
     local own = not pending and addon.banner.enabled("own", "Mana", zone)
     local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
+    if route and not markerAvailable(route) then route = nil end
     local spell = addon.power.shortSpell()
     if not spell then return end
     if pending then
@@ -617,6 +618,7 @@ end
 local function forgetHolds(route)
     local entries = holds[route]
     for sender, entry in pairs(entries) do
+        addon.banner.hide(entry.banner)
         if not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
         entries[sender] = nil
     end
@@ -868,8 +870,6 @@ local function observeHome(event, category, id)
     else
         return
     end
-    for _, entry in pairs(holds.PARTY) do addon.banner.hide(entry.banner) end
-    for _, entry in pairs(holds.RAID) do addon.banner.hide(entry.banner) end
     forgetHolds("PARTY")
     forgetHolds("RAID")
     savedPeers = nil

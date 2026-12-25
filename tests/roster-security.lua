@@ -1058,6 +1058,37 @@ local function nativeWarnings(w)
     return frame
 end
 
+test("re-enabling a zone after switching parties preserves personal Hold tracking", function()
+    local partyHold = "PARTY " .. client.hold
+    for _, finishes in ipairs({ true, false }) do
+        local w = new({ dungeons = false, bannerDungeons = false })
+        local frame = nativeWarnings(w)
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        expect(w.chat, partyHold)
+        assert(#frame.slots == 1 and not frame.slots[1].hidden)
+
+        w.zone = "party"
+        w:event("GROUP_LEFT", 1, "Party-A")
+        w:event("GROUP_JOINED", 1, "Party-B")
+        w:set("dungeons", true)
+
+        if finishes then
+            w:buffs()
+            expect(w.chat, partyHold)
+        else
+            w:event("UNIT_AURA", "player")
+            w:nextFrame()
+            expect(w.chat, partyHold, partyHold)
+            expect(w.warnings, holdText("Mira"))
+            w:buffs()
+            expect(w.chat, partyHold, partyHold, "PARTY " .. client.done)
+        end
+        assert(frame.slots[1].hidden)
+    end
+end)
+
 test("a fourth Hold goes to local chat and leaves the leader's raid warning visible", function()
     local w = new({ groupDone = false }, function(world)
         world.roster.party3, world.roster.party4 = { "Nox" }, { "Zed" }
@@ -1157,9 +1188,10 @@ for _, case in ipairs({
             w:event("GROUP_ROSTER_UPDATE")
         end
         w:receive("D3:a1", "Lin")
+        local native = frame:add()
         local own, peer = unpack(frame.slots)
         local chat, marker = w.chat[1], w.markers[1]
-        assert(not own.hidden and not peer.hidden)
+        assert(not own.hidden and not peer.hidden and not native.hidden)
         if case.solo then
             w.group = nil
             w:event("GROUP_ROSTER_UPDATE")
@@ -1170,7 +1202,8 @@ for _, case in ipairs({
             w:set(case.disable or "enabled", false)
         end
         assert(own.hidden == (not case.keep), "unexpected personal Hold visibility")
-        assert(not peer.hidden)
+        assert(peer.hidden == (case.solo == true), "unexpected peer Hold visibility")
+        assert(not native.hidden)
         expect(w.chat, chat)
         expect(w.markers, marker)
         expect(w.warnings, holdText("Mira"), hold)
@@ -1831,4 +1864,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 131)
+report("Roster security scenarios", 132)

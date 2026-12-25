@@ -517,7 +517,7 @@ local function onEvent(event)
     elseif event == "PLAYER_REGEN_ENABLED" then
         combat, pendingRetry = nil, nil
     elseif event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then
-        if window then placeWindow(window, HoldThePullDB.whatsNewWindow) end
+        if window and window:IsShown() then placeWindow(window, HoldThePullDB.whatsNewWindow) end
         return
     else
         return
