@@ -63,9 +63,10 @@ local biscuits = {
 local spells = {
     food = { 433, 434, 435, 18233, 1127, 1129, 1131, 2639, 5004, 5007, 6410, 7737, 10256, 24005,
         24707, 24869, 25660, 29008, 29073, 470362, 470369, 1225769, 1225771, 1225772,
-        18124, 21149, 26030, 26263, 29055, 1269354, 1312719 },
+        18124, 21149, 26030, 26263, 29055, 1269354, 1312719,
+        25700, 25886, 26401, 26472, 26474 },
     drink = { 430, 431, 432, 1133, 1135, 1137, 22734, 24355, 26475, 29007, 1226814, 23692, 25990, 468767, 1330734,
-        833, 18140, 23698, 29038, 29039 },
+        833, 18140, 23698, 29038, 29039, 25701, 25887, 26402, 26473, 1291782 },
 }
 
 for _, kind in ipairs({ "food", "drink" }) do
@@ -116,6 +117,43 @@ test("MEAL-NAME unrelated auras stay quiet with localized meal names", function(
         expect(w.markers)
     end
 end)
+
+-- SpellName 1.60.1.71619, enUS and deDE. These drinks are not named Drink, so only their IDs identify them.
+for _, name in ipairs({ "Skum's Bucket", "Skums Eimer" }) do
+    test("MEAL-NAME " .. name .. " announces as a drink", function()
+        local w = client.new()
+        w:buffs({ spellId = 1291782, name = name, auraInstanceID = 1, expires = 24 })
+        expect(w.chat, hold)
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, hold, done)
+    end)
+end
+
+for _, meal in ipairs({
+    { food = 25700, drink = 25701, foodName = "Food", drinkName = "Brain Food" },
+    { food = 25886, drink = 25887, foodName = "Essen", drinkName = "Gehirnnahrung" },
+}) do
+    test("MEAL-NAME " .. meal.drinkName .. " holds after its food ends and rearms the next meal", function()
+        local w = client.new()
+        local function eat(id)
+            local food = { spellId = meal.food, name = meal.foodName, auraInstanceID = id, expires = w.now + 21 }
+            local drink = { spellId = meal.drink, name = meal.drinkName, auraInstanceID = id + 1, expires = w.now + 21 }
+            w:buffs(food, drink)
+            w:nextFrame()
+            w:buffs(drink)
+        end
+        eat(1)
+        expect(w.chat, hold)
+        w:buffs()
+        expect(w.chat, hold, done)
+        w:advance(30)
+        eat(3)
+        expect(w.chat, hold, done, hold)
+        w:buffs()
+        expect(w.chat, hold, done, hold, done)
+    end)
+end
 
 for _, first in ipairs({ "food", "drink" }) do
     test("a biscuit announces with " .. first .. " first after losing other buffs", function()
@@ -416,4 +454,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 472)
+report("Meal properties", 486)
