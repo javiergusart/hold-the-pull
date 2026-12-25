@@ -297,6 +297,14 @@ local function linkControls(rows)
         rows[key]:AddEvaluateStateCVar(registered.meals:GetVariable())
     end
 
+    for _, kind in ipairs({ "Done", "Interrupted", "Mana" }) do
+        local sound = rows[kind:lower() .. "Sound"]
+        local own, group = registered["own" .. kind], registered["group" .. kind]
+        sound:AddModifyPredicate(function() return own:GetValue() or group:GetValue() end)
+        sound:AddEvaluateStateCVar(own:GetVariable())
+        sound:AddEvaluateStateCVar(group:GetVariable())
+    end
+
     for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
         rows[key]:AddModifyPredicate(addon.power.canWatch)
         spell:AddEvaluateStateCVar(registered[key]:GetVariable())

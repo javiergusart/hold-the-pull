@@ -512,19 +512,30 @@ test("Works In leaves each location usable when the last one is cleared", functi
     check(db.announceOutOfMana and db.keepMarkIcons and db.tankMarker == 8)
 end)
 
-test("Works In gates the banner grid but individual banner choices never disable Sound", function()
+test("Works In gates all banner sounds and only Hold keeps its sound for previews", function()
     local w = client.new({ bannersEnabled = true, bannerDungeons = true, bannerRaids = false,
         bannerOpenWorld = false, manaSound = true })
-    for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
-        for _, prefix in ipairs({ "own", "share", "group" }) do w:set(prefix .. kind, false) end
-    end
+    local kinds = { "Hold", "Done", "Interrupted", "Mana" }
     for _, enabled in ipairs({ true, false, true }) do
         w:set("bannerDungeons", enabled)
-        for _, kind in ipairs({ "Hold", "Done", "Interrupted", "Mana" }) do
+        for _, kind in ipairs(kinds) do
             for _, prefix in ipairs({ "own", "share", "group" }) do
                 check(available(w, prefix .. kind) == enabled, prefix .. kind)
             end
             check(available(w, kind:lower() .. "Sound") == enabled, kind)
+        end
+    end
+    for _, kind in ipairs(kinds) do
+        local sound = trackEnabled(w, kind:lower() .. "Sound")
+        w:set("own" .. kind, false)
+        w:set("group" .. kind, false)
+        check(sound.enabled == (kind == "Hold"), kind)
+        w:set("share" .. kind, false)
+        for _, prefix in ipairs({ "own", "group" }) do
+            w:set(prefix .. kind, true)
+            check(sound.enabled, prefix .. kind)
+            w:set(prefix .. kind, false)
+            check(sound.enabled == (kind == "Hold"), prefix .. kind)
         end
     end
     check(w.addon.profile.manaSound and not w.addon.profile.groupMana)
@@ -557,7 +568,11 @@ test("Warriors and Rogues can receive mana banners and choose their sound withou
         for _, key in ipairs({ "announceOutOfMana", "outOfManaMessage", "ownMana", "shareMana", "watchedSpell" }) do
             check(not available(w, key), class .. " " .. key)
         end
-        check(available(w, "groupMana") and available(w, "manaSound"), class)
+        local sound = trackEnabled(w, "manaSound")
+        for _, enabled in ipairs({ false, true }) do
+            w:set("groupMana", enabled)
+            check(available(w, "groupMana") and sound.enabled == enabled, class)
+        end
         local db = w.addon.profile
         check(db.announceOutOfMana and db.ownMana and db.shareMana, class)
         check(db.outOfManaMessage == "Need mana." and w.api.HoldThePullCharDB.watchedSpell == "Lesser Heal", class)
