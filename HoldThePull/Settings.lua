@@ -14,7 +14,11 @@ end
 
 local function changed(key, deferMarks)
     if key == "watchedSpell" then return addon.comms.cancelPendingMana(false) end
-    if key == "announceOutOfMana" or key == "profileID" then return end
+    if key == "announceOutOfMana" then
+        if not addon.profile.announceOutOfMana then addon.comms.cancelPendingMana(false) end
+        return
+    end
+    if key == "profileID" then return end
     if markerSettings[key] or key == "keepMarkIcons"
         or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
         addon.partyMarks.update()

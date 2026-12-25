@@ -2471,6 +2471,22 @@ test("out of mana drops a disabled, muted, reset or changed spell warning silent
         expect(w.chat)
         expect(w.markers)
     end
+
+    for _, toggle in ipairs({ "on", "off then on", "off" }) do
+        local w = manaWorld({ announceOutOfMana = toggle ~= "on", watchedSpell = "Lesser Heal" })
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        if toggle ~= "on" then w:set("announceOutOfMana", false) end
+        if toggle ~= "off" then w:set("announceOutOfMana", true) end
+        setChatRestriction(w, 0)
+        expect(w.chat)
+        expect(w.printed)
+        if toggle == "on" then
+            assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
+        else
+            expect(w.markers)
+        end
+    end
 end)
 
 test("a waiting mana alert belongs to its profile and exact spell choice", function()
