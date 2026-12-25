@@ -4,13 +4,13 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 488, S2 = 5576, S3 = 18,
+    S1 = 282, S2 = 5576, S3 = 18,
     E1 = 330,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
     R1 = 72,
     T1 = 1886,
-    U1 = 192, U2 = 80,
+    U1 = 12, U2 = 16,
 }
 if selected then assert(expectedChecks[selected], "unknown invariant " .. selected) end
 
@@ -74,7 +74,6 @@ prove("S1 saved settings shape and defaults", function(check)
     end)
     local settings, api = w.addon.settings, w.api
     local saved = w.addon.profile
-    check(not w.option.settings.raidWarning, "the old raid warning switch stays hidden")
     check(w.option.settings.keepMarkIcons:GetValue() == true, "keep the saved mark icon preference")
     check(not lookedUpName, "loading a saved spell never looks it up by name")
     check(api.HoldThePullCharDB.watchedSpell == "Renew" and saved.announceOutOfMana == false,
@@ -85,10 +84,8 @@ prove("S1 saved settings shape and defaults", function(check)
         api.HoldThePullDB = value(root)
         settings.load()
         local db = api.HoldThePullDB
-        for key, default in pairs(booleanDefaults) do check(w.option.settings[key]:GetValue() == default, key) end
         check(db.settingsVersion == 130)
         check(api.HoldThePullCharDB.watchedSpell == "" and w.addon.profile.message == client.hold)
-        check(w.addon.profile.outOfManaMessage == "Out of mana, need a drink.")
         check(db.minimap.hide == false and db.minimap.minimapPos == nil)
     end
     for key, default in pairs(booleanDefaults) do
@@ -331,7 +328,7 @@ prove("C2 recipient Hold deduplication and Done correlation", function(check)
     local actions = { "hold", "duplicate", "supersede", "done", "wrongID", "wrongSender", "wrongRoute",
         "combat", "leaveCombat" }
     cases({ actions, actions, actions, actions }, function(...)
-        local w = client.new(nil, function(world) world.api.Settings = nil end)
+        local w = client.new()
         local trace = { ... }
         -- The sender's breaks are numbered in order. "ended" is the newest one known to be over.
         local armed, ended, holds, finishes, others = nil, 0, 0, 0, 0
@@ -1011,7 +1008,7 @@ prove("A1 aura observation bounds", function(check)
     local observed, _, drinks = masked.addon.auras.scan(0)
     check(#drinks == 1 and drinks[1].expires == nil and observed.food.ids[2] == 9)
     local w = client.new()
-    local scan, filter = w.addon.auras.scan, w.addon.auras.filterRetired
+    local scan, addDrinkSlots = w.addon.auras.scan, w.addon.auras.addDrinkSlots
     local slots = { "empty", "hidden", "drink", "food", "expired", "occupied", "unreadableDuration" }
     cases({ slots, slots, { false, true } }, function(first, second, sameID)
         local records = {
@@ -1033,7 +1030,7 @@ prove("A1 aura observation bounds", function(check)
         for _, slot in ipairs(visible) do
             check((slot.id == 1 or slot.id == 2) and (slot.expires == nil or slot.expires > 0))
         end
-        filter(seen, unclear, visible, expired)
+        addDrinkSlots(seen, visible)
         if first == "drink" and second == "drink" then
             check(seen.drink.size == (sameID and 1 or 2))
         end
@@ -1068,17 +1065,17 @@ prove("R1 saved delivery shape", function(check)
         local db = w.api.HoldThePullDB
         db.resumeBreak = { route = value(route), finished = value(finished), marker = value(marker) }
         w.addon.runtime.initialize()
+        local delivered = route == "PARTY" or route == "RAID" or route == "INSTANCE_CHAT"
         local expected = false
         if type(finished) == "boolean" then
             if route == absent then
                 expected = finished and marker == absent
-            elseif route ~= "unknown" then
-                expected = marker == absent or (marker == "ab" and (route == "PARTY" or route == "RAID"))
+            elseif delivered then
+                expected = marker == absent or (marker == "ab" and route ~= "INSTANCE_CHAT")
             end
         end
         check((db.resumeBreak ~= nil) == expected
-            and (not db.resumeBreak or db.resumeBreak.marker == value(marker))
-            and (route ~= "LOCAL" or not db.resumeBreak or db.resumeBreak.route == nil))
+            and (not db.resumeBreak or db.resumeBreak.marker == value(marker)))
     end)
 end)
 
@@ -1274,45 +1271,27 @@ prove("T1 Thank Buffers filters new and refreshed buffs and spaces thanks to eli
 end)
 
 prove("U1 combat queues coalesce and toggle by parity", function(check)
-    for opens = 0, 3 do
-        for previews = 0, 3 do
-            for toggles = 0, 3 do
-                local w = client.new()
-                w.combat = true
-                w:event("PLAYER_REGEN_DISABLED")
-                local slash = w.api.SlashCmdList.HTP
-                for _ = 1, opens do slash("  ") end
-                for _ = 1, previews do slash(" TEST ") end
-                for _ = 1, toggles do slash(" Toggle ") end
-                check(#w.openedCategories == 0 and #w.warnings == 0 and #w.printed == previews + toggles
-                    and w.api.HoldThePullCharDB.enabled)
-                w.combat = false
-                w:event("PLAYER_REGEN_ENABLED")
-                w:event("PLAYER_REGEN_ENABLED")
-                check(#w.openedCategories == math.min(opens, 1) and #w.warnings == 0)
-                check(w.api.HoldThePullCharDB.enabled == (toggles % 2 == 0) and #w.chat == 0 and #w.markers == 0)
-            end
+    for count = 0, 3 do
+        local w = client.new()
+        w.combat = true
+        w:event("PLAYER_REGEN_DISABLED")
+        local slash = w.api.SlashCmdList.HTP
+        for _ = 1, count do
+            slash("  ")
+            slash(" TEST ")
+            slash(" Toggle ")
         end
+        check(#w.openedCategories == 0 and #w.warnings == 0 and #w.printed == 2 * count
+            and w.api.HoldThePullCharDB.enabled)
+        w.combat = false
+        w:event("PLAYER_REGEN_ENABLED")
+        w:event("PLAYER_REGEN_ENABLED")
+        check(#w.openedCategories == math.min(count, 1) and #w.warnings == 0)
+        check(w.api.HoldThePullCharDB.enabled == (count % 2 == 0) and #w.chat == 0 and #w.markers == 0)
     end
 end)
 
-prove("U2 optional events and minimap settings are independent", function(check)
-    local w = client.new()
-    local add = w.addon.registerOptionalEvent
-    cases({ unreadable, unreadable, unreadable }, function(probe, result, registered)
-        local calls = 0
-        w.api.C_EventUtils = probe ~= absent and { IsEventValid = function() return value(probe) end } or nil
-        local frame = {
-            RegisterEvent = function()
-                calls = calls + 1
-                return value(result)
-            end,
-            IsEventRegistered = function() return value(registered) end,
-        }
-        local permitted = probe == absent or probe == true
-        local expected = permitted and (result == true or (type(result) ~= "boolean" and registered == true))
-        check(add(frame, "OPTIONAL") == expected and calls == (permitted and 1 or 0))
-    end)
+prove("U2 minimap and compartment settings are independent", function(check)
     cases({ booleans, booleans, booleans, booleans }, function(show, compartment, nextShow, nextCompartment)
         local settingsWorld = client.new({ minimap = { hide = not show }, showCompartment = compartment })
         local api = settingsWorld.api

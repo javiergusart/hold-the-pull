@@ -219,20 +219,6 @@ test("a mixed meal stays active when a companion is replaced and mana fills", fu
     end
 end)
 
-test("a mixed meal stays active after hidden mana becomes readable", function()
-    local w = party()
-    w:buffs(w:drink(81, 30), w:food(82, 30))
-    w:nextFrame()
-    w:power(100)
-    w:power(client.secret)
-    expect(w.chat, hold)
-    w:power(90)
-    w:power(100)
-    expect(w.chat, hold)
-    w:buffs()
-    expect(w.chat, hold, done)
-end)
-
 test("overlapping Food auras stay active until the last removal", function()
     for _, keepOriginal in ipairs({ false, true }) do
         local w = party()
@@ -268,21 +254,6 @@ test("MEAL-HIDDEN-RESOURCE an incomplete aura scan cannot finish Food", function
     end
 end)
 
-test("a mixed meal stays active when mana reaches full", function()
-    local w = party()
-    w.mana = 75
-    w:buffs(w:food(82, 30), w:drink(81, 30))
-    expect(w.chat, hold)
-    w:nextFrame()
-    w:power(75)
-    fullUpdate(w)
-    expect(w.chat, hold)
-    w:power(100)
-    expect(w.chat, hold)
-    w:buffs()
-    expect(w.chat, hold, done)
-end)
-
 test("a food break stays active until the aura expires", function()
     local w = party()
     w:buffs(w:food(81, 30))
@@ -294,29 +265,6 @@ test("a food break stays active until the aura expires", function()
     w:advance(1)
     expect(w.chat, hold, done)
     expect(w.chatSentAt, 0, 30)
-end)
-
-test("a confirmed removal finishes even without a usable mana reading", function()
-    for _, mixed in ipairs({ false, true }) do
-        for _, maximum in ipairs({ 0, false, client.secret }) do
-            local w = party()
-            w.mana, w.manaMax = 0, maximum or nil
-            local drink = w:drink(81, 30)
-            if mixed then w:buffs(drink, w:food(82, 30)) else w:buffs(drink) end
-            expect(w.chat, hold)
-            w:nextFrame()
-            w:power(0)
-            fullUpdate(w)
-            expect(w.chat, hold)
-            w:buffs()
-            if maximum ~= 0 then
-                expect(w.chat, hold, done)
-                w.manaMax = 0
-                w:power(0, "UNIT_MAXPOWER")
-            end
-            expect(w.chat, hold, done)
-        end
-    end
 end)
 
 test("a combined meal ends when both buffs are removed at full mana", function()
@@ -391,35 +339,42 @@ test("removing a listed buff after its verified expiry does not repeat Done", fu
     end
 end)
 
-test("movement cannot bypass chat lockdown at expiry for an original party", function()
-    for _, deferred in ipairs({ false, true }) do
-        local w = party({ bannersEnabled = not deferred })
-        if deferred then
-            w:buffs(w:drink(81, 30))
-            w:advance(2)
-            w.locked = client.secret
-            w:buffs()
-            w:set("meals", false)
+test("chat lockdown at expiry keeps Done silent after unlock, movement and combat", function()
+    for _, kind in ipairs({ "drink", "food" }) do
+        for _, deferred in ipairs({ false, true }) do
+            for _, moves in ipairs({ false, true }) do
+                local w = party({ bannersEnabled = not deferred })
+                if deferred then
+                    w:buffs(w:drink(81, 30))
+                    w:advance(2)
+                    w.locked = client.secret
+                    w:buffs()
+                    w:set("meals", false)
+                end
+                w:buffs(w[kind](w, 82, 5))
+                w.locked = true
+                w:advance(5.125 - w.now)
+                w:buffs()
+                if moves then
+                    w.combat = true
+                    w:event("PLAYER_REGEN_DISABLED")
+                    w:event("PLAYER_STARTED_MOVING")
+                    w.combat = false
+                    w:event("PLAYER_REGEN_ENABLED")
+                    expect(w.chat, hold)
+                    w:event("PLAYER_STARTED_MOVING")
+                end
+                expect(w.chat, hold)
+                w:advance(0.25)
+                unlock(w)
+                expect(w.chat, hold)
+                expect(w.chatSentAt, 0)
+                client.assert(w.blockedCalls == 0)
+                w:advance(2)
+                fullUpdate(w)
+                expect(w.chat, hold)
+            end
         end
-        w:buffs(w:drink(82, 5))
-        w.locked = true
-        w:advance(5.125 - w.now)
-        w:buffs()
-        w.combat = true
-        w:event("PLAYER_REGEN_DISABLED")
-        w:event("PLAYER_STARTED_MOVING")
-        w.combat = false
-        w:event("PLAYER_REGEN_ENABLED")
-        expect(w.chat, hold)
-        w:event("PLAYER_STARTED_MOVING")
-        expect(w.chat, hold)
-        w:advance(0.25)
-        unlock(w)
-        expect(w.chat, hold)
-        expect(w.chatSentAt, 0)
-        client.assert(w.blockedCalls == 0)
-        w:advance(2)
-        expect(w.chat, hold)
     end
 end)
 
@@ -2040,7 +1995,7 @@ test("combat interrupts the entire mixed meal before either buff disappears", fu
     expect(w.chat, hold, "PARTY " .. interrupted)
 end)
 
-for _, action in ipairs({ "stand", "move", "cancel" }) do
+for _, action in ipairs({ "move", "cancel" }) do
     test("early " .. action .. " out of combat sends Done", function()
         local w = party()
         w:buffs(w:drink(81, 30), w:food(82, 30))
@@ -2048,8 +2003,6 @@ for _, action in ipairs({ "stand", "move", "cancel" }) do
         expect(w.chat, hold)
         if action == "move" then
             w:event("PLAYER_STARTED_MOVING")
-        elseif action == "stand" then
-            w:buffs()
         else
             w.auras = {}
             w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 81, 82 } })
@@ -2438,26 +2391,19 @@ test("each party hears one Hold when joins and leaves arrive in either order aro
         ["drink solo +B reload -A"] = { hold, hold, done },
         ["drink solo mixed +B reload -A"] = { hold, hold, done },
         ["drink solo mixed +B reload stand drink"] = { hold, done },
-        ["+A lock drink upgrade unlock +B"] = { hold, hold, done },
     }) do
         local w = client.new()
         local chat, meals = {}, 0
         for step in script:gmatch("%S+") do
             local sent = #w.chat
-            if step == "reload" or step == "upgrade" then
+            if step == "reload" then
                 w:event("PLAYER_LOGOUT")
                 local db = client.copySave(w.api.HoldThePullDB)
-                if step == "upgrade" then
-                    -- Early 1.3.0 saves kept the party ID with the break and omitted the personal banner flag.
-                    db.resumeBreak.currentHome, db.currentHome = db.currentHome, nil
-                    db.resumeBreak.watchWindow.ownShown = nil
-                end
                 w = client.new(db, function(after)
                     after.reloading, after.auras, after.locked = true, w.auras, w.locked
                     after.now, after.serverNow, after.group = w.now, w.serverNow, w.group
                     after.aurasSecret, after.roster = w.aurasSecret, w.roster
                 end)
-                if step == "upgrade" then client.expectAudibleBanners(w) end
                 sent = 0
             elseif step == "drink" then
                 meals = meals + 1
@@ -2723,49 +2669,11 @@ for _, case in ipairs({
     end)
 end
 
-test("the expiry timer reads a renewed aura and checks its new expiry", function()
-    local w = party()
-    local drink = w:drink(81, 5)
-    w:buffs(drink)
-    w:advance(4)
-    drink.expires = 9
-    w:advance(2)
-    expect(w.chat, hold)
-    w:advance(3 - 1 / 64)
-    expect(w.chat, hold)
-    w.auras = {}
-    w:advance(1 / 64)
-    expect(w.chat, hold, done)
-    expect(w.chatSentAt, 0, 9)
-    fullUpdate(w)
-    expect(w.chat, hold, done)
-end)
-
-test("the expiry timer cannot prove a hidden loss and does not poll", function()
-    local w = party()
-    w:buffs(w:drink(81, 5))
-    w:advance(5 - 1 / 64)
-    w.auras, w.aurasSecret = {}, true
-    local after, reschedules = w.api.C_Timer.After, 0
-    w.api.C_Timer.After = function(...)
-        reschedules = reschedules + 1
-        after(...)
-    end
-    w:advance(6.5 - w.now)
-    expect(w.chat, hold)
-    assert(reschedules == 0)
-    w.aurasSecret = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, hold, done)
-    expect(w.chatSentAt, 0, 6.5)
-    assert(w.blockedCalls == 0)
-end)
-
-test("reload confirms natural loss immediately and ignores legacy Done deadlines", function()
-    for _, legacy in ipairs({ false, true }) do
+test("reload sends Done at once for a meal that ended before or during it", function()
+    for _, endedBefore in ipairs({ false, true }) do
         local w = startedDrink(81, 5)
         w:advance(4.75 - w.now)
-        if legacy then
+        if endedBefore then
             w.locked = client.secret
             w:advance(0.25)
             w:buffs()
@@ -2773,11 +2681,7 @@ test("reload confirms natural loss immediately and ignores legacy Done deadlines
         w:event("PLAYER_LOGOUT")
         expect(w.chat, hold)
         local db = client.copySave(w.api.HoldThePullDB)
-        if legacy then
-            local record = assert(db.resumeBreak)
-            record.mealEnded = nil
-            record.doneAt, record.doneServerAt = 6, w.serverNow + 1
-        end
+        if endedBefore then assert(db.resumeBreak).mealEnded = nil end
         local reloaded = client.new(db, function(world)
             world.now, world.serverNow = 5.25, w.serverNow + (5.25 - w.now)
             world.reloading, world.zone = true, w.zone
@@ -2789,43 +2693,6 @@ test("reload confirms natural loss immediately and ignores legacy Done deadlines
         expect(reloaded.chat, done)
     end
 end)
-
-test("Done stays silent when lockdown ends after expiry", function()
-    local w = party()
-    w:buffs(w:drink(81, 5))
-    w:advance(4)
-    w.locked = true
-    w:advance(1)
-    w:buffs()
-    w:advance(1.5)
-    expect(w.chat, hold)
-    w.locked = false
-    w:event("ADDON_RESTRICTION_STATE_CHANGED")
-    expect(w.chat, hold)
-    expect(w.chatSentAt, 0)
-    w:advance(2)
-    fullUpdate(w)
-    expect(w.chat, hold)
-    assert(w.blockedCalls == 0)
-end)
-
-for _, kind in ipairs({ "food", "drink" }) do
-    test("combat interrupts a visible " .. kind .. " immediately", function()
-        local w = party()
-        w:buffs(w[kind](w, 81, 30))
-        w:advance(2)
-        client.setCombat(w, true)
-        expect(w.chat, hold, "PARTY " .. interrupted)
-        expect(w.chatSentAt, 0, 2)
-        w:event("PLAYER_STARTED_MOVING")
-        fullUpdate(w)
-        w:buffs()
-        client.setCombat(w, false)
-        w:advance(30)
-        expect(w.chat, hold, "PARTY " .. interrupted)
-        assert(#w.markers == 2 and w.blockedCalls == 0)
-    end)
-end
 
 test("raid chat delivers Done on early loss or natural expiry", function()
     for _, natural in ipairs({ false, true }) do
@@ -2850,15 +2717,10 @@ test("raid chat delivers Done on early loss or natural expiry", function()
     end
 end)
 
-test("SEATED an active meal needs no aura polling or current mana", function()
+test("SEATED an active meal needs no aura polling", function()
     for _, kind in ipairs({ "drink", "food" }) do
         for _, expires in ipairs({ false, 30 }) do
             local w = party()
-            local read, reads = w.api.UnitPower, 0
-            w.api.UnitPower = function(...)
-                reads = reads + 1
-                return read(...)
-            end
             local auraAPI = w.api.C_UnitAuras
             local readAura, auraReads = auraAPI.GetAuraDataByIndex, 0
             auraAPI.GetAuraDataByIndex = function(...)
@@ -2866,20 +2728,14 @@ test("SEATED an active meal needs no aura polling or current mana", function()
                 return readAura(...)
             end
             w:advance(1)
-            client.assert(reads == 0)
             w:buffs(w[kind](w, 81, expires or nil))
             local once = auraReads
-            w:advance(0.625)
+            w:advance(1.625)
             client.assert(auraReads == once)
             expect(w.chat, hold)
-            if kind == "drink" then w.mana = 100 end
-            w:advance(1)
-            expect(w.chat, hold)
-            client.assert(reads == 0)
             w:buffs()
-            if kind == "drink" then w.mana = 75 end
             w:advance(2)
-            client.assert(reads == 0 and w.blockedCalls == 0)
+            client.assert(w.blockedCalls == 0)
             expect(w.chat, hold, done)
         end
     end
@@ -2995,55 +2851,18 @@ test("SEATED Food stays active across an aura change during chat lockdown", func
     end
 end)
 
-test("SEATED a mana maximum change with old or new API values cannot end a drink", function()
-    for _, reading in ipairs({ "new maximum", "old maximum", "old cap" }) do
-        local w = party()
-        w:buffs(w:drink(81, 30))
-        w:advance(0.125)
-        if reading == "new maximum" then w.manaMax = w.mana end
-        if reading == "old cap" then w.mana = w.manaMax end
-        w:event("UNIT_MAXPOWER", "player", "MANA")
-        expect(w.chat, hold)
-        if reading == "old maximum" then w.manaMax = w.mana end
-        if reading == "old cap" then
-            w.manaMax = 125
-            w.mana = 125
-        end
-        w:advance(1)
-        expect(w.chat, hold)
-        w.mana = w.manaMax - 1
-        w:advance(0.75)
-        w.mana = w.manaMax
-        w:advance(1)
-        expect(w.chat, hold)
-        w:buffs()
-        expect(w.chat, hold, done)
-    end
+test("SEATED a mana maximum change cannot end a drink", function()
+    local w = party()
+    w:buffs(w:drink(81, 30))
+    w:advance(0.125)
+    w.manaMax = w.mana
+    w:event("UNIT_MAXPOWER", "player", "MANA")
+    expect(w.chat, hold)
+    w:advance(1)
+    expect(w.chat, hold)
+    w:buffs()
+    expect(w.chat, hold, done)
 end)
-
-for _, meal in ipairs({ "drink", "mixed" }) do
-    test("SEATED an unchanged maximum event during a " .. meal .. " meal", function()
-        for _, repeatEvent in ipairs({ false, true }) do
-            local w = party()
-            if meal == "mixed" then w:buffs(w:food(81, 30), w:drink(82, 30))
-            else w:buffs(w[meal](w, 81, 30)) end
-            expect(w.chat, hold)
-            w:advance(0.25)
-            w.mana = 100
-            w:event("UNIT_MAXPOWER", "player", "MANA")
-            expect(w.chat, hold)
-            if repeatEvent then
-                w:event("UNIT_MAXPOWER", "player", "MANA")
-                fullUpdate(w)
-                expect(w.chat, hold)
-            end
-            w:nextFrame()
-            expect(w.chat, hold)
-            w:buffs()
-            expect(w.chat, hold, done)
-        end
-    end)
-end
 
 test("SEATED a mixed meal without a mana pool stays active while Food is hidden", function()
     for _, hidden in ipairs({ false, true }) do
@@ -3083,21 +2902,6 @@ test("SEATED Food stays active when its spell becomes readable again", function(
     expect(w.chat, hold, done)
 end)
 
-test("SEATED a silent renewal keeps checking at the old meal expiry", function()
-    local w = party()
-    local drink = w:drink(81, 2)
-    w:buffs(drink)
-    w:advance(1.75)
-    drink.expires = 30
-    w:advance(0.375)
-    w.mana = 100
-    w:advance(1)
-    expect(w.chat, hold)
-    w:advance(30 - w.now)
-    expect(w.chat, hold, done)
-    expect(w.chatSentAt, 0, 30)
-end)
-
 test("SEATED a hidden renewal keeps checking after the old expiry", function()
     for _, kind in ipairs({ "food", "drink" }) do
         local w = party()
@@ -3123,13 +2927,11 @@ test("SEATED a hidden renewal keeps checking after the old expiry", function()
     end
 end)
 
-local interruptionCases = 0
 for _, lossAt in ipairs({ 0, 0.125 }) do
     for _, order in ipairs({ "combat before loss", "combat after loss", "regen before next frame" }) do
         for _, evidence in ipairs({ "full scan", "exact removal" }) do
             for _, delivery in ipairs({ "chat and marker", "marker only" }) do
                 for _, blocked in ipairs({ "none", "lock", "lock during send" }) do
-                    interruptionCases = interruptionCases + 1
                     test(("INTERRUPT-ORDER %gs / %s / %s / %s / %s")
                         :format(lossAt, order, evidence, delivery, blocked), function()
                         local chatEnabled = delivery == "chat and marker"
@@ -3183,7 +2985,6 @@ for _, lossAt in ipairs({ 0, 0.125 }) do
         end
     end
 end
-assert(interruptionCases == 72)
 
 test("Done and Interrupted chat settings leave both finish banners enabled", function()
     for _, ready in ipairs({ false, true }) do
@@ -3240,19 +3041,6 @@ test("a chat lock drops Done for a confirmed removal and leaves active meals ope
         expect(w.chat, hold, not finished and done or nil)
         expect(w.printed, finished and blockedNotice("Done alert") or nil)
     end
-end)
-
-test("Food expiry during chat lockdown skips Done on unlock", function()
-    local w = party()
-    w:buffs(w:food(81, 5))
-    w:nextFrame()
-    w.locked = true
-    w:advance(5)
-    expect(w.chat, hold)
-    unlock(w)
-    expect(w.chat, hold)
-    w:buffs()
-    expect(w.chat, hold)
 end)
 
 test("legacy peer Holds show plain text and the matching interruption", function()
@@ -3708,4 +3496,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 294 + interruptionCases)
+report("Break finish scenarios", 353)

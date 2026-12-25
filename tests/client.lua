@@ -272,6 +272,7 @@ local function client(db, change, startup, character)
         C_Timer = { After = function(delay, fn)
             timers[#timers + 1] = { at = w.now + (delay == 0 and frameTime or delay), fn = fn }
         end },
+        C_RestrictedActions = { GetAddOnRestrictionState = function() return 0 end },
         C_ChatInfo = {
             PerformEmote = function(emote, target)
                 w.emotes[#w.emotes + 1] = emote .. " " .. target
@@ -310,12 +311,14 @@ local function client(db, change, startup, character)
             PowerType = { Mana = 0 },
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
             SendAddonMessageResult = { Success = 0, GeneralError = 9, AddOnMessageLockdown = 11 },
+            AddOnRestrictionType = { Chat = 5 },
             SpellBookSpellBank = { Player = 0 },
             SpellBookItemType = { Spell = 1, FutureSpell = 2 },
         },
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
         RaidWarningUtil = { AddMessage = record(w.warnings) },
+        ChatTypeInfo = {},
         SOUNDKIT = { RAID_WARNING = 8959 },
         PlaySound = record(w.sounds),
     }

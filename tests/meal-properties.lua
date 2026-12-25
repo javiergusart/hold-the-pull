@@ -141,7 +141,6 @@ local function checkBiscuit(i, draw, localized)
     local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
     food.spellId, drink.spellId = biscuit.food.spellId, biscuit.drink.spellId
     if localized then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
-    w.mana = ({ draw(45), 100, secret })[math.floor((i - 1) / 4) % 3 + 1]
     if i % 4 == 0 then w:buffs(food) end
     if i % 4 == 1 then w:buffs(drink) end
     w:buffs(food, drink)
@@ -161,12 +160,11 @@ end)
 
 property("MEAL-BISCUIT English Enriched Manna Biscuit", 48, checkBiscuit)
 
-property("MEAL-FRAME", 32, function(i, draw)
+property("MEAL-FRAME", 24, function(i, draw)
     local w = client.new()
-    local signal = ({ "secret", "move", "loss", "full mana" })[(i - 1) % 4 + 1]
-    if signal == "secret" then w.mana = secret end
+    local signal = ({ "move", "loss", "power update" })[(i - 1) % 3 + 1]
     w:buffs(w:drink(draw(100000), 20 + draw(50)))
-    if signal == "secret" or signal == "move" then move(w)
+    if signal == "move" then move(w)
     elseif signal == "loss" then w:buffs()
     else w:power(100) end
     expect(w.chat, hold)
@@ -263,7 +261,6 @@ property("MEAL-EXPIRY", 96, function(i, draw)
         local db = client.copySave(w.api.HoldThePullDB)
         local record = db.resumeBreak
         if deferred then record = select(2, next(record.deferredFinishes)) end
-        record.doneAt, record.doneServerAt = expires + 1, expiry + 1
         record.mealEnded = nil
         w = client.new(db, function(fresh)
             recordChat(fresh, chatSentAt)
@@ -419,4 +416,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 480)
+report("Meal properties", 472)

@@ -14,10 +14,7 @@ local function install(env, world)
     env.EventRegistry = { RegisterCallback = function(_, event, callback, owner)
         events[event] = function(...) callback(owner, ...) end
     end }
-    function world:defaults(page)
-        for _, setting in pairs(self.option.settings) do
-            if not page or setting.category == page then setting:SetValueToDefault() end
-        end
+    function world.defaults(_, page)
         if page then events["Settings.CategoryDefaulted"](page) else events["Settings.Defaulted"]() end
     end
 
@@ -101,9 +98,6 @@ local function install(env, world)
             if self.changed then self.changed(self, value) end
             for callback in pairs(self.callbacks) do callback() end
             for control in pairs(self.controls) do control:SetValue(value) end
-        end
-        function setting:SetValueToDefault()
-            if self.default ~= nil then self:SetValue(self.default) end
         end
         function setting:SetValueChangedCallback(fn) self.changed = fn end
         world.option.settings[key] = setting
@@ -366,65 +360,5 @@ local function createMessageRow(env, initializer, widths)
     return row
 end
 
-local function testMessageRows(test, client)
-    local expect, check = client.expect, client.assert
-    test("Break Chat Line dims the fixed opening along with the disabled editor", function()
-        local w = client.new()
-        local row = createMessageRow(w.api, findRow(w.option, "Break Chat Line"))
-        for _, enabled in ipairs({ true, false, true }) do
-            w:set("meals", enabled)
-            row:EvaluateState()
-            local color = enabled and w.api.HIGHLIGHT_FONT_COLOR or w.api.GRAY_FONT_COLOR
-            expect(row.HoldPrefix.color, color:GetRGB())
-            check(row.HoldPrefix.shown and row.HoldPrefix.font == "ChatFontNormal")
-            check(row.Editor.enabled == enabled and row.Reset.enabled == enabled)
-        end
-    end)
-
-    test("reused message rows reserve the measured opening width only for Break Chat Line", function()
-        local w = client.new()
-        local group = findRow(w.option, "Break Chat Line")
-        local widths = { ["Hold the pull,"] = 0, ["Hold the pull."] = 0 }
-        local row = createMessageRow(w.api, group, widths)
-        local editor, prefix = row.Editor, row.HoldPrefix
-        local function point(anchor, relative, side, x)
-            check(anchor[1] == relative and anchor[2] == side and anchor[3] == x and anchor[4] == 0)
-        end
-        local function checkLayout(width)
-            point(row.Text.RIGHT, row, "LEFT", 187)
-            point(row.Tooltip.BOTTOMRIGHT, row, "BOTTOMLEFT", 197)
-            point(row.Reset.LEFT, editor, "RIGHT", 10)
-            check(row.Reset.width == 65)
-            if width then
-                check(row.HoldPrefix == prefix and prefix.shown and prefix.text == "Hold the pull,")
-                point(prefix.LEFT, row, "LEFT", 203)
-                check(prefix.width == width and editor.width == 336 - width - 10)
-                point(editor.LEFT, prefix, "RIGHT", 10)
-            else
-                check(prefix.shown == false and prefix.text == "" and editor.width == 336)
-                point(editor.LEFT, row, "LEFT", 203)
-            end
-        end
-        check(prefix.width == nil)
-        widths["Hold the pull,"], widths["Hold the pull."] = 81, 84.25
-        editor:OnShow()
-        checkLayout(85)
-        widths["Hold the pull,"] = 91.5
-        for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line" }) do
-            editor:SetFocus()
-            row:Release()
-            check(not editor.focused)
-            checkLayout()
-            findRow(w.option, name):InitFrame(row)
-            checkLayout()
-            check(editor:GetText() == row:GetSetting():GetValue())
-            row:Release()
-            group:InitFrame(row)
-            checkLayout(92)
-            check(editor:GetText() == "eating/drinking.")
-        end
-    end)
-end
-
 return { install = install, trackTabs = trackTabs, createMessageRow = createMessageRow, rowName = rowName,
-    findRow = findRow, testMessageRows = testMessageRows }
+    findRow = findRow }

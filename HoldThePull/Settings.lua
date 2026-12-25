@@ -620,7 +620,7 @@ local function profileButtons()
 end
 
 local function register()
-    if not Settings or addon.settings.category then return end
+    if addon.settings.category then return end
     if access.inCombat() then return end
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
     local rows, pages, extras, extraLayout = {}, {}

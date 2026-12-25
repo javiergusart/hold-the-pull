@@ -1,6 +1,6 @@
 -- luacheck: read globals C_Timer.After UNKNOWNOBJECT
 local _, addon = ...
-local isSecret, channels = addon.isSecret, addon.channels
+local isSecret, readableBoolean, channels = addon.isSecret, addon.readableBoolean, addon.channels
 local readableID = addon.isPositiveInteger
 
 -- Buffs excluded from thanks in Forever 1.60.1.71346.
@@ -99,13 +99,7 @@ end
 
 local function unitCheck(fn, ...)
     if type(fn) ~= "function" then return end
-    local value = fn(...)
-    if not isSecret(value) and type(value) == "boolean" then return value end
-end
-
-local function protectedUnitCheck(fn, ...)
-    local ok, value = pcall(unitCheck, fn, ...)
-    if ok then return value end
+    return readableBoolean(fn(...))
 end
 
 local function caster(source)
@@ -121,8 +115,7 @@ local function caster(source)
     if isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
     if not name then
-        local placeholder = UNKNOWNOBJECT
-        return nil, raw == nil or (not isSecret(placeholder) and raw == placeholder)
+        return nil, raw == nil or raw == UNKNOWNOBJECT
     end
     if name:find(" ", 1, true) then return name end
     if surname == nil or surname == "" then return nil, true end
@@ -161,7 +154,7 @@ local function casterByGUID(id)
     if not readableID(id) then return end
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
     if not ok or not readableGUID(guid) then return end
-    if protectedUnitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid) ~= true then return end
+    if unitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid) ~= true then return end
 
     local gotPlayer, playerGUID = pcall(UnitGUID, "player")
     if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
@@ -193,10 +186,10 @@ end
 local function loadCooldowns()
     local db = HoldThePullDB
     local saved = db.thankBufferServerCooldowns
-    if not isSecret(saved) and type(saved) == "table" then
+    if type(saved) == "table" then
         local serverNow = GetServerTime()
         for key, at in pairs(saved) do
-            if not isSecret(at) and type(at) == "number" and at >= 0 and at <= serverNow
+            if type(at) == "number" and at >= 0 and at <= serverNow
                 and at % 1 == 0 and serverNow < at + restoredCooldown and validKey(key) then
                 local expires = at + restoredCooldown
                 serverAttempts[key] = at
@@ -298,13 +291,9 @@ local function enqueue(name, id, now)
     entry.ids[id] = true
 end
 
-local function auraField(aura, field)
-    return aura[field]
-end
-
 local function readAuraField(aura, field)
-    local ok, value = pcall(auraField, aura, field)
-    if not ok or isSecret(value) then return nil, true, not ok end
+    local value = aura[field]
+    if isSecret(value) then return nil, true end
     return value, false
 end
 
@@ -314,8 +303,7 @@ local retryTimer
 local rescan
 
 local function readable(fn, ...)
-    local hidden = fn(...)
-    return not isSecret(hidden) and hidden == false
+    return readableBoolean(fn(...)) == false
 end
 
 local function canRead()
@@ -339,7 +327,7 @@ local function inspect(aura, id, snapshot, now, recheck, full)
     elseif duration < 30 or expires <= now then
         return true
     end
-    local source, _, failed = readAuraField(aura, "sourceUnit")
+    local source = readAuraField(aura, "sourceUnit")
     local buff = known[id]
     local fresh = not buff or buff.spell ~= spell or expires > buff.expires
         or (recheck and buff.source and source and buff.source ~= source)
@@ -353,11 +341,9 @@ local function inspect(aura, id, snapshot, now, recheck, full)
     if buff.deadline and now > buff.deadline and not (recheck and buff.name) then return true end
 
     local name, retry
-    if source == nil and not failed then
+    if source == nil then
         name = casterByGUID(id)
         retry = not name
-    elseif failed then
-        retry = true
     elseif type(source) == "string" and source ~= "" then
         name, retry = liveCaster(source)
     end
@@ -403,7 +389,7 @@ function rescan(deadline, full)
             complete = false
         else
             local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
-            if isSecret(aura) then
+            if isSecret(aura) or (aura and type(aura) ~= "table") then
                 complete = false
             elseif not aura then
                 break
@@ -449,7 +435,7 @@ local function onAura(info, inCombat)
     end
     if added then
         for _, aura in ipairs(added) do
-            local id = not isSecret(aura) and readAuraField(aura, "auraInstanceID")
+            local id = not isSecret(aura) and type(aura) == "table" and readAuraField(aura, "auraInstanceID")
             if not instanceReadable(id) or not inspect(aura, id, known, now) then retry() end
         end
     end
@@ -457,7 +443,9 @@ local function onAura(info, inCombat)
         for _, id in ipairs(updated) do
             if instanceReadable(id) then
                 local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
-                if not ok or isSecret(aura) or not aura or not inspect(aura, id, known, now) then retry() end
+                if not ok or isSecret(aura) or type(aura) ~= "table" or not inspect(aura, id, known, now) then
+                    retry()
+                end
             else
                 retry()
             end

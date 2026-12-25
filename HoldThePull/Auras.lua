@@ -1,5 +1,5 @@
 local _, addon = ...
-local isSecret = addon.isSecret
+local isSecret, readableBoolean = addon.isSecret, addon.readableBoolean
 local positiveInteger = addon.isPositiveInteger
 
 local drink, food = "drink", "food"
@@ -84,13 +84,13 @@ end
 
 local hiddenSlot = {}
 local function unrestricted()
-    local restricted = C_Secrets.ShouldAurasBeSecret()
-    return not isSecret(restricted) and restricted == false
+    return readableBoolean(C_Secrets.ShouldAurasBeSecret()) == false
 end
 
 local function readSlot(index)
-    local hidden = C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")
-    if isSecret(hidden) or hidden ~= false then return hiddenSlot end
+    if readableBoolean(C_Secrets.ShouldUnitAuraIndexBeSecret("player", index, "HELPFUL")) ~= false then
+        return hiddenSlot
+    end
     local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
     if isSecret(aura) then return hiddenSlot end
     return aura
@@ -248,7 +248,7 @@ end
 local function spellReadable(spell)
     if spell == 0 then return true end
     local ok, restricted = pcall(C_Secrets.ShouldSpellAuraBeSecret, spell)
-    return ok and not isSecret(restricted) and restricted == false
+    return ok and readableBoolean(restricted) == false
 end
 
 local function observePendingUpdates(tracked, observation)
@@ -409,11 +409,11 @@ local function observeDrinkSpells(previous, slots, expired, unclear)
     if count > 0 then return observed end
 end
 
-local function filterRetired(seen, _, slots)
-    if not slots or not slots[1] then return end
+local function addDrinkSlots(seen, slots)
+    if not slots then return end
     for _, slot in ipairs(slots) do observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1) end
 end
 
 addon.auras = { mealPrefix = mealPrefix,
     allVisible = allVisible, mealExpired = mealExpired,
-    scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, filterRetired = filterRetired }
+    scan = scanAuras, observeEnd = observeEnd, observeDrinkSpells = observeDrinkSpells, addDrinkSlots = addDrinkSlots }

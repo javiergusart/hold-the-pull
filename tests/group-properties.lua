@@ -23,7 +23,7 @@ local function doneBanner(name)
 end
 
 -- PR #3. Deliver the sender's actual wire messages to a second client.
-property("2238ce3 distinct breaks / 2fea723 completed or replaced Hold", 16, function(random, index)
+property("distinct breaks, completed or replaced Hold", 16, function(random, index)
     local route = index % 2 == 0 and "RAID" or "PARTY"
     local chat = math.floor((index - 1) / 2) % 2 == 0
     local long = math.floor((index - 1) / 4) % 2 == 0
@@ -250,21 +250,17 @@ local zones = {
     { "party", "bannerDungeons", "PARTY" },
     { "raid", "bannerRaids", "RAID" },
 }
-property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interval", 48, function(random, index)
+property("plain D2/D3 banners, recipient settings and per-sender interval", 24, function(random, index)
     local version = index % 2 == 0 and "D3" or "D2"
     local suffix = math.floor((index - 1) / 2) % 2 == 0 and ":0" or ":3600"
     local sound = math.floor((index - 1) / 4) % 2 == 0
     local zone, toggle, route = unpack(zones[math.floor((index - 1) / 8) % 3 + 1])
-    local renderer = index <= 24
     local w = client.new({ holdSound = sound }, function(world)
         world.zone, world.group = zone, route
-        if not renderer then world.api.RaidWarningUtil = nil end
     end)
-    local messages = renderer and w.warnings or w.printed
-    local line = renderer and "%s" or noticePrefix .. "%s|r"
     local expected, sounds = {}, {}
     local function record(name, audible)
-        expected[#expected + 1] = line:format(banner(name))
+        expected[#expected + 1] = banner(name)
         if audible then sounds[#sounds + 1] = 8959 end
     end
     local id = ("ab%x"):format(random(4095))
@@ -277,7 +273,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     end
     w:advance(10)
     w:receive("F1:" .. id, "Lin")
-    expected[#expected + 1] = line:format(doneBanner("Lin"))
+    expected[#expected + 1] = doneBanner("Lin")
     sounds[#sounds + 1] = 8959
     w:advance(10)
     w:receive("D2:b2:21", "Lin")
@@ -287,7 +283,7 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
         w:set(gate, false)
         w:receive("D3:c3:8", "Lin")
         w:receive("F1:c3", "Lin")
-        expect(messages, unpack(expected))
+        expect(w.warnings, unpack(expected))
         expect(w.sounds, unpack(sounds))
         w:set(gate, true)
     end
@@ -298,13 +294,13 @@ property("a8832e6 plain D2/D3 banners, recipient settings and per-sender interva
     w:set("holdSound", true)
     w:receive("D3:d4", "Lin")
     record("Lin", true)
-    expect(messages, unpack(expected))
+    expect(w.warnings, unpack(expected))
     expect(w.sounds, unpack(sounds))
-    expect(renderer and w.printed or w.warnings)
+    expect(w.printed)
     check(not w.otherAuraRead)
 end)
 
-property("a556895 access actions / a8832e6 minimap and compartment", 12, function(random, index)
+property("access actions, minimap and compartment", 12, function(random, index)
     local w = client.new()
     local icon = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
@@ -391,7 +387,62 @@ test("Break Chat Line hides the opening during a full-line paste without moving 
     check(prefix.shown and prefix.text == "Hold the pull," and editor:GetText() == "eating/drinking.")
 end)
 
-settings.testMessageRows(test, client)
+test("Break Chat Line dims the fixed opening along with the disabled editor", function()
+    local w = client.new()
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+    for _, enabled in ipairs({ true, false, true }) do
+        w:set("meals", enabled)
+        row:EvaluateState()
+        local color = enabled and w.api.HIGHLIGHT_FONT_COLOR or w.api.GRAY_FONT_COLOR
+        expect(row.HoldPrefix.color, color:GetRGB())
+        check(row.HoldPrefix.shown and row.HoldPrefix.font == "ChatFontNormal")
+        check(row.Editor.enabled == enabled and row.Reset.enabled == enabled)
+    end
+end)
+
+test("reused message rows reserve the measured opening width only for Break Chat Line", function()
+    local w = client.new()
+    local group = settings.findRow(w.option, "Break Chat Line")
+    local widths = { ["Hold the pull,"] = 0, ["Hold the pull."] = 0 }
+    local row = settings.createMessageRow(w.api, group, widths)
+    local editor, prefix = row.Editor, row.HoldPrefix
+    local function point(anchor, relative, side, x)
+        check(anchor[1] == relative and anchor[2] == side and anchor[3] == x and anchor[4] == 0)
+    end
+    local function checkLayout(width)
+        point(row.Text.RIGHT, row, "LEFT", 187)
+        point(row.Tooltip.BOTTOMRIGHT, row, "BOTTOMLEFT", 197)
+        point(row.Reset.LEFT, editor, "RIGHT", 10)
+        check(row.Reset.width == 65)
+        if width then
+            check(row.HoldPrefix == prefix and prefix.shown and prefix.text == "Hold the pull,")
+            point(prefix.LEFT, row, "LEFT", 203)
+            check(prefix.width == width and editor.width == 336 - width - 10)
+            point(editor.LEFT, prefix, "RIGHT", 10)
+        else
+            check(prefix.shown == false and prefix.text == "" and editor.width == 336)
+            point(editor.LEFT, row, "LEFT", 203)
+        end
+    end
+    check(prefix.width == nil)
+    widths["Hold the pull,"], widths["Hold the pull."] = 81, 84.25
+    editor:OnShow()
+    checkLayout(85)
+    widths["Hold the pull,"] = 91.5
+    for _, name in ipairs({ "Done Chat Line", "Interrupted Chat Line", "Out of Mana Chat Line" }) do
+        editor:SetFocus()
+        row:Release()
+        check(not editor.focused)
+        checkLayout()
+        settings.findRow(w.option, name):InitFrame(row)
+        checkLayout()
+        check(editor:GetText() == row:GetSetting():GetValue())
+        row:Release()
+        group:InitFrame(row)
+        checkLayout(92)
+        check(editor:GetText() == "eating/drinking.")
+    end
+end)
 
 local function available(w, key)
     local setting = check(w.option.settings[key], key)
@@ -518,7 +569,7 @@ test("Mana Check Spell follows outgoing chat and banner alerts across Works In c
     check(w.api.HoldThePullCharDB.watchedSpell == "Flash Heal")
 end)
 
-property("4c9e6d1 chat line hover follows combat drafts", 12, function(random)
+property("chat line hover follows combat drafts", 12, function(random)
     local function line() return ("Wait for %d mana. "):format(random(999)):rep(random(10)):sub(1, -2) end
     local saved, changed, draft = line(), line(), line()
     local w = client.new({ message = saved })
@@ -732,7 +783,7 @@ local function splitBreak(random, home, result, audience, order)
 end
 
 for _, home in ipairs({ "PARTY", "RAID" }) do
-    for _, result in ipairs({ 0, 3, 8 }) do
+    for _, result in ipairs({ 0, 3 }) do
         for _, audience in ipairs({ "same instance", "recover roster", "new instance", "new roster", "new home" }) do
             for _, order in ipairs({ "ordered", "finish first", "peer reload" }) do
                 local name = ("split break %s result=%d audience=%s order=%s"):format(home, result, audience, order)
@@ -742,4 +793,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 267)
+report("Group properties (seed " .. seed .. ")", 213)

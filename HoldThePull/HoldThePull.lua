@@ -5,10 +5,7 @@ local runtimeOnlyEvents, manaEvents = runtime.runtimeOnlyEvents, addon.power.man
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
-        local utils = C_EventUtils
-        if addon.isSecret(utils) then return end
-        local valid = utils and utils.IsEventValid
-        if addon.isSecret(valid) then return end
+        local valid = C_EventUtils and C_EventUtils.IsEventValid
         local supported = true
         if valid then supported = valid(event) end
         if not addon.isSecret(supported) and supported == true then

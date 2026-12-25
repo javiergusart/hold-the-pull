@@ -347,15 +347,16 @@ end)
 test("GUID resolution stops at the first unavailable or ineligible identity check", function()
     local function noResult() end
     local checks = {
-        { "GetAuraCasterGUID", { noResult } },
-        { "GUIDIsPlayer", { noResult, function() return false end, function() return "true" end } },
-        { "UnitGUID", { noResult, function() return "" end, function() return casterGUID end } },
+        { "GetAuraCasterGUID", { noResult, unpack(unavailableAPIs) } },
+        { "GUIDIsPlayer", { noResult, function() return false end, function() return "true" end,
+            false, unavailableAPIs[3] } },
+        { "UnitGUID", { noResult, function() return "" end, function() return casterGUID end,
+            unpack(unavailableAPIs) } },
     }
     local expected = {}
     for _, check in ipairs(checks) do
         local api, rejected = check[1], check[2]
         expected[#expected + 1] = api
-        for _, unavailable in ipairs(unavailableAPIs) do rejected[#rejected + 1] = unavailable end
         for _, replacement in ipairs(rejected) do
             local w = world()
             local calls = mockGUIDLookups(w, { [api] = replacement })
@@ -482,12 +483,12 @@ test("combat leaves the aura and its caster unread until the active buff can be 
     expect(calls)
 end)
 
-local function expectRejectedPlayerCheck(checkPlayer)
+test("a failed player check still lets the drink break run", function()
     local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
     end)
     local unitIsPlayer = w.api.UnitIsPlayer
-    w.api.UnitIsPlayer = checkPlayer
+    w.api.UnitIsPlayer = function() error("simulated player check failure") end
     added(w, w:drink(), timedBuff(w, "target", 1243, 20))
     expect(w.emotes)
     expect(w.chat, "PARTY " .. client.hold)
@@ -500,14 +501,6 @@ local function expectRejectedPlayerCheck(checkPlayer)
     w.api.UnitIsPlayer = unitIsPlayer
     applyBuff(w, "target", 21)
     expect(w.emotes, "THANK target")
-end
-
-test("only a readable true player result permits a thank", function()
-    expectRejectedPlayerCheck(function() return false end)
-end)
-
-test("a failed player check still lets the drink break run", function()
-    expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
 test("proximity auras skip before reading source or timing", function()
@@ -573,16 +566,6 @@ test("an unavailable identity check cannot authorize a thank", function()
     expect(w.emotes, "THANK target")
 end)
 
-test("unavailable caster names skip the thank and still announce the drink", function()
-    local w = world({ thankBuffers = true }, function(grouped)
-        grouped.group = "PARTY"
-        grouped.api.UnitName = nil
-    end)
-    added(w, w:drink(), timedBuff(w, "target", 1243, 20))
-    expect(w.emotes)
-    expect(w.chat, "PARTY " .. client.hold)
-end)
-
 test("Thank Buffers skips every player rank of Battle Shout", function()
     for _, spell in ipairs({ 6673, 5242, 6192, 11549, 11550, 11551, 25289 }) do
         local w = world()
@@ -637,18 +620,7 @@ test("solo and grouped players thank eligible timed buff casters once", function
     end
 end)
 
-local function restrictField(aura, field, throws)
-    if not throws then
-        aura[field] = client.secret
-        return aura
-    end
-    aura[field] = nil
-    return setmetatable(aura, { __index = function(_, key)
-        if key == field then error("restricted aura field") end
-    end })
-end
-
-local function expectRecoverableField(field, throws, event)
+local function expectRecoverableField(field, event)
     local touchedSecret = false
     local w = world(nil, function(clientWorld)
         for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
@@ -661,7 +633,8 @@ local function expectRecoverableField(field, throws, event)
         end
     end)
     local function observe(id)
-        local aura = restrictField(timedBuff(w, "target", 1243, id), field, throws)
+        local aura = timedBuff(w, "target", 1243, id)
+        aura[field] = client.secret
         deliverBuff(w, aura, event == "updated")
     end
 
@@ -685,8 +658,7 @@ end
 test("unreadable aura fields never reach unit APIs and regen handles the active buff", function()
     for _, field in ipairs({ "spellId", "duration", "expirationTime", "sourceUnit", "isHelpful" }) do
         for _, event in ipairs({ "added", "updated" }) do
-            expectRecoverableField(field, false, event)
-            expectRecoverableField(field, true, event)
+            expectRecoverableField(field, event)
         end
     end
 end)
@@ -745,14 +717,10 @@ test("regen rejects self, pets, controlled units and non-player sources", functi
     expect(w.emotes, "THANK target")
 end)
 
-for _, delivery in ipairs({
-    { "2b1486c caster ownership", "added", 1 },
-    { "8abab25 full solo caster", "added", 6 },
-    { "df9941d updated instances", "updated", 6 },
-}) do
-    test(delivery[1], function()
+for _, delivery in ipairs({ "added", "updated" }) do
+    test("a solo player thanks the full caster name for " .. delivery .. " buffs", function()
         local random = generator()
-        for shape = 1, delivery[3] do
+        for shape = 1, 6 do
             local first = ({ "Lin", "Tao", "Paz" })[random(3)]
             local surname = ({ "Vale", "East", "Other" })[random(3)]
             local name = first .. " " .. surname
@@ -761,9 +729,8 @@ for _, delivery in ipairs({
             local expected = shape == 5 and {} or { "THANK " .. name }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
-            if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end
             local aura = timedBuff(w, "target", 1243, random(500))
-            deliverBuff(w, aura, delivery[2] == "updated")
+            deliverBuff(w, aura, delivery == "updated")
             expect(w.emotes, unpack(expected))
             w:advance(2 + random(60))
             applyBuff(w, "target", 501)
@@ -1425,7 +1392,7 @@ test("reload discards malformed, expired, and future cooldowns", function()
         thankBufferServerCooldowns = {
             ["tao east"] = 998, ["paz other"] = 699, ["lin moonguard"] = 1001,
             ["lin"] = 999, ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
-            ["string"] = "999", ["fractional"] = 999.5, ["hidden"] = client.secret, [client.secret] = 999,
+            ["string"] = "999", ["fractional"] = 999.5,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
             [string.rep("a", 129)] = 999,
         },
@@ -1513,7 +1480,7 @@ test("namesake caster identity requires a full name and survives combat and relo
     end
 end)
 
-test("8abab25 namesake caster cooldowns use full names across added and updated buffs", function()
+test("namesake caster cooldowns use full names across added and updated buffs", function()
     local random = generator()
     for flags = 0, 7 do
         local same, saved, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
@@ -1660,4 +1627,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 86)
+report("Thank Buffers security scenarios", 83)

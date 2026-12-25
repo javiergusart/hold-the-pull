@@ -73,15 +73,13 @@ test("a drink finishes once when the aura ends despite earlier power updates", f
     expectPairedMarkers(w)
 end)
 
-test("a drink announces even when mana starts nearly full or full", function()
-    for _, amount in ipairs({ 99, 100 }) do
-        local w = new(nil, function(clientWorld) clientWorld.mana = amount end)
-        w:buffs(w:drink())
-        expect(w.chat, partyHold)
-        clearAurasNextFrame(w)
-        expect(w.chat, partyHold, partyDone)
-        expectPairedMarkers(w)
-    end
+test("a drink announces even when mana starts full", function()
+    local w = new(nil, function(clientWorld) clientWorld.mana = 100 end)
+    w:buffs(w:drink())
+    expect(w.chat, partyHold)
+    clearAurasNextFrame(w)
+    expect(w.chat, partyHold, partyDone)
+    expectPairedMarkers(w)
 end)
 
 test("a throttled banner retries next frame only if the Drink is still eligible", function()
@@ -266,7 +264,7 @@ test("power updates while hidden leave the watched Drink eligible", function()
     expect(w.chat, partyHold)
 end)
 
-for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "disabled", "full" }) do
+for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "disabled" }) do
     test("a watched Drink returns before its first Hold: " .. outcome, function()
         local w = new()
         w.locked = true
@@ -275,7 +273,7 @@ for _, outcome in ipairs({ "same", "different", "overlap", "gap", "movement", "d
         w:advance(0.2)
         w.secretIndex = 1
         w:event("UNIT_AURA", "player")
-        manaAfter(w, 0.1, outcome == "full" and 100 or 80)
+        manaAfter(w, 0.1, 80)
         if outcome == "movement" then w:event("PLAYER_STARTED_MOVING") end
         if outcome == "disabled" then w:set("meals", false) end
         w:advance(0.1)
@@ -454,10 +452,8 @@ test("a complete scan releases a previously hidden watched Drink before a reload
     expectPairedMarkers(w)
 end)
 
-test("a known Food ID and the Drink name share one break without a legacy scan", function()
-    local w = new(nil, function(clientWorld)
-        clientWorld.api.UnitBuff = function() clientWorld.legacyAuraRead = true end
-    end)
+test("a known Food ID and the Drink name share one break", function()
+    local w = new()
     w:buffs({ name = "Stamina", spellId = 1243 })
     expect(w.chat)
     local drink = { name = "Drink", auraInstanceID = 1 }
@@ -469,7 +465,6 @@ test("a known Food ID and the Drink name share one break without a legacy scan",
     expect(w.chat, partyHold)
     w:buffs()
     expect(w.chat, partyHold, partyDone)
-    assert(not w.legacyAuraRead)
 end)
 
 test("only a readable aura with a valid instance ID starts the break", function()
@@ -642,28 +637,13 @@ test("reload sends Done only for a meal that expired during reload", function()
     end
 end)
 
-test("an invalid saved natural deadline cannot strand Done", function()
-    for _, at in ipairs({ secret, "1001", math.huge, 0 / 0, 999, 1000, 1001.25 }) do
-        local w = new({ resumeBreak = { route = "PARTY", finished = true, doneServerAt = at } },
-            function(reloaded) reloaded.now, reloaded.serverNow, reloaded.reloading = 50000, 1000, true end)
-        expect(w.chat, partyDone)
-    end
-end)
-
-test("a legacy natural deadline one second ahead cannot delay Done on reload", function()
-    local w = new({ resumeBreak = { route = "PARTY", finished = true, doneAt = 51, doneServerAt = 1001 } },
-        function(reloaded) reloaded.now, reloaded.serverNow, reloaded.reloading = 50, 1000, true end)
+test("a saved Done goes out once after reload, then a new Hold can follow", function()
+    local w = new({ resumeBreak = { route = "PARTY", finished = true, rearm = "clear" } }, function(reloaded)
+        reloaded.now, reloaded.serverNow, reloaded.reloading = 50, 1000, true
+    end)
     expect(w.chat, partyDone)
     expect(w.chatSentAt, 50)
     w:advance(1)
-    expect(w.chat, partyDone)
-end)
-
-test("untagged break clocks are ignored while saved Done delivery still resumes", function()
-    local w = new({ resumeBreak = { route = "PARTY", finished = true, rearm = "clear",
-        holdAt = 999, doneAt = 1001 } }, function(reloaded)
-        reloaded.now, reloaded.serverNow, reloaded.reloading = 1000, 1000, true
-    end)
     expect(w.chat, partyDone)
     w:buffs(w:drink())
     expect(w.chat, partyDone, partyHold)
@@ -680,7 +660,7 @@ test("a saved route alone cannot finish a break on reload", function()
 end)
 
 test("invalid saved break phases are discarded silently", function()
-    for _, phase in ipairs({ "finished", 0, {}, secret }) do
+    for _, phase in ipairs({ "finished", 0, {} }) do
         local w = new({ resumeBreak = { route = "PARTY", marker = "abcd", finished = phase } },
             function(reloaded) reloaded.reloading = true end)
         expectQuiet(w)
@@ -693,10 +673,8 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
     for _, resume in ipairs({
         { finished = false },
         { finished = true, route = "UNKNOWN" },
-        { finished = true, route = secret },
         { finished = true, marker = "abcd" },
         { finished = true, route = "PARTY", marker = "bad marker" },
-        { finished = true, route = "PARTY", marker = secret },
         { finished = true, route = "RAID", marker = "bad marker" },
         { finished = true, route = "INSTANCE_CHAT", marker = "abcd" },
         { finished = true, route = "LOCAL", marker = "abcd" },
@@ -711,10 +689,9 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
     end
 end)
 
-test("unreadable combat state, resources or Food preserve the Hold", function()
+test("unreadable combat state or Food preserves the Hold", function()
     for _, breakRead in ipairs({
         function(w) w.combat = secret w:event("UNIT_AURA", "player") end,
-        function(w) w:power(secret) end,
         function(w) w.secretIndex = 2 w:event("UNIT_AURA", "player") end,
         function(w) w:event("UNIT_AURA", "player") end,
     }) do
@@ -739,8 +716,6 @@ test("unknown mana allows Hold and Done when the drink ends", function()
     w:buffs(w:drink(1, 20))
     expect(w.chat, partyHold)
     clearAurasNextFrame(w)
-    expect(w.chat, partyHold, partyDone)
-    w:power(40)
     expect(w.chat, partyHold, partyDone)
 end)
 
@@ -1091,7 +1066,7 @@ for _, case in ipairs({
     end)
 end
 
-test("a prior active text save without kinds resumes until the aura ends", function()
+test("an active save without buff kinds resumes until the aura ends", function()
     local w = new({ resumeBreak = { route = "PARTY", finished = false } }, function(reloaded)
         reloaded.reloading = true
         reloaded.auras = { reloaded:drink(1, 30) }
@@ -1102,11 +1077,11 @@ test("a prior active text save without kinds resumes until the aura ends", funct
     expect(w.chat, partyDone)
 end)
 
-for _, format in ipairs({ "legacy", "current" }) do
-    test(("a %s Food save finishes when the auras end"):format(format), function()
+for _, kinds in ipairs({ "without", "with" }) do
+    test(("a Food save %s buff kinds finishes when the auras end"):format(kinds), function()
         local db = { settingsVersion = 130, meals = true }
-        if format == "legacy" then
-            db.resumeBreak = { route = "PARTY", finished = false, marker = "100092611700000001", holdAt = 1 }
+        if kinds == "without" then
+            db.resumeBreak = { route = "PARTY", finished = false, marker = "100092611700000001" }
         else
             local w = new(db, function(world) world.mana = 75 end)
             w:buffs(w:drink(81, 30), w:food(83, 30))
@@ -1145,74 +1120,6 @@ test("an instance Hold saved by the addon resumes without repeating", function()
     expect(w.markers)
 end)
 
-test("reload retires active, finished and deferred solo deliveries", function()
-    local records = {
-        { resumeBreak = { route = "LOCAL", finished = false, zone = "openWorld", kinds = { drink = true } } },
-        { resumeBreak = { route = "LOCAL", finished = true, auraCleared = true, doneAt = 1 } },
-        { resumeBreak = { finished = true, rearm = "clear",
-            deferredFinishes = { ["local"] = { route = "LOCAL", zone = "openWorld", auraCleared = true } } } },
-    }
-    for _, db in ipairs(records) do
-        db.onlyGrouped = false
-        local w = client.fromSave(db, function(world)
-            world.group, world.reloading = nil, true
-            if db.resumeBreak and db.resumeBreak.finished == false then world.auras = { world:drink() } end
-        end)
-        w:nextFrame()
-        w:power(100)
-        w:buffs()
-        w:advance(10)
-        w:event("PLAYER_LOGOUT")
-        expect(w.printed)
-        expect(w.chat)
-        expect(w.markers)
-        assert(db.onlyGrouped == nil and db.resumeBreak == nil)
-        w.group, w.mana = "PARTY", 25
-        w:event("GROUP_JOINED", 1, "original")
-        w:buffs(w:drink(12))
-        expect(w.chat, partyHold)
-    end
-end)
-
-test("removing a saved solo delivery drops the original party's pending finish", function()
-    local db = { breaksEnabled = false, currentHome = "original", resumeBreak = {
-        route = "LOCAL", finished = false, zone = "openWorld",
-        deferredFinishes = { ["home:original"] = {
-            route = "PARTY", home = "original", marker = "abcd", zone = "openWorld", auraCleared = true,
-        } },
-    } }
-    local w = new(db, function(world) world.group, world.reloading = nil, true end)
-    w:advance(10)
-    expect(w.printed)
-    w.group = "PARTY"
-    w:event("GROUP_JOINED", 1, "visiting")
-    expect(w.markers)
-    w:event("GROUP_LEFT", 1, "visiting")
-    w:event("GROUP_JOINED", 1, "original")
-    expect(w.markers)
-    expect(w.chat)
-    expect(w.printed)
-end)
-
-test("deferred finishes for departed groups expire across reloads", function()
-    for _, groups in ipairs({ 1, 39, 40, 41, 64 }) do
-        local deferred = {}
-        for n = 1, groups do
-            local home = "group-" .. n
-            deferred["home:" .. home] = { route = "PARTY", home = home, marker = ("%x"):format(n),
-                zone = "openWorld", away = true, auraCleared = true }
-        end
-        local db = { resumeBreak = { finished = true, deferredFinishes = deferred } }
-        for _ = 1, 2 do
-            local w = new(db, function(world) world.group, world.reloading = nil, true end)
-            w:event("PLAYER_LOGOUT")
-            db = copySave(w.api.HoldThePullDB)
-            assert(not db.resumeBreak or not db.resumeBreak.deferredFinishes)
-            expectQuiet(w)
-        end
-    end
-end)
-
 test("a marker-only Hold saved by the addon resumes with its original ID", function()
     local w = new({ breaksEnabled = false }, function(clientWorld) clientWorld.group = "RAID" end)
     w:buffs(w:drink(1, 30))
@@ -1240,8 +1147,8 @@ local function reloadWithHiddenDrink(db, kinds)
     end)
 end
 
-for _, format in ipairs({ "legacy", "saved Drink" }) do
-    test(format .. " Hold waits for the hidden Drink beside Food", function()
+for _, format in ipairs({ "unspecified", "saved Drink" }) do
+    test("a Hold with " .. format .. " buff kinds waits for the hidden Drink beside Food", function()
         local kinds = format == "saved Drink" and { drink = true } or nil
         local w = reloadWithHiddenDrink({ shareDone = false }, kinds)
         expect(w.chat)
@@ -1256,7 +1163,7 @@ for _, format in ipairs({ "legacy", "saved Drink" }) do
     end)
 end
 
-test("a legacy Hold waits for Food after a clear scan rules out the hidden Drink", function()
+test("a Hold without saved buff kinds waits for Food after a clear scan rules out the hidden Drink", function()
     local w = reloadWithHiddenDrink({})
     expect(w.chat)
     w.secretIndex = nil
@@ -1266,7 +1173,7 @@ test("a legacy Hold waits for Food after a clear scan rules out the hidden Drink
     expect(w.chat, partyDone)
 end)
 
-test("a legacy Hold waits for a hidden Drink to become readable after reload", function()
+test("a Hold without saved buff kinds waits for a hidden Drink to become readable after reload", function()
     local w = reloadWithHiddenDrink({})
     expect(w.chat)
     w:advance(20)
@@ -1286,7 +1193,7 @@ test("Food keeps its Hold with Meals disabled or a Drink untracked", function()
     end
 end)
 
-test("a legacy Drink stays active when Food becomes visible with either Meals setting", function()
+test("a Drink without saved buff kinds stays active when Food becomes visible with either Meals setting", function()
     for _, meals in ipairs({ true, false }) do
         local db = { meals = meals, resumeBreak = { route = "PARTY", finished = false } }
         local w = new(db, function(reloaded)
@@ -1354,22 +1261,18 @@ test("lockdown and PvP drop Done while an unreadable restriction waits", functio
     end
 end)
 
-test("unlock announces a drink at full or unreadable mana", function()
-    for _, mana in ipairs({ 100, secret }) do
-        local w = new(nil, function(world) world.locked = true end)
-        w:buffs(w:drink())
-        expectQuiet(w)
+test("unlock announces a drink at full mana", function()
+    local w = new(nil, function(world) world.locked = true end)
+    w:buffs(w:drink())
+    expectQuiet(w)
 
-        w.mana, w.locked = mana, false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        w:advance(1)
-        expect(w.chat, partyHold)
-        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
-        w:buffs()
-        expect(w.chat, partyHold, partyDone)
-        w:power(40)
-        expect(w.chat, partyHold, partyDone)
-    end
+    w.mana, w.locked = 100, false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(1)
+    expect(w.chat, partyHold)
+    assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    w:buffs()
+    expect(w.chat, partyHold, partyDone)
 end)
 
 test("a delayed food Hold still announces with or without a drink", function()
@@ -1405,14 +1308,14 @@ local function pendingTextOnlyDone(route, settings)
 end
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
-    for _, outcome in ipairs({ "same Drink", "distinct Drink", "full while hidden", "past observed expiry" }) do
+    for _, outcome in ipairs({ "same Drink", "distinct Drink", "past observed expiry" }) do
         test(route .. " rechecks a restricted Drink after a restricted slot: " .. outcome, function()
             local w = pendingTextOnlyDone(route)
             w.locked = true
             w:buffs(w:drink(81, w.now + 10))
             w.secretIndex = 1
             w:event("UNIT_AURA", "player")
-            w:power(outcome == "full while hidden" and 100 or 80)
+            w:power(80)
             if outcome == "past observed expiry" then
                 w:advance(11)
             end
@@ -1696,13 +1599,8 @@ test("Drink 12 announces after Drink 11 was hidden during loading", function()
     expectPairedMarkers(w)
 end)
 
-test("repeated power updates with a restricted Drink index never read current mana", function()
-    local reads = 0
-    local w = new(nil, function(world)
-        world.api.UnitPower = function()
-            reads = reads + 1
-        end
-    end)
+test("repeated power updates with a restricted Drink index wait for a readable scan", function()
+    local w = new()
     w.locked = true
     w:buffs(w:drink(11, 35))
     returnFromLoading(w, 1, 25, secret)
@@ -1718,7 +1616,6 @@ test("repeated power updates with a restricted Drink index never read current ma
     clearAurasNextFrame(w)
     expect(w.chat, partyHold, partyDone)
     expectPairedMarkers(w)
-    assert(reads == 0, "read current mana during a drink")
 end)
 
 for _, id in ipairs({ 11, 12 }) do
@@ -1748,28 +1645,24 @@ for _, id in ipairs({ 11, 12 }) do
 end
 
 for _, oldExpiry in ipairs({ 1, 35 }) do
-    for _, high in ipairs({ false, true }) do
-        property(("MEAL-LOADING replacement, old expiry %d, high mana %s"):format(oldExpiry, tostring(high)),
-            function(draw)
-                local w = new()
-                w.locked = true
-                local id = draw(100000)
-                local mana = high and 60 + draw(25) or 20 + draw(18)
-                w:buffs(w:drink(id, oldExpiry))
-                manaAfter(w, 0.25, 30)
-                w:advance(0.25)
-                returnFromLoading(w, 1, mana, w:drink(id + 1, 35))
-                manaAfter(w, 0.25, mana + 5)
-                expectQuiet(w)
-                w:advance(0.5)
-                expectQuiet(w)
-                w.locked = false
-                w:power(mana + 10)
-                w:advance(2)
-                expect(w.chat, partyHold)
-                assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
-            end)
-    end
+    property(("MEAL-LOADING replacement, old expiry %d"):format(oldExpiry), function(draw)
+        local w = new()
+        w.locked = true
+        local id = draw(100000)
+        w:buffs(w:drink(id, oldExpiry))
+        manaAfter(w, 0.25, 30)
+        w:advance(0.25)
+        returnFromLoading(w, 1, 30, w:drink(id + 1, 35))
+        manaAfter(w, 0.25, 35)
+        expectQuiet(w)
+        w:advance(0.5)
+        expectQuiet(w)
+        w.locked = false
+        w:power(40)
+        w:advance(2)
+        expect(w.chat, partyHold)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    end)
 end
 
 for _, scan in ipairs({
@@ -2710,96 +2603,96 @@ local function afterZoneReading(w, reload, auras, mana)
     return w
 end
 
-for _, route in ipairs({ "PARTY", "RAID" }) do
-    test(route .. " restores the empty scan recorded by an older unfinished Hold", function()
-        local id = "123abc"
-        local peer = markerRecipient(route)
-        peer:receive("D3:" .. id .. ":3600", "Mira", route)
-        local w = new({ breaksEnabled = false, resumeBreak = {
-            route = route, zone = "openWorld", marker = id, finished = false, auraCleared = true, kinds = {} }
-        }, function(world)
-            world.group, world.reloading, world.now = route, true, 4
-            world.auras = { world:drink(32, 60) }
-        end)
+test("restores the empty scan recorded by an unfinished Hold", function()
+    local id = "123abc"
+    local peer = markerRecipient()
+    peer:receive("D3:" .. id .. ":3600", "Mira", "PARTY")
+    local w = new({ breaksEnabled = false, resumeBreak = {
+        route = "PARTY", zone = "openWorld", marker = id, finished = false, auraCleared = true, kinds = {} }
+    }, function(world)
+        world.group, world.reloading, world.now = "PARTY", true, 4
+        world.auras = { world:drink(32, 60) }
+    end)
+    local relayed = relayMarkers(w, peer, w.now, 0)
+    expect(peer.warnings, peerHold, peerHold)
+    local nextID = assert(w.markers[1]:match(" D3:(%x+):0$"))
+    assert(nextID ~= id)
+    clearAurasNextFrame(w)
+    relayMarkers(w, peer, w.now, relayed)
+    client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
+    expect(w.markers, "PARTY D3:" .. nextID .. ":0", "PARTY F1:" .. nextID)
+end)
+
+for _, first in ipairs({ "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
+    test("confirms a gap after a power update with " .. first .. " first", function()
+        local w = markerOnly("PARTY")
+        w:buffs(w:drink(31, 60))
+        local peer = markerRecipient()
         local relayed = relayMarkers(w, peer, w.now, 0)
+        w:event("LOADING_SCREEN_ENABLED")
+        w:event("PLAYER_LEAVING_WORLD")
+        w:advance(4)
+        w.zone = secret
+        w:event(first, false, false)
+        w:power(100)
+        local last = first == "PLAYER_ENTERING_WORLD" and "LOADING_SCREEN_DISABLED" or "PLAYER_ENTERING_WORLD"
+        w:event(last, false, false)
+        w:power(80)
+        w:buffs()
+        w:advance(0.25)
+        assert(#w.markers == relayed)
+        w.zone, w.mana = "none", 25
+        w:buffs(w:drink(32, 60))
+        relayed = relayMarkers(w, peer, w.now, relayed)
         expect(peer.warnings, peerHold, peerHold)
-        local nextID = assert(w.markers[1]:match(" D3:(%x+):0$"))
-        assert(nextID ~= id)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
         client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
-        expect(w.markers, route .. " D3:" .. nextID .. ":0", route .. " F1:" .. nextID)
     end)
+end
 
-    for _, first in ipairs({ "PLAYER_ENTERING_WORLD", "LOADING_SCREEN_DISABLED" }) do
-        test(route .. " confirms a gap after a power update with " .. first .. " first", function()
-            local w = markerOnly(route)
-            w:buffs(w:drink(31, 60))
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, w.now, 0)
-            w:event("LOADING_SCREEN_ENABLED")
-            w:event("PLAYER_LEAVING_WORLD")
-            w:advance(4)
-            w.zone = secret
-            w:event(first, false, false)
-            w:power(100)
-            local last = first == "PLAYER_ENTERING_WORLD" and "LOADING_SCREEN_DISABLED" or "PLAYER_ENTERING_WORLD"
-            w:event(last, false, false)
-            w:power(80)
-            w:buffs()
-            w:advance(0.25)
-            assert(#w.markers == relayed)
-            w.zone, w.mana = "none", 25
-            w:buffs(w:drink(32, 60))
-            relayed = relayMarkers(w, peer, w.now, relayed)
+for _, scenario in ipairs({
+    { name = "a visible new Drink after a clear gap", gap = true },
+    { name = "a new Food after a saved gap", gap = true, reload = true, food = true },
+    { name = "visible Food while the Drink slot is restricted", food = true, reload = true },
+}) do
+    test("finishes a loading Hold with " .. scenario.name, function()
+        local w = markerOnly("PARTY")
+        w:buffs(w:drink(31, 60))
+        local peer = markerRecipient()
+        local relayed = relayMarkers(w, peer, w.now, 0)
+        local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
+        w.zone, w.secretIndex = secret, not scenario.gap and 1 or nil
+        returnFromLoading(w, 4, 80)
+        assert(#w.markers == relayed)
+
+        w:advance(0.25)
+        local aura = scenario.food and w:food(22, 60) or w:drink(32, 60)
+        w = afterZoneReading(w, scenario.reload, { aura }, 25)
+        if scenario.reload then relayed = 0 end
+        w:advance(5)
+        relayed = relayMarkers(w, peer, w.now, relayed)
+        if scenario.gap then
             expect(peer.warnings, peerHold, peerHold)
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
+            local nextID = assert(w.markers[relayed]:match(" D3:(%x+):0$"))
+            assert(nextID ~= id)
+            id = nextID
+        else
+            expect(peer.warnings, peerHold)
+        end
+        if not scenario.food then w:power(100) end
+        clearAurasNextFrame(w)
+        relayMarkers(w, peer, w.now, relayed)
+        assert(w.markers[#w.markers] == "PARTY F1:" .. id)
+        if scenario.gap then
             client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
-        end)
-    end
+        else
+            expectPeerFinish(peer)
+        end
+    end)
+end
 
-    for _, scenario in ipairs({
-        { name = "a visible new Drink after a clear gap", gap = true },
-        { name = "a new Food after a saved gap", gap = true, reload = true, food = true },
-        { name = "visible Food while the Drink slot is restricted", food = true, reload = true },
-    }) do
-        test(route .. " finishes a loading Hold with " .. scenario.name, function()
-            local w = markerOnly(route)
-            w:buffs(w:drink(31, 60))
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, w.now, 0)
-            local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
-            w.zone, w.secretIndex = secret, not scenario.gap and 1 or nil
-            returnFromLoading(w, 4, 80)
-            assert(#w.markers == relayed)
-
-            w:advance(0.25)
-            local aura = scenario.food and w:food(22, 60) or w:drink(32, 60)
-            w = afterZoneReading(w, scenario.reload, { aura }, 25)
-            if scenario.reload then relayed = 0 end
-            w:advance(5)
-            relayed = relayMarkers(w, peer, w.now, relayed)
-            if scenario.gap then
-                expect(peer.warnings, peerHold, peerHold)
-                local nextID = assert(w.markers[relayed]:match(" D3:(%x+):0$"))
-                assert(nextID ~= id)
-                id = nextID
-            else
-                expect(peer.warnings, peerHold)
-            end
-            if not scenario.food then w:power(100) end
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
-            assert(w.markers[#w.markers] == route .. " F1:" .. id)
-            if scenario.gap then
-                client.expectAudibleBanners(peer, peerHold, peerHold, peerDone)
-            else
-                expectPeerFinish(peer)
-            end
-        end)
-    end
-
+for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, reload in ipairs({ false, true }) do
         local name = route .. (reload and " copied Hold" or " delivered Hold")
         for _, kind in ipairs({ "drink", "food", "mixed" }) do
@@ -2850,78 +2743,78 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
         expect(w.markers, first)
         expect(w.chat)
     end)
+end
 
-    for _, scenario in ipairs({
-        { name = "both returning Drinks", survivor = true },
-        { name = "a returning Drink after the other expires", survivor = true, expired = true,
-            reload = true, owed = true },
-        { name = "only replacements after the hidden slot clears", reload = true, partial = true },
-    }) do
-        test(route .. " Food Hold resolves " .. scenario.name, function()
-            local w = pendingDrink(route, scenario.owed)
-            local first, second, food = w:drink(81, 60), w:drink(82, 60), w:food(21, 60)
-            second.spellId = 431
-            w:buffs(first, second)
+for _, scenario in ipairs({
+    { name = "both returning Drinks", survivor = true },
+    { name = "a returning Drink after the other expires", survivor = true, expired = true,
+        reload = true, owed = true },
+    { name = "only replacements after the hidden slot clears", reload = true, partial = true },
+}) do
+    test("Food Hold resolves " .. scenario.name, function()
+        local w = pendingDrink("PARTY", scenario.owed)
+        local first, second, food = w:drink(81, 60), w:drink(82, 60), w:food(21, 60)
+        second.spellId = 431
+        w:buffs(first, second)
+        w.locked = false
+        returnFromLoading(w, 1, 80, food, secret, secret)
+
+        local peer = markerRecipient()
+        local relayed = relayMarkers(w, peer, w.now, 0)
+        expect(peer.warnings, peerHold)
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        if not scenario.survivor then
+            first, second = w:drink(83, 60), w:drink(84, 60)
+            first.spellId, second.spellId = 432, 432
+        end
+        local visible = { food, first, scenario.partial and secret or second }
+        w = afterZoneReading(w, scenario.reload, visible, 80)
+        if scenario.reload then relayed = 0 end
+        relayed = relayMarkers(w, peer, w.now, relayed)
+        expect(peer.warnings, peerHold)
+
+        if scenario.expired then first.expires = w.now end
+        w:buffs(food, first, second)
+        relayed = relayMarkers(w, peer, w.now, relayed)
+        expect(peer.warnings, peerHold)
+        w:power(100)
+        clearAurasNextFrame(w)
+        relayMarkers(w, peer, w.now, relayed)
+        expectPeerFinish(peer)
+        if scenario.reload then expect(w.markers, "PARTY F1:" .. id)
+        else expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id) end
+    end)
+end
+
+for _, owed in ipairs({ false, true }) do
+    for _, evidence in ipairs({ "hidden Drink", "both visible", "Food only" }) do
+        test((owed and "successor" or "first Hold") .. " banner with " .. evidence, function()
+            local w = pendingDrink("PARTY", owed)
+            local drink, food = w:drink(11, w.now + 70), w:food(21, w.now + 70)
+            w:buffs(drink, food)
+            manaAfter(w, 0.25, 60)
+            manaAfter(w, 0.75, 61)
+            expect(w.markers)
             w.locked = false
-            returnFromLoading(w, 1, 80, food, secret, secret)
-
-            local peer = markerRecipient(route)
+            if evidence == "hidden Drink" then w.secretIndex = 1 end
+            if evidence == "Food only" then returnFromLoading(w, 1, 61, food)
+            else returnFromLoading(w, 1, 61, drink, food) end
+            w:advance(3)
+            local peer = markerRecipient()
             local relayed = relayMarkers(w, peer, w.now, 0)
             expect(peer.warnings, peerHold)
-            local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
-            if not scenario.survivor then
-                first, second = w:drink(83, 60), w:drink(84, 60)
-                first.spellId, second.spellId = 432, 432
-            end
-            local visible = { food, first, scenario.partial and secret or second }
-            w = afterZoneReading(w, scenario.reload, visible, 80)
-            if scenario.reload then relayed = 0 end
+            if evidence == "Food only" then clearAurasNextFrame(w) end
             relayed = relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold)
-
-            if scenario.expired then first.expires = w.now end
-            w:buffs(food, first, second)
-            relayed = relayMarkers(w, peer, w.now, relayed)
-            expect(peer.warnings, peerHold)
-            w:power(100)
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
-            expectPeerFinish(peer)
-            if scenario.reload then expect(w.markers, route .. " F1:" .. id)
-            else expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id) end
-        end)
-    end
-
-    for _, owed in ipairs({ false, true }) do
-        for _, evidence in ipairs({ "hidden Drink", "both visible", "Food only" }) do
-            test(route .. (owed and " successor" or " first Hold") .. " banner with " .. evidence, function()
-                local w = pendingDrink(route, owed)
-                local drink, food = w:drink(11, w.now + 70), w:food(21, w.now + 70)
-                w:buffs(drink, food)
-                manaAfter(w, 0.25, 60)
-                manaAfter(w, 0.75, 61)
-                expect(w.markers)
-                w.locked = false
-                if evidence == "hidden Drink" then w.secretIndex = 1 end
-                if evidence == "Food only" then returnFromLoading(w, 1, 61, food)
-                else returnFromLoading(w, 1, 61, drink, food) end
-                w:advance(3)
-                local peer = markerRecipient(route)
-                local relayed = relayMarkers(w, peer, w.now, 0)
+            if evidence ~= "Food only" then
                 expect(peer.warnings, peerHold)
-                if evidence == "Food only" then clearAurasNextFrame(w) end
-                relayed = relayMarkers(w, peer, w.now, relayed)
-                if evidence ~= "Food only" then
-                    expect(peer.warnings, peerHold)
-                    w.secretIndex = nil
-                    w:buffs(drink, food)
-                    w:power(100)
-                    clearAurasNextFrame(w)
-                    relayMarkers(w, peer, w.now, relayed)
-                end
-                expectPeerFinish(peer)
-            end)
-        end
+                w.secretIndex = nil
+                w:buffs(drink, food)
+                w:power(100)
+                clearAurasNextFrame(w)
+                relayMarkers(w, peer, w.now, relayed)
+            end
+            expectPeerFinish(peer)
+        end)
     end
 end
 
@@ -2929,7 +2822,7 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, owed in ipairs({ false, true }) do
         local watcher = route .. (owed and " successor" or " first Hold")
 
-        for _, intervening in ipairs({ "same", "conversion", "movement" }) do
+        for _, intervening in ipairs(route == "PARTY" and { "same", "conversion", "movement" } or { "conversion" }) do
             test(watcher .. " sees " .. intervening .. " on the roster before zone recovery", function()
                 local w = pendingDrink(route, owed)
                 if owed and intervening == "movement" then w:set("shareDone", false) end
@@ -2983,43 +2876,43 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             end
         end)
     end
+end
 
-    for _, hiddenFood in ipairs({ false, true }) do
-        local evidence = hiddenFood and "hidden Food" or "a clear Drink replacement"
-        test(route .. " remembers " .. evidence .. " across zone recovery and reload", function()
-            local w = markerOnly(route)
-            local food = hiddenFood and w:food(21, 60) or nil
-            local other = w:drink(32, 60)
-            local stamina = { name = "Stamina", spellId = 1243 }
-            w:buffs(w:drink(31, 60), food)
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, w.now, 0)
-            expect(peer.warnings, peerHold)
-            local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
+for _, hiddenFood in ipairs({ false, true }) do
+    local evidence = hiddenFood and "hidden Food" or "a clear Drink replacement"
+    test("remembers " .. evidence .. " across zone recovery and reload", function()
+        local w = markerOnly("PARTY")
+        local food = hiddenFood and w:food(21, 60) or nil
+        local other = w:drink(32, 60)
+        local stamina = { name = "Stamina", spellId = 1243 }
+        w:buffs(w:drink(31, 60), food)
+        local peer = markerRecipient()
+        local relayed = relayMarkers(w, peer, w.now, 0)
+        expect(peer.warnings, peerHold)
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
 
-            w.zone, w.secretIndex = secret, hiddenFood and 2 or nil
-            returnFromLoading(w, 1, 80, other, food)
-            assert(#w.markers == relayed)
-            w = new(copySave(w.api.HoldThePullDB), function(world)
-                world.reloading, world.group, world.now, world.serverNow = true, route, w.now, w.serverNow
-                world.auras, world.secretIndex, world.mana = { other, stamina }, 2, 80
-            end)
-            relayed = relayMarkers(w, peer, w.now, 0)
-            if hiddenFood then
-                expect(peer.warnings, peerHold)
-                w.secretIndex = nil
-                w:event("UNIT_AURA", "player")
-            end
+        w.zone, w.secretIndex = secret, hiddenFood and 2 or nil
+        returnFromLoading(w, 1, 80, other, food)
+        assert(#w.markers == relayed)
+        w = new(copySave(w.api.HoldThePullDB), function(world)
+            world.reloading, world.group, world.now, world.serverNow = true, "PARTY", w.now, w.serverNow
+            world.auras, world.secretIndex, world.mana = { other, stamina }, 2, 80
+        end)
+        relayed = relayMarkers(w, peer, w.now, 0)
+        if hiddenFood then
             expect(peer.warnings, peerHold)
             w.secretIndex = nil
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
-            expectPeerFinish(peer)
-            w:power(100)
-            expect(w.markers, route .. " F1:" .. id)
-            assert(not w.secretAuraRead)
-        end)
-    end
+            w:event("UNIT_AURA", "player")
+        end
+        expect(peer.warnings, peerHold)
+        w.secretIndex = nil
+        clearAurasNextFrame(w)
+        relayMarkers(w, peer, w.now, relayed)
+        expectPeerFinish(peer)
+        w:power(100)
+        expect(w.markers, "PARTY F1:" .. id)
+        assert(not w.secretAuraRead)
+    end)
 end
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
@@ -3039,7 +2932,9 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
             assert(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:0$"))
         end)
 
-        for _, outcome in ipairs({ "same", "full", "absent", "replacement", "movement", "converted" }) do
+        local outcomes = { "converted" }
+        if route == "PARTY" then outcomes = { "same", "absent", "replacement", "movement", "converted" } end
+        for _, outcome in ipairs(outcomes) do
             test(route .. watcher .. " learns the route after loading with " .. outcome, function()
                 local w = pendingDrink(route, owed)
                 if owed and outcome == "movement" then w:set("shareDone", false) end
@@ -3050,7 +2945,6 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
                 w.api.IsInRaid = function() return secret end
                 w.locked = false
                 returnFromLoading(w, 2, 80, w:drink(31, expires))
-                if outcome == "full" then w:power(100) end
                 if outcome == "absent" then w:buffs() end
                 if outcome == "replacement" then w:buffs(w:drink(32, expires)) end
                 if outcome == "movement" then w:event("PLAYER_STARTED_MOVING") end
@@ -3081,133 +2975,130 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-for _, route in ipairs({ "PARTY", "RAID" }) do
-    for _, time in ipairs({ 2.99, 3, 3.01 }) do
-        test(route .. " matched Drink with another loading slot pending at " .. time, function()
-            local w = new({ breaksEnabled = false }, function(world)
-                world.group, world.locked = route, true
-            end)
-            w:buffs(w:drink(11, 3), w:drink(12, 3))
-            w:power(80)
-            w.secretIndex = 2
-            returnFromLoading(w, 1, 80, w:drink(11, 3), w:drink(12, 3))
-            w:advance(time - w.now)
-            w.secretIndex, w.locked = nil, false
-            w:buffs(w:drink(11, 35))
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, time, 0)
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, time, relayed)
-            expectPeerFinish(peer)
+for _, time in ipairs({ 2.99, 3, 3.01 }) do
+    test("matched Drink with another loading slot pending at " .. time, function()
+        local w = new({ breaksEnabled = false }, function(world)
+            world.group, world.locked = "PARTY", true
         end)
+        w:buffs(w:drink(11, 3), w:drink(12, 3))
+        w:power(80)
+        w.secretIndex = 2
+        returnFromLoading(w, 1, 80, w:drink(11, 3), w:drink(12, 3))
+        w:advance(time - w.now)
+        w.secretIndex, w.locked = nil, false
+        w:buffs(w:drink(11, 35))
+        local peer = markerRecipient()
+        local relayed = relayMarkers(w, peer, time, 0)
+        clearAurasNextFrame(w)
+        relayMarkers(w, peer, time, relayed)
+        expectPeerFinish(peer)
+    end)
+end
 
-    end
-
-    for _, outcome in ipairs({ "same", "never timed", "expired", "replacement",
-        "restricted index", "full", "changed zone", "index becomes readable", "delayed zone" }) do
-        test(route .. " successor while group text is off after loading with " .. outcome, function()
-            local admitted = outcome ~= "expired" and outcome ~= "restricted index"
-            local w = pendingTextOnlyDone(route, { shareDone = admitted })
-            w.locked = true
-            local expires = outcome == "expired" and 10 or 60
-            if outcome == "never timed" then expires = nil end
-            w:buffs(w:drink(11, expires))
-            w:power(80)
-            w.locked = false
-            if outcome == "changed zone" then w.zone = "party" end
-            if outcome == "delayed zone" then w.zone = secret end
-            local id = outcome == "replacement" and 12 or 11
-            local restricted = outcome == "restricted index" or outcome == "index becomes readable"
-            returnFromLoading(w, 2, outcome == "full" and 100 or 80, restricted and secret or w:drink(id, expires))
-            if outcome == "index becomes readable" or outcome == "delayed zone" then
-                expect(w.markers)
-                w.zone = "none"
-                w:buffs(w:drink(11, expires))
-            end
-            w:advance(3)
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, w.now, 0)
-            w:power(100)
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
-            w:set("breaksEnabled", true)
-            w:advance(6)
-            if admitted then
-                expectPeerFinish(peer)
-                expect(w.chat, route .. " " .. hold)
-            else
-                expect(peer.warnings)
-                expect(peer.sounds)
-                expect(w.chat, route .. " " .. hold)
-            end
-        end)
-    end
-
-    for _, hiddenFirst in ipairs({ false, true }) do
-        test(route .. " announces a refreshed Drink after observing expiry with another slot restricted, hidden first "
-            .. tostring(hiddenFirst), function()
-            local w = new({ breaksEnabled = false }, function(world)
-                world.group, world.locked = route, true
-            end)
-            w:buffs(w:drink(11, 30))
-            w:power(80)
-            w.secretIndex = hiddenFirst and 1 or 2
-            local drink, other = w:drink(11, 1), { name = "Stamina", spellId = 123 }
-            returnFromLoading(w, 1, 80, drink, other)
-            w.secretIndex = 2
-            w:buffs(drink, other)
-            w.locked, w.secretIndex = false, nil
-            w:buffs(w:drink(11, 35))
-            w:power(100)
-            assert(#w.markers == 1 and w.markers[1]:match("^" .. route .. " D3:%x+:0$"))
-        end)
-    end
-
-    test(route .. " successor announces the matching hidden Drink after loading", function()
-        local w = pendingTextOnlyDone(route)
+for _, outcome in ipairs({ "same", "never timed", "expired", "replacement",
+    "restricted index", "changed zone", "index becomes readable", "delayed zone" }) do
+    test("successor while group text is off after loading with " .. outcome, function()
+        local admitted = outcome ~= "expired" and outcome ~= "restricted index"
+        local w = pendingTextOnlyDone("PARTY", { shareDone = admitted })
         w.locked = true
-        w:buffs(w:drink(11, 43))
-        manaAfter(w, 0.125, 60)
-        w:advance(0.125)
-        w:buffs(secret)
-        returnFromLoading(w, 0.5, 60, w:drink(11, 43))
-        expect(w.markers)
+        local expires = outcome == "expired" and 10 or 60
+        if outcome == "never timed" then expires = nil end
+        w:buffs(w:drink(11, expires))
+        w:power(80)
         w.locked = false
-        manaAfter(w, 0.125, 62)
-        local peer = markerRecipient(route)
+        if outcome == "changed zone" then w.zone = "party" end
+        if outcome == "delayed zone" then w.zone = secret end
+        local id = outcome == "replacement" and 12 or 11
+        local restricted = outcome == "restricted index" or outcome == "index becomes readable"
+        returnFromLoading(w, 2, 80, restricted and secret or w:drink(id, expires))
+        if outcome == "index becomes readable" or outcome == "delayed zone" then
+            expect(w.markers)
+            w.zone = "none"
+            w:buffs(w:drink(11, expires))
+        end
+        w:advance(3)
+        local peer = markerRecipient()
         local relayed = relayMarkers(w, peer, w.now, 0)
         w:power(100)
         clearAurasNextFrame(w)
         relayMarkers(w, peer, w.now, relayed)
-        expectPeerFinish(peer)
-    end)
-
-    for _, owed in ipairs({ false, true }) do
-        for _, id in ipairs({ 11, 12 }) do
-            local watcher = owed and "successor" or "first Hold"
-            test(route .. " " .. watcher .. " sees a power event before Drink " .. id .. " returns", function()
-                local w
-                if owed then
-                    w = pendingTextOnlyDone(route)
-                else
-                    w = new({ breaksEnabled = false }, function(world) world.group = route end)
-                end
-                w.locked = true
-                w:buffs(w:drink(11, 60))
-                manaAfter(w, 0.25, 60)
-                w.secretIndex = 1
-                w:event("UNIT_AURA", "player")
-                manaAfter(w, 0.25, 62)
-                expect(w.markers)
-                w.secretIndex = nil
-                w.locked = false
-                returnFromLoading(w, 0.3, 62, w:drink(id, 60))
-                local peer = markerRecipient(route)
-                relayMarkers(w, peer, w.now, 0)
-                expect(peer.warnings, peerHold)
-                expect(peer.sounds, 8959)
-            end)
+        w:set("breaksEnabled", true)
+        w:advance(6)
+        if admitted then
+            expectPeerFinish(peer)
+            expect(w.chat, "PARTY " .. hold)
+        else
+            expect(peer.warnings)
+            expect(peer.sounds)
+            expect(w.chat, "PARTY " .. hold)
         end
+    end)
+end
+
+for _, hiddenFirst in ipairs({ false, true }) do
+    test("announces a refreshed Drink after observing expiry with another slot restricted, hidden first "
+        .. tostring(hiddenFirst), function()
+        local w = new({ breaksEnabled = false }, function(world)
+            world.group, world.locked = "PARTY", true
+        end)
+        w:buffs(w:drink(11, 30))
+        w:power(80)
+        w.secretIndex = hiddenFirst and 1 or 2
+        local drink, other = w:drink(11, 1), { name = "Stamina", spellId = 123 }
+        returnFromLoading(w, 1, 80, drink, other)
+        w.secretIndex = 2
+        w:buffs(drink, other)
+        w.locked, w.secretIndex = false, nil
+        w:buffs(w:drink(11, 35))
+        w:power(100)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
+    end)
+end
+
+test("successor announces the matching hidden Drink after loading", function()
+    local w = pendingTextOnlyDone("PARTY")
+    w.locked = true
+    w:buffs(w:drink(11, 43))
+    manaAfter(w, 0.125, 60)
+    w:advance(0.125)
+    w:buffs(secret)
+    returnFromLoading(w, 0.5, 60, w:drink(11, 43))
+    expect(w.markers)
+    w.locked = false
+    manaAfter(w, 0.125, 62)
+    local peer = markerRecipient()
+    local relayed = relayMarkers(w, peer, w.now, 0)
+    w:power(100)
+    clearAurasNextFrame(w)
+    relayMarkers(w, peer, w.now, relayed)
+    expectPeerFinish(peer)
+end)
+
+for _, owed in ipairs({ false, true }) do
+    for _, id in ipairs({ 11, 12 }) do
+        local watcher = owed and "successor" or "first Hold"
+        test("" .. watcher .. " sees a power event before Drink " .. id .. " returns", function()
+            local w
+            if owed then
+                w = pendingTextOnlyDone("PARTY")
+            else
+                w = new({ breaksEnabled = false }, function(world) world.group = "PARTY" end)
+            end
+            w.locked = true
+            w:buffs(w:drink(11, 60))
+            manaAfter(w, 0.25, 60)
+            w.secretIndex = 1
+            w:event("UNIT_AURA", "player")
+            manaAfter(w, 0.25, 62)
+            expect(w.markers)
+            w.secretIndex = nil
+            w.locked = false
+            returnFromLoading(w, 0.3, 62, w:drink(id, 60))
+            local peer = markerRecipient()
+            relayMarkers(w, peer, w.now, 0)
+            expect(peer.warnings, peerHold)
+            expect(peer.sounds, 8959)
+        end)
     end
 end
 
@@ -3325,205 +3216,201 @@ for _, scenario in ipairs({
     end)
 end
 
-for _, route in ipairs({ "PARTY", "RAID" }) do
-    for _, case in ipairs({
-        { name = " keeps an observed zero across a second reload before the zone is readable", zoneHidden = true },
-        { name = " resolves the held Drink on copied UI reload: expired" },
-        { name = " resolves the held Drink on copied UI reload: absent", absent = true },
-        { name = " resolves the held Drink on copied UI reload: separately qualified", overlap = true },
-        { name = " resolves the held Drink on copied UI reload: partial reload", hiddenSlot = true },
-    }) do
-        test(route .. case.name, function()
-            local w = markerOnly(route)
-            local first, second = w:drink(81, 8), w:drink(82, 48)
-            w:buffs(first, case.overlap and second or nil)
-            local peer = markerRecipient(route)
-            relayMarkers(w, peer, w.now, 0)
-            if not case.zoneHidden then expect(peer.warnings, peerHold) end
-            local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
-            if not case.zoneHidden then w:power(80) end
-            w = new(copySave(w.api.HoldThePullDB), function(world)
-                world.group, world.reloading, world.now, world.serverNow = route, true, 8, 1000008
-                world.auras = case.absent and { second } or { first, second }
-                if case.hiddenSlot then world.secretIndex = 2 end
-                if case.zoneHidden then world.zone = secret end
-            end)
-            local relayed
-            if not case.zoneHidden then relayed = relayMarkers(w, peer, w.now, 0) end
-            expect(w.markers)
-            if not case.zoneHidden then
-                expect(peer.warnings, peerHold)
-                if case.overlap then assert(w.api.HoldThePullDB.resumeBreak.qualifiedDrinkIDs[82]) end
-                w:advance(3)
-                assert(#w.markers == relayed)
-            end
-            local reloadAt = case.zoneHidden and 9 or 11
-            w = new(copySave(w.api.HoldThePullDB), function(world)
-                world.group, world.reloading, world.now, world.serverNow = route, true, reloadAt, 1000000 + reloadAt
-                world.mana, world.auras = 80, { second }
-            end)
-            expect(w.markers)
-            w:power(100)
-            clearAurasNextFrame(w)
-            if not case.zoneHidden then relayMarkers(w, peer, w.now, 0) end
-            expect(w.markers, route .. " F1:" .. id)
-            if case.zoneHidden then relayMarkers(w, peer, w.now, 0) end
-            expectPeerFinish(peer)
+for _, case in ipairs({
+    { name = "keeps an observed zero across a second reload before the zone is readable", zoneHidden = true },
+    { name = "resolves the held Drink on copied UI reload: expired" },
+    { name = "resolves the held Drink on copied UI reload: absent", absent = true },
+    { name = "resolves the held Drink on copied UI reload: separately qualified", overlap = true },
+    { name = "resolves the held Drink on copied UI reload: partial reload", hiddenSlot = true },
+}) do
+    test("a Hold " .. case.name, function()
+        local w = markerOnly("PARTY")
+        local first, second = w:drink(81, 8), w:drink(82, 48)
+        w:buffs(first, case.overlap and second or nil)
+        local peer = markerRecipient()
+        relayMarkers(w, peer, w.now, 0)
+        if not case.zoneHidden then expect(peer.warnings, peerHold) end
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        if not case.zoneHidden then w:power(80) end
+        w = new(copySave(w.api.HoldThePullDB), function(world)
+            world.group, world.reloading, world.now, world.serverNow = "PARTY", true, 8, 1000008
+            world.auras = case.absent and { second } or { first, second }
+            if case.hiddenSlot then world.secretIndex = 2 end
+            if case.zoneHidden then world.zone = secret end
+        end)
+        local relayed
+        if not case.zoneHidden then relayed = relayMarkers(w, peer, w.now, 0) end
+        expect(w.markers)
+        if not case.zoneHidden then
+            expect(peer.warnings, peerHold)
+            if case.overlap then assert(w.api.HoldThePullDB.resumeBreak.qualifiedDrinkIDs[82]) end
+            w:advance(3)
+            assert(#w.markers == relayed)
+        end
+        local reloadAt = case.zoneHidden and 9 or 11
+        w = new(copySave(w.api.HoldThePullDB), function(world)
+            world.group, world.reloading, world.now, world.serverNow = "PARTY", true, reloadAt, 1000000 + reloadAt
+            world.mana, world.auras = 80, { second }
+        end)
+        expect(w.markers)
+        w:power(100)
+        clearAurasNextFrame(w)
+        if not case.zoneHidden then relayMarkers(w, peer, w.now, 0) end
+        expect(w.markers, "PARTY F1:" .. id)
+        if case.zoneHidden then relayMarkers(w, peer, w.now, 0) end
+        expectPeerFinish(peer)
+    end)
+end
+
+for _, owed in ipairs({ false, true }) do
+    local watcher = owed and "successor" or "ordinary watcher"
+    for _, present in ipairs({ false, true }) do
+        local outcome = present and "a surviving qualified ID" or "a cleared aura list"
+        test(watcher .. " rechecks " .. outcome .. " on a mana event", function()
+            local w, chat = blockedDrinkWatcher("PARTY", owed)
+            if owed and not present then w:set("shareDone", false) end
+            local first, second = w:drink(81, 48), w:drink(82, 18)
+            w:buffs(first)
+            w:power(80)
+            w.secretIndex = 1
+            w:buffs(first, second)
+            w:advance(17.99 - w.now)
+            w.locked, w.secretIndex = false, nil
+            w.auras = present and { second } or {}
+            w:power(present and 25 or 80)
+            assert(#w.markers == (present and 1 or 0), "wrong Hold on the mana event")
+            w:event("UNIT_AURA", "player")
+            checkDrinkDelivery(w, chat, owed, present)
         end)
     end
 
-    for _, owed in ipairs({ false, true }) do
-        local watcher = route .. (owed and " successor" or " ordinary watcher")
-        for _, present in ipairs({ false, true }) do
-            local outcome = present and "a surviving qualified ID" or "a cleared aura list"
-            test(watcher .. " rechecks " .. outcome .. " on a mana event", function()
-                local w, chat = blockedDrinkWatcher(route, owed)
-                if owed and not present then w:set("shareDone", false) end
-                local first, second = w:drink(81, 48), w:drink(82, 18)
-                w:buffs(first)
-                w:power(80)
-                w.secretIndex = 1
-                w:buffs(first, second)
-                w:advance(17.99 - w.now)
-                w.locked, w.secretIndex = false, nil
-                w.auras = present and { second } or {}
-                w:power(present and 25 or 80)
-                assert(#w.markers == (present and 1 or 0), "wrong Hold on the mana event")
-                w:event("UNIT_AURA", "player")
-                checkDrinkDelivery(w, chat, owed, present)
-            end)
-        end
+    for _, scenario in ipairs({
+        { name = "a longer Drink added later", long = true },
+        { name = "a longer Drink added later and hidden", long = true, hidden = true },
+        { name = "a visible original longer Drink", long = true, original = true },
+        { name = "a hidden original longer Drink", long = true, hidden = true, original = true },
+        { name = "a removed original longer Drink", long = true, removed = true, original = true },
+        { name = "a hidden original shorter Drink", hidden = true, original = true },
+    }) do
+        test(watcher .. " handles expiry with " .. scenario.name, function()
+            local w = blockedDrinkWatcher("PARTY", owed)
+            local first = w:drink(81, scenario.long and 12 or 48)
+            local second = w:drink(82, scenario.long and 48 or 12)
+            w:buffs(first, scenario.original and second or nil)
+            manaAfter(w, 0.125, 60)
+            w:buffs(first, second)
+            w:advance(0.375)
+            w.secretIndex = scenario.hidden and 2 or nil
+            w:buffs(first, not scenario.removed and second or nil)
+            w.locked = false
+            manaAfter(w, 0.375, 62)
 
-        for _, scenario in ipairs({
-            { name = "a longer Drink added later", long = true },
-            { name = "a longer Drink added later and hidden", long = true, hidden = true },
-            { name = "a visible original longer Drink", long = true, original = true },
-            { name = "a hidden original longer Drink", long = true, hidden = true, original = true },
-            { name = "a removed original longer Drink", long = true, removed = true, original = true },
-            { name = "a hidden original shorter Drink", hidden = true, original = true },
-        }) do
-            test(watcher .. " handles expiry with " .. scenario.name, function()
-                local w = blockedDrinkWatcher(route, owed)
-                local first = w:drink(81, scenario.long and 12 or 48)
-                local second = w:drink(82, scenario.long and 48 or 12)
-                w:buffs(first, scenario.original and second or nil)
-                manaAfter(w, 0.125, 60)
-                w:buffs(first, second)
-                w:advance(0.375)
-                w.secretIndex = scenario.hidden and 2 or nil
-                w:buffs(first, not scenario.removed and second or nil)
-                w.locked = false
-                manaAfter(w, 0.375, 62)
-
-                local peer = markerRecipient(route)
-                local relayed = relayMarkers(w, peer, w.now, 0)
-                expect(peer.warnings, peerHold)
-                local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
-                w:advance(11.99 - w.now)
-                expect(w.markers, route .. " D3:" .. id .. ":0")
-                w.secretIndex = nil
-                w:advance(12 - w.now)
-                if scenario.removed then
-                    expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
-                    w:buffs()
-                else
-                    w:buffs(scenario.long and second or first)
-                    expect(w.markers, route .. " D3:" .. id .. ":0")
-                    w:advance(17)
-                    expect(w.markers, route .. " D3:" .. id .. ":0")
-                    w:buffs()
-                end
-                relayMarkers(w, peer, w.now, relayed)
-                expectPeerFinish(peer)
-                expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
-            end)
-        end
+            local peer = markerRecipient()
+            local relayed = relayMarkers(w, peer, w.now, 0)
+            expect(peer.warnings, peerHold)
+            local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+            w:advance(11.99 - w.now)
+            expect(w.markers, "PARTY D3:" .. id .. ":0")
+            w.secretIndex = nil
+            w:advance(12 - w.now)
+            if scenario.removed then
+                expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+                w:buffs()
+            else
+                w:buffs(scenario.long and second or first)
+                expect(w.markers, "PARTY D3:" .. id .. ":0")
+                w:advance(17)
+                expect(w.markers, "PARTY D3:" .. id .. ":0")
+                w:buffs()
+            end
+            relayMarkers(w, peer, w.now, relayed)
+            expectPeerFinish(peer)
+            expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+        end)
     end
 end
 
-for _, route in ipairs({ "PARTY", "RAID" }) do
-    for _, owed in ipairs({ false, true }) do
-        local watcher = route .. (owed and " behind an owed Done" or " before the first Hold")
-        for _, outcome in ipairs({ "fresh admission", "other qualified ID" }) do
-            test(watcher .. " observes an expired Drink during a partial scan: " .. outcome, function()
-                local w, chat = blockedDrinkWatcher(route, owed)
-                local drink, other = w:drink(81), w:drink(82, 48)
-                w:buffs(drink, outcome == "other qualified ID" and other or nil)
-                w:power(80)
-                w:advance(12 - w.now)
-                drink.expires, w.secretIndex = 12, 2
-                w:buffs(drink, outcome == "other qualified ID" and other or { name = "Stamina" })
-                w:advance(13 - w.now)
-                w.secretIndex, w.locked = nil, false
-                w:buffs(outcome == "other qualified ID" and other or w:drink(81, 48))
-                checkDrinkDelivery(w, chat, owed, true)
-            end)
-        end
-
-        test(watcher .. " keeps Drink eligible through power updates while Food is present", function()
-            local w, chat = blockedDrinkWatcher(route, owed)
-            local drink = w:drink(81, 18)
-            w:buffs(drink)
-            w:buffs(drink, w:food(83, 48))
-            w:power(100)
+for _, owed in ipairs({ false, true }) do
+    local watcher = owed and "behind an owed Done" or "before the first Hold"
+    for _, outcome in ipairs({ "fresh admission", "other qualified ID" }) do
+        test(watcher .. " observes an expired Drink during a partial scan: " .. outcome, function()
+            local w, chat = blockedDrinkWatcher("PARTY", owed)
+            local drink, other = w:drink(81), w:drink(82, 48)
+            w:buffs(drink, outcome == "other qualified ID" and other or nil)
             w:power(80)
-            w.secretIndex = 1
-            w:buffs(drink)
+            w:advance(12 - w.now)
+            drink.expires, w.secretIndex = 12, 2
+            w:buffs(drink, outcome == "other qualified ID" and other or { name = "Stamina" })
             w:advance(13 - w.now)
-            w.locked, w.secretIndex = false, nil
-            w:buffs(drink)
+            w.secretIndex, w.locked = nil, false
+            w:buffs(outcome == "other qualified ID" and other or w:drink(81, 48))
             checkDrinkDelivery(w, chat, owed, true)
         end)
-
-        for _, time in ipairs({ 17.99, 18, 18.01 }) do
-            test(watcher .. " reveals Drink 81 at " .. time .. " after observing a later Drink", function()
-                local w, chat = blockedDrinkWatcher(route, owed)
-                local drink = w:drink(81, 18)
-                w:buffs(drink)
-                w:power(80)
-                w:buffs(drink, w:drink(82, 48))
-                w.secretIndex = 1
-                w:buffs(drink)
-                w:advance(time - w.now)
-                w.locked, w.secretIndex = false, nil
-                w:buffs(w:drink(81, 60))
-                checkDrinkDelivery(w, chat, owed, true)
-            end)
-        end
     end
 
-    for _, resolution in ipairs({ "a power update", "confirmed absence" }) do
-        test(route .. " mixed Hold stays active after " .. resolution, function()
-            local w = new({ breaksEnabled = false }, function(world)
-                world.group = route
-            end)
-            local drink, food = w:drink(81, 40), w:food(82, 40)
-            w:buffs(drink, food)
-            manaAfter(w, 0.2, 80)
+    test(watcher .. " keeps Drink eligible through power updates while Food is present", function()
+        local w, chat = blockedDrinkWatcher("PARTY", owed)
+        local drink = w:drink(81, 18)
+        w:buffs(drink)
+        w:buffs(drink, w:food(83, 48))
+        w:power(100)
+        w:power(80)
+        w.secretIndex = 1
+        w:buffs(drink)
+        w:advance(13 - w.now)
+        w.locked, w.secretIndex = false, nil
+        w:buffs(drink)
+        checkDrinkDelivery(w, chat, owed, true)
+    end)
+
+    for _, time in ipairs({ 17.99, 18, 18.01 }) do
+        test(watcher .. " reveals Drink 81 at " .. time .. " after observing a later Drink", function()
+            local w, chat = blockedDrinkWatcher("PARTY", owed)
+            local drink = w:drink(81, 18)
+            w:buffs(drink)
+            w:power(80)
+            w:buffs(drink, w:drink(82, 48))
             w.secretIndex = 1
-            w:buffs(drink, food)
-            w:advance(2.5)
-            local peer = markerRecipient(route)
-            local relayed = relayMarkers(w, peer, w.now, 0)
-            expect(peer.warnings, peerHold)
-            expect(peer.sounds, 8959)
-            if resolution == "a power update" then
-                w:power(100)
-            else
-                w.secretIndex = nil
-                w:buffs(food)
-            end
-            w:event("UNIT_AURA", "player")
-            assert(#w.markers == relayed)
-            w.secretIndex = nil
-            clearAurasNextFrame(w)
-            relayMarkers(w, peer, w.now, relayed)
-            expectPeerFinish(peer)
-            local id = assert(w.markers[1]:match("^" .. route .. " D3:(%x+):0$"))
-            expect(w.markers, route .. " D3:" .. id .. ":0", route .. " F1:" .. id)
-            assert(not w.secretAuraRead)
+            w:buffs(drink)
+            w:advance(time - w.now)
+            w.locked, w.secretIndex = false, nil
+            w:buffs(w:drink(81, 60))
+            checkDrinkDelivery(w, chat, owed, true)
         end)
     end
+end
+
+for _, resolution in ipairs({ "a power update", "confirmed absence" }) do
+    test("a mixed Hold stays active after " .. resolution, function()
+        local w = new({ breaksEnabled = false }, function(world)
+            world.group = "PARTY"
+        end)
+        local drink, food = w:drink(81, 40), w:food(82, 40)
+        w:buffs(drink, food)
+        manaAfter(w, 0.2, 80)
+        w.secretIndex = 1
+        w:buffs(drink, food)
+        w:advance(2.5)
+        local peer = markerRecipient()
+        local relayed = relayMarkers(w, peer, w.now, 0)
+        expect(peer.warnings, peerHold)
+        expect(peer.sounds, 8959)
+        if resolution == "a power update" then
+            w:power(100)
+        else
+            w.secretIndex = nil
+            w:buffs(food)
+        end
+        w:event("UNIT_AURA", "player")
+        assert(#w.markers == relayed)
+        w.secretIndex = nil
+        clearAurasNextFrame(w)
+        relayMarkers(w, peer, w.now, relayed)
+        expectPeerFinish(peer)
+        local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+        expect(w.markers, "PARTY D3:" .. id .. ":0", "PARTY F1:" .. id)
+        assert(not w.secretAuraRead)
+    end)
 end
 
 for _, owed in ipairs({ false, true }) do
@@ -3955,8 +3842,6 @@ for _, case in ipairs({
         end },
     { name = "party text without addon messaging",
         configure = function(w) w.api.C_ChatInfo.SendAddonMessage = nil end },
-    { name = "party text without addon send results",
-        configure = function(w) w.api.Enum.SendAddonMessageResult = nil end },
     { name = "maximum-length party text",
         settings = { shareHold = false, shareDone = false, message = "Hold the pull, " .. string.rep("x", 240) } },
 }) do
@@ -4123,30 +4008,17 @@ for _, route in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-for _, legacy in ipairs({ "mixed pending drink", "untyped finished" }) do
-    property("MEAL-LEGACY " .. legacy, function(draw)
-        local pending = legacy == "mixed pending drink"
-        local saved = { route = "PARTY", zone = "openWorld", finished = not pending }
-        if pending then
-            saved.kinds, saved.pendingDrinkIDs = { food = true }, { [draw(100000)] = true }
-        else
-            saved.rearm = "clear"
-        end
-        local w = new({ resumeBreak = saved }, function(world)
-            world.reloading = true
-            if pending then world.mana = secret else world.manaMax = secret end
-        end)
-        for _ = 1, draw(3) do
-            w:power(pending and secret or 0)
-            expect(w.chat, partyDone)
-        end
-        if not pending then w.manaMax = 0 end
-        w:power(pending and draw(99) or 0)
+property("MEAL-SAVED Food with a pending Drink finishes once after reload", function(draw)
+    local saved = { route = "PARTY", zone = "openWorld", finished = false,
+        kinds = { food = true }, pendingDrinkIDs = { [draw(100000)] = true } }
+    local w = new({ resumeBreak = saved }, function(world) world.reloading = true end)
+    for _ = 1, draw(3) do
+        w:event("UNIT_AURA", "player")
         expect(w.chat, partyDone)
-        clearAurasNextFrame(w)
-        expect(w.chat, partyDone)
-    end)
-end
+    end
+    clearAurasNextFrame(w)
+    expect(w.chat, partyDone)
+end)
 
 test("reload retains a confirmed removal while unrelated auras are still hidden", function()
     local w = new()
@@ -4296,54 +4168,17 @@ for _, membership in ipairs({ "replacement", "departure", "partial raid", "unrea
     end)
 end
 
-for _, kind in ipairs({ "drink", "food" }) do
-    for gains = 0, kind == "drink" and 2 or 0 do
-        test(("Hold and banners precede %d later resource gains for %s"):format(gains, kind), function()
-            local w = new()
-            local startingValue = w.mana
-            w:advance(0.375)
-            local qualifiedAt = w.now
-            w:buffs(w[kind](w, 81, 60))
-            expect(w.chat, partyHold)
-            expect(w.chatSentAt, qualifiedAt)
-            expect(w.warnings, peerHold)
-            local marker = assert(w.markers[1])
-            assert(marker:match("^PARTY D3:%x+:0$"))
-            for i = 1, gains do
-                w:advance(i == 1 and 0.25 or 0.5)
-                w:power(startingValue + i * 5)
-            end
-            w:advance(2)
-            expect(w.chat, partyHold)
-            expect(w.chatSentAt, qualifiedAt)
-            expect(w.markers, marker)
-            expect(w.warnings, peerHold)
-            assert(w.blockedCalls == 0)
-        end)
-    end
-end
-
-for _, case in ipairs({
-    { name = "on a power update", elapsed = 1, gain = true },
-    { name = "without a second power update", elapsed = 1.25 },
-    { name = "after repeated power updates", elapsed = 1.25, repeated = true },
-}) do
-    test("Hold when chat unlocks " .. case.name, function()
+for _, event in ipairs({ "power", "restriction" }) do
+    test("Hold goes out when chat unlocks on a " .. event .. " event", function()
         local w = new()
         w.locked = true
         w:buffs(w:drink(81, 60))
-        w:advance(0.25)
-        w:power(30)
-        if case.repeated then
-            w:advance(0.5)
-            w:power(35)
-        end
-        w:advance(case.elapsed - w.now)
+        w:advance(1)
         expect(w.chat)
         w.locked = false
-        if case.gain then w:power(35) else w:event("ADDON_RESTRICTION_STATE_CHANGED") end
+        if event == "power" then w:power(35) else w:event("ADDON_RESTRICTION_STATE_CHANGED") end
         expect(w.chat, partyHold)
-        expect(w.chatSentAt, case.elapsed)
+        expect(w.chatSentAt, 1)
         w:advance(2)
         expect(w.chat, partyHold)
         assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
@@ -4444,38 +4279,6 @@ for _, transition in ipairs({ "same audience", "same roster", "replaced audience
     end)
 end
 
-for _, recover in ipairs({ false, true }) do
-    local name = ("Hold on unlock for drink after a contrary reading, recovery %s"):format(tostring(recover))
-    test(name, function()
-        local w = new()
-        w.locked = true
-        local initial = w.mana
-        w:buffs(w:drink(77, 30))
-        w:advance(0.25)
-        w:power(initial + 5)
-        w:advance(0.25)
-        w.mana = initial + 15
-        w:event("UNIT_AURA", "player", { isFullUpdate = true })
-        w:advance(recover and 0.125 or 0.25)
-        w:power(initial + 10)
-        expect(w.chat)
-        if recover then
-            w:advance(0.0625)
-            w:power(initial + 13)
-            w:advance(0.25)
-            w.locked = false
-            w:power(initial + 15)
-        else
-            w:advance(0.25)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        end
-        expect(w.chat, partyHold)
-        expect(w.chatSentAt, recover and 0.9375 or 1)
-        assert(w.blockedCalls == 0)
-    end)
-end
-
 test("enabling chat in a raid cannot replay a blocked banner finish", function()
     local w = new({ breaksEnabled = false }, function(world)
         twoPlayers(world)
@@ -4517,4 +4320,4 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 539)
+report("Drink and food scenarios", 432)

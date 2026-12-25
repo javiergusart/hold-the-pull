@@ -125,6 +125,7 @@ class PackagePreflightTest(unittest.TestCase):
             "Libs/LICENSE.txt": b"Library license\n",
             "Libs/NOTICES.txt": b"Library notices\n",
             "Media/icon.tga": b"\x00\x01",
+            "Media/compartment-icon.tga": b"\x00\x02",
             "Core.lua": b"return {}\n",
             "Minimap.lua": b"return nil\n",
         }
@@ -197,7 +198,7 @@ class PackagePreflightTest(unittest.TestCase):
         commit = self.package_fixture("@project-version@", version)
         result = self.preflight(commit, "--verify-version", version)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
+        self.assertIn("Verified 8 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
 
     def test_directory_records_must_be_empty_before_integrity_check(self):
         commit = self.package_fixture("1.2.0", "1.2.0")

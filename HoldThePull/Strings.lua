@@ -335,9 +335,7 @@ local function visibleChatLine(message)
 end
 
 local function chatHold()
-    local message = addon.profile and addon.profile.message
-    if type(message) ~= "string" or message == "" then message = enUS.defaultHold end
-    return visibleChatLine(message)
+    return visibleChatLine(addon.profile.message)
 end
 
 local function localMessage(message)

@@ -83,23 +83,23 @@ local function rearm()
         cases = cases + 1
     end
     for _, auraFirst in ipairs({ true, false }) do
-        local w = new(nil, function(world) world.mana = 80 end)
+        local w = new()
         if auraFirst then
             w:buffs(w:drink(1, 2))
-            w:power(85)
+            w:power(30)
         else
-            w:power(85)
+            w:power(30)
             w:buffs(w:drink(1, 2))
         end
-        check("W02", "high mana allows one Hold in either event order", #w.chat == 1 and w.chat[1] == hold)
+        check("W02", "either event order allows one Hold", #w.chat == 1 and w.chat[1] == hold)
         w:advance(2)
         check("W03", "the timer finishes at expiry", #w.chat == 2 and w.chat[2] == done and w.chatSentAt[2] == 2)
-        w.mana, w.auras = 100, {}
+        w.auras = {}
         if auraFirst then
             w:buffs()
-            w:power(100)
+            w:power(30)
         else
-            w:power(100)
+            w:power(30)
             w:buffs()
         end
         check("W03", "neither event order repeats Done", #w.chat == 2)
@@ -110,9 +110,8 @@ local function rearm()
             w = new()
             w:buffs(w:drink(1))
             w.auras = { w:food(2), keepDrink and w:drink(1) or nil }
-            w.mana = 100
             if auraFirst then w:event("UNIT_AURA", "player") end
-            w:power(100)
+            w:power(30)
             if not auraFirst then w:event("UNIT_AURA", "player") end
             check("W03", "a power update cannot finish live Food", #w.chat == 1 and w.chat[1] == hold)
             endBreak(w)
@@ -138,7 +137,7 @@ end
 
 local function deferred()
     local cases = 0
-    for _, reason in ipairs({ "power update", "move", "dead", "early loss" }) do
+    for _, reason in ipairs({ "control", "move", "dead", "early loss" }) do
         for _, gate in ipairs({ "lock", "route", "zone", "ready" }) do
             for _, roundTrip in ipairs({ false, true }) do
                 local w = new()
@@ -150,7 +149,7 @@ local function deferred()
                 end
                 close(w)
                 if gate == "ready" then w:set("ready", false) end
-                if reason == "power update" then w:power(100) end
+                if reason == "control" then w:power(30) end
                 if reason == "move" then w:event("PLAYER_STARTED_MOVING") end
                 if reason == "dead" then w:event("PLAYER_DEAD") end
                 if reason == "early loss" then w:buffs() end
@@ -286,8 +285,7 @@ local function finishAtExpiry()
         w:buffs()
         w:event("PLAYER_LOGOUT")
         local db = client.copySave(w.api.HoldThePullDB)
-        local receipt = db.resumeBreak
-        receipt.mealEnded, receipt.doneAt, receipt.doneServerAt = nil, 1, w.serverNow + 1
+        db.resumeBreak.mealEnded = nil
         w = new(db, function(world)
             world.serverNow = w.serverNow
         end, function(world, loaded)
@@ -302,10 +300,10 @@ local function finishAtExpiry()
         end)
         w.group = "PARTY"
         w:nextFrame()
-        check("W05", order .. " ignores the legacy deadline on recovery",
+        check("W05", order .. " recovery sends Done at once",
             #w.chat == 1 and w.chat[1] == done and w.chatSentAt[1] == w.now)
         w:advance(1)
-        check("W05", order .. " legacy deadline cannot repeat Done", #w.chat == 1)
+        check("W05", order .. " recovery cannot repeat Done", #w.chat == 1)
         cases = cases + 1
     end
     for _, mode in ipairs({ "same session", "reload", "enter first", "loading first" }) do

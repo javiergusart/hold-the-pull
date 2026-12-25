@@ -4,8 +4,7 @@ local L = strings.enUS
 local pending
 
 local function inCombat()
-    local combat = InCombatLockdown and InCombatLockdown()
-    return addon.isSecret(combat) or not not combat
+    return InCombatLockdown()
 end
 
 local commands = {
@@ -14,7 +13,6 @@ local commands = {
         if category then Settings.OpenToCategory(category:GetID()) end
     end,
     test = function()
-        if not (RaidWarningUtil and RaidWarningUtil.AddMessage) then return end
         addon.banner.show("Hold", "player")
     end,
     marks = function() addon.partyMarks.toggle() end,

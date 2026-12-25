@@ -9,10 +9,10 @@ files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "Sl
 files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
 files["HoldThePull/Profiles.lua"].globals = { "HoldThePullDB", "HoldThePullCharDB" }
 files["HoldThePull/Profiles.lua"].read_globals = { "StaticPopup_Hide" }
-files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.lastSeenVersion", "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
+files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
-    "C_Timer.After", "GetTime", "InCombatLockdown", "UnitAffectingCombat", "IsInInstance",
+    "C_Timer.After", "GetTime", "UnitAffectingCombat", "IsInInstance",
     "EventRegistry.RegisterCallback", "SettingsPanel.IsVisible", "SettingsPanel.HookScript",
     "GameMenuFrame.IsVisible", "GameMenuFrame.HookScript",
 }
@@ -45,7 +45,6 @@ files["HoldThePull/Comms.lua"].globals = {
     "HoldThePullDB.peerHolds", "HoldThePullDB.peerBreaks", "HoldThePullDB.blockedMana",
     "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence",
 }
--- Chat and banners use the same lockdown check.
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",
     "C_RestrictedActions.GetAddOnRestrictionState", "UnitIsDeadOrGhost",
@@ -70,7 +69,7 @@ files["HoldThePull/Runtime.lua"].read_globals = {
     "C_Timer.After",
 }
 files["HoldThePull/Access.lua"].read_globals = {
-    "HoldThePullDB", "Settings", "InCombatLockdown", "RaidWarningUtil.AddMessage",
+    "HoldThePullDB", "Settings", "InCombatLockdown",
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }

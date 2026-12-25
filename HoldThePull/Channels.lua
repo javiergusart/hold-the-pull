@@ -1,8 +1,9 @@
 local _, addon = ...
-local isSecret = addon.isSecret
+local isSecret, readableBoolean = addon.isSecret, addon.readableBoolean
 local zoneSettings = { party = "dungeons", raid = "raids", none = "openWorld" }
 local bannerZones = { dungeons = "bannerDungeons", raids = "bannerRaids", openWorld = "bannerOpenWorld" }
 local homeRoutes = { PARTY = true, RAID = true }
+local groupRoutes = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local senderHomeID, lastDepartedHomeID, returnHomeID, senderSawSolo
 local unidentifiedDelivery, restoredHomeID, olderHomeID
 local senderInstanceID, instanceJoinPendingRoster
@@ -12,8 +13,7 @@ for i = 1, 4 do partyUnits[i] = "party" .. i end
 for i = 1, 40 do raidUnits[i] = "raid" .. i end
 
 local function zone()
-    local instanceType = "none"
-    if IsInInstance then instanceType = select(2, IsInInstance()) end
+    local instanceType = select(2, IsInInstance())
     if not isSecret(instanceType) and type(instanceType) == "string" then
         return zoneSettings[instanceType], true
     end
@@ -27,12 +27,7 @@ local function bannersEnabled(zoneKey)
     return addon.profile.bannersEnabled and addon.profile[bannerZones[zoneKey]]
 end
 
-local function readableBoolean(value)
-    if not isSecret(value) and type(value) == "boolean" then return value end
-end
-
 local function instanceMembership()
-    if not LE_PARTY_CATEGORY_INSTANCE then return false end
     return readableBoolean(IsInGroup(LE_PARTY_CATEGORY_INSTANCE))
 end
 
@@ -73,7 +68,7 @@ local function bannerRoute()
     local instance = instanceMembership()
     if instance == nil then return end
     if instance then
-        local inside = IsInInstance and readableBoolean(IsInInstance())
+        local inside = readableBoolean(IsInInstance())
         if inside == nil then return end
         if inside then return "INSTANCE_CHAT" end
     end
@@ -168,7 +163,7 @@ end
 
 local function observeSenderHome(event, category, id, homeFinish, delivery, observed, toldHomes)
     local home = _G.LE_PARTY_CATEGORY_HOME
-    if isSecret(home) or home == nil then return end
+    if home == nil then return end
     local explicitHome = not isSecret(category) and category == home
     local laterHomes = unidentifiedDelivery and unidentifiedDelivery.laterHomes
     local current = senderHomeID or restoredHomeID
@@ -342,7 +337,7 @@ local function validName(name)
     local first, last = name:byte(1), name:byte(-1)
     if first == space or first == hyphen or last == space or last == hyphen then return end
     local placeholder = UNKNOWNOBJECT
-    if not isSecret(placeholder) and type(placeholder) == "string" and #name == #placeholder
+    if type(placeholder) == "string" and #name == #placeholder
         and name:lower() == placeholder:lower() then return end
     return name
 end
@@ -372,10 +367,16 @@ local function displayName(unit, full)
     if not name then return end
     local separators = Constants and Constants.CharacterNameSeparatorConsts
     local separator = separators and separators.CHARACTERNAME_SURNAME_SEPARATOR
-    if isSecret(separator) or type(separator) ~= "string" or separator == "" then separator = " " end
+    if type(separator) ~= "string" or separator == "" then separator = " " end
     local split = name:find(separator, 1, true)
     if split then return validName(name:sub(1, split - 1)) end
     return name
+end
+
+local function memberCount(category, raid)
+    local count = GetNumGroupMembers(category)
+    if not isSecret(count) and type(count) == "number" and count >= 1 and count <= (raid and 40 or 5)
+        and count % 1 == 0 then return count end
 end
 
 local function rosterSlots(channel)
@@ -383,22 +384,19 @@ local function rosterSlots(channel)
     local instance = instanceMembership()
     if instance == nil then return end
     local category = instance and LE_PARTY_CATEGORY_INSTANCE or _G.LE_PARTY_CATEGORY_HOME
-    local count = GetNumGroupMembers and GetNumGroupMembers(category)
     if instance then
         raid = readableBoolean(IsInRaid(category))
         if raid == nil then return end
     end
-    if not isSecret(count) and type(count) == "number" and count >= 1 and count <= (raid and 40 or 5)
-        and count % 1 == 0 then
-        -- Numbered unit tokens have no category argument. Only the instance count can be trusted in overlap.
-        if instance then return count end
-        return count, raid and raidUnits or partyUnits, raid and count or count - 1
-    end
+    local count = memberCount(category, raid)
+    -- Numbered unit tokens have no category argument. Only the instance count can be trusted in overlap.
+    if instance or not count then return count end
+    return count, raid and raidUnits or partyUnits, raid and count or count - 1
 end
 
 local function senderKey(sender)
     if not validName(sender) then return end
-    if Ambiguate then sender = validName(readNameAPI(Ambiguate, sender, "none")) end
+    sender = validName(readNameAPI(Ambiguate, sender, "none"))
     return sender and sender:lower()
 end
 
@@ -408,10 +406,9 @@ local function bannerRoster(channel)
     if channel ~= "INSTANCE_CHAT" then
         if homeRosterRoute() ~= channel then return end
         if not instance then return rosterSlots(channel) end
-        local count = GetNumGroupMembers and GetNumGroupMembers(_G.LE_PARTY_CATEGORY_HOME)
+        local count = memberCount(_G.LE_PARTY_CATEGORY_HOME, channel == "RAID")
         local names = readNameAPI(GetHomePartyInfo)
-        if isSecret(count) or type(count) ~= "number" or count % 1 ~= 0 or count < 1
-            or count > (channel == "RAID" and 40 or 5) or type(names) ~= "table" or #names ~= count - 1 then return end
+        if not count or type(names) ~= "table" or #names ~= count - 1 then return end
         return count, nil, count - 1, names
     end
     if not instance then return end
@@ -508,7 +505,7 @@ local function rosterMember(key, channel)
     if not unresolved then return false end
 end
 
-addon.channels = { zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
+addon.channels = { routes = groupRoutes, zone = zone, breaksEnabled = breaksEnabled, bannersEnabled = bannersEnabled,
     route = route, bannerRoute = bannerRoute,
     chatRoute = chatRoute,
     doneMuted = function(key)

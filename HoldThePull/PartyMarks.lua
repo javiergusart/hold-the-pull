@@ -34,7 +34,7 @@ local function placeMarker(member, icon, button)
     local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
     x, y = x + offset, y - height - 2
-    local frameHeight = member.GetHeight and member:GetHeight()
+    local frameHeight = member:GetHeight()
     if not missingAnchorValue(frameHeight) then
         local available = frameHeight + y
         if available <= 0 then return end
@@ -283,6 +283,6 @@ local function toggle()
 end
 
 addon.partyMarks = {
-    update = update, rosterChanged = rosterChanged, markerFor = markerFor, iconPath = iconPath,
+    update = update, rosterChanged = rosterChanged, iconPath = iconPath,
     initParty = initParty, restore = restore, toggle = toggle,
 }

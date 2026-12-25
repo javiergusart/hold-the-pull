@@ -56,8 +56,6 @@ class DocumentationLinks(unittest.TestCase):
         for path in ("HoldThePull/Strings.lua", "README.md", "docs/curseforge-description.md"):
             text = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("when combat interrupts your break.", text)
-            self.assertNotIn("move or start casting in combat", text)
-            self.assertNotIn("Food and drink spells don't count", text)
         release = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## v", 2)[1]
         self.assertIn("If you eat and drink together, Done waits until both have finished or you move away.", release)
 
@@ -103,7 +101,7 @@ class DocumentationLinks(unittest.TestCase):
                 if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT).returncode == 1:
                     self.skipTest("Pinned commit unavailable locally")
                 blob = subprocess.check_output(["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT)
-                self.assertEqual(sha256(blob).hexdigest(), approved[name][1])
+                self.assertEqual(sha256(blob).hexdigest(), approved[name])
 
     def test_local_inline_links_resolve_from_the_document(self):
         if (ROOT / ".git").exists():

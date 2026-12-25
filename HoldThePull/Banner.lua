@@ -9,7 +9,7 @@ local warningSeconds = 5
 local warningCapacity = 4
 
 local function warningColor()
-    local info = ChatTypeInfo and ChatTypeInfo.RAID_WARNING
+    local info = ChatTypeInfo.RAID_WARNING
     if not isSecret(info) and type(info) == "table"
         and not isSecret(info.r) and type(info.r) == "number"
         and not isSecret(info.g) and type(info.g) == "number"
@@ -21,8 +21,7 @@ end
 
 -- Blizzard's native warning handler calls PlaySound with SOUNDKIT.RAID_WARNING (8959).
 local function playWarningSound()
-    local kit = SOUNDKIT and SOUNDKIT.RAID_WARNING
-    if kit and PlaySound then PlaySound(kit) end
+    PlaySound(SOUNDKIT.RAID_WARNING)
 end
 
 local function messageCounter(frame)
@@ -78,24 +77,18 @@ local function showWarning(kind, unit, fullName, dismissible)
     local message = addon.strings.warningMessage(name, kind)
     local color = warningColor()
     local handle
-    if RaidWarningUtil and RaidWarningUtil.AddMessage then
-        local frame = _G.RaidWarningFrame
-        local before = messageCounter(frame)
-        local visible = before and visibleWarnings(frame)
-        local full = visible and #visible >= warningCapacity
-        -- A full frame would evict the oldest warning. Secret boss text can also make AddMessage fail.
-        if full or not pcall(RaidWarningUtil.AddMessage, message, color, warningSeconds) then
-            localMessage(message)
-        elseif dismissible and before then
-            handle = findWarning(frame, before)
-        end
-    elseif type(print) == "function" then
+    local frame = _G.RaidWarningFrame
+    local before = messageCounter(frame)
+    local visible = before and visibleWarnings(frame)
+    local full = visible and #visible >= warningCapacity
+    -- A full frame would evict the oldest warning. Secret boss text can also make AddMessage fail.
+    if full or not pcall(RaidWarningUtil.AddMessage, message, color, warningSeconds) then
         localMessage(message)
-    else
-        return
+    elseif dismissible and before then
+        handle = findWarning(frame, before)
     end
     if addon.profile[soundKeys[kind]] then playWarningSound() end
-    return true, handle
+    return handle
 end
 
 local function enabled(direction, kind, zone)

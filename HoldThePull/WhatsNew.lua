@@ -221,14 +221,10 @@ local function rememberVersion()
     local db = HoldThePullDB
     if db.seenVersions[installedVersion] then return end
     db.seenVersions[installedVersion] = true
-    db.lastSeenVersion = installedVersion
 end
 
 local function outsideCombat()
-    if combat then return false end
-    local ok, locked = pcall(InCombatLockdown)
-    if not ok or addon.isSecret(locked) or (locked ~= nil and type(locked) ~= "boolean") then return end
-    if locked then return false end
+    if combat or addon.access.inCombat() then return false end
     local readable, fighting = pcall(UnitAffectingCombat, "player")
     if readable and not addon.isSecret(fighting) and type(fighting) == "boolean" then return not fighting end
 end
@@ -361,8 +357,8 @@ local function createWindow()
     end
     close:SetScript("OnClick", dismiss)
     frame.CloseButton:SetScript("OnClick", dismiss)
-    if SettingsPanel then SettingsPanel:HookScript("OnShow", hideAutomatic) end
-    if GameMenuFrame then GameMenuFrame:HookScript("OnShow", hideAutomatic) end
+    SettingsPanel:HookScript("OnShow", hideAutomatic)
+    GameMenuFrame:HookScript("OnShow", hideAutomatic)
     -- Settings hides itself before asking ToggleGameMenu to return to the game menu.
     EventRegistry:RegisterCallback("SettingsPanel.OnHide", interrupt)
 
@@ -428,7 +424,7 @@ local function update(combatRecheck)
 
     local now, delay = GetTime(), retryDelay
     local safeToRead = outsideCombat()
-    local menuVisible = (SettingsPanel and SettingsPanel:IsVisible()) or (GameMenuFrame and GameMenuFrame:IsVisible())
+    local menuVisible = SettingsPanel:IsVisible() or GameMenuFrame:IsVisible()
     if not openMode and UIParent:IsVisible() then
         if manualRequested then
             open("manual")
@@ -472,12 +468,7 @@ local function load(freshInstall)
     local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version")
     if type(version) ~= "string" or not version:find("%S") then return end
     installedVersion = version
-    local db = HoldThePullDB
-    if type(db.seenVersions) ~= "table" then db.seenVersions = {} end
-    if type(db.lastSeenVersion) == "string" then
-        db.seenVersions[db.lastSeenVersion] = true
-    end
-    if freshInstall or not db.showWhatsNew then rememberVersion() end
+    if freshInstall or not HoldThePullDB.showWhatsNew then rememberVersion() end
     update()
 end
 

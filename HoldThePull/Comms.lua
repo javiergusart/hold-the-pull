@@ -1,9 +1,9 @@
 local _, addon = ...
 local isSecret, strings, group = addon.isSecret, addon.strings, addon.channels
+local groupRoutes, otherHomeRoute = group.routes, { PARTY = "RAID", RAID = "PARTY" }
 local finishMessage = strings.enUS.finishMessage
 
 local prefix = "HoldPull"
-local addonChannels = { PARTY = true, RAID = true, INSTANCE_CHAT = true }
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
 local legacyDelayWindow = 60
@@ -104,19 +104,14 @@ local function isNewer(id, last)
     if (before - at) / 1000 + elapsed <= legacyDelayWindow then return false end
 end
 
-local function restrictionAllows(method)
-    local check = C_ChatInfo and C_ChatInfo[method]
-    if check then
-        local ok, restricted = pcall(check)
-        if not ok or isSecret(restricted) then return end
-        if restricted ~= false then return false, restricted == true end
-    end
-    local getState = C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState
-    if not getState then return true end
+local function chatAllowed()
+    local ok, restricted = pcall(C_ChatInfo.InChatMessagingLockdown)
+    if not ok or isSecret(restricted) then return end
+    if restricted ~= false then return false, restricted == true end
     local chat = Enum and Enum.AddOnRestrictionType and Enum.AddOnRestrictionType.Chat
     if not chat then return end
-    local ok, state = pcall(getState, chat)
-    if ok and not isSecret(state) then return state == 0, state == 1 or state == 2 end
+    local read, state = pcall(C_RestrictedActions.GetAddOnRestrictionState, chat)
+    if read and not isSecret(state) then return state == 0, state == 1 or state == 2 end
 end
 
 local manaSent, pendingMana
@@ -126,8 +121,7 @@ local function manaTextEnabled(channel, zone)
 end
 
 local function markerAvailable(channel)
-    if not prefixRegistered or isSecret(channel) or not addonChannels[channel] then return false end
-    return C_ChatInfo and C_ChatInfo.SendAddonMessage and Enum and Enum.SendAddonMessageResult
+    return prefixRegistered and not isSecret(channel) and groupRoutes[channel]
 end
 
 local function blockedMana()
@@ -161,10 +155,9 @@ local function profileChanged(resetMana)
 end
 
 local function sendMarker(channel, payload, recheck)
-    if isSecret(payload) then return end
     local kind = payload:sub(1, 1)
     local finish = kind == "F" or kind == "I"
-    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    local allowed, blocked = chatAllowed()
     if allowed and not markerAvailable(channel) then allowed = false end
     if sendBlocked or not allowed then
         blocked = sendBlocked or blocked
@@ -234,10 +227,13 @@ local function sendMana(pending)
             route = nil
         end
     end
-    if own then manaSent = addon.banner.show("Mana", "player") end
+    if own then
+        addon.banner.show("Mana", "player")
+        manaSent = true
+    end
     if not text and not route then return end
     local delivery = pending and pending.delivery
-    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    local allowed, blocked = chatAllowed()
     if allowed then
         if text then
             if pcall(C_ChatInfo.SendChatMessage, addon.profile.outOfManaMessage, channel) then
@@ -271,7 +267,7 @@ local function manaPress()
 end
 
 local function chatChanged()
-    if not restrictionAllows("InChatMessagingLockdown") then return end
+    if not chatAllowed() then return end
     sendBlocked = nil
     if pendingMana then
         local pending, missed = pendingMana, blockedMana()
@@ -302,10 +298,6 @@ local function dropHold(owner)
     if blocked then strings.blockedMessage("Hold") end
 end
 
-local function doneText()
-    return addon.profile.doneMessage or finishMessage
-end
-
 local function sameRetryAudience(retry)
     return group.bannerRoute() == retry.route and channelGroup(retry.route) == retry.audience
         and rosterFingerprint(retry.route) == retry.roster
@@ -330,7 +322,7 @@ local function hold(channel, markerAttempted)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
     if banner and not text and not markerAvailable(banner) then return end
-    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    local allowed, blocked = chatAllowed()
     if not allowed then
         return nil, nil, blocked and { text = text, banner = banner }
     end
@@ -343,7 +335,7 @@ local function hold(channel, markerAttempted)
     local delivery = { route = channel, home = home, bannerOnly = not text or nil }
     local result
     if banner then
-        local overlapsDone = text == banner and (message == finishMessage or message == doneText())
+        local overlapsDone = text == banner and (message == finishMessage or message == addon.profile.doneMessage)
         local audience = banner == "INSTANCE_CHAT" and knownInstance or group.senderHome(banner)
         local id = newMarkerID(banner, overlapsDone and "cD" or "dD", audience)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
@@ -376,10 +368,10 @@ local function retryHold(owner, delivery, active)
     delivery.retry = nil
     local retry = pendingRetry
     if not retry or retry.delivery ~= delivery then return end
-    if delivery.waitForChat and not restrictionAllows("InChatMessagingLockdown") then return end
+    if delivery.waitForChat and not chatAllowed() then return end
     pendingRetry = nil
     if not active or not addon.banner.enabled("share", "Hold", group.zone()) then return end
-    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    local allowed, blocked = chatAllowed()
     if not sameRetryAudience(retry) then return end
     local sent, _
     if allowed then sent, _, blocked = sendMarker(retry.route, retry.payload) end
@@ -436,7 +428,7 @@ local function finishRoute(delivery, channel)
 end
 
 local function finishLocked(delivery, channel, interruptChat)
-    local allowed, blocked = restrictionAllows("InChatMessagingLockdown")
+    local allowed, blocked = chatAllowed()
     if delivery == nil then return blocked == true end
     if not blocked or delivery.finishSent then return allowed == false end
     local home = channel and (channel == "INSTANCE_CHAT") == (delivery.route == "INSTANCE_CHAT")
@@ -451,7 +443,7 @@ end
 
 local function finishSeparateBanner(delivery, recheck)
     if not sharesFinish(delivery) then return false, false end
-    if not restrictionAllows("InChatMessagingLockdown") then return end
+    if not chatAllowed() then return end
     local route = pairedMarkerRoute(delivery)
     if route then
         local payload = (delivery.interrupted and "I1:" or "F1:") .. delivery.marker
@@ -462,11 +454,11 @@ end
 
 local function done(delivery, channel, recheck, interruptChat)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if not restrictionAllows("InChatMessagingLockdown") then return end
+    if not chatAllowed() then return end
     local sendText, text = finishText(delivery, channel, interruptChat)
     if sendText then
         if recheck and not recheck() then return false, "stale" end
-        local message = delivery.interrupted and addon.profile.interruptedMessage or doneText()
+        local message = delivery.interrupted and addon.profile.interruptedMessage or addon.profile.doneMessage
         pcall(C_ChatInfo.SendChatMessage, message, channel)
         delivery.bannerOnly, delivery.finishSent = true, true
     end
@@ -501,15 +493,13 @@ end
 
 -- Move live replay deadlines to server time for the save, then back to the new UI clock.
 local function moveDeadline(at, from, to)
-    if not isSecret(at) and type(at) == "number" and at > from and at <= from + peerBannerGap then
+    if type(at) == "number" and at > from and at <= from + peerBannerGap then
         return to + (at - from)
     end
 end
 
 local function restorePeerHistory(recent, home, route, from, to)
-    if isSecret(recent) or type(recent) ~= "table" or isSecret(recent.ids) or type(recent.ids) ~= "table" then
-        return
-    end
+    if type(recent) ~= "table" or type(recent.ids) ~= "table" then return end
     local expires = moveDeadline(recent.expires, from, to)
     if not expires then return end
     local function record(at)
@@ -529,8 +519,7 @@ end
 local function peerServerTime(saved, now)
     local serverNow = GetServerTime()
     local savedAt, serverAt = saved.timeAtSave, saved.serverAtSave
-    if not isSecret(savedAt) and type(savedAt) == "number"
-        and not isSecret(serverAt) and type(serverAt) == "number" then
+    if type(savedAt) == "number" and type(serverAt) == "number" then
         local elapsed = now - savedAt
         -- On the same client clock, a UI reload can cross a whole-second server tick in a fraction of a second.
         if elapsed >= 0 and math.abs(elapsed - (serverNow - serverAt)) < 1 then return serverAt + elapsed end
@@ -550,11 +539,10 @@ local function matchSavedPeers(route, enabled, members)
     for _, sender in ipairs(members) do
         local key = peerKey(saved.home, members.viewer, sender)
         local entry = saved.peers[key]
-        if not isSecret(entry) and type(entry) == "table" and not isSecret(entry.id)
-            and (entry.id == nil or validId(entry.id)) then
+        if type(entry) == "table" and (entry.id == nil or validId(entry.id)) then
             if entry.id then
                 holds[route][sender] = { id = entry.id, home = saved.home,
-                    showAfterCombat = not isSecret(entry.showAfterCombat) and entry.showAfterCombat == true }
+                    showAfterCombat = entry.showAfterCombat == true }
             end
             recentPeerHolds[sender] = restorePeerHistory(entry.recent, saved.home, route, serverNow, now)
         end
@@ -596,7 +584,7 @@ end
 
 local function openHold(route, sender)
     if route == "INSTANCE_CHAT" or holds[route][sender] then return holds[route][sender], route end
-    local other = route == "PARTY" and "RAID" or "PARTY"
+    local other = otherHomeRoute[route]
     return holds[other][sender], other
 end
 
@@ -633,7 +621,7 @@ end
 
 local function clearConvertedHold(route, sender)
     if route == "INSTANCE_CHAT" then return end
-    local other = holds[route == "PARTY" and "RAID" or "PARTY"]
+    local other = holds[otherHomeRoute[route]]
     local entry = other[sender]
     if entry then
         addon.banner.hide(entry.banner)
@@ -676,9 +664,7 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
     end
     local previous, banner = holds[route][sender]
     if addon.profile.groupHold then
-        local shown
-        shown, banner = addon.banner.show("Hold", unit, fullName, true)
-        if not shown then return end
+        banner = addon.banner.show("Hold", unit, fullName, true)
     end
     recent = rememberPeerHold(sender, id, audience, route, now)
     recent.ready = recent.ids[id]
@@ -699,7 +685,7 @@ local function matchPacket(version, kind, id, route, sender)
     if not version then
         if matchesHold(entry, id, route) and (kind == "I" or not entry.clearOnly) then return route end
         if route ~= "INSTANCE_CHAT" then
-            local other = route == "PARTY" and "RAID" or "PARTY"
+            local other = otherHomeRoute[route]
             entry = holds[other][sender]
             if matchesHold(entry, id, other) and entry.home then return other end
         end
@@ -858,7 +844,7 @@ end
 
 local function observeHome(event, category, id)
     local home = _G.LE_PARTY_CATEGORY_HOME
-    if isSecret(home) or not home or isSecret(category) or category ~= home then return end
+    if not home or isSecret(category) or category ~= home then return end
     if event == "GROUP_LEFT" then
         if knownHome and group.validHomeID(id) and knownHome ~= id then return end
         knownHome = nil
@@ -901,46 +887,42 @@ local function restoreEntry(entry)
     local reload = not isSecret(entry.reload) and entry.reload == true
     local last = HoldThePullDB.markerSequence
     HoldThePullDB.markerSequence = nil
-    if not isSecret(last) and type(last) == "number" and last > 0 and last % 1 == 0
+    if type(last) == "number" and last > 0 and last % 1 == 0
         and last < (GetServerTime() + 1) * 4096 then sequence = last end
     local sent = HoldThePullDB.manaSent
     HoldThePullDB.manaSent = nil
-    if reload and not isSecret(sent) and sent == true then manaSent = true end
+    if reload and sent == true then manaSent = true end
     local mana = HoldThePullDB.blockedMana
     HoldThePullDB.blockedMana = nil
-    if reload and not isSecret(mana) and mana == true then strings.blockedMessage("Mana") end
+    if reload and mana == true then strings.blockedMessage("Mana") end
     local saved = HoldThePullDB.peerHolds
     HoldThePullDB.peerHolds = nil
     local breaks = HoldThePullDB.peerBreaks
     HoldThePullDB.peerBreaks = nil
-    if not isSecret(breaks) and type(breaks) == "table" then
+    if type(breaks) == "table" then
         for key, record in pairs(breaks) do
-            if validId(key) and not isSecret(record) and type(record) == "table" and validId(record.id)
-                and not isSecret(record.at) and type(record.at) == "number" then
+            if validId(key) and type(record) == "table" and validId(record.id) and type(record.at) == "number" then
                 -- Keep only this login and the preceding one. Reloads stay in the same login.
-                local prior = not isSecret(record.prior) and record.prior == true
+                local prior = record.prior == true
                 if reload or not prior then
                     local legacy
-                    if not isSecret(record.legacy) and type(record.legacy) == "table" then
+                    if type(record.legacy) == "table" then
                         legacy = {}
                         for id, current in pairs(record.legacy) do
-                            if validId(id) and not isSecret(current) and type(current) == "boolean"
-                                and (reload or current) then
+                            if validId(id) and type(current) == "boolean" and (reload or current) then
                                 legacy[id] = reload and current
                             end
                         end
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
-                        at = record.at, legacy = legacy, open = not isSecret(record.open) and record.open == true,
+                        at = record.at, legacy = legacy, open = record.open == true,
                         home = group.validHomeID(record.home) and record.home or nil }
                 end
             end
         end
     end
-    if reload and not isSecret(saved) and type(saved) == "table"
-        and group.validHomeID(saved.home) and not isSecret(saved.route)
-        and (saved.route == "PARTY" or saved.route == "RAID")
-        and not isSecret(saved.peers) and type(saved.peers) == "table" then
+    if reload and type(saved) == "table" and group.validHomeID(saved.home)
+        and (saved.route == "PARTY" or saved.route == "RAID") and type(saved.peers) == "table" then
         savedPeers = saved
     end
     for _, home in ipairs(entry.homes) do
@@ -953,10 +935,8 @@ local function restoreEntry(entry)
 end
 
 local function registerEvents(frame)
-    local register = C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix
-    local results = Enum and Enum.RegisterAddonMessagePrefixResult
-    if not register or not results then return end
-    local ok, result = pcall(register, prefix)
+    local results = Enum.RegisterAddonMessagePrefixResult
+    local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, prefix)
     if not ok or isSecret(result) or type(result) ~= "number" then return end
     if result == results.Success or result == results.DuplicatePrefix then
         prefixRegistered = true
