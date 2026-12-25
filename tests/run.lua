@@ -8,6 +8,7 @@ local outOfMana = "Out of mana, need a drink."
 local resetLabel = "Reset Active Profile"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
+local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
 local pendingPause = noticePrefix .. "Will pause after combat.|r"
 local pausedNotice = noticePrefix
     .. "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.|r"
@@ -333,7 +334,7 @@ test("each Settings page starts with native tabs that select and open the matchi
                         setCombat(w, true)
                         tab:Click()
                         expect(w.openedCategories)
-                        expect(w.printed, noticePrefix .. "Wait until combat ends, then try again.|r")
+                        expect(w.printed, retryNotice)
                         setCombat(w, false)
                     end
                     tab:Click()
@@ -1423,7 +1424,7 @@ test("stray bars preserve adjacent text in the saved and outgoing chat line", fu
     expect(w.chat, "PARTY " .. holdPrefix .. prefix .. "7")
 end)
 
-test("combat UI ignores Reset and saves a blurred chat draft once after combat", function()
+test("combat UI explains a blocked Reset and saves a blurred chat draft once after combat", function()
     local w = new({ message = "Wait here." })
     local setting = w.option.settings.message
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
@@ -1434,6 +1435,8 @@ test("combat UI ignores Reset and saves a blurred chat draft once after combat",
     setCombat(w, true)
     editor:TypeText(draft)
     row.Reset:Click()
+    expect(w.printed, retryNotice)
+    expect(w.chat)
     assert(editor.focused and editor:GetText() == draft)
     assert(setting:GetValue() == holdPrefix .. "Wait here." and not setting.notifications)
 
@@ -1717,7 +1720,6 @@ test("combat UI defers startup registration and runs queued slash actions once",
     local w = new(nil, function(world) world.combat = true end)
     local slash = w.api.SlashCmdList.HTP
     local db = w.api.HoldThePullCharDB
-    local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
     slash("")
     slash("")
     slash("test")

@@ -115,6 +115,8 @@ function messageControl:Init(initializer)
     self:SetValue(pendingDrafts[key] or self:GetSetting():GetValue())
     layoutEditor(self, key == "message")
     self:EvaluateState()
+    self.Editor:Show()
+    self.Reset:Show()
 end
 
 function messageControl:EvaluateState()
@@ -177,7 +179,7 @@ function messageControl:OnEditorBlur()
 end
 
 function messageControl:ResetMessage()
-    if inCombat() then return end
+    if inCombat() then return strings.localMessage(L.marksCombat) end
     local key = self.data.messageKey
     if not addon.profiles.available(key) then return end
     if activeEditor == self then activeEditor = nil end
@@ -190,6 +192,8 @@ end
 
 function messageControl:Release()
     self.Editor:ClearFocus()
+    self.Editor:Hide()
+    self.Reset:Hide()
     layoutEditor(self, false)
     staleEditorText[self] = nil
     SettingsControlMixin.Release(self)

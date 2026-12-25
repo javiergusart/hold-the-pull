@@ -301,6 +301,8 @@ local function createMessageRow(env, initializer, widths)
     local function setSize(self, width, height) self.width, self.height = width, height end
     local function setWidth(self, width) self.width = width end
     local function setScript(self, name, handler) self[name] = handler end
+    local function show(self) self.shown = true end
+    local function hide(self) self.shown = false end
     local row = { Text = { SetFontObject = noop, SetPoint = setPoint }, Tooltip = { SetPoint = setPoint } }
     function row.CreateFontString(_, _, layer, font)
         local label = { layer = layer, font = font, SetPoint = setPoint, SetWidth = setWidth }
@@ -310,11 +312,11 @@ local function createMessageRow(env, initializer, widths)
         function label:SetText(text) self.text = text end
         function label:GetText() return self.text end
         function label:GetUnboundedStringWidth() return widths and widths[self.text] or #self.text * 6 end
-        function label:Show() self.shown = true end
-        function label:Hide() self.shown = false end
+        label.Show, label.Hide = show, hide
         return label
     end
     local editor = {
+        shown = true, Show = show, Hide = hide,
         SetEnabled = setEnabled,
         SetPoint = setPoint, SetSize = setSize,
         SetAutoFocus = noop, SetJustifyH = noop, Left = { SetPoint = noop },
@@ -342,6 +344,7 @@ local function createMessageRow(env, initializer, widths)
         end,
     }
     local reset = {
+        shown = true, Show = show, Hide = hide,
         SetEnabled = setEnabled, SetPoint = setPoint, SetSize = setSize, SetScript = setScript,
         SetText = function(self, text) self.text = text end,
         Click = function(self) self:OnClick() end,
