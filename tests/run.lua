@@ -329,6 +329,13 @@ test("each Settings page starts with native tabs that select and open the matchi
                 x = x + tab.width + 5
                 assert(tab.selected == (target == index))
                 if pass == 2 then
+                    if index == 1 and target == 2 then
+                        setCombat(w, true)
+                        tab:Click()
+                        expect(w.openedCategories)
+                        expect(w.printed, noticePrefix .. "Wait until combat ends, then try again.|r")
+                        setCombat(w, false)
+                    end
                     tab:Click()
                     if target ~= index then opened[#opened + 1] = pages[target]:GetID() end
                     expect(w.openedCategories, unpack(opened))

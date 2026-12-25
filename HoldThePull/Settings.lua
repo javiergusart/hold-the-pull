@@ -476,6 +476,7 @@ local function addTabs(pages, layout, category, name)
                 tab:SetPoint("LEFT", x, 0)
                 x = x + width + 5
                 tab:SetScript("OnClick", function()
+                    if access.inCombat() then return strings.localMessage(L.marksCombat) end
                     if page.category ~= category then Settings.OpenToCategory(page.category:GetID()) end
                 end)
                 tabs[index] = tab
