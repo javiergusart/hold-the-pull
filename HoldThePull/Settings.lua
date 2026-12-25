@@ -285,7 +285,7 @@ local function linkControls(rows)
     link("ready", "doneMessage")
     link("announceInterrupted", "interruptedMessage")
     link("announceOutOfMana", "outOfManaMessage")
-    link("tankHealerMarks", "restoreMarks")
+    rows.restoreMarks:SetParentInitializer(rows.tankHealerMarks, active.tankHealerMarks)
 
     for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
         rows[key]:AddModifyPredicate(addon.power.canWatch)
@@ -430,11 +430,13 @@ local function actionButton(name, click, tooltip, label)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
                 row:EvaluateState()
-                row:DisplayEnabled(registered.tankHealerMarks:GetValue())
+                row:DisplayEnabled(row:EvaluateModifyPredicates())
             end
             refresh()
             -- One owner keeps one callback, so this replaces the row's own parent callback.
-            row.cbrHandles:SetOnValueChangedCallback(registered.tankHealerMarks:GetVariable(), refresh, row)
+            for _, key in ipairs({ "tankHealerMarks", "markDungeons", "markRaids", "markOpenWorld" }) do
+                row.cbrHandles:SetOnValueChangedCallback(registered[key]:GetVariable(), refresh, row)
+            end
         else
             row.Button:SetPoint("LEFT", row, "LEFT", 5, 0)
             row.Text:SetText("")

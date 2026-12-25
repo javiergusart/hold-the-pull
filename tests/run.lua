@@ -380,7 +380,8 @@ test("Extras places Show beside the marker label and clears the layout on reuse"
         Init = noop, Release = noop, Text = text, Button = button, Tooltip = { SetPoint = setPoint },
         cbrHandles = {},
     }
-    function row:EvaluateState() self.Button.enabled = restore.predicate() end
+    row.EvaluateModifyPredicates = restore.predicate
+    function row:EvaluateState() self.Button.enabled = self:EvaluateModifyPredicates() end
     function row:DisplayEnabled(enabled) self.Text.enabled = enabled end
     function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
         assert(owner == row, "the marker row must own the callback")
@@ -390,6 +391,16 @@ test("Extras places Show beside the marker label and clears the layout on reuse"
     assert(button.enabled == false and text.enabled == false, "Show and its label must start disabled")
     w:set("tankHealerMarks", true)
     assert(button.enabled and text.enabled, "Show and its label must enable together")
+    w:set("markDungeons", false)
+    w:set("markRaids", false)
+    assert(button.enabled and text.enabled)
+    w:set("markOpenWorld", false)
+    for _, key in ipairs({ "markDungeons", "markRaids", "markOpenWorld" }) do
+        w:set(key, true)
+        assert(button.enabled and text.enabled, key)
+        w:set(key, false)
+        assert(not button.enabled and not text.enabled, key)
+    end
     local target, side, gap = unpack(button.LEFT or {})
     assert(target == text and side == "RIGHT" and gap >= 16 and gap <= 20 and not button.RIGHT
         and text.LEFT and not text.RIGHT and not text.wrap, "Show must sit beside the full marker label")
@@ -4946,6 +4957,10 @@ test("party marks toggle with /htp marks and return with Show in Settings", func
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
     icons.party2:Click("RightButton")
     w.menu["Hide all markers"]()
+    w:set("markDungeons", false)
+    w:set("markRaids", false)
+    w:set("markOpenWorld", false)
+    w:set("markOpenWorld", true)
     assert(not icons.player.shown and not icons.party1.shown and not icons.party2.shown)
     settings.findRow(w.option, restoreLabel).buttonClick()
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)

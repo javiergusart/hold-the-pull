@@ -469,7 +469,6 @@ test("Works In leaves each location usable when the last one is cleared", functi
         for _, key in ipairs(locations) do check(available(w, key), key) end
     end
     local restore = settings.findRow(w.option, w.addon.strings.enUS.restoreMarks)
-    check(restore.predicate())
     for _, enabled in ipairs({ false, true }) do
         w:set("raids", enabled)
         for _, key in ipairs({ "meals", "message", "ready", "doneMessage", "announceInterrupted",
@@ -477,6 +476,7 @@ test("Works In leaves each location usable when the last one is cleared", functi
             check(available(w, key) == enabled, key)
         end
         w:set("markOpenWorld", enabled)
+        check(restore.predicate() == enabled)
         for _, key in ipairs({ "tankMarker", "healerMarker", "keepMarkIcons" }) do
             check(available(w, key) == enabled, key)
         end
