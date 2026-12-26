@@ -2243,15 +2243,20 @@ test("a hidden teammate's Hold isn't saved after an unannounced switch between p
     end
 end)
 
-test("a tagged instance Hold's old finish stays silent once you leave, even after another reload", function()
+local function taggedInstanceBreak(home)
     local sender = new({ breaksEnabled = false }, function(world)
         instanceGroup(world)
         world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
     end)
-    sender:event("GROUP_JOINED", 2, "Instance-A")
+    sender:event("GROUP_JOINED", 2, home)
     sender:buffs(sender:drink())
     local start, id = assert(sender.markers[1]):match("^INSTANCE_CHAT (D3:(%x+):0)$")
     assert(#id == 32)
+    return start, id
+end
+
+test("a tagged instance Hold's old finish stays silent once you leave, even after another reload", function()
+    local start, id = taggedInstanceBreak("Instance-A")
     local function check(joined, hidden, leave)
         local w = new(nil, instanceGroup)
         if joined then w:event("GROUP_JOINED", 2, "Instance-A") end
@@ -2301,6 +2306,90 @@ test("a tagged instance Hold's old finish stays silent once you leave, even afte
     end
 end)
 
+test("a Hold tagged for the instance you just joined still finishes when the join arrives after it", function()
+    local start, id = taggedInstanceBreak("Instance-B")
+    for _, reloaded in ipairs({ false, true }) do
+        local w = new(nil, instanceGroup)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w)
+        w:receive(start, "Paz Other")
+        client.expectAudibleBanners(w, pazHold)
+        if reloaded then
+            w = reloadPeer(w, function(world) world.roster.party2 = { secret } end)
+        end
+        w:event("GROUP_JOINED", 2, "Instance-B")
+        w.roster.party2 = { "Paz Other" }
+        w:receive("F1:a1", "Lin")
+        w:receive("F1:" .. id, "Paz Other")
+        if reloaded then
+            client.expectAudibleBanners(w, pazDone)
+        else
+            client.expectAudibleBanners(w, pazHold, pazDone)
+        end
+    end
+end)
+
+test("a restored Hold ends without an error while your own name can't be read", function()
+    local w = new(nil, instanceGroup)
+    w:event("GROUP_JOINED", 2, "Instance-A")
+    w:receive("D3:a1", "Lin")
+    w = reloadPeer(w)
+    local player = w.roster.player
+    w.roster.player = { secret }
+    w:event("GROUP_JOINED", 2, "Instance-B")
+    w.roster.player = player
+    w:receive("F1:a1", "Lin")
+    expect(w.warnings)
+    w:receive("D3:a2", "Lin")
+    w:receive("F1:a2", "Lin")
+    client.expectAudibleBanners(w, hold, done)
+end)
+
+test("leaving an instance whose name a reload lost ends its tagged breaks but not a party's", function()
+    local start, id = taggedInstanceBreak("Instance-A")
+    local partyStart, partyID = select(2, startTaggedBreak("PARTY", "Party-A"))
+    local function check(leave, reloading)
+        local w = new()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:receive(partyStart, "Paz Other")
+        instanceGroup(w)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive(start, "Lin")
+        client.expectAudibleBanners(w, pazHold, hold)
+        -- Lin and Paz leave first, so no receipt can name the instance after the reload.
+        w.roster.party1, w.roster.party2 = { "Nox" }, { "Ode" }
+        w:event("GROUP_ROSTER_UPDATE")
+        w = reloadPeer(w, function(world)
+            world.reloading = reloading
+            if leave == "unannounced" then world.group, world.zone = "PARTY", "none" end
+        end)
+        if leave == "another instance" then
+            w:event("GROUP_JOINED", 2, "Instance-B")
+        elseif leave == "same instance" then
+            w:event("GROUP_JOINED", 2, "Instance-A")
+        end
+        w = reloadPeer(w, function(world)
+            instanceGroup(world)
+            world.roster.party1, world.roster.party2 = { "Lin" }, { "Paz Other" }
+        end)
+        w:receive("F1:" .. id, "Lin")
+        local finished = leave == "same instance" and done or nil
+        client.expectAudibleBanners(w, finished)
+        w.group, w.zone = "PARTY", "none"
+        w:event("GROUP_ROSTER_UPDATE")
+        w:receive("F1:" .. partyID, "Paz Other")
+        if finished then
+            client.expectAudibleBanners(w, finished, pazDone)
+        else
+            client.expectAudibleBanners(w, pazDone)
+        end
+    end
+    for _, reloading in ipairs({ true, false }) do
+        for _, leave in ipairs({ "same instance", "another instance", "unannounced" }) do check(leave, reloading) end
+    end
+end)
+
 test("a finished break saved by an earlier 1.3.0 build doesn't show Done again", function()
     -- Commit 200f00c saved these keys for Lin's breaks as seen by Mira.
     for channel, key in pairs({ PARTY = "131b878dcb0f", INSTANCE_CHAT = "d54d4efb5fee" }) do
@@ -2323,4 +2412,4 @@ test("a finished break saved by an earlier 1.3.0 build doesn't show Done again",
     end
 end)
 
-report("Roster security scenarios", 142)
+report("Roster security scenarios", 145)

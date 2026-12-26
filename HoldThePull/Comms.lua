@@ -639,6 +639,7 @@ end
 
 local function rememberBreak(route, sender, id, open)
     local key = breakKey(route, sender)
+    if not key then return end
     local last = latestBreaks[key]
     local known = last and last.id == id
     local previous = last and last.id
@@ -650,7 +651,7 @@ local function rememberBreak(route, sender, id, open)
         rememberLegacy(legacy, id, id, previous)
     end
     latestBreaks[key] = { id = id, previous = previous, at = known and last.at or GetServerTime(), open = open,
-        home = open and channelGroup(route), legacy = legacy }
+        home = open and channelGroup(route), legacy = legacy, instance = route == "INSTANCE_CHAT" or nil }
 end
 
 local function openHold(route, sender)
@@ -677,12 +678,16 @@ end
 
 -- A tagged ID already names its group. An untagged one can't follow us into another group.
 -- A reload can lose the instance's name, so leaving one ends its tagged breaks too.
-local function forgetHolds(route)
+-- A Hold can arrive before the join it belongs to, so keep the ones tagged for the new instance.
+local function forgetHolds(route, kept)
     local entries = holds[route]
     for sender, entry in pairs(entries) do
-        addon.banner.hide(entry.banner)
-        if route == "INSTANCE_CHAT" or not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
-        entries[sender] = nil
+        local origin = markerOrigin(entry.id)
+        if not kept or origin ~= kept then
+            addon.banner.hide(entry.banner)
+            if route == "INSTANCE_CHAT" or not origin then rememberBreak(route, sender, entry.id) end
+            entries[sender] = nil
+        end
     end
 end
 
@@ -943,12 +948,14 @@ local function observeHome(event, category, id)
     savedPeers = nil
 end
 
-local function forgetInstance(left)
-    forgetHolds("INSTANCE_CHAT")
+local function forgetInstance(left, joined)
+    local kept = joined and channelOrigin("INSTANCE_CHAT", joined)
+    forgetHolds("INSTANCE_CHAT", kept)
     for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
     for key, entry in pairs(savedInstance and savedInstance.peers or {}) do
         local last = latestBreaks[key]
-        if last and type(entry) == "table" and entry.id == last.id then last.open = nil end
+        if last and type(entry) == "table" and entry.id == last.id
+            and (not kept or markerOrigin(last.id) ~= kept) then last.open = nil end
     end
     -- A sender who left first has no receipt, but the tag still names this instance.
     local origin = left and channelOrigin("INSTANCE_CHAT", left)
@@ -956,6 +963,17 @@ local function forgetInstance(left)
         if markerOrigin(last.id) == origin then last.open = nil end
     end
     savedInstance = nil
+end
+
+-- A reload can lose the old instance's name. An untagged break could belong to the one we joined, so a join keeps it.
+local function closeInstanceBreaks(joined)
+    local kept = joined and channelOrigin("INSTANCE_CHAT", joined)
+    for _, last in pairs(latestBreaks) do
+        if last.open and last.instance then
+            local origin = markerOrigin(last.id)
+            if not kept or (origin and origin ~= kept) then last.open = nil end
+        end
+    end
 end
 
 local function observeInstance(event, id, member)
@@ -970,7 +988,8 @@ local function observeInstance(event, id, member)
         instanceGeneration = instanceGeneration + 1
     elseif event and group.validHomeID(id) then
         local last = knownInstance or (savedInstance and savedInstance.home)
-        if last and last ~= id then forgetInstance(last) end
+        if last and last ~= id then forgetInstance(last, id) end
+        closeInstanceBreaks(id)
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
     elseif member == true then
@@ -979,6 +998,7 @@ local function observeInstance(event, id, member)
         local last = knownInstance or (savedInstance and savedInstance.home)
         knownInstance = nil
         forgetInstance(last)
+        closeInstanceBreaks()
     end
 end
 
@@ -1027,7 +1047,8 @@ local function restoreEntry(entry)
                     end
                     latestBreaks[key] = { id = record.id, previous = previous, prior = prior or not reload,
                         at = record.at, legacy = legacy, open = record.open == true,
-                        home = group.validHomeID(record.home) and record.home or nil }
+                        home = group.validHomeID(record.home) and record.home or nil,
+                        instance = record.instance == true or nil }
                 end
             end
         end
