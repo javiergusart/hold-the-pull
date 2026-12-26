@@ -66,9 +66,8 @@ local function firstFreeID(profiles)
 end
 
 local function nextUnusedID(db)
-    local id = db.nextProfileID
-    if not validID(id) or db.profiles[id] then id = firstFreeID(db.profiles) end
-    if id < lastID then db.nextProfileID = id + 1 end
+    local id = db.profileIDsExhausted and firstFreeID(db.profiles) or db.nextProfileID
+    if id == lastID then db.profileIDsExhausted = true else db.nextProfileID = id + 1 end
     return id
 end
 
@@ -92,7 +91,8 @@ local function validateProfiles(db)
     if type(db.profiles) ~= "table" then db.profiles = {} end
     local profiles, ids = db.profiles, {}
     local nextID = validID(db.nextProfileID) and db.nextProfileID or 2
-    local exhausted = type(db.nextProfileID) == "number" and db.nextProfileID > lastID
+    local exhausted = db.profileIDsExhausted == true
+        or type(db.nextProfileID) == "number" and db.nextProfileID > lastID
     local generation = validGeneration(db.profileGeneration) and db.profileGeneration or "1"
     if type(profiles[1]) ~= "table" then profiles[1] = {} end
     profiles[1].name = L.defaultProfile
@@ -110,7 +110,8 @@ local function validateProfiles(db)
             profiles[id] = nil
         end
     end
-    db.nextProfileID = (exhausted or profiles[lastID]) and firstFreeID(profiles) or nextID
+    db.profileIDsExhausted = (exhausted or profiles[lastID] ~= nil) or nil
+    db.nextProfileID = db.profileIDsExhausted and firstFreeID(profiles) or nextID
     db.profileGeneration = generation
     table.sort(ids)
     local used, unnamed = {}, {}

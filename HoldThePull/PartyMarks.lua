@@ -7,9 +7,9 @@ local partyMarkers, raidMarkers = {}, {}
 local clicked = {}
 local resetPending = false
 local hidden, hideAll = {}, false
-local party, partyLayer, partyClicks
-local raidLayer, raidClicks, raidReady
-local partyHooks, raidHooks = {}, {}
+local party, partyLayer, partyClicks, partyDriver
+local raidLayer, raidClicks, raidDriver, raidReady
+local partyHooks, partyParentHooks, raidHooks = {}, {}, {}
 
 local function markerFor(unit, raid)
     if raid then
@@ -127,8 +127,12 @@ local function createLayers()
     local clicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
     clicks:SetAllPoints(UIParent)
     clicks:SetFrameStrata("MEDIUM")
-    RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
     return art, clicks
+end
+
+local function hideInCombat(clicks)
+    RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
+    return true
 end
 
 -- HookScript returns false when it fails. hooksecurefunc returns nothing.
@@ -188,6 +192,7 @@ local syncParty
 -- A failed setup keeps what it made, so the next refresh only adds what's missing.
 local function setupParty(frame)
     if not partyLayer then partyLayer, partyClicks = createLayers() end
+    if not partyDriver then partyDriver = hideInCombat(partyClicks) end
     for _, member in ipairs(frame.memberUnitFrames) do
         if not partyMarkers[member] then
             partyMarkers[member] = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
@@ -200,8 +205,15 @@ local function setupParty(frame)
     end
 end
 
+-- A refresh can run before Blizzard creates PartyFrame.
+local function hookPartyParent()
+    local frame = _G.PartyFrame
+    if frame then hookFrame(partyParentHooks, frame, "OnShow", frame.HookScript, syncParty) end
+end
+
 local partyIconsActive, partyButtonsActive
 function syncParty()
+    hookPartyParent()
     local combat = addon.access.inCombat()
     if not party then
         if combat or not addon.profile.tankHealerMarks then return end
@@ -223,7 +235,7 @@ function syncParty()
 end
 
 local function initParty(refresh)
-    _G.PartyFrame:HookScript("OnShow", syncParty)
+    hookPartyParent()
     if refresh then syncParty() end
 end
 
@@ -247,6 +259,7 @@ local syncRaid
 
 local function setupRaid(frame)
     if not raidLayer then raidLayer, raidClicks = createLayers() end
+    if not raidDriver then raidDriver = hideInCombat(raidClicks) end
     -- Blizzard refreshes the size after separate raid groups finish assigning units.
     raidReady = hookFrame(raidHooks, frame, "OnShow", frame.HookScript, syncRaid)
         and hookFrame(raidHooks, frame, "OnHide", frame.HookScript, syncRaid)

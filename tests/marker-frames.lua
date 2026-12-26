@@ -48,7 +48,7 @@ return function(client)
         local function isVisible(self)
             return self.shown and self.parent.shown ~= false and not (self.parent.hideInCombat and w.combat)
         end
-        local iconPattern = "^Interface\\TargetingFrame\\UI%-RaidTargetingIcon_(%d+)$"
+        local iconPattern = "^Interface\\TargetingFrame\\UI%-RaidTargetingIcon_([1-8])$"
         local function setTexture(self, texture) self.texture = texture end
         function w:marker(row)
             local member = type(row) == "number" and self.api.CompactPartyFrame.memberUnitFrames[row] or row
@@ -77,7 +77,7 @@ return function(client)
                     buttons[member.unit], member.button = self, self
                     self.anchor = { point, ... }
                 end,
-                parent = parent, template = template,
+                parent = parent, template = template, attributes = attributes,
                 SetSize = function(...) assert(not w.combat) sizeMarker(...) end,
                 SetPassThroughButtons = function(_, ...)
                     assert(not w.combat)
