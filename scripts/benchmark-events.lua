@@ -154,10 +154,12 @@ local function packets(accepted)
         payloads[i], payloads[i + 1] = "D3:" .. id .. ":0", "F1:" .. id
     end
     local banners = 0
-    function w.api.RaidWarningUtil.AddMessage(message)
+    -- Check each banner without storing it, so the log doesn't count as addon memory.
+    w.banners = setmetatable({}, { __newindex = function() end })
+    w.warnings = setmetatable({}, { __newindex = function(_, _, message)
         assert(message == (banners % 2 == 0 and startMessage or finishMessage))
         banners = banners + 1
-    end
+    end })
     return function()
         w.now = w.now + 12
         index = index + 1
@@ -206,18 +208,23 @@ local function roster(raid, changing, busy)
     local first = busy and 2 or slots
     local peers = slots - first + 1
     for i = first, slots do w:receive("D3:a1:0", "Member" .. i) end
-    assert(#w.warnings == peers and #w.sounds == peers)
+    -- Four Holds fit on screen. The rest go to private chat.
+    assert(#w.warnings + #w.printed == peers and #w.sounds == peers)
     return function(i)
         w.roster[lastUnit] = changing and i % 2 == 1 and substitute or original
         w:event("GROUP_ROSTER_UPDATE")
     end, function(_, finished)
-        assert(w.roster[lastUnit] == original and #w.warnings == peers)
+        assert(w.roster[lastUnit] == original and #w.warnings + #w.printed == peers)
         -- Finish outside both measured passes so stable rosters keep every receipt open.
         if finished then
-            for i = first, slots do w:receive("F1:a1", "Member" .. i) end
-            assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
-            for i = 1, #w.warnings - peers do
-                assert(w.warnings[peers + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
+            local shown = #w.warnings
+            for i = first, slots do
+                w:advance(6)
+                w:receive("F1:a1", "Member" .. i)
+            end
+            assert(#w.warnings - shown == peers - (changing and 1 or 0) and #w.sounds == peers)
+            for i = 1, #w.warnings - shown do
+                assert(w.warnings[shown + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
             end
         end
         return peers .. " Holds, " .. lastSlotReads .. " last-slot reads total"

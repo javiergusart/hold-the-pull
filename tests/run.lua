@@ -261,7 +261,7 @@ end)
 test("Works In and banner tables draw their checkboxes and dim their labels when disabled", function()
     local w = new()
     local api = w.api
-    local labels, boxes
+    local labels, boxes, spots, places
     local function noop() end
     api.NORMAL_FONT_COLOR = { GetRGB = function() return 1, 0.82, 0 end }
     api.GRAY_FONT_COLOR = { GetRGB = function() return 0.5, 0.5, 0.5 end }
@@ -275,11 +275,18 @@ test("Works In and banner tables draw their checkboxes and dim their labels when
             local text = { SetPoint = noop }
             function text:Hide() self.hidden = true end
             function text:IsShown() return not self.hidden end
-            local cell = { SetSize = noop, SetPoint = noop, Release = noop, Text = text,
+            local cell = { SetSize = noop, Release = noop, Text = text,
                 Checkbox = { SetPoint = noop }, Tooltip = { SetPoint = noop } }
-            function cell.Init(_, row)
+            function cell:SetPoint(point, x, y)
+                assert(point == "TOPLEFT")
+                self.x, self.y = x, y
+            end
+            function cell:Init(row)
                 assert(row.kind == "checkbox" and row:GetName():find("%S"))
                 boxes = boxes + 1
+                local spot = self.x .. " " .. self.y
+                assert(not spots[spot], "two checkboxes share a position")
+                spots[spot], places[row.setting:GetVariable()] = true, self
             end
             return cell
         end
@@ -297,9 +304,15 @@ test("Works In and banner tables draw their checkboxes and dim their labels when
     for _, spec in ipairs({ { "Works In", "breaksEnabled", 1, 3 }, { "Sound", "bannersEnabled", 8, 16 } }) do
         local name, feature, labelCount, boxCount = unpack(spec)
         local group = settings.findRow(w.option, name).initializer
-        labels, boxes = {}, 0
+        labels, boxes, spots, places = {}, 0, {}, {}
         group:InitFrame({})
         assert(#labels == labelCount and boxes == boxCount, name)
+        for _, kind in ipairs(name == "Sound" and { "Hold", "Done", "Interrupted", "Mana" } or {}) do
+            local sound = places["HoldThePull" .. kind .. "Sound"]
+            local own = places["HoldThePullOwn" .. kind]
+            assert(sound.y == own.y and sound.x > own.x, kind .. " sound must sit in its own row")
+            assert(sound.x == places.HoldThePullHoldSound.x, "sounds must share a column")
+        end
         for _, label in ipairs(labels) do
             assert(label.text:find("%S"), name)
             expect(label.color, api.NORMAL_FONT_COLOR:GetRGB())
@@ -1636,16 +1649,13 @@ for _, sound in ipairs({ false, true }) do
         local w = new({ holdSound = sound, bannersEnabled = false, ownHold = false }, function(world)
             world.group = nil
             world.api.ChatTypeInfo = { RAID_WARNING = { r = r, g = g, b = b } }
-            world.api.RaidWarningUtil.AddMessage = function(message, color)
-                expect({ color.r, color.g, color.b }, r, g, b)
-                world.warnings[#world.warnings + 1] = message
-            end
         end)
         local warning = "Hold the pull, Mira is eating/drinking."
         settings.findRow(w.option, "Preview Banner").buttonClick()
         expect(w.warnings, warning)
         w.api.SlashCmdList.HTP("test")
         expect(w.warnings, warning, warning)
+        for _, banner in ipairs(w.banners) do expect(banner.color, r, g, b) end
         if sound then expect(w.sounds, 8959, 8959) else expect(w.sounds) end
         expect(w.chat)
         expect(w.markers)
@@ -4903,7 +4913,7 @@ test("a teammate's repeated Done stays quiet after you reload", function()
         w:receive("F1:" .. breakID(number), "Lin")
         w:advance(1)
     end
-    assert(#w.warnings == 18 and #w.sounds == 18)
+    assert(#w.warnings + #w.printed == 18 and #w.sounds == 18)
     w:advance(41) -- The unseen first break is exactly one minute old at reload.
     w:event("PLAYER_LOGOUT")
     w = new(client.copySave(w.api.HoldThePullDB), function(world)
@@ -4952,7 +4962,7 @@ test("a teammate's 1.2.2 history stops at 256 breaks and still remembers the new
             w:receive("F1:" .. newest, "Lin")
             if not stale then w:advance(1) end
         end
-        assert(#w.warnings == (stale and 1 or 301))
+        assert(#w.warnings + #w.printed == (stale and 1 or 301))
         assert(legacyIDs(w) == 256)
         w = new(client.copySave(w.api.HoldThePullDB), function(world)
             world.reloading, world.serverNow = true, w.serverNow + 40000
@@ -6958,4 +6968,215 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 364)
+test("a drawn Preview Banner button works again after its row is recycled", function()
+    local w = new()
+    local preview, restore = settings.findRow(w.option, "Preview Banner"), settings.findRow(w.option, restoreLabel)
+    local row = settings.createButtonRow(w.api, preview)
+    for index = 1, 2 do
+        preview:InitFrame(row)
+        assert(row.Button.text == "Preview Banner" and row.Button.LEFT[1] == row)
+        row.Button:Click()
+        assert(#w.warnings == index and w.warnings[index] == ownBanner)
+        preview:Resetter(row)
+        assert(not row.Button.OnClick)
+        restore:InitFrame(row)
+        row.Button:Click()
+        assert(#w.warnings == index, "a recycled row still previews the banner")
+        restore:Resetter(row)
+    end
+end)
+
+local bannerSounds = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
+
+-- Shows one banner of a kind and returns the sounds it played.
+local function soundsFrom(w, show)
+    local before = #w.sounds
+    show()
+    for index = before + 1, #w.sounds do assert(w.sounds[index] == 8959) end
+    return #w.sounds - before
+end
+
+for _, delivery in ipairs({ "personal", "group", "private chat" }) do
+    test("muting one banner sound silences only that kind for " .. delivery .. " banners", function()
+        for _, muted in ipairs({ false, "Hold", "Done", "Interrupted", "Mana" }) do
+            for kind in pairs(bannerSounds) do
+                local w = manaWorld(muted and { [bannerSounds[muted]] = false } or nil)
+                local show
+                if delivery == "personal" then
+                    if kind == "Done" or kind == "Interrupted" then
+                        w:buffs(w:drink())
+                        w:nextFrame()
+                    end
+                    function show()
+                        if kind == "Hold" then w:buffs(w:drink())
+                        elseif kind == "Done" then w:buffs()
+                        elseif kind == "Interrupted" then setCombat(w, true)
+                        else w:manaError(insufficientMana) end
+                    end
+                else
+                    if delivery == "private chat" then
+                        for number = 1, 4 do w:receive("M1:b" .. number, "Paz Other") end
+                    end
+                    local payload = ({ Hold = "D3:a1", Done = "F2:a1", Interrupted = "I2:a1", Mana = "M1:a1" })[kind]
+                    function show() w:receive(payload, "Lin") end
+                end
+                local shown, printed = #w.warnings, #w.printed
+                local played = soundsFrom(w, show)
+                local fallback = delivery == "private chat"
+                assert(#w.warnings == shown + (fallback and 0 or 1) and #w.printed == printed + (fallback and 1 or 0))
+                assert(played == (kind == muted and 0 or 1), kind .. " with " .. tostring(muted) .. " muted")
+            end
+        end
+    end)
+end
+
+test("banners use their own color when the raid warning color is missing or hidden", function()
+    local fallback = { 1, 72 / 255, 9 / 255 }
+    -- A hidden value still reports its real type.
+    local hiddenNumber, hiddenInfo = 0.123, { r = 0.5, g = 0.5, b = 0.5 }
+    for _, info in ipairs({ hiddenInfo, false, {}, { r = hiddenNumber, g = 0.5, b = 0.5 },
+        { r = 0.5, g = hiddenNumber, b = 0.5 }, { r = 0.5, g = 0.5, b = hiddenNumber }, { r = 0.5, g = 0.5 } }) do
+        local w = new(nil, function(world)
+            world.api.issecretvalue = function(value)
+                return value == secret or value == hiddenNumber or value == hiddenInfo
+            end
+            world.api.ChatTypeInfo = { RAID_WARNING = info }
+        end)
+        w.api.SlashCmdList.HTP("test")
+        expect(w.banners[1].color, unpack(fallback))
+    end
+    local w = new(nil, function(world)
+        world.api.ChatTypeInfo = { RAID_WARNING = { r = 0.25, g = 0.5, b = 0.75 } }
+    end)
+    w:receive("D3:a1", "Lin")
+    expect(w.banners[1].color, 0.25, 0.5, 0.75)
+end)
+
+test("a banner says Player when your name is missing or hidden", function()
+    for _, name in ipairs({ false, secret }) do
+        local w = new(nil, function(world) world.roster.player = name and { name } or nil end)
+        w.api.SlashCmdList.HTP("test")
+        expect(w.warnings, "Hold the pull, Player is eating/drinking.")
+    end
+end)
+
+test("the banner area is a click-through frame fixed to the screen with four stacked lines", function()
+    local w = new()
+    local frame, ui = w.bannerFrame, w.api.UIParent
+    assert(frame.parent == ui and frame.strata == "HIGH" and frame.mouse == false)
+    assert(frame.width == 800 and frame.height == 100)
+    local function anchored(region, relative, side, offset)
+        local point, target, corner, x, y = unpack(region.point)
+        return point == "TOP" and target == relative and corner == side and x == 0 and y == offset
+    end
+    assert(anchored(frame, ui, "TOP", -182))
+    assert(#frame.lines == 4)
+    for index, line in ipairs(frame.lines) do
+        assert(line.font == "GameFontNormalHuge" and line.width == 800 and line.justify == "CENTER")
+        local above = frame.lines[index - 1]
+        assert(anchored(line, above or frame, above and "BOTTOM" or "TOP", 0))
+    end
+end)
+
+test("a banner fades in, holds, fades out and then stops the frame updates", function()
+    local w = new()
+    local frame = w.bannerFrame
+    assert(not frame.OnUpdate)
+    w:receive("D3:a1", "Lin")
+    local first, second = frame.lines[1], frame.lines[2]
+    local function expectAlpha(line, alpha)
+        assert(math.abs(line.alpha - alpha) < 0.001, ("alpha %s at %s"):format(line.alpha, w.now))
+    end
+    expectAlpha(first, 0)
+    w:advance(0.1)
+    expectAlpha(first, 0.5)
+    w:advance(0.1)
+    expectAlpha(first, 1)
+    w:advance(1)
+    w:receive("D3:a1", "Paz Other")
+    w:advance(1)
+    expectAlpha(first, 1)
+    expectAlpha(second, 1)
+    w:advance(1.5)
+    expectAlpha(first, 0.5)
+    expectAlpha(second, 0.9)
+    w:advance(1.51)
+    assert(w.banners[1].hidden and not w.banners[2].hidden and frame.OnUpdate)
+    w:advance(1.2)
+    assert(w.banners[2].hidden and not frame.OnUpdate)
+    w:receive("F1:a1", "Lin")
+    assert(frame.OnUpdate and frame.lines[1].text == linDone)
+end)
+
+test("banners that ended while the interface was hidden don't fill the next one's slot", function()
+    local w = new()
+    for number = 1, 4 do w:receive("M1:b" .. number, "Paz Other") end
+    function w.drawFrame() end -- A hidden frame gets no OnUpdate.
+    w:advance(6)
+    w:receive("D3:a1", "Lin")
+    expect(client.visibleBanners(w), "Hold the pull, Lin is eating/drinking.")
+    expect(w.printed)
+end)
+
+test("the preview replaces itself, leaves real banners alone and hides when combat starts", function()
+    for _, case in ipairs({ {}, { enabled = false }, { solo = true }, { bannersEnabled = false } }) do
+        local w = new({ enabled = case.enabled, bannersEnabled = case.bannersEnabled }, function(world)
+            if case.solo then world.group = nil end
+        end)
+        local slash = w.api.SlashCmdList.HTP
+        for _ = 1, 6 do slash("test") end
+        expect(client.visibleBanners(w), ownBanner)
+        assert(#w.sounds == 6)
+        expect(w.printed)
+        setCombat(w, true)
+        expect(client.visibleBanners(w))
+        assert(not w.bannerFrame.OnUpdate)
+    end
+
+    local w = new()
+    local slash = w.api.SlashCmdList.HTP
+    w:receive("D3:a1", "Lin")
+    slash("test")
+    slash("test")
+    setCombat(w, true)
+    expect(client.visibleBanners(w), "Hold the pull, Lin is eating/drinking.")
+    setCombat(w, false)
+    slash("test")
+    w:advance(6)
+    w:receive("D3:a1", "Paz Other")
+    w:receive("M1:b1", "Paz Other")
+    setCombat(w, true)
+    expect(client.visibleBanners(w), "Hold the pull, Paz Other is eating/drinking.", "Paz Other is out of mana.")
+end)
+
+test("a replacement Hold and your own finish take over the old Hold's slot on a full screen", function()
+    local w = new()
+    w:receive("D3:a1", "Lin")
+    for number = 1, 3 do w:receive("M1:b" .. number, "Paz Other") end
+    w:receive("D3:dd3000abcdef00000002:0", "Lin")
+    expect(w.printed)
+    assert(w.banners[1].hidden and w.banners[5].line == w.banners[1].line)
+
+    w = new()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:dd1000abcdef00000001:0", "Lin")
+    for number = 1, 3 do w:receive("M1:b" .. number, "Paz Other") end
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    w:receive("D3:dd3000abcdef00000002:0", "Lin")
+    expect(w.printed)
+    assert(w.banners[1].hidden and w.banners[5].line == w.banners[1].line)
+
+    for _, case in ipairs({ {}, { locked = true }, { combat = true }, { locked = true, combat = true } }) do
+        w = new()
+        w.locked = case.locked
+        w:buffs(w:drink())
+        w:nextFrame()
+        for number = 1, 3 do w:receive("M1:b" .. number, "Paz Other") end
+        if case.combat then setCombat(w, true) else w:buffs() end
+        assert(w.banners[1].hidden and #w.banners == 5, "the finish went to private chat")
+        assert(w.banners[5].text == (case.combat and miraInterrupted or miraDone))
+    end
+end)
+
+report("Settings and messaging scenarios", 375)

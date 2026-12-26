@@ -25,7 +25,7 @@ files["HoldThePull/Channels.lua"].read_globals = {
     "UNKNOWNOBJECT",
 }
 files["HoldThePull/Banner.lua"].read_globals = {
-    "ChatTypeInfo.RAID_WARNING", "RaidWarningUtil.AddMessage", "PlaySound", "SOUNDKIT",
+    "ChatTypeInfo.RAID_WARNING", "CreateFrame", "GetTime", "PlaySound", "SOUNDKIT", "UIParent",
 }
 files["HoldThePull/Auras.lua"].read_globals = {
     "C_Secrets.ShouldAurasBeSecret", "C_Secrets.ShouldSpellAuraBeSecret", "C_Secrets.ShouldUnitAuraIndexBeSecret",
@@ -42,7 +42,8 @@ files["HoldThePull/Power.lua"].read_globals = {
     "C_Spell.IsSpellUsable", "UnitClass",
 }
 files["HoldThePull/Comms.lua"].globals = {
-    "HoldThePullDB.peerHolds", "HoldThePullDB.peerBreaks", "HoldThePullDB.blockedMana",
+    "HoldThePullDB.peerHolds", "HoldThePullDB.instancePeerHolds", "HoldThePullDB.peerBreaks",
+    "HoldThePullDB.blockedMana",
     "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence", "HoldThePullDB.ownManaShown",
 }
 files["HoldThePull/Comms.lua"].read_globals = {

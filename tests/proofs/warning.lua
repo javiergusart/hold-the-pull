@@ -429,19 +429,20 @@ local function banners()
     for _, mode in ipairs({ "live", "combat", "disabled" }) do
         for _, textFinish in ipairs({ false, true }) do
             local w = client.new({ breaksEnabled = textFinish, doneMessage = client.hold })
-            local durations = {}
             local peer = new(nil, function(world)
                 world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
-                world.api.RaidWarningUtil.AddMessage = function(message, _, seconds)
-                    durations[#durations + 1] = seconds
-                    world.warnings[#world.warnings + 1] = message
-                end
             end)
+            local function lasts(banner)
+                peer:advance(5.19)
+                local shown = not banner.hidden
+                peer:advance(0.02)
+                return shown and banner.hidden
+            end
             w:buffs(w:drink(1))
             local marker, id = w.markers[1]:match("^PARTY (D3:(%x+):0)$")
             peer:receive(assert(marker), "Mira")
-            check("W08", mode .. " visible Hold", #peer.warnings == 1 and #peer.sounds == 1 and durations[1] == 5)
-            peer:advance(10)
+            check("W08", mode .. " visible Hold", #peer.warnings == 1 and #peer.sounds == 1 and lasts(peer.banners[1]))
+            peer:advance(4.79)
             if mode == "combat" then
                 peer.combat = true
                 peer:event("PLAYER_REGEN_DISABLED")
@@ -463,7 +464,7 @@ local function banners()
             peer:set("groupDone", true)
             peer:receive(finish, "Mira")
             check("W08", mode .. " duplicate Done stays silent", #peer.warnings == expected and #peer.sounds == expected
-                and (expected == 1 or (peer.warnings[2] == doneBanner and durations[2] == 5)))
+                and (expected == 1 or (peer.warnings[2] == doneBanner and lasts(peer.banners[2]))))
             cases = cases + 1
         end
     end

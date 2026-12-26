@@ -371,23 +371,29 @@ local function createButtonRow(env, initializer)
     local text = { SetPoint = setPoint, ClearAllPoints = clear, RIGHT = true }
     local button = { SetPoint = setPoint, ClearAllPoints = clear }
     function text:SetWordWrap(wrap) self.wrap = wrap end
+    function text:SetText(value) self.text = value end
     function button:GetFontString() return self end
     function button.GetUnboundedStringWidth() return 36 end
     function button:SetWidth(width) self.width = width end
     function button:Click() self:OnClick("LeftButton") end
     local handles = {}
-    local row = { Text = text, Button = button, Tooltip = { SetPoint = setPoint }, cbrHandles = {}, evaluations = 0 }
+    local tooltip = { SetPoint = setPoint, Hide = noop }
+    local row = { Text = text, Button = button, Tooltip = tooltip, cbrHandles = {}, evaluations = 0 }
     function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
         handles[#handles + 1] = env.Settings.SetOnValueChangedCallback(variable, callback, owner)
     end
-    initializer.EvaluateModifyPredicates = initializer.predicate
     function row:EvaluateState()
         self.evaluations = self.evaluations + 1
         self.Button.enabled = initializer:EvaluateModifyPredicates()
     end
     function row:DisplayEnabled(enabled) self.Text.enabled = enabled end
+    -- Settings lists hand one row to different initializers.
     function row:Init(data)
-        self.cbrHandles:SetOnValueChangedCallback(data.parent.setting:GetVariable(), self.EvaluateState, self)
+        initializer = data
+        initializer.EvaluateModifyPredicates = initializer.predicate
+        if data.parent then
+            self.cbrHandles:SetOnValueChangedCallback(data.parent.setting:GetVariable(), self.EvaluateState, self)
+        end
         self.Button.text, self.Button.OnClick = data.buttonText, data.buttonClick
     end
     function row:Release()

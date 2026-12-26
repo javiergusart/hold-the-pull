@@ -173,6 +173,11 @@ local function deadOrGhost()
     return UnitIsDead("player") or UnitIsGhost("player")
 end
 
+local function hideOwnHolds(owner)
+    for _, handle in ipairs(owner.ownHolds or {}) do addon.banner.hide(handle) end
+    owner.ownHolds = nil
+end
+
 local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     local delivery = owner.delivery
     if not delivery then return end
@@ -202,6 +207,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     -- Your own finish doesn't need to identify the party you left.
     local regrouped = owner == state and delivery.laterHomes and (channel == "PARTY" or channel == "RAID")
     if (canFinish or regrouped) and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
+        hideOwnHolds(owner)
         addon.banner.show(kind, "player")
         delivery.ownFinished = true
     end
@@ -479,11 +485,6 @@ local function trackAuras(owner, kind, aura)
     return sample, continuing
 end
 
-local function hideOwnHolds(owner)
-    for _, handle in ipairs(owner.ownHolds or {}) do addon.banner.hide(handle) end
-    owner.ownHolds = nil
-end
-
 local function retireOwnMeal(owner)
     hideOwnHolds(owner)
     owner.ownMeal = nil
@@ -728,24 +729,23 @@ local function resumedMeal(tracked)
     end
 end
 
+-- Returns whether the break ended and which finish banner to show. Death ends it without one.
 local function watchedHoldFinish(owner, event, combat, changingRoute)
-    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" then return "Interrupted" end
+    if event == "PLAYER_REGEN_DISABLED" then return true, "Interrupted" end
+    if event == "PLAYER_DEAD" then return true end
     local tracked = owner.ownMeal
     if unsafe(combat) then
         local dead = owner.blockedHold and UnitIsDead("player")
-        if not isSecret(dead) and dead == true and auras.observeEnd(tracked, observation, event == "UNIT_AURA") then
-            return "Interrupted"
-        end
-        return
+        return not isSecret(dead) and dead == true and auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     end
     local moved = event == "PLAYER_STARTED_MOVING"
-    if moved and owner.blockedHold then return "Done" end
+    if moved and owner.blockedHold then return true, "Done" end
     -- observeEnd updates the tracked IDs to the current meal.
     local replaced = changingRoute and mealReplaced(tracked)
     local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     if readable and (ended or replaced or auras.mealExpired(tracked, observation)
         or (moved and observation.live and auras.allVisible(tracked.ids, observation.ids))) then
-        return "Done"
+        return true, "Done"
     end
 end
 
@@ -992,8 +992,11 @@ local function observe(event, update, roster)
         local owner = state or prior
         if owner and (owner.ownHolds or owner.ownMeal) then
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
-            local kind = owner.phase == "watching" and watchedHoldFinish(owner, event, combat, owner == prior)
-            if kind or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
+            local ended, kind
+            if owner.phase == "watching" then
+                ended, kind = watchedHoldFinish(owner, event, combat, owner == prior)
+            end
+            if ended or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
                 or (not enabled and not announced) then
                 retireOwnMeal(owner)
                 if kind and owner.blockedHold and channel and channel ~= "LOCAL"

@@ -151,7 +151,10 @@ local function installWindowAPI(w, version)
     end
     local createAddonFrame = api.CreateFrame
     function api.CreateFrame(kind, name, parent, template)
-        if not parent then return createAddonFrame(kind, name, parent, template) end
+        -- Banners share UIParent but use no template.
+        if not parent or (parent == api.UIParent and not template) then
+            return createAddonFrame(kind, name, parent, template)
+        end
         local frame = widget(kind, name, parent)
         if template == "BasicFrameTemplateWithInset" then
             frame.TitleText = frame:CreateFontString()

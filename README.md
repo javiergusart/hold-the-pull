@@ -55,7 +55,7 @@ Reloading your interface or switching profiles won't repeat a mana alert. You ca
 
 Chat messages go to your regular party or raid, or to instance chat if that's your only group. Everyone there can read them, even without Hold the Pull.
 
-Banners look like raid warnings, but the addon never sends a raid warning. Only players with Hold the Pull see them. Banners follow your game's surname setting. When all four raid warning slots are full, the next banner appears in private chat. Your leader's warning stays on screen. You still hear the banner sound if it's on.
+Banners look like raid warnings, but the addon never sends a raid warning. Only players with Hold the Pull see them. Banners follow your game's surname setting. Up to four banners fit in Hold the Pull's own area near the top of your screen. When all four slots are full, the next banner appears in private chat. You still hear the banner sound if it's on. The area stays in one spot and is separate from Blizzard's raid warnings, so banners never push out your leader's warning. The two can overlap unless you move raid warnings in Edit Mode.
 
 | Banner | When it appears | Example |
 | --- | --- | --- |
@@ -395,7 +395,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Banners and sounds**
 
 - Enable Banners works even with chat off. Banners look like raid warnings and only players with HoldThePull see them. Names follow your game's surname setting. Editing chat lines doesn't change banners.
-- When all four raid warning slots are full, the next banner appears in private chat. Your leader's warning stays on screen. You still hear the banner sound if it's on.
+- Up to four banners fit in HoldThePull's own area near the top of your screen. When all four slots are full, the next banner appears in private chat. You still hear the banner sound if it's on. The area stays in one spot and is separate from Blizzard's raid warnings, so banners never push out your leader's warning. The two can overlap unless you move raid warnings in Edit Mode.
 - Find Hold the Pull, Done, Interrupted or Out of Mana on the left. Read across to choose what you see, share and hear. All available boxes start checked. Hover over a heading for help.
 - Show to Me lets you see your own banners in parties and raids without sharing them. Banners normally last five seconds. Your break banner clears sooner if you finish, enter combat, die or leave the group. Pausing clears your break banner if HoldThePull hasn't told your group yet. You see it once per break while you stay in the same group, even if a boss fight blocks sharing and you reload or start another drink before the first one ends.
 - If your party becomes a raid as you start a new meal, the old break banner clears. Switching groups while you drink no longer leaves your break banner on screen after you finish.

@@ -14,7 +14,7 @@ local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
 local latestBreaks = {}
 local recipient
-local knownHome, knownInstance, savedPeers
+local knownHome, knownInstance, savedPeers, savedInstance
 local instanceJoinPending, instanceMember
 local instanceGeneration = 0
 local pendingRetry, sendBlocked
@@ -53,6 +53,11 @@ end
 local function maybeSameGroup(home, channel)
     local current = channelGroup(channel)
     return not home or not current or home == current
+end
+
+local function savedGroup(channel)
+    if channel == "INSTANCE_CHAT" then return savedInstance end
+    return savedPeers
 end
 
 local function channelHistory(channel)
@@ -551,28 +556,30 @@ local function peerServerTime(saved, now)
     return serverNow
 end
 
-local function matchSavedPeers(route, enabled, members)
-    local saved = savedPeers
-    if enabled == false or (route and route ~= saved.route) then
-        savedPeers = nil
-        return
-    end
+local function dropSaved(saved)
+    if saved == savedInstance then savedInstance = nil else savedPeers = nil end
+end
+
+local function matchSavedPeers(saved, route, enabled, members)
+    if enabled == false or (route and route ~= saved.route) then return dropSaved(saved) end
     if route ~= saved.route or not members then return end
     local now = GetTime()
     local serverNow = peerServerTime(saved, now)
+    local history = channelHistory(route)
     for _, sender in ipairs(members) do
-        local key = peerKey(saved.home, members.viewer, sender)
+        local key = peerKey(saved.scope, members.viewer, sender)
         local entry = saved.peers[key]
         if type(entry) == "table" and (entry.id == nil or validId(entry.id)) then
             if entry.id then
                 holds[route][sender] = { id = entry.id, home = saved.home,
                     showAfterCombat = entry.showAfterCombat == true }
             end
-            recentPeerHolds[sender] = restorePeerHistory(entry.recent, saved.home, route, serverNow, now)
+            history[sender] = restorePeerHistory(entry.recent, saved.home, route, serverNow, now)
+            saved.matched = true
         end
         saved.peers[key] = nil
     end
-    if not next(saved.peers) or #members == members.count - (route == "PARTY" and 1 or 0) then saved.peers = nil end
+    if not next(saved.peers) or members.complete then saved.peers = nil end
 end
 
 local function rememberPeerHold(sender, id, home, route, now)
@@ -692,7 +699,10 @@ local function matchesHold(entry, id, route)
 end
 
 local function stillRecent(record, now, route)
-    return record and now < record.expires and (not record.restored or (savedPeers and savedPeers.route == route))
+    if not record or now >= record.expires then return false end
+    if not record.restored then return true end
+    local saved = savedGroup(route)
+    return saved ~= nil and saved.route == route
 end
 
 local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, standalone)
@@ -722,6 +732,9 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
     end
     local previous, banner = holds[route][sender]
     recent = rememberPeerHold(sender, id, audience, route, now)
+    -- Free the old Hold's slot first so its replacement doesn't go to private chat.
+    if previous then addon.banner.hide(previous.banner) end
+    clearConvertedHold(route, sender)
     if addon.profile.groupHold then
         banner = showFromPeer(recent, "Hold", unit, fullName, true)
     end
@@ -730,8 +743,6 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
             restored = previous.home and previous.home ~= audience }
     end
-    if previous then addon.banner.hide(previous.banner) end
-    clearConvertedHold(route, sender)
     rememberBreak(route, sender, id, true)
     holds[route][sender] = { id = id, home = audience, banner = banner }
 end
@@ -787,7 +798,8 @@ local function receive(tag, payload, channel, sender)
         kind = code:sub(1, 1)
     end
     id = id and #id <= 32 and (id:match("^[cd]D") and id or id:lower())
-    local pending = channel ~= "INSTANCE_CHAT" and savedPeers and savedPeers.peers
+    local saved = savedGroup(channel)
+    local pending = saved and saved.peers
     if not id and not pending then return end
     local canonical = group.senderKey(sender)
     if not canonical then return end
@@ -800,7 +812,7 @@ local function receive(tag, payload, channel, sender)
     local fullName, unit = group.rosterMember(canonical, channel)
     if not fullName then return end
     if pending then
-        matchSavedPeers(channel, recipientBannersEnabled(), peerRoster(channel))
+        matchSavedPeers(saved, channel, recipientBannersEnabled(), peerRoster(channel))
         route, missed = matchPacket(version, kind, id, channel, canonical)
         if not route then return end
     end
@@ -856,12 +868,14 @@ local function refreshRecipients()
         forgetHolds("RAID")
     end
     local pending = savedPeers and savedPeers.peers
-    if not activeInstance and not pending and not activeHome then return end
+    local pendingInstance = savedInstance and savedInstance.peers
+    if not activeInstance and not pendingInstance and not pending and not activeHome then return end
     local enabled = recipientBannersEnabled()
-    local members = (activeHome or pending) and enabled ~= false and holds[route] and peerRoster(route)
-    local instance = activeInstance and group.instanceMembership()
-    local instanceMembers = instance and enabled ~= false and peerRoster("INSTANCE_CHAT")
-    if pending then matchSavedPeers(route, enabled, members) end
+    local members = (activeHome or pending) and holds[route] and peerRoster(route)
+    local instance = (activeInstance or pendingInstance) and group.instanceMembership()
+    local instanceMembers = instance and peerRoster("INSTANCE_CHAT")
+    if pending then matchSavedPeers(savedPeers, route, enabled, members) end
+    if pendingInstance then matchSavedPeers(savedInstance, "INSTANCE_CHAT", enabled, instanceMembers) end
     for channel, entries in pairs(holds) do
         local instanceChannel = channel == "INSTANCE_CHAT"
         local converted = not instanceChannel and route and route ~= channel
@@ -878,7 +892,7 @@ local function refreshRecipients()
                 -- 1.3.0 sends no second Hold on return. Keep the ID until our party changes.
                 addon.banner.hide(entry.banner)
                 entry.banner = nil
-            elseif enabled == false or (converted and not sameHome) or departed
+            elseif (enabled == false and entry.showAfterCombat) or (converted and not sameHome) or departed
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
                 if departed and not markerOrigin(entry.id) then rememberBreak(channel, sender, entry.id) end
@@ -918,6 +932,12 @@ local function observeHome(event, category, id)
     savedPeers = nil
 end
 
+local function forgetInstance()
+    forgetHolds("INSTANCE_CHAT")
+    for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
+    savedInstance = nil
+end
+
 local function observeInstance(event, id, member)
     if member ~= nil then
         if instanceMember and not member then instanceGeneration = instanceGeneration + 1 end
@@ -926,17 +946,26 @@ local function observeInstance(event, id, member)
     if event == "GROUP_LEFT" then
         if not group.validHomeID(id) or (knownInstance and knownInstance ~= id) then return end
         knownInstance, instanceJoinPending = nil, nil
-        forgetHolds("INSTANCE_CHAT")
+        forgetInstance()
         instanceGeneration = instanceGeneration + 1
     elseif event and group.validHomeID(id) then
-        if knownInstance and knownInstance ~= id then forgetHolds("INSTANCE_CHAT") end
+        local last = knownInstance or (savedInstance and savedInstance.home)
+        if last and last ~= id then forgetInstance() end
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
     elseif member == true then
         instanceJoinPending = nil
     elseif member == false and not instanceJoinPending then
         knownInstance = nil
-        forgetHolds("INSTANCE_CHAT")
+        forgetInstance()
+    end
+end
+
+-- Instance receipts can lack a group ID, so their keys use a fixed scope like the break history does.
+local function readSaved(saved, scope)
+    if type(saved) == "table" and type(saved.peers) == "table" then
+        return { scope = scope, home = saved.home, route = saved.route, peers = saved.peers,
+            timeAtSave = saved.timeAtSave, serverAtSave = saved.serverAtSave }
     end
 end
 
@@ -953,7 +982,8 @@ local function restoreEntry(entry)
     HoldThePullDB.blockedMana = nil
     if reload and mana == true then strings.blockedMessage("Mana") end
     local saved = HoldThePullDB.peerHolds
-    HoldThePullDB.peerHolds = nil
+    local savedInstanceHolds = HoldThePullDB.instancePeerHolds
+    HoldThePullDB.peerHolds, HoldThePullDB.instancePeerHolds = nil, nil
     local breaks = HoldThePullDB.peerBreaks
     HoldThePullDB.peerBreaks = nil
     if type(breaks) == "table" then
@@ -981,9 +1011,15 @@ local function restoreEntry(entry)
             end
         end
     end
-    if reload and type(saved) == "table" and group.validHomeID(saved.home)
-        and (saved.route == "PARTY" or saved.route == "RAID") and type(saved.peers) == "table" then
-        savedPeers = saved
+    if reload then
+        saved, savedInstance = readSaved(saved), readSaved(savedInstanceHolds, "instance")
+        if saved and group.validHomeID(saved.home) and (saved.route == "PARTY" or saved.route == "RAID") then
+            saved.scope, savedPeers = saved.home, saved
+        end
+        if savedInstance then
+            savedInstance.route = "INSTANCE_CHAT"
+            if not group.validHomeID(savedInstance.home) then savedInstance.home = nil end
+        end
     end
     for _, home in ipairs(entry.homes) do
         if savedPeers and home.route and home.route ~= savedPeers.route then savedPeers = nil end
@@ -1022,10 +1058,10 @@ local function notifyBannerFailure()
     end
 end
 
-local function savePeerHistory(recent, route, now, serverNow)
+local function savePeerHistory(recent, route, now, serverNow, belongs)
     if not recent or now >= recent.expires then return end
     local function deadline(record)
-        if stillRecent(record, now, route) and record.route == route and record.home == knownHome then
+        if stillRecent(record, now, route) and record.route == route and belongs(record) then
             return moveDeadline(record.expires, now, serverNow)
         end
     end
@@ -1037,39 +1073,48 @@ local function savePeerHistory(recent, route, now, serverNow)
     end
 end
 
-local function save(enteringWorld)
-    HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
-    HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = manaSent, ownManaShown
-    HoldThePullDB.blockedMana = blockedMana()
-    HoldThePullDB.peerHolds, HoldThePullDB.peerBreaks = nil, nil
-    if enteringWorld then return end
-    if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
-    -- Another reload can come before the group is readable. Keep the Holds not matched yet.
-    if not knownHome and savedPeers and savedPeers.peers and recipientBannersEnabled() ~= false then
-        HoldThePullDB.peerHolds = savedPeers
-        return
-    end
-    local route = knownHome and group.homeRosterRoute()
-    local entries = holds[route]
-    if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then
-        return
-    end
-    local members = peerRoster(route)
-    if not members then return end
-    local peers, now, serverNow = {}, GetTime(), GetServerTime()
+-- A reload may not repeat the join. Receipts matched after the last reload still name the group for the next one,
+-- but only here. Nothing else may treat that name as the current group.
+local function savePeers(route)
+    local saved, known = savedGroup(route), channelGroup(route)
+    local instance = route == "INSTANCE_CHAT"
+    local home = known or (saved and saved.matched and saved.home) or nil
+    local pending = saved and saved.peers
+    if pending and not known and not saved.matched then return saved end
+    local members = (home or instance) and peerRoster(route)
+    if not members then return pending and saved or nil end
+    local function belongs(record) return record.home == home or record.home == known end
+    local entries, history, peers = holds[route], channelHistory(route), {}
+    local now = GetTime()
+    -- Unmatched deadlines already use the last save's server clock, so keep counting on it.
+    local serverNow = pending and peerServerTime(saved, now) or GetServerTime()
+    for key, entry in pairs(pending or {}) do peers[key] = entry end
     for _, sender in ipairs(members) do
         local entry = entries[sender]
-        local id = entry and not entry.clearOnly and entry.home == knownHome and entry.id or nil
-        local recent = savePeerHistory(recentPeerHolds[sender], route, now, serverNow)
+        local id = entry and not entry.clearOnly and belongs(entry) and entry.id or nil
+        local recent = savePeerHistory(history[sender], route, now, serverNow, belongs)
         if (id or recent) and members.visible[sender] then
-            peers[peerKey(knownHome, members.viewer, sender)] = {
+            peers[peerKey(instance and "instance" or home, members.viewer, sender)] = {
                 id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
         end
     end
     if next(peers) then
-        HoldThePullDB.peerHolds = { home = knownHome, route = route, peers = peers,
-            timeAtSave = now, serverAtSave = serverNow }
+        return { home = home, route = route, peers = peers, timeAtSave = now, serverAtSave = serverNow }
     end
+end
+
+local function save(enteringWorld)
+    HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
+    HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = manaSent, ownManaShown
+    HoldThePullDB.blockedMana = blockedMana()
+    HoldThePullDB.peerHolds, HoldThePullDB.instancePeerHolds, HoldThePullDB.peerBreaks = nil, nil, nil
+    if enteringWorld then return end
+    if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
+    if recipientBannersEnabled() == false then return end
+    -- Another reload can come before the group is readable. Keep the Holds not matched yet.
+    local route = savedPeers and savedPeers.peers and savedPeers.route or group.homeRosterRoute()
+    if holds[route] then HoldThePullDB.peerHolds = savePeers(route) end
+    HoldThePullDB.instancePeerHolds = savePeers("INSTANCE_CHAT")
 end
 
 local function onEvent(event, ...)

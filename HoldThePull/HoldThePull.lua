@@ -33,6 +33,8 @@ local function dispatch(event, arg1, arg2, ...)
         runtime.save()
         comms.save(startup ~= nil)
         return
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        addon.banner.hidePreview()
     elseif event == "PLAYER_REGEN_ENABLED" then
         settings.register()
         addon.spellBook.afterCombat()

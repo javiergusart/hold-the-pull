@@ -26,6 +26,54 @@ local function secureHook(frame, name, callback)
     frame[name] = callback
 end
 
+-- Blizzard's raid warning frame breaks after an addon adds text to it. No scenario may use it.
+local nativeWarningUses = 0
+local function useNativeWarning()
+    nativeWarningUses = nativeWarningUses + 1
+    error("the addon used Blizzard's raid warning frame")
+end
+local nativeWarning = setmetatable({}, { __index = useNativeWarning, __newindex = useNativeWarning })
+
+local function setBannerPoint(region, ...) region.point = { ... } end
+
+-- Each banner line keeps its own state. Only the calls Forever allows here exist, so any other one fails.
+local function createBannerLine(w, font)
+    local line = { font = font, SetPoint = setBannerPoint }
+    function line.SetWidth(_, width) line.width = width end
+    function line.SetJustifyH(_, justify) line.justify = justify end
+    function line.SetText(_, text)
+        if w.bannerFailure then error("the banner text could not be set") end
+        line.text = text
+    end
+    function line.SetTextColor(_, ...) line.color = { ... } end
+    function line.SetAlpha(_, alpha) line.alpha = alpha end
+    function line.Show()
+        assert(not line.banner, "a visible banner was overwritten")
+        line.banner = { text = line.text, color = line.color, line = line, hidden = false }
+        w.banners[#w.banners + 1] = line.banner
+        w.warnings[#w.warnings + 1] = line.text
+    end
+    function line.Hide()
+        if line.banner then line.banner.hidden = true end
+        line.banner = nil
+    end
+    return line
+end
+
+local function createBannerFrame(w, parent)
+    local frame = { parent = parent, lines = {}, SetPoint = setBannerPoint }
+    function frame:SetFrameStrata(strata) self.strata = strata end
+    function frame:EnableMouse(enabled) self.mouse = enabled end
+    function frame:SetSize(width, height) self.width, self.height = width, height end
+    function frame:SetScript(script, fn) self[script] = fn end
+    function frame:CreateFontString(_, _, font)
+        self.lines[#self.lines + 1] = createBannerLine(w, font)
+        return self.lines[#self.lines]
+    end
+    w.bannerFrame = frame
+    return frame
+end
+
 -- Forever's HookScript returns whether it worked. hooksecurefunc returns nothing.
 local function hookScript(frame, name, callback)
     if frame.rejectHook == name then return false end
@@ -83,7 +131,8 @@ end
 local function client(db, change, startup, character)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100,
-        chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
+        chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, banners = {}, sounds = {},
+        emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
@@ -129,9 +178,15 @@ local function client(db, change, startup, character)
             self.serverNow = self.serverNow + (timer.at - self.now)
             self.now = timer.at
             timer.fn()
+            self:drawFrame()
         end
         self.serverNow = self.serverNow + (untilTime - self.now)
         self.now = untilTime
+        self:drawFrame()
+    end
+    function w:drawFrame()
+        local banners = self.bannerFrame
+        if banners.OnUpdate then banners:OnUpdate(frameTime) end
     end
     function w:nextFrame()
         self:advance(frameTime)
@@ -165,7 +220,7 @@ local function client(db, change, startup, character)
 
     local api = {
         HoldThePullDB = db, HoldThePullCharDB = character, SlashCmdList = {}, print = record(w.printed),
-        CreateFrame = function() return frame end,
+        CreateFrame = function(_, _, parent) return parent and createBannerFrame(w, parent) or frame end,
         PartyFrame = { HookScript = hookScript }, hooksecurefunc = secureHook,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
@@ -326,7 +381,7 @@ local function client(db, change, startup, character)
         },
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
-        RaidWarningUtil = { AddMessage = record(w.warnings) },
+        RaidWarningFrame = nativeWarning, RaidWarningUtil = nativeWarning,
         ChatTypeInfo = {},
         SOUNDKIT = { RAID_WARNING = 8959 },
         PlaySound = record(w.sounds),
@@ -377,6 +432,15 @@ local function expectAudibleBanners(w, ...)
     expect(w.sounds, unpack(sounds))
 end
 
+-- The banners on screen from top to bottom.
+local function visibleBanners(w)
+    local visible = {}
+    for _, line in ipairs(w.bannerFrame.lines) do
+        if line.banner then visible[#visible + 1] = line.text end
+    end
+    return visible
+end
+
 local function suite(selection)
     local registered, passed = 0, 0
     return function(name, run)
@@ -385,6 +449,7 @@ local function suite(selection)
         local before = assertions
         local ok, reason = xpcall(run, debug.traceback)
         if not ok then error(name .. "\n" .. reason, 0) end
+        assert(nativeWarningUses == 0, name .. " used Blizzard's raid warning frame")
         assert(assertions ~= before, name .. " ran no assertions")
         passed = passed + 1
     end, function(label, expectedCount)
@@ -406,7 +471,8 @@ end
 
 return {
     new = current, fromSave = client, setSpellBook = setSpellBook,
-    assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners, suite = suite,
+    assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners,
+    visibleBanners = visibleBanners, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
     lockDuringSend = lockDuringSend,
     secret = secret, hold = hold, done = done,

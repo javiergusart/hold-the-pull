@@ -1626,7 +1626,7 @@ test("a chat lock at the start of a break keeps the finish on your screen only",
             w.dead = true
             w:buffs()
         else client.setCombat(w, true) end
-        local banner = (ending == "combat" or ending == "death") and interruptedBanner or doneBanner
+        local banner = ending == "combat" and interruptedBanner or (ending ~= "death" and doneBanner or nil)
         expect(w.warnings, banner)
         w:buffs()
         unlock(w)
@@ -3689,4 +3689,31 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 309)
+test("dying while a blocked Hold waits clears its banner without a finish", function()
+    local ownHold = "Hold the pull, Mira is eating/drinking."
+    for _, order in ipairs({ "event", "buffs first", "combat first" }) do
+        local w = party()
+        w.locked = true
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        client.assert(not w.banners[1].hidden)
+        if order == "combat first" then client.setCombat(w, true) end
+        w.dead = true
+        if order == "buffs first" then w:buffs() end
+        client.assert(order == "event" or w.banners[1].hidden, order)
+        w:event("PLAYER_DEAD")
+        client.assert(w.banners[1].hidden, order)
+        w:buffs()
+        if order ~= "combat first" then client.setCombat(w, true) end
+        client.setCombat(w, false)
+        w.dead = false
+        unlock(w)
+        fullUpdate(w)
+        client.expectAudibleBanners(w, ownHold, order == "combat first" and interruptedBanner or nil)
+        expect(w.printed, blockedNotice("Hold the pull alert"))
+        expect(w.chat)
+        expect(w.markers)
+    end
+end)
+
+report("Break finish scenarios", 310)

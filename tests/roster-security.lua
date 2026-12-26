@@ -374,34 +374,6 @@ local function taggedBreak(channel, home)
     return payload, id, assert(sender.markers[2]:match("^" .. channel .. " (F1:%x+)$"))
 end
 
-local function nativeWarnings(w)
-    local frame = { messageCounter = 0, slots = {} }
-    function frame:GetSortedMessages()
-        local visible = {}
-        for _, slot in ipairs(self.slots) do
-            if not slot.hidden then visible[#visible + 1] = slot end
-        end
-        return visible
-    end
-    function frame:add(slot)
-        if not slot then
-            slot = { Hide = function(target) target.hidden = true end }
-            self.slots[#self.slots + 1] = slot
-        end
-        self.messageCounter = self.messageCounter + 1
-        slot.messageOrder, slot.hidden = self.messageCounter, false
-        return slot
-    end
-    w.api.RaidWarningFrame = frame
-    w.api.RaidWarningUtil.AddMessage = function(message)
-        local visible = frame:GetSortedMessages()
-        if #visible == 4 then visible[1]:Hide() end
-        frame:add()
-        w.warnings[#w.warnings + 1] = message
-    end
-    return frame
-end
-
 local function savedHold(channel, home, finished)
     local payload, id = taggedBreak(channel, home or "Party-A")
     local peer = new(nil, function(w) w.group = channel end)
@@ -723,16 +695,15 @@ end
 test("a finish over the banner limit still ends its Hold without a banner or sound", function()
     for _, finish in ipairs({ "F1:", "I1:", "queued Done" }) do
         local w = new()
-        local frame = nativeWarnings(w)
         -- A missed Done, seven whole breaks and one Hold make sixteen banners.
         w:receive("F1:" .. numberedBreak(1), "Lin")
         for number = 2, 8 do
             w:receive("D3:" .. numberedBreak(number), "Lin")
             w:receive("F1:" .. numberedBreak(number), "Lin")
         end
-        for _, slot in ipairs(frame.slots) do slot.hidden = true end
+        w:advance(6)
         w:receive("D3:" .. numberedBreak(9), "Lin")
-        local open = frame.slots[#frame.slots]
+        local open = w.banners[#w.banners]
         assert(#w.sounds == 16 and not open.hidden)
         local shown = #w.warnings + #w.printed
         assert(shown == 16)
@@ -773,7 +744,7 @@ test("receiver reload retains the sender's remaining capacity for distinct Holds
         payload = assert(sender.markers[index * 2 - 1]:match("^PARTY (D3:%x+:0)$"))
         finish = assert(sender.markers[index * 2]:match("^PARTY (F1:%x+)$"))
         if index == 8 then
-            assert(#peer.sounds == 14 and #peer.warnings == 14)
+            assert(#peer.sounds == 14 and #peer.warnings + #peer.printed == 14)
             peer:event("PLAYER_LOGOUT")
             peer = new(copySave(peer.api.HoldThePullDB), function(w)
                 w.serverNow, w.reloading = peer.serverNow + 2, true
@@ -1102,12 +1073,11 @@ test("re-enabling a zone after switching parties preserves personal Hold trackin
     local partyHold = "PARTY " .. client.hold
     for _, finishes in ipairs({ true, false }) do
         local w = new({ dungeons = false, bannerDungeons = false })
-        local frame = nativeWarnings(w)
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(81, 30))
         w:nextFrame()
         expect(w.chat, partyHold)
-        assert(#frame.slots == 1 and not frame.slots[1].hidden)
+        assert(#w.banners == 1 and not w.banners[1].hidden)
 
         w.zone = "party"
         w:event("GROUP_LEFT", 1, "Party-A")
@@ -1125,47 +1095,33 @@ test("re-enabling a zone after switching parties preserves personal Hold trackin
             w:buffs()
             expect(w.chat, partyHold, partyHold, "PARTY " .. client.done)
         end
-        assert(frame.slots[1].hidden)
+        assert(w.banners[1].hidden)
     end
 end)
 
-test("a fourth Hold goes to local chat and leaves the leader's raid warning visible", function()
+test("a fifth Hold goes to private chat until a finish frees one of the four slots", function()
     local w = new({ groupDone = false }, function(world)
-        world.roster.party3, world.roster.party4 = { "Nox" }, { "Zed" }
-        world.api.GetNumGroupMembers = function() return 5 end
+        for index, name in ipairs({ "Nox", "Zed", "Ivo" }) do
+            world.roster["raid" .. index + 3] = { name }
+        end
+        world.group = "RAID"
+        world.api.GetNumGroupMembers = function() return 6 end
     end)
-    local frame = nativeWarnings(w)
-    local leader = frame:add()
-    for _, sender in ipairs({ "Lin", "Paz Other", "Nox", "Zed" }) do
+    for _, sender in ipairs({ "Lin", "Paz Other", "Nox", "Zed", "Ivo" }) do
         w:receive("D3:a1", sender)
     end
-    w:receive("F1:a1", "Zed")
-    assert(not leader.hidden and #frame:GetSortedMessages() == 4)
-    expect(w.warnings, hold, pazHold, holdText("Nox"))
-    expect(w.printed, "|cffFFD100HoldThePull:|r |cffFF9C85" .. holdText("Zed") .. "|r")
-    expect(w.sounds, 8959, 8959, 8959, 8959)
+    expect(client.visibleBanners(w), hold, pazHold, holdText("Nox"), holdText("Zed"))
+    expect(w.printed, "|cffFFD100HoldThePull:|r |cffFF9C85" .. holdText("Ivo") .. "|r")
+    expect(w.sounds, 8959, 8959, 8959, 8959, 8959)
+    w:receive("F1:a1", "Ivo")
+    expect(client.visibleBanners(w), hold, pazHold, holdText("Nox"), holdText("Zed"))
     w:receive("F1:a1", "Lin")
     w:buffs(w:drink())
-    expect(w.warnings, hold, pazHold, holdText("Nox"), holdText("Mira"))
-    assert(not leader.hidden)
+    expect(client.visibleBanners(w), holdText("Mira"), pazHold, holdText("Nox"), holdText("Zed"))
+    assert(#w.printed == 1 and #w.sounds == 6)
 end)
 
-test("finish and mana banners keep their sound and go to private chat when raid warnings are full", function()
-    local w = new()
-    local frame = nativeWarnings(w)
-    local leader = frame:add()
-    for _ = 1, 3 do frame:add() end
-    w:receive("F2:a1", "Lin")
-    w:receive("I2:a2", "Lin")
-    w:receive("M1:a3", "Lin")
-    assert(not leader.hidden)
-    expect(w.warnings)
-    local line = "|cffFFD100HoldThePull:|r |cffFF9C85%s|r"
-    expect(w.printed, line:format(done), line:format(linInterrupted), line:format("Lin is out of mana."))
-    expect(w.sounds, 8959, 8959, 8959)
-end)
-
-test("only the player's native Hold clears when their break ends", function()
+test("only the player's Hold clears when their break ends", function()
     local cases = {
         { combat = true, finish = "Mira's break was interrupted, back in the fight." },
         { finish = doneText("Mira") },
@@ -1175,15 +1131,14 @@ test("only the player's native Hold clears when their break ends", function()
     }
     for _, case in ipairs(cases) do
         local w = new({ ownDone = case.ownDone })
-        local frame = nativeWarnings(w)
         w.locked = case.locked
         w:buffs(case.combat and w:drink() or w:food())
         w:nextFrame()
         w:receive("D3:a1", "Lin")
-        local own, peer = frame.slots[1], frame.slots[2]
+        local own, peer = w.banners[1], w.banners[2]
         assert(not own.hidden and not peer.hidden)
         if case.combat then client.setCombat(w, true) else w:buffs() end
-        assert(own.hidden, "the player's native Hold is still visible")
+        assert(own.hidden, "the player's Hold is still visible")
         assert(not peer.hidden)
         expect(w.warnings, holdText("Mira"), hold, case.finish)
         if case.locked then
@@ -1216,9 +1171,8 @@ for _, case in ipairs({
     { "death with a personal Hold", settings = personalHold, dead = true },
     { "death with a shared Hold", dead = true },
 }) do
-    test("native Hold on " .. case[1], function()
+    test("personal Hold on " .. case[1], function()
         local w = new(copySave(case.settings))
-        local frame = nativeWarnings(w)
         w.locked = case.locked
         if case.pending then w.group = "RAID" end
         w:buffs(w:drink())
@@ -1228,10 +1182,9 @@ for _, case in ipairs({
             w:event("GROUP_ROSTER_UPDATE")
         end
         w:receive("D3:a1", "Lin")
-        local native = frame:add()
-        local own, peer = unpack(frame.slots)
+        local own, peer = unpack(w.banners)
         local chat, marker = w.chat[1], w.markers[1]
-        assert(not own.hidden and not peer.hidden and not native.hidden)
+        assert(not own.hidden and not peer.hidden)
         if case.solo then
             w.group = nil
             w:event("GROUP_ROSTER_UPDATE")
@@ -1243,7 +1196,6 @@ for _, case in ipairs({
         end
         assert(own.hidden == (not case.keep), "unexpected personal Hold visibility")
         assert(peer.hidden == (case.solo == true), "unexpected peer Hold visibility")
-        assert(not native.hidden)
         expect(w.chat, chat)
         expect(w.markers, marker)
         expect(w.warnings, holdText("Mira"), hold)
@@ -1256,7 +1208,6 @@ test("hiding your own Hold while chat is locked keeps your Done and Interrupted 
     for _, combat in ipairs({ false, true }) do
         for _, case in ipairs({ {}, { converted = true }, { muted = true } }) do
             local w = new(case.muted and { ownDone = false, ownInterrupted = false } or nil)
-            local frame = nativeWarnings(w)
             w.locked = true
             w:buffs(w:drink())
             w:nextFrame()
@@ -1265,7 +1216,7 @@ test("hiding your own Hold while chat is locked keeps your Done and Interrupted 
                 w:event("GROUP_ROSTER_UPDATE")
             end
             w:set("ownHold", false)
-            assert(frame.slots[1].hidden, "the personal Hold is still visible")
+            assert(w.banners[1].hidden, "the personal Hold is still visible")
             if combat then client.setCombat(w, true) else w:buffs() end
             local finish = combat and "Mira's break was interrupted, back in the fight." or doneText("Mira")
             client.expectAudibleBanners(w, holdText("Mira"), not case.muted and finish or nil)
@@ -1278,11 +1229,10 @@ end)
 test("a waiting Hold clears when the break ends during or after a raid conversion", function()
     for _, drinking in ipairs({ false, true }) do
         local w = new()
-        local frame = nativeWarnings(w)
         w.locked = true
         w:buffs(w:drink())
         w:nextFrame()
-        local original = frame.slots[1]
+        local original = w.banners[1]
         w.group = "RAID"
         if not drinking then w.auras = {} end
         w:event("GROUP_ROSTER_UPDATE")
@@ -1302,16 +1252,15 @@ end)
 
 test("a new meal replaces the personal Hold during raid conversion", function()
     local w = new(copySave(personalHold))
-    local frame = nativeWarnings(w)
     w:buffs(w:drink())
     w:nextFrame()
-    local original = frame.slots[1]
+    local original = w.banners[1]
     assert(not original.hidden)
     w.group = "RAID"
     w.auras = { w:food() }
     w:event("GROUP_ROSTER_UPDATE")
     assert(original.hidden, "the previous meal's personal Hold is still visible")
-    local replacement = frame.slots[2]
+    local replacement = w.banners[2]
     assert(not replacement.hidden)
     w:buffs()
     assert(replacement.hidden, "the replacement Hold is still visible after the meal")
@@ -1319,11 +1268,10 @@ end)
 
 test("a personal Hold clears after a return to party before the first raid roster update", function()
     local w = new(copySave(personalHold))
-    local frame = nativeWarnings(w)
     w.group = "RAID"
     w:buffs(w:drink())
     w:nextFrame()
-    local original = frame.slots[1]
+    local original = w.banners[1]
     w.group = "PARTY"
     w:event("GROUP_ROSTER_UPDATE")
     assert(not original.hidden)
@@ -1334,12 +1282,11 @@ end)
 test("a waiting personal Hold clears when combat starts just after a switch between raid and party", function()
     for _, locked in ipairs({ false, true }) do
         local w = new(not locked and copySave(personalHold) or nil)
-        local frame = nativeWarnings(w)
         w.locked = locked
         w.group = "RAID"
         w:buffs(w:drink())
         w:nextFrame()
-        local own = frame.slots[1]
+        local own = w.banners[1]
         w.group = "PARTY"
         w:event("GROUP_ROSTER_UPDATE")
         assert(not own.hidden)
@@ -1351,15 +1298,14 @@ end)
 test("replacing a meal without a gap keeps one personal Hold until the break ends", function()
     for _, blocked in ipairs({ false, true }) do
         local w = new(not blocked and copySave(personalHold) or nil)
-        local frame = nativeWarnings(w)
         w.locked = blocked
         w:buffs(w:drink(1), w:food(3))
         w:buffs(w:drink(2), w:food(3))
         w:buffs(w:drink(4))
         expect(w.warnings, holdText("Mira"))
-        assert(not frame.slots[1].hidden, "the personal Hold cleared while drinking")
+        assert(not w.banners[1].hidden, "the personal Hold cleared while drinking")
         w:buffs()
-        assert(frame.slots[1].hidden, "the personal Hold is still visible after the break")
+        assert(w.banners[1].hidden, "the personal Hold is still visible after the break")
         w:buffs(w:drink(5))
         if blocked then
             expect(w.warnings, holdText("Mira"), doneText("Mira"), holdText("Mira"))
@@ -1492,17 +1438,15 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
     local interrupted = destination .. " Break interrupted, back in the fight."
     local toggled = origin == destination
     local change = toggled and "disabling Hold sharing" or ("converting " .. origin .. " to " .. destination)
-    test("interruption clears the original native Hold after " .. change, function()
+    test("interruption clears the original Hold after " .. change, function()
         for _, chatEnabled in ipairs({ false, true }) do
             local sender, start, id = startTaggedBreak(origin, "Party-A", chatEnabled)
             local peer = new(nil, function(w) w.group = origin end)
-            local frame = nativeWarnings(peer)
             peer:event("GROUP_JOINED", 1, "Party-A")
             peer:receive(start, "Lin", origin)
             peer:receive("D3:a1", "Paz Other", origin)
-            local original, other = frame.slots[1], frame.slots[2]
-            local native = frame:add()
-            assert(not original.hidden and not other.hidden and not native.hidden)
+            local original, other = peer.banners[1], peer.banners[2]
+            assert(not original.hidden and not other.hidden)
 
             sender:nextFrame()
             if toggled then
@@ -1522,10 +1466,10 @@ for _, transition in ipairs({ { "PARTY", "PARTY" }, { "PARTY", "RAID" }, { "RAID
             expect(sender.markers, origin .. " " .. start, destination .. " " .. clear)
             peer:receive(clear, "Paz Other", destination)
             peer:receive("I1:a1", "Lin", destination)
-            assert(not original.hidden and not other.hidden and not native.hidden)
+            assert(not original.hidden and not other.hidden)
             peer:receive(clear, "Lin", destination)
-            assert(original.hidden, "the original native Hold is still visible")
-            assert(not other.hidden and not native.hidden)
+            assert(original.hidden, "the original Hold is still visible")
+            assert(not other.hidden)
             expect(peer.warnings, hold, pazHold, linInterrupted)
 
             peer:receive(clear, "Lin", destination)
@@ -1567,7 +1511,6 @@ test("a returning teammate can finish an untagged Hold after their banner clears
             w.roster.player, w.roster.party1 = { "Lin" }, { "Mira" }
         end)
         local peer = new()
-        local frame = nativeWarnings(peer)
         peer:event("GROUP_JOINED", 1, "A")
         sender:buffs(sender:drink())
         peer:receive(sender.markers[1]:match("^PARTY (.+)$"), "Lin")
@@ -1575,7 +1518,7 @@ test("a returning teammate can finish an untagged Hold after their banner clears
         sender.group, peer.roster.party1 = nil, { "Nox" }
         sender:event("GROUP_ROSTER_UPDATE")
         peer:event("GROUP_ROSTER_UPDATE")
-        assert(frame.slots[1].hidden)
+        assert(peer.banners[1].hidden)
         sender.group, peer.roster.party1 = "PARTY", { "Lin" }
         sender:event("GROUP_JOINED", 1, "A")
         peer:event("GROUP_ROSTER_UPDATE")
@@ -1589,24 +1532,22 @@ end)
 
 test("a new group Hold replaces the same sender's banner across a raid conversion", function()
     local peer = new()
-    local frame = nativeWarnings(peer)
     peer:event("GROUP_JOINED", 1, "Party-A")
     local start = taggedBreak("PARTY", "Party-A")
     peer:receive(start, "Lin")
     peer.group = "RAID"
     peer:event("GROUP_ROSTER_UPDATE")
-    assert(not frame.slots[1].hidden)
+    assert(not peer.banners[1].hidden)
     local replacement, _, finish = taggedBreak("RAID", "Party-A")
     peer:receive(replacement, "Lin")
-    assert(frame.slots[1].hidden and not frame.slots[2].hidden)
+    assert(peer.banners[1].hidden and not peer.banners[2].hidden)
     peer:receive(finish, "Lin")
-    assert(frame.slots[2].hidden)
+    assert(peer.banners[2].hidden)
     client.expectAudibleBanners(peer, hold, hold, done)
 end)
 
 test("returning to party after a raid conversion restores the matching Done and sound", function()
     local peer = new()
-    local frame = nativeWarnings(peer)
     peer:event("GROUP_JOINED", 1, "Party-A")
     local start, _, finish = taggedBreak("PARTY", "Party-A")
     peer:receive(start, "Lin")
@@ -1614,9 +1555,9 @@ test("returning to party after a raid conversion restores the matching Done and 
     peer:event("GROUP_ROSTER_UPDATE")
     peer.group = "PARTY"
     peer:event("GROUP_ROSTER_UPDATE")
-    assert(not frame.slots[1].hidden)
+    assert(not peer.banners[1].hidden)
     peer:receive(finish, "Lin")
-    assert(frame.slots[1].hidden)
+    assert(peer.banners[1].hidden)
     client.expectAudibleBanners(peer, hold, done)
 end)
 
@@ -1625,7 +1566,6 @@ test("a party that becomes a raid mid-break gets the shared Done, which clears t
         local origin, destination = unpack(transition)
         local sender, start, id = startTaggedBreak(origin, "Party-A", true)
         local peer = new(nil, function(w) w.group = origin end)
-        local frame = nativeWarnings(peer)
         peer:event("GROUP_JOINED", 1, "Party-A")
         peer:receive(start, "Lin")
         sender:nextFrame()
@@ -1636,9 +1576,9 @@ test("a party that becomes a raid mid-break gets the shared Done, which clears t
         expect(sender.chat, origin .. " " .. client.hold, destination .. " " .. client.done)
         expect(sender.markers, origin .. " " .. start, destination .. " F1:" .. id)
         peer:receive("F1:a1", "Lin")
-        assert(not frame.slots[1].hidden, "an older break's Done cleared the open Hold")
+        assert(not peer.banners[1].hidden, "an older break's Done cleared the open Hold")
         peer:receive("F1:" .. id, "Lin")
-        assert(frame.slots[1].hidden, "the original native Hold is still visible")
+        assert(peer.banners[1].hidden, "the original Hold is still visible")
         peer:receive("F1:" .. id, "Lin")
         client.expectAudibleBanners(peer, hold, done)
     end
@@ -1647,11 +1587,9 @@ end)
 test("a replacement home retires the old Hold and ignores its interruption after conversion", function()
     local sender, start, id = startTaggedBreak("PARTY", "Party-A")
     local peer = new()
-    local frame = nativeWarnings(peer)
     peer:event("GROUP_JOINED", 1, "Party-A")
     peer:receive(start, "Lin")
-    local original = frame.slots[1]
-    local native = frame:add()
+    local original = peer.banners[1]
 
     peer.group, sender.group = "RAID", "RAID"
     peer:event("GROUP_ROSTER_UPDATE")
@@ -1666,18 +1604,17 @@ test("a replacement home retires the old Hold and ignores its interruption after
     local clear = assert(sender.markers[2]):match("^RAID (I1:%x+)$")
     assert(clear == "I1:" .. id)
     peer:receive(clear, "Lin")
-    assert(not frame.slots[3].hidden and not native.hidden)
+    assert(not peer.banners[2].hidden)
     expect(peer.warnings, hold, hold)
     expect(peer.sounds, 8959, 8959)
 end)
 
 test("standalone finishes clear only the sender's older Hold, even with Done muted", function()
     local w = new({ groupDone = false })
-    local frame = nativeWarnings(w)
     local first = "dd1000abcdef0000000"
     w:receive("D3:" .. first .. "3", "Lin")
     w:receive("D3:" .. first .. "4", "Paz Other")
-    local lin, paz = unpack(frame.slots)
+    local lin, paz = unpack(w.banners)
     w:receive("M1:" .. first .. "5", "Lin")
     w:receive("F2:" .. first .. "1", "Lin")
     w:receive("I2:" .. first .. "2", "Lin")
@@ -1692,14 +1629,13 @@ end)
 
 test("a 1.2.2 finish text on the converted channel ends only its own Hold", function()
     local w = new()
-    local frame = nativeWarnings(w)
     w:event("GROUP_JOINED", 1, "Party-A")
     w:receive("D3:cd1000abcdef00000001:0", "Lin")
     w.group = "RAID"
     w:receive("C1:cd2000abcdef00000002", "Lin")
-    assert(not frame.slots[1].hidden)
+    assert(not w.banners[1].hidden)
     w:receive("C1:cd1000abcdef00000001", "Lin")
-    assert(frame.slots[1].hidden)
+    assert(w.banners[1].hidden)
     w:receive("F1:cd1000abcdef00000001", "Lin")
     expect(w.warnings, hold)
     w:receive("D3:dd3000abcdef00000003:0", "Lin")
@@ -1840,84 +1776,61 @@ end)
 
 test("a second group Hold hides the first before an interruption clears the second", function()
     local w = new()
-    local frame = nativeWarnings(w)
     local first, second = "dd1000abcdef00000001", "dd3000abcdef00000002"
     w:receive("D3:" .. first .. ":0", "Lin")
     w:advance(2)
-    assert(not frame.slots[1].hidden)
+    assert(not w.banners[1].hidden)
     w:receive("D3:" .. second .. ":0", "Lin")
     expect(w.warnings, hold, hold)
-    local original, replacement = unpack(frame.slots)
+    local original, replacement = unpack(w.banners)
     assert(original.hidden, "the previous group Hold is still visible")
     assert(not replacement.hidden)
     w:receive("I1:" .. second, "Lin")
     client.expectAudibleBanners(w, hold, hold, linInterrupted)
-    assert(replacement.hidden and not frame.slots[3].hidden)
+    assert(replacement.hidden and not w.banners[3].hidden)
 end)
 
-test("interruption hides just the matching player's native Hold", function()
+test("interruption hides just the matching player's Hold", function()
     local w = new()
-    local frame = nativeWarnings(w)
-    local other = frame:add()
     w:receive("D3:a1", "Lin")
     w:receive("D3:a1", "Paz Other")
-    local lin, paz = frame.slots[2], frame.slots[3]
+    local lin, paz = w.banners[1], w.banners[2]
     w:receive("I1:a2", "Lin")
     w:receive("I1:a1", "Mira")
-    assert(not lin.hidden and not paz.hidden and not other.hidden)
+    assert(not lin.hidden and not paz.hidden)
     w:receive("I1:a1", "Lin")
     w:receive("F1:a1", "Lin")
-    assert(lin.hidden and not paz.hidden and not other.hidden)
+    assert(lin.hidden and not paz.hidden)
     client.expectAudibleBanners(w, hold, pazHold, linInterrupted)
 end)
 
 test("Done hides the matching Hold in combat and a later interruption leaves Done visible", function()
     local w = new()
-    local frame = nativeWarnings(w)
     w:receive("D3:a1", "Lin")
     client.setCombat(w, true)
-    local other = frame:add()
     w:receive("F1:a1", "Lin")
     expect(w.warnings, hold, done)
-    assert(frame.slots[1].hidden, "Lin's Hold is still visible after Done")
+    assert(w.banners[1].hidden, "Lin's Hold is still visible after Done")
     w:receive("I1:a1", "Lin")
-    assert(not other.hidden and not frame.slots[3].hidden)
+    assert(not w.banners[2].hidden)
     client.setCombat(w, false)
     client.expectAudibleBanners(w, hold, done)
 end)
 
-test("interruption leaves a newer native warning in a reused Hold slot", function()
+test("a finished Hold's late interruption leaves the banner that reused its slot", function()
     local w = new()
-    local frame = nativeWarnings(w)
     w:receive("D3:a1", "Lin")
-    local slot = frame.slots[1]
-    frame:add(slot)
+    local holdBanner = w.banners[1]
+    w:advance(6)
+    w:receive("D3:a1", "Paz Other")
+    assert(holdBanner.hidden and w.banners[2].line == holdBanner.line)
     w:receive("I1:a1", "Lin")
-    w:receive("F1:a1", "Lin")
-    assert(not slot.hidden)
-    client.expectAudibleBanners(w, hold, linInterrupted)
+    expect(client.visibleBanners(w), pazHold, linInterrupted)
 end)
 
-test("interruption ignores native slots when AddMessage does not identify exactly one warning", function()
-    local w = new()
-    local frame = nativeWarnings(w)
-    local add = w.api.RaidWarningUtil.AddMessage
-    w.api.RaidWarningUtil.AddMessage = function(message)
-        add(message)
-        frame:add()
-    end
-    w:receive("D3:a1", "Lin")
-    w:receive("I1:a1", "Lin")
-    w:receive("F1:a1", "Lin")
-    assert(not frame.slots[1].hidden and not frame.slots[2].hidden)
-    client.expectAudibleBanners(w, hold, linInterrupted)
-end)
-
-test("a raid warning left over from a boss fight does not stop chat or the shared packet", function()
+test("a banner that can't be drawn goes to private chat and gives its slot back", function()
     local w, peer, line = new(), new(), "|cffFFD100HoldThePull:|r |cffFF9C85%s|r"
-    for _, target in ipairs({ w, peer }) do
-        target.api.RaidWarningUtil.AddMessage = function() error("attempt to perform arithmetic on a secret value") end
-    end
+    w.bannerFailure, peer.bannerFailure = true, true
     w:buffs(w:drink())
     expect(w.chat, "PARTY Hold the pull, eating/drinking.")
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
@@ -1926,6 +1839,269 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     peer:receive("F1:" .. id, "Lin")
     peer:nextFrame()
     expect(peer.printed, line:format(hold), line:format(done))
+    assert(not peer.bannerFrame.OnUpdate)
+
+    peer.bannerFailure = nil
+    for number = 1, 4 do peer:receive("M1:b" .. number, "Lin") end
+    assert(#client.visibleBanners(peer) == 4 and #peer.printed == 2)
 end)
 
-report("Roster security scenarios", 123)
+for _, key in ipairs({ "enabled", "bannersEnabled", "bannerOpenWorld" }) do
+    test("a group Hold still clears after " .. key .. " goes off and on again", function()
+        for _, finish in ipairs({ "I1:", "F1:" }) do
+            for _, during in ipairs({ false, true }) do
+                local w = new()
+                w:receive("D3:a1", "Lin")
+                w:set(key, false)
+                w:event("GROUP_ROSTER_UPDATE")
+                assert(not w.banners[1].hidden)
+                if not during then w:set(key, true) end
+                w:receive(finish .. "a1", "Lin")
+                assert(w.banners[1].hidden, "the Hold is stuck on screen")
+                if during then w:set(key, true) end
+                w:receive(finish .. "a1", "Lin")
+                local shown = finish == "I1:" and linInterrupted or done
+                client.expectAudibleBanners(w, hold, not during and shown or nil)
+            end
+        end
+    end)
+end
+
+test("a group Hold kept while paused still ends when its sender or group leaves", function()
+    for _, change in ipairs({ "sender", "group" }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:receive("D3:a1", "Lin")
+        w:set("enabled", false)
+        if change == "sender" then
+            w.roster.party1 = { "Nox" }
+            w:event("GROUP_ROSTER_UPDATE")
+        else
+            w:event("GROUP_LEFT", 1, "Party-A")
+        end
+        assert(w.banners[1].hidden, change)
+        w.roster.party1 = { "Lin" }
+        w:set("enabled", true)
+        w:event("GROUP_ROSTER_UPDATE")
+        w:receive("I1:a1", "Lin")
+        client.expectAudibleBanners(w, hold)
+    end
+end)
+
+local function instanceGroup(w)
+    w.group, w.zone = "INSTANCE_CHAT", "party"
+end
+
+-- A reload that repeats no join event, like the ones Forever can give.
+local function reloadPeer(w, change, startup)
+    w:event("PLAYER_LOGOUT")
+    return new(copySave(w.api.HoldThePullDB), function(world)
+        world.group, world.zone, world.now, world.serverNow = w.group, w.zone, w.now, w.serverNow
+        world.roster, world.reloading = w.roster, true
+        if change then change(world) end
+    end, startup)
+end
+
+test("an instance group Hold still pairs with its finish after one or more reloads", function()
+    for _, joined in ipairs({ false, true }) do
+        for _, finish in ipairs({ "I1:a1", "F1:a1" }) do
+            for reloads = 1, 3 do
+                local w = new(nil, instanceGroup)
+                if joined then w:event("GROUP_JOINED", 2, "Instance-A") end
+                w:receive("D3:a1", "Lin")
+                expect(w.warnings, hold)
+                for _ = 1, reloads do
+                    w:advance(20)
+                    w = reloadPeer(w)
+                end
+                w:receive(finish, "Lin")
+                w:receive(finish, "Lin")
+                client.expectAudibleBanners(w, finish == "I1:a1" and linInterrupted or done)
+            end
+        end
+    end
+end)
+
+test("an instance group's saved receipts hold no names and go away with the group, viewer or login", function()
+    for _, change in ipairs({ "none", "left at login", "left after", "left event", "another instance", "another viewer",
+        "ordinary login", "banners off" }) do
+        local w = new(nil, instanceGroup)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive("D3:a1", "Lin")
+        w:event("PLAYER_LOGOUT")
+        for key in pairs(w.api.HoldThePullDB.instancePeerHolds.peers) do assert(key:match("^%x+$")) end
+        w = reloadPeer(w, function(world)
+            if change == "another viewer" then world.roster.player = { "Mira", "North" } end
+            if change == "left at login" then world.group, world.zone = "PARTY", "none" end
+        end, function(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            if change == "left event" then world:event("GROUP_LEFT", 2, "Instance-A") end
+            if change == "another instance" then world:event("GROUP_JOINED", 2, "Instance-B") end
+            world:event("GROUP_ROSTER_UPDATE")
+            world:event("PLAYER_ENTERING_WORLD", change == "ordinary login", change ~= "ordinary login")
+        end)
+        if change == "left after" then
+            w.group = "PARTY"
+            w:event("GROUP_ROSTER_UPDATE")
+        elseif change == "banners off" then
+            w.roster.party1 = { secret }
+            w = reloadPeer(w)
+            w:set("bannersEnabled", false)
+            w:event("GROUP_ROSTER_UPDATE")
+            w:set("bannersEnabled", true)
+            w.roster.party1 = { "Lin" }
+        end
+        instanceGroup(w)
+        w:event("GROUP_ROSTER_UPDATE")
+        w:receive("I1:a1", "Lin")
+        client.expectAudibleBanners(w, change == "none" and linInterrupted or nil)
+    end
+end)
+
+test("an instance group's ten-second Hold gap survives reloads and ends when you leave", function()
+    for reloads = 0, 2 do
+        for _, left in ipairs({ false, "group", "for another instance" }) do
+            local w = new(nil, instanceGroup)
+            w:event("GROUP_JOINED", 2, "Instance-A")
+            w:receive("D3:a1", "Lin")
+            w:receive("F1:a1", "Lin")
+            for _ = 1, reloads do
+                w:advance(1)
+                w = reloadPeer(w)
+            end
+            if left == "for another instance" then
+                w:event("GROUP_JOINED", 2, "Instance-B")
+            elseif left then
+                w.group = "PARTY"
+                w:event("GROUP_ROSTER_UPDATE")
+                instanceGroup(w)
+                w:event("GROUP_ROSTER_UPDATE")
+            end
+            local before = #w.sounds
+            w:advance(9.875 - w.now)
+            w:receive("D3:a2", "Lin")
+            assert(#w.sounds == before + (left and 1 or 0))
+            w:advance(0.125)
+            w:receive("D3:a3", "Lin")
+            assert(#w.sounds == before + 1 and w.warnings[#w.warnings] == hold)
+        end
+    end
+end)
+
+test("party and instance Holds are saved separately through a reload", function()
+    local function overlap(w)
+        w.group, w.zone, w.homeNames = "PARTY", "party", { "Lin", "Paz Other" }
+        w.api.IsInGroup = function() return true end
+    end
+    local w = new(nil, overlap)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:a1", "Lin", "PARTY")
+    w:receive("D3:a2", "Paz Other", "INSTANCE_CHAT")
+    expect(w.warnings, hold, pazHold)
+    w = reloadPeer(w, overlap)
+    w:receive("I1:a1", "Lin", "INSTANCE_CHAT")
+    w:receive("I1:a2", "Paz Other", "PARTY")
+    expect(w.warnings)
+    w:receive("I1:a1", "Lin", "PARTY")
+    w:receive("I1:a2", "Paz Other", "INSTANCE_CHAT")
+    client.expectAudibleBanners(w, linInterrupted, "Paz Other's break was interrupted, back in the fight.")
+end)
+
+for _, channel in ipairs({ "PARTY", "RAID" }) do
+    test("a " .. channel .. " Hold survives several reloads that never repeat the join", function()
+        for reloads = 1, 4 do
+            local w = new(nil, function(world) world.group = channel end)
+            w:event("GROUP_JOINED", 1, "Party-A")
+            w:receive("D3:a1", "Lin")
+            for reload = 1, reloads do
+                w:advance(20)
+                w = reloadPeer(w)
+                -- A Hold heard between reloads belongs to the same group.
+                if reload == 1 and reloads > 1 then w:receive("D3:a2", "Paz Other") end
+            end
+            w:receive("I1:a1", "Lin")
+            w:receive("I1:a2", "Paz Other")
+            client.expectAudibleBanners(w, linInterrupted,
+                reloads > 1 and "Paz Other's break was interrupted, back in the fight." or nil)
+        end
+    end)
+end
+
+test("a second reload keeps matched and hidden teammates' Holds together", function()
+    local w = new()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:a1", "Lin")
+    w:receive("D3:a2", "Paz Other")
+    w = reloadPeer(w, function(world) world.roster.party2 = { secret } end)
+    for _ = 1, 2 do
+        w:advance(1)
+        w = reloadPeer(w)
+    end
+    w:receive("I1:a1", "Lin")
+    w.roster.party2 = { "Paz", "Other" }
+    w:receive("I1:a2", "Paz Other")
+    client.expectAudibleBanners(w, linInterrupted, "Paz Other's break was interrupted, back in the fight.")
+end)
+
+test("a hidden teammate's ten-second Hold gap keeps its deadline through a second reload", function()
+    -- The server clock has whole seconds, so a new estimate at each reload would drift.
+    local function wholeSeconds(world)
+        world.api.GetServerTime = function() return math.floor(world.serverNow) end
+    end
+    local w = new(nil, wholeSeconds)
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:a1", "Lin")
+    w:receive("D3:a2", "Paz Other")
+    w:receive("F1:a2", "Paz Other")
+    w:advance(0.9)
+    w = reloadPeer(w, function(world)
+        wholeSeconds(world)
+        world.roster.party2 = { secret }
+    end)
+    w:advance(1.1)
+    w = reloadPeer(w, wholeSeconds)
+    w.roster.party2 = { "Paz", "Other" }
+    w:advance(9.875 - w.now)
+    w:receive("D3:a3", "Paz Other")
+    expect(w.warnings)
+    w:advance(0.125)
+    w:receive("D3:a4", "Paz Other")
+    client.expectAudibleBanners(w, pazHold)
+end)
+
+test("a restored group name only links reloads and ends with the group", function()
+    for _, change in ipairs({ "none", "solo", "raid", "another party", "left", "another viewer" }) do
+        local w = new()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w, function(world)
+            if change == "another viewer" then world.roster.player = { "Mira", "North" } end
+        end)
+        w:receive("D3:a2", "Paz Other")
+        if change == "solo" or change == "raid" then
+            w.group = change == "raid" and "RAID" or nil
+            w:event("GROUP_ROSTER_UPDATE")
+            w.group = "PARTY"
+            w:event("GROUP_ROSTER_UPDATE")
+        elseif change == "another party" then
+            w:event("GROUP_JOINED", 1, "Party-B")
+        elseif change == "left" then
+            w:event("GROUP_LEFT", 1, "Party-A")
+        end
+        w:event("PLAYER_LOGOUT")
+        local saved = w.api.HoldThePullDB.peerHolds
+        assert((saved and saved.home) == (change == "none" and "Party-A" or nil), change)
+    end
+
+    -- Without a join event, a Hold tagged for another party may still be from ours.
+    local start = taggedBreak("PARTY", "Party-B")
+    local w = new()
+    w:event("GROUP_JOINED", 1, "Party-A")
+    w:receive("D3:a1", "Lin")
+    w = reloadPeer(w)
+    w:receive(start, "Paz Other")
+    client.expectAudibleBanners(w, pazHold)
+end)
+
+report("Roster security scenarios", 134)
