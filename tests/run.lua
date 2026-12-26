@@ -1322,10 +1322,13 @@ test("an error handler that throws never escapes a protected call", function()
 end)
 
 test("an unexpected addon error ends the test run even when its message cannot be read", function()
+    -- Interpreter options sit between the interpreter and the script, so it has the lowest index.
+    local first = -1
+    while arg[first - 1] ~= nil do first = first - 1 end
     for _, reads in ipairs({ "nil", "{}", "error()" }) do
         local script = 'local w = dofile("tests/client.lua").new() w.addon.protect(error, '
             .. "setmetatable({}, { __tostring = function() return " .. reads .. ' end })) print("survived")'
-        local run = assert(io.popen(("%s -e '%s' 2>&1; echo \"exit $?\""):format(arg[-1], script)))
+        local run = assert(io.popen(("%s -e '%s' 2>&1; echo \"exit $?\""):format(arg[first], script)))
         local output = run:read("*a")
         run:close()
         assert(output:find("unexpected addon error: table\n", 1, true) and output:find("\nexit 1\n$")
@@ -1416,6 +1419,25 @@ test("each mana checkbox is updated once at login after a failure or a listener'
             world:event("PLAYER_ENTERING_WORLD", true, false)
         end)
     end
+end)
+
+test("a full refresh after a failed login update leaves the next spell change quiet", function()
+    new(nil, nil, function(world, loaded)
+        loaded()
+        local options, working = world.option.settings, world.api.Settings.NotifyUpdate
+        world.api.Settings.NotifyUpdate = function(variable)
+            if variable == options.ownMana:GetVariable() then failing() end
+            working(variable)
+        end
+        assert(not pcall(world.event, world, "PLAYER_LOGIN"))
+        world.api.Settings.NotifyUpdate = working
+        world.addon.settings.refresh()
+        world:event("SPELLS_CHANGED")
+        for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
+            assert(options[key].notifications == 1, key)
+        end
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
 end)
 
 test("a settings refresh started inside another keeps the outer one quiet when it fails", function()
@@ -3324,6 +3346,31 @@ test("the minimap drag guards recover when LibDBIcon's drag scripts cannot be re
     end
 end)
 
+test("a button created while an upgraded LibDBIcon cannot be read keeps other buttons' hover working", function()
+    local w = startWithIcons(function(icons) icons.Register = function() end end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    assert(not icons:GetMinimapButton("HoldThePull"))
+    -- LibDBIcon keeps the CreateFrame it loads with.
+    local createFrame = w.api.CreateFrame
+    w.api.CreateFrame = dofile("tests/minimap-api.lua")({})
+    loadIcons(w, 1000)
+    w.api.CreateFrame = createFrame
+    local unlock, broken = icons.Unlock, true
+    icons.Unlock = function(...)
+        if broken then failing() end
+        return unlock(...)
+    end
+    whenCreated(icons, function(button)
+        local start = button:GetScript("OnDragStart")
+        button:SetScript("OnDragStart", function(frame, ...) start(frame, ...) end)
+    end)
+    w:event("ADDON_LOADED", "LaterAddon")
+    assert(icons:GetMinimapButton("HoldThePull"))
+    broken = false
+    w.addon.minimap.refresh()
+    assertHoverAfterInterruptedDrag(w)
+end)
+
 test("other addons' OnLeave cleanup runs once even when the minimap fade has to wait", function()
     for _, when in ipairs({ "created", "later", "upgraded" }) do
         for depth = 0, 2 do
@@ -3484,6 +3531,26 @@ test("locking the minimap button mid-drag clears its highlight even after anothe
     icons:Lock("HoldThePull")
     button:GetScript("OnMouseUp")(button)
     assert(not button.highlightLocked and not button.isMouseDown and button:GetScript("OnUpdate") == foreign)
+end)
+
+test("locking the minimap button clears its highlight after another addon's drag start removes OnUpdate", function()
+    local w = startWithIcons(function(icons)
+        whenCreated(icons, function(button)
+            local start = button:GetScript("OnDragStart")
+            button:SetScript("OnDragStart", function(frame)
+                start(frame)
+                frame:SetScript("OnUpdate", nil)
+            end)
+        end)
+    end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    button:GetScript("OnMouseDown")(button)
+    button:GetScript("OnDragStart")(button)
+    assert(button.highlightLocked and not button:GetScript("OnUpdate"))
+    icons:Lock("HoldThePull")
+    button:GetScript("OnMouseUp")(button)
+    assert(not button.highlightLocked and button.isMouseDown == false)
 end)
 
 test("a button another addon registered first keeps that addon's drag scripts", function()
@@ -8710,4 +8777,4 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 434)
+report("Settings and messaging scenarios", 437)

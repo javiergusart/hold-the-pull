@@ -178,7 +178,7 @@ local function guardButton(button)
             start(frame, ...)
             hovered = nil
             local move = frame:GetScript("OnUpdate")
-            dragging = move ~= nil
+            dragging = move ~= nil or ownDrag == true
             if not move or move == dragUpdate then return end
             dragUpdate = function(self, ...)
                 if not access.inCombat() then move(self, ...) end
@@ -238,6 +238,8 @@ end
 local function guardLibrary()
     local _, version = LibStub("LibDBIcon-1.0")
     if version == guardedVersion then return end
+    -- Scripts from the previous version would make guardDrag skip a new button.
+    libraryStart, libraryStop = nil, nil
     guardCallbacks()
     -- LibDBIcon keeps its drag scripts private, so unlock a stand-in button to collect them.
     local standIn, start, stop = {}, nil, nil

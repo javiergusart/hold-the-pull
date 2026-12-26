@@ -46,10 +46,14 @@ local function changed(key, deferMarks)
     end
 end
 
+local sentCanWatch = {}
 local function notify(key)
     local setting = registered[key]
     if not setting then return end
     previous[key], retry[key] = setting:GetValue(), nil
+    if key == "announceOutOfMana" or key == "ownMana" or key == "shareMana" then
+        sentCanWatch[key] = addon.power.canWatch()
+    end
     local ok, problem = pcall(Settings.NotifyUpdate, setting:GetVariable())
     retry[key] = not ok or nil
     if not ok then error(problem, 0) end
@@ -67,7 +71,7 @@ local function whileRefreshing(update, ...)
     if not ok then error(problem, 0) end
 end
 
-local manaCheckboxes, sentCanWatch = { "announceOutOfMana", "ownMana", "shareMana" }, {}
+local manaCheckboxes = { "announceOutOfMana", "ownMana", "shareMana" }
 local function notifySpells()
     -- Notifying an unchanged checkbox plays its click sound.
     local canWatch = addon.power.canWatch()
