@@ -2579,6 +2579,29 @@ test("your own mana banner shows once while a throttled group banner tries again
     end
 end)
 
+test("switching to a profile that shares mana alerts retries only a throttled group banner", function()
+    for _, throttled in ipairs({ false, true }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal" })
+        assert(w.addon.profiles.create(1, "Personal"))
+        w:set("announceOutOfMana", false)
+        w:set("shareMana", throttled)
+        local attempts = client.captureSends(w, { throttled and 3 or nil })
+        w:manaError(insufficientMana)
+        assert(#attempts == (throttled and 1 or 0))
+        w:set("profileID", 1)
+        for _ = 1, 2 do w:manaError(insufficientMana) end
+        local line = "PARTY " .. outOfMana
+        expect(w.chat, throttled and line or nil)
+        assert(#w.markers == (throttled and 1 or 0))
+        client.expectAudibleBanners(w, "Mira is out of mana.")
+        setCombat(w, true)
+        w:manaError(insufficientMana)
+        expect(w.chat, line, throttled and line or nil)
+        assert(#w.markers == (throttled and 2 or 1))
+        client.expectAudibleBanners(w, "Mira is out of mana.", "Mira is out of mana.")
+    end
+end)
+
 test("out of mana stays quiet for a dead or released player", function()
     for _, state in ipairs({ "dead", "ghost" }) do
         local w = manaWorld({ watchedSpell = "Lesser Heal" })
@@ -4784,6 +4807,25 @@ test("a teammate's 1.2.2 history stops at 256 breaks and still remembers the new
     end
 end)
 
+test("a saved 1.2.2 history of 300 breaks shrinks to 256 on load and on the next break", function()
+    local w = new()
+    w:receive("F1:" .. breakID(1000), "Lin")
+    w:event("PLAYER_LOGOUT")
+    local db = w.api.HoldThePullDB
+    local _, record = next(db.peerBreaks)
+    for number = 1, 299 do record.legacy[breakID(number)] = true end
+    for _, reloading in ipairs({ true, false }) do
+        for _, another in ipairs({ false, true }) do
+            w = new(client.copySave(db), function(world) world.reloading = reloading end)
+            w:receive("F1:" .. breakID(1000), "Lin")
+            expect(w.warnings)
+            if another then w:receive("F1:" .. breakID(1001), "Lin") end
+            expect(w.warnings, another and linDone or nil)
+            assert(legacyIDs(w) == 256)
+        end
+    end
+end)
+
 test("a reload keeps the latest break in order even without a saved party roster", function()
     for _, channel in ipairs({ "PARTY", "INSTANCE_CHAT" }) do
         local function setup(w)
@@ -5971,4 +6013,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 316)
+report("Settings and messaging scenarios", 318)

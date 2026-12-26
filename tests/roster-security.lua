@@ -838,6 +838,26 @@ test("receiver reload pairs a Finish with a Hold received in combat", function()
     client.expectAudibleBanners(peer, done)
 end)
 
+test("a teammate's Done and Interrupted survive repeated reloads before the group settles", function()
+    for _, earlyReloads in ipairs({ 1, 2 }) do
+        for _, case in ipairs({ { "F", done }, { "I", linInterrupted } }) do
+            local db, finish = savedHold("PARTY", "Party-A")
+            for _ = 1, earlyReloads do
+                local early = new(db, nil, function(w, loaded)
+                    loaded()
+                    w:event("PLAYER_LOGIN")
+                    w:event("PLAYER_ENTERING_WORLD", false, true)
+                    w:event("PLAYER_LOGOUT")
+                end)
+                db = copySave(early.api.HoldThePullDB)
+            end
+            local peer = new(db, function(w) w.reloading = true end)
+            peer:receive((finish:gsub("^F", case[1])), "Lin")
+            client.expectAudibleBanners(peer, case[2])
+        end
+    end
+end)
+
 test("receiver reload after an interrupted login cannot recover an earlier session's Hold", function()
     local db, finish = savedHold("PARTY", "Party-A")
     local login = new(db, nil, function(w, loaded)
@@ -1908,4 +1928,4 @@ test("a raid warning left over from a boss fight does not stop chat or the share
     expect(peer.printed, line:format(hold), line:format(done))
 end)
 
-report("Roster security scenarios", 122)
+report("Roster security scenarios", 123)

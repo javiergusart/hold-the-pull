@@ -184,6 +184,11 @@ local function sendMarker(channel, payload, recheck)
     return result == Enum.SendAddonMessageResult.Success, result
 end
 
+local function throttled(result)
+    local results = Enum.SendAddonMessageResult
+    return result == results.AddonMessageThrottle or result == results.ChannelThrottle
+end
+
 local function peerRoster(route)
     local viewer = group.unitFullName("player")
     if viewer then return group.observeRoster(route, nil, viewer) end
@@ -236,7 +241,7 @@ local function sendMana(pending)
     end
     if own then
         addon.banner.show("Mana", "player")
-        ownManaShown = true
+        ownManaShown, manaSent = true, true
     end
     if not text and not route then return end
     local delivery = pending and pending.delivery
@@ -250,8 +255,12 @@ local function sendMana(pending)
         end
         if route then
             local id = newMarkerID(route, "dD", channelGroup(route))
-            local sent, _, restricted = sendMarker(route, "M1:" .. id)
-            if sent then manaSent, delivery = true, "sent" end
+            local sent, result, restricted = sendMarker(route, "M1:" .. id)
+            if sent then
+                manaSent, delivery = true, "sent"
+            elseif delivery ~= "sent" and throttled(result) then
+                manaSent = nil -- Let the next failed cast try the group again.
+            end
             blocked = restricted
             if sent ~= nil then route = nil end
         end
@@ -351,11 +360,11 @@ local function hold(channel, markerAttempted)
         local id = newMarkerID(banner, overlapsDone and "cD" or "dD", audience)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
         local payload = "D3:" .. id .. ":0"
-        local results, sent = Enum.SendAddonMessageResult
+        local sent
         sent, result, blocked = sendMarker(banner, payload)
         if sent then
             recordMarker(delivery, banner, id, audience)
-        elseif sent == nil or result == results.AddonMessageThrottle or result == results.ChannelThrottle then
+        elseif sent == nil or throttled(result) then
             local roster = rosterFingerprint(banner)
             if roster then
                 pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
@@ -597,12 +606,16 @@ local function breakKey(route, sender)
     if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
 end
 
-local function rememberLegacy(legacy, id)
-    if legacy[id] == nil then
-        local count = 0
-        for _ in pairs(legacy) do count = count + 1 end
-        if count >= maxLegacyIDs then legacy[next(legacy)] = nil end
+local function trimLegacy(legacy, limit)
+    local count = 0
+    for id in pairs(legacy) do
+        count = count + 1
+        if count > limit then legacy[id] = nil end
     end
+end
+
+local function rememberLegacy(legacy, id)
+    if legacy[id] == nil then trimLegacy(legacy, maxLegacyIDs - 1) end
     legacy[id] = true
 end
 
@@ -952,6 +965,7 @@ local function restoreEntry(entry)
                                 legacy[id] = reload and current
                             end
                         end
+                        trimLegacy(legacy, maxLegacyIDs)
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
                         at = record.at, legacy = legacy, open = record.open == true,
@@ -1023,6 +1037,11 @@ local function save(enteringWorld)
     HoldThePullDB.peerHolds, HoldThePullDB.peerBreaks = nil, nil
     if enteringWorld then return end
     if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
+    -- Another reload can come before the group is readable. Keep the Holds not matched yet.
+    if not knownHome and savedPeers and savedPeers.peers and recipientBannersEnabled() ~= false then
+        HoldThePullDB.peerHolds = savedPeers
+        return
+    end
     local route = knownHome and group.homeRosterRoute()
     local entries = holds[route]
     if not entries or (not next(entries) and not next(recentPeerHolds)) or recipientBannersEnabled() == false then

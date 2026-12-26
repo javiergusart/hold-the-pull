@@ -43,6 +43,7 @@ property("distinct breaks, completed or replaced Hold", 16, function(random, ind
     local function receive(payload)
         for count = 1, 1 + random(3) do peer:receive(payload, count % 2 == 0 and "MIRA" or "Mira") end
     end
+    local attempts = client.captureSends(sender, {})
     sender:buffs(sender:drink())
     local first = marker(1)
     receive(first)
@@ -79,8 +80,9 @@ property("distinct breaks, completed or replaced Hold", 16, function(random, ind
     sender:nextFrame()
     sender:buffs()
     local finish = "F1:" .. secondID
-    expect(sender.markers, route .. " " .. first, route .. " " .. firstFinish, route .. " " .. second,
-        route .. " " .. finish)
+    local sent = { route .. " " .. first, route .. " " .. firstFinish, route .. " " .. second, route .. " " .. finish }
+    expect(attempts, unpack(sent))
+    expect(sender.markers, unpack(sent))
     receive(finish)
     receive(second)
     receive(finish)
