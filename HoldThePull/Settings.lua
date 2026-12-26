@@ -2,7 +2,7 @@ local _, addon = ...
 local strings, access = addon.strings, addon.access
 local L = strings.enUS
 
-local registered, previous = {}, {}
+local registered, previous, retry = {}, {}, {}
 local profiles = addon.profiles
 local refreshing, deferMarkerUpdate, selectingProfile
 local pausedNotice
@@ -49,13 +49,10 @@ end
 local function notify(key)
     local setting = registered[key]
     if not setting then return end
-    previous[key] = setting:GetValue()
+    previous[key], retry[key] = setting:GetValue(), nil
     local ok, problem = pcall(Settings.NotifyUpdate, setting:GetVariable())
-    if not ok then
-        -- The old value would hide a later change back to it.
-        previous[key] = nil
-        error(problem, 0)
-    end
+    retry[key] = not ok or nil
+    if not ok then error(problem, 0) end
 end
 
 local function refreshProfileList()
@@ -70,15 +67,15 @@ local function whileRefreshing(update, ...)
     if not ok then error(problem, 0) end
 end
 
-local lastCanWatch
+local manaCheckboxes, sentCanWatch = { "announceOutOfMana", "ownMana", "shareMana" }, {}
 local function notifySpells()
     -- Notifying an unchanged checkbox plays its click sound.
     local canWatch = addon.power.canWatch()
-    if canWatch ~= lastCanWatch then
-        notify("announceOutOfMana")
-        notify("ownMana")
-        notify("shareMana")
-        lastCanWatch = canWatch
+    for _, key in ipairs(manaCheckboxes) do
+        if retry[key] or sentCanWatch[key] ~= canWatch then
+            sentCanWatch[key] = canWatch
+            notify(key)
+        end
     end
     notify("watchedSpell")
 end
@@ -93,7 +90,7 @@ local function notifySettings(tab)
     for key, owner in pairs(profiles.tabs) do
         if not tab or tab == owner then
             local last = previous[key]
-            if type(last) ~= "boolean" or registered[key]:GetValue() ~= last then notify(key) end
+            if type(last) ~= "boolean" or retry[key] or registered[key]:GetValue() ~= last then notify(key) end
         end
     end
     if tab ~= "extras" then notify("watchedSpell") end
@@ -339,7 +336,7 @@ local function linkControls(rows)
         sound:AddEvaluateStateCVar(group:GetVariable())
     end
 
-    for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
+    for _, key in ipairs(manaCheckboxes) do
         rows[key]:AddModifyPredicate(addon.power.canWatch)
         spell:AddEvaluateStateCVar(registered[key]:GetVariable())
     end

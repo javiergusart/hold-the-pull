@@ -906,7 +906,7 @@ local function assertNotesLayout(scroll)
     end
 
     local textHeight = 0
-    for index, label in ipairs(rows) do
+    for _, label in ipairs(rows) do
         local heading, marker = label.font == "GameFontNormalLarge", markers[label]
         local inset = heading and 0 or 16
         if heading then
@@ -916,7 +916,7 @@ local function assertNotesLayout(scroll)
         end
         markers[label] = nil
 
-        textHeight = textHeight + (heading and (index == 1 and 0 or 17) or 7)
+        textHeight = textHeight + (heading and 17 or 7)
         local point, relative, relativePoint, x, y = label:GetPoint()
         assert(point == "TOPLEFT" and relative == content and relativePoint == "TOPLEFT")
         assert(x == inset and y == -textHeight and label:GetWidth() == scroll:GetWidth() - inset)

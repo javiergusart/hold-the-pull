@@ -4,7 +4,7 @@ local access, L = addon.access, addon.strings.enUS
 local broker = LibStub("LibDataBroker-1.1")
 local icon = LibStub("LibDBIcon-1.0")
 local media = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
-local launcher, iconDB
+local launcher, creating, iconDB
 local compartmentRegistered, guardedVersion, wrappedVersion, guardedCallbacks
 local libraryStart, libraryStop, libraryLeave
 local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, ownDrag
@@ -54,7 +54,7 @@ local dragUpdate = moveButton
 local function startDrag(frame)
     -- After an earlier drag or a hover that began in combat, the faded buttons need showing again.
     local enter = frame:GetScript("OnEnter")
-    if enter and not hovered then enter(frame) end
+    if enter and hovered ~= true then enter(frame) end
     hovered = nil
     icon.tooltip:Hide()
     frame:LockHighlight()
@@ -92,19 +92,22 @@ local function guardHover(button)
         end
     end)
     wrap(button, "OnLeave", function(leave)
+        -- A newer LibDBIcon can load before a leave from combat is settled.
+        local fromLibrary = leave == libraryLeave
         return function(frame, ...)
             -- Another addon's script can hand the leave back to an older wrapper of ours.
             if settlingLeave then
-                if leave == libraryLeave and settlingLeave == "skip" then return end
+                if fromLibrary and settlingLeave == "skip" then return end
                 return leave(frame, ...)
             end
             local tip = icon.tooltip
             if not hovered and not tip:IsOwned(frame) then return end
             local fight, args, count = access.inCombat(), { ... }, select("#", ...)
             local function settle()
+                local suppressLib = hovered == "faded" or (fight and overMinimapButton())
+                    or (tip:IsShown() and not tip:IsOwned(frame))
                 hovered = nil
-                local suppressLib = (fight and overMinimapButton()) or (tip:IsShown() and not tip:IsOwned(frame))
-                if leave == libraryLeave then
+                if fromLibrary then
                     if not suppressLib then leave(frame, unpack(args, 1, count)) end
                     return
                 end
@@ -149,16 +152,19 @@ local function guardButton(button)
     guardHover(button)
     wrap(button, "OnMouseDown", function(down)
         return function(frame, ...)
-            if not pendingRelease and not access.inCombat() then down(frame, ...) end
+            if pendingRelease or access.inCombat() then return end
+            -- A drag can end without our stop script, and the next click is not part of it.
+            if not frame.isMouseDown then dragging = nil end
+            down(frame, ...)
         end
     end)
     wrap(button, "OnMouseUp", function(up)
         return function(frame, ...)
             if not frame.isMouseDown then return end
-            if not dragging or not frame:GetScript("OnUpdate") then
+            if not dragging then
                 release(frame, up, ...)
-            elseif not frame:GetScript("OnDragStop") then
-                -- Locking the button during a drag removes the script that ends it.
+            elseif not frame:GetScript("OnUpdate") or not frame:GetScript("OnDragStop") then
+                -- Another addon can clear the drag's OnUpdate, and locking the button removes OnDragStop.
                 endDrag(frame, dragStop or up, ...)
             end
         end
@@ -167,6 +173,8 @@ local function guardButton(button)
         return function(frame, ...)
             if pendingRelease or access.inCombat() or frame:GetScript("OnUpdate") then return end
             if start == libraryStart then start = startDrag end
+            -- Only startDrag marks the drag as ours, even from inside another addon's wrapper.
+            ownDrag = nil
             start(frame, ...)
             hovered = nil
             local move = frame:GetScript("OnUpdate")
@@ -191,26 +199,38 @@ local function ownButton()
     if button and button.dataObject == launcher then return button end
 end
 
+-- Other addons can keep these inside their own wrappers. LibDBIcon's scripts may only become readable later,
+-- so check for them on each drag.
+local function guardDrag(button)
+    local start, stop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+    if not start or not stop then return end
+    if libraryStart and (start ~= libraryStart or stop ~= libraryStop) then return end
+    button:SetScript("OnDragStart", function(frame, ...)
+        if libraryStart then startDrag(frame) else start(frame, ...) end
+    end)
+    button:SetScript("OnDragStop", function(frame, ...)
+        if ownDrag then stopDrag(frame) else (libraryStop or stop)(frame, ...) end
+    end)
+end
+
 -- Other addons can wrap a new button's scripts when LibDBIcon announces it, so put ours in first.
 local function guardCallbacks()
     local callbacks = icon.callbacks
     local fire = callbacks and callbacks.Fire
     if callbacks == guardedCallbacks or type(fire) ~= "function" then return end
     guardedCallbacks = callbacks
-    callbacks.Fire = function(self, event, button, name, ...)
-        if event == "LibDBIcon_IconCreated" and name == addonName then
-            local object = button.dataObject
+    callbacks.Fire = function(self, event, ...)
+        if event == "LibDBIcon_IconCreated" then
+            local button, name = ...
             -- Another addon can register our launcher before NewDataObject has returned it.
-            if object == launcher or (not launcher and object and object.OnClick == click
-                and object.OnTooltipShow == tooltip) then
-                if libraryStart and button:GetScript("OnDragStart") == libraryStart then
-                    button:SetScript("OnDragStart", startDrag)
-                end
+            local ours = launcher or creating and broker:GetDataObjectByName(addonName)
+            if name == addonName and ours and button.dataObject == ours then
+                guardDrag(button)
                 libraryLeave = button:GetScript("OnLeave")
                 guardHover(button)
             end
         end
-        return fire(self, event, button, name, ...)
+        return fire(self, event, ...)
     end
 end
 
@@ -222,11 +242,13 @@ local function guardLibrary()
     -- LibDBIcon keeps its drag scripts private, so unlock a stand-in button to collect them.
     local standIn, start, stop = {}, nil, nil
     icon.objects[standIn] = { SetScript = function(_, script, handler)
-        if script == "OnDragStart" then start = handler else stop = handler end
+        if script == "OnDragStart" then start = handler elseif script == "OnDragStop" then stop = handler end
     end }
-    pcall(icon.Unlock, icon, standIn)
+    local ok = pcall(icon.Unlock, icon, standIn)
     icon.objects[standIn] = nil
-    if start then libraryStart, libraryStop, guardedVersion = start, stop, version end
+    if ok and type(start) == "function" and type(stop) == "function" then
+        libraryStart, libraryStop, guardedVersion = start, stop, version
+    end
     if version == wrappedVersion then return end
     -- A newer LibDBIcon also puts its own OnLeave back, so read that again.
     wrappedVersion, libraryLeave = version, nil
@@ -259,13 +281,17 @@ end
 local function refreshButton()
     local db = HoldThePullDB.minimap
     guardLibrary()
-    launcher = launcher or broker:NewDataObject(addonName, {
-        type = "launcher",
-        label = L.title,
-        icon = media .. "icon",
-        OnClick = click,
-        OnTooltipShow = tooltip,
-    })
+    if not launcher then
+        creating = not broker:GetDataObjectByName(addonName)
+        launcher = broker:NewDataObject(addonName, {
+            type = "launcher",
+            label = L.title,
+            icon = media .. "icon",
+            OnClick = click,
+            OnTooltipShow = tooltip,
+        })
+        creating = nil
+    end
     if launcher and not icon:IsRegistered(addonName) then
         iconDB = makeIconDB(db)
         icon:Register(addonName, launcher, iconDB)
@@ -316,19 +342,25 @@ end
 -- A newer LibDBIcon puts its own scripts back on every button when it loads.
 local function addonLoaded()
     local _, version = LibStub("LibDBIcon-1.0")
-    if version ~= guardedVersion then refresh() end
+    if version == guardedVersion then return end
+    if not access.inCombat() then return refresh() end
+    -- Guard the scripts now. The rest of the refresh waits until combat ends.
+    guardLibrary()
+    local button = ownButton()
+    if button then guardButton(button) end
 end
 
 local function afterCombat()
     if access.inCombat() then return end
     local settleRelease, settleLeave = pendingRelease, pendingLeave
     pendingRelease, pendingLeave = nil, nil
-    if settleRelease then settleRelease() end
-    if settleLeave then settleLeave() end
+    if settleRelease then addon.protect(settleRelease) end
+    if settleLeave then addon.protect(settleLeave) end
     refresh()
 end
 
 -- LibDBIcon keeps every button visible while you hover the minimap and fades them when you leave it.
-Minimap:HookScript("OnEnter", function() hovered, pendingLeave = nil, nil end)
+-- A leave from combat skips that fade but still reaches other addons.
+Minimap:HookScript("OnEnter", function() hovered = pendingLeave and "faded" or nil end)
 
 addon.minimap = { refresh = refresh, addonLoaded = addonLoaded, afterCombat = afterCombat }
