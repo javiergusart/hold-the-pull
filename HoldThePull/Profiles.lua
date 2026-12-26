@@ -2,6 +2,7 @@ local _, addon = ...
 local strings = addon.strings
 local L = strings.enUS
 local defaults, tabs = {}, {}
+local markerSettings = { tankMarker = true, healerMarker = true }
 for _, section in ipairs(L.sections) do
     for _, option in ipairs(section) do
         local key, default = unpack(option)
@@ -32,6 +33,10 @@ local function validateName(text, excludeID)
     return name
 end
 
+local function validMarker(value)
+    return addon.isPositiveInteger(value) and value <= 8
+end
+
 local function validateValues(values)
     if type(values) ~= "table" then values = {} end
     for key in pairs(values) do
@@ -42,7 +47,7 @@ local function validateValues(values)
         if strings.messageDefaults[key] then
             values[key] = strings.cleanMessage(key, value)
         elseif type(value) ~= type(default)
-            or type(default) == "number" and (not addon.isPositiveInteger(value) or value > 8) then
+            or markerSettings[key] and not validMarker(value) then
             values[key] = default
         end
     end
@@ -51,6 +56,17 @@ end
 
 local function validID(id)
     return addon.isPositiveInteger(id) and id < 2 ^ 53
+end
+
+-- Deleted IDs stay retired until the counter runs out, so other characters return to Default.
+local function nextUnusedID(db)
+    local id = db.nextProfileID
+    if not validID(id) or db.profiles[id] then
+        id = 2
+        while db.profiles[id] do id = id + 1 end
+    end
+    if validID(id + 1) then db.nextProfileID = id + 1 end
+    return id
 end
 
 local function validateProfiles(db)
@@ -62,7 +78,7 @@ local function validateProfiles(db)
     for id, profile in pairs(profiles) do
         if validID(id) and type(profile) == "table" then
             ids[#ids + 1] = id
-            nextID = math.max(nextID, id + 1)
+            if validID(id + 1) then nextID = math.max(nextID, id + 1) end
             profile.values = validateValues(profile.values)
         else
             profiles[id] = nil
@@ -176,8 +192,7 @@ local function create(id, text)
     addon.settings.save()
     local db, values = HoldThePullDB, {}
     for key in pairs(defaults) do values[key] = addon.profile[key] end
-    local newID = db.nextProfileID
-    db.nextProfileID = newID + 1
+    local newID = nextUnusedID(db)
     db.profiles[newID] = { name = name, values = values }
     replace(newID)
     return true
@@ -219,6 +234,7 @@ local function reset(id, tab)
 end
 
 addon.profiles = {
+    markerSettings = markerSettings, validMarker = validMarker,
     load = load, validateName = validateName, tabs = tabs, available = available, allowed = allowed,
     switch = switch, create = create, rename = rename, delete = delete, reset = reset,
 }

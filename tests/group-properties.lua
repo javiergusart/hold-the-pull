@@ -500,16 +500,29 @@ test("Works In leaves each location usable when the last one is cleared", functi
         for _, key in ipairs(locations) do check(available(w, key), key) end
     end
     local restore = settings.findRow(w.option, w.addon.strings.enUS.restoreMarks)
+    local show = settings.createButtonRow(w.api, restore)
+    restore:InitFrame(show)
+    local marks = { restoreMarks = show.Button }
+    for _, key in ipairs({ "tankMarker", "healerMarker", "keepMarkIcons" }) do marks[key] = trackEnabled(w, key) end
+    local function checkMarks(enabled, change)
+        for key, row in pairs(marks) do check(row.enabled == enabled, key .. " after " .. change) end
+    end
+    checkMarks(false, "clearing every location")
     for _, enabled in ipairs({ false, true }) do
         w:set("raids", enabled)
         for _, key in ipairs({ "meals", "message", "ready", "doneMessage", "announceInterrupted",
             "interruptedMessage", "announceOutOfMana", "outOfManaMessage" }) do
             check(available(w, key) == enabled, key)
         end
-        w:set("markOpenWorld", enabled)
-        check(restore.predicate() == enabled)
-        for _, key in ipairs({ "tankMarker", "healerMarker", "keepMarkIcons" }) do
-            check(available(w, key) == enabled, key)
+        for _, key in ipairs({ "markDungeons", "markRaids", "markOpenWorld" }) do
+            w:set(key, true)
+            checkMarks(true, key)
+            w:set("tankHealerMarks", enabled)
+            checkMarks(enabled, "tankHealerMarks")
+            w:set("tankHealerMarks", true)
+            checkMarks(true, "tankHealerMarks")
+            w:set(key, false)
+            checkMarks(false, key)
         end
     end
     local db = w.addon.profile

@@ -82,6 +82,7 @@ local function client(db, change, startup, character)
         selfUnits = { player = true }, controlledUnits = { pet = true },
         roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
             raid1 = { "Mira" }, raid2 = { "Lin" }, raid3 = { "Paz", "Other" } },
+        guids = {},
     }
     local frame, timers = { events = {} }, {}
     function frame:RegisterEvent(event) self.events[event] = true end
@@ -158,7 +159,7 @@ local function client(db, change, startup, character)
     local api = {
         HoldThePullDB = db, HoldThePullCharDB = character, SlashCmdList = {}, print = record(w.printed),
         CreateFrame = function() return frame end,
-        PartyFrame = { HookScript = hookScript },
+        PartyFrame = { HookScript = hookScript }, hooksecurefunc = hookScript,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
         issecretvalue = function(value) return value == secret end,
@@ -178,7 +179,7 @@ local function client(db, change, startup, character)
         LE_GAME_ERR_OUT_OF_MANA = "OUT_OF_MANA",
         GetNumGroupMembers = function() return 3 end,
         GetHomePartyInfo = function() return w.homeNames end,
-        UnitGUID = function(unit) if w.roster[unit] then return unit end end,
+        UnitGUID = function(unit) if w.roster[unit] then return w.guids[unit] or unit end end,
         C_PartyInfo = { IsGUIDInGroup = function(guid, category)
             assert(category == 2)
             return w.api.IsInGroup(category) == true
@@ -323,16 +324,6 @@ local function client(db, change, startup, character)
         SOUNDKIT = { RAID_WARNING = 8959 },
         PlaySound = record(w.sounds),
     }
-    local afterGenerate
-    function api.hooksecurefunc(target, method, after)
-        if type(target) == "table" then return hookScript(target, method, after) end
-        assert(target == "CompactPartyFrame_Generate" and not afterGenerate)
-        afterGenerate = method
-    end
-    function api.CompactPartyFrame_Generate()
-        w:generatePartyFrame()
-        if afterGenerate then afterGenerate() end
-    end
     settings.install(api, w)
     api._G = api
     w.api, w.frame = setmetatable(api, { __index = _G }), frame

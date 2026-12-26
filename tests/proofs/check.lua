@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 282, S2 = 5576, S3 = 18,
+    S1 = 468, S2 = 5576, S3 = 18,
     E1 = 250,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
@@ -113,6 +113,43 @@ prove("S1 saved settings shape and defaults", function(check)
         local db = api.HoldThePullDB
         check(db.minimap.hide == false)
         check(db.minimap.minimapPos == ((input == -1 or input == 101) and input or nil))
+    end
+    for key, default in pairs({ tankMarker = 6, healerMarker = 4 }) do
+        for _, input in ipairs({ absent, 0, -1, 9, 2.5, 0 / 0, math.huge, "6", true, {}, secret,
+            1, 2, 3, 4, 5, 6, 7, 8 }) do
+            local valid = type(input) == "number" and input >= 1 and input <= 8 and input % 1 == 0
+            api.HoldThePullDB = { settingsVersion = 130, [key] = value(input) }
+            settings.load()
+            check(w.addon.profile[key] == (valid and input or default), key)
+            if type(input) == "number" then
+                w.addon.profile[key] = 2
+                w.option.settings[key]:SetValue(input)
+                check(w.addon.profile[key] == (valid and input or 2), "live " .. key)
+            end
+        end
+    end
+    local last = 2 ^ 53 - 1
+    for _, counter in ipairs({ absent, 0, 2, last, last + 1, math.huge }) do
+        for _, taken in ipairs({ 2, last }) do
+            local db = { settingsVersion = 130, profilesVersion = 1, nextProfileID = value(counter),
+                profiles = { [taken] = { name = "Taken" } } }
+            api.HoldThePullDB, api.HoldThePullCharDB = db, nil
+            settings.load()
+            check(db.nextProfileID >= 2 and db.nextProfileID <= last, "saved profile counter")
+            for index = 1, 3 do
+                check(w.addon.profiles.create(w.addon.character.profileID, "New " .. index))
+                local id, nextID = w.addon.character.profileID, db.nextProfileID
+                check(id >= 2 and id <= last and id ~= taken and nextID >= 2 and nextID <= last, "profile ID")
+            end
+            settings.load()
+            for index = 1, 3 do
+                local found = 0
+                for _, profile in pairs(db.profiles) do
+                    if profile.name == "New " .. index then found = found + 1 end
+                end
+                check(found == 1, "keep each new profile")
+            end
+        end
     end
     api.HoldThePullCharDB = { watchedSpell = 2061 }
     settings.load()

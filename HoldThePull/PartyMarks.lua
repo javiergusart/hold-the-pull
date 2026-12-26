@@ -31,7 +31,7 @@ local function placeMarker(member, icon, button)
     if missingAnchorValue(corner) or missingAnchorValue(x) or missingAnchorValue(y) then return end
     local height = role:GetHeight()
     if missingAnchorValue(height) then return end
-    local size = member.GetBuffAuraSize and member:GetBuffAuraSize() or 12
+    local size = member:GetBuffAuraSize()
     local offset = corner == "TOPRIGHT" and -height / 2 or height / 2
     x, y = x + offset, y - height - 2
     local frameHeight = member:GetHeight()
@@ -102,15 +102,15 @@ local function createButton(icon, raid)
     local button = CreateFrame("Button", nil, partyClicks, "SecureActionButtonTemplate")
     button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     button:SetAttribute("useOnKeyDown", false)
-    button:SetAttribute("type1", "raidtarget")
+    button:SetAttribute("*type1", "raidtarget")
     button:SetAttribute("action", "set")
 
     button:SetScript("PostClick", function(self, mouseButton)
         if mouseButton == "RightButton" then return openMenu(self) end
         if addon.access.inCombat() then return end
-        local guid = memberID(self:GetAttribute("unit"))
-        if guid then clicked[guid] = { marker = self:GetAttribute("marker") } end
         if not addon.profile.keepMarkIcons then
+            local guid = memberID(self:GetAttribute("unit"))
+            if guid then clicked[guid] = self:GetAttribute("marker") end
             self:Hide()
             icon:Hide()
         end
@@ -118,40 +118,37 @@ local function createButton(icon, raid)
     return button
 end
 
-local function createLayers(strata, level)
+local function createLayers()
+    -- Compact party members and their aura overlays draw in LOW.
     local art = CreateFrame("Frame", nil, UIParent)
     art:SetAllPoints(UIParent)
-    art:SetFrameStrata(strata)
+    art:SetFrameStrata("MEDIUM")
     local clicks = CreateFrame("Frame", nil, UIParent, "SecureFrameTemplate")
     clicks:SetAllPoints(UIParent)
-    clicks:SetFrameStrata(strata)
-    if level then
-        art:SetFrameLevel(level)
-        clicks:SetFrameLevel(level)
-    end
+    clicks:SetFrameStrata("MEDIUM")
     RegisterStateDriver(clicks, "visibility", "[combat] hide; show")
     return art, clicks
 end
 
 local function syncMember(member, row, active, combat, raid)
     local icon, unit = row.icon, member.unit
-    local marker = active and member:IsVisible() and unit and markerFor(unit, raid)
+    local marker = active and (raid or member:IsVisible()) and unit and markerFor(unit, raid)
     local guid = marker and memberID(unit)
     local click = not raid and clicked[guid]
-    local replacement = click and click.marker ~= marker and (not combat or click.shownReplacement == marker)
-    local show = marker and not hidden[guid] and (addon.profile.keepMarkIcons or not click or replacement)
+    if not combat and click and marker and click ~= marker then clicked[guid], click = nil, nil end
+    local show = marker and not hidden[guid] and (addon.profile.keepMarkIcons or not click)
     local button
     if not combat then
         if show and not row.button then row.button = createButton(icon, raid) end
         button = row.button
     end
+    if raid and not combat and not show then row.placed = nil end
     if (show or not raid) and (not combat or not row.placed) then
-        row.placed = placeMarker(member, icon, button)
+        row.placed = placeMarker(member, icon, show and button or nil)
     end
     if show and row.placed then
         icon:SetTexture(iconPath .. marker)
         icon:Show()
-        if replacement then click.nextReplacement = marker end
         if button then
             button:SetAttribute("unit", unit)
             if not raid then button:SetAttribute("marker", marker) end
@@ -163,41 +160,62 @@ local function syncMember(member, row, active, combat, raid)
     end
 end
 
-local syncParty
-
-local function setupParty()
-    -- Compact party members and their aura overlays draw in LOW.
-    local layer
-    layer, partyClicks = createLayers("MEDIUM")
-    for _, member in ipairs(party.memberUnitFrames) do
-        partyMarkers[member] = { icon = layer:CreateTexture(nil, "OVERLAY") }
+-- Refreshes while markers are off skip rows that are already hidden. Buttons wait until combat ends.
+local function hideRows(rows, iconsActive, buttonsActive, combat)
+    local hideButtons = buttonsActive and not combat
+    if iconsActive or hideButtons then
+        for _, row in pairs(rows) do
+            if iconsActive then row.icon:Hide() end
+            if not combat then row.placed = nil end
+            if hideButtons and row.button then row.button:Hide() end
+        end
     end
-    party:HookScript("OnShow", syncParty)
-    party:HookScript("OnHide", syncParty)
-    hooksecurefunc(party, "RefreshMembers", syncParty)
+    return false, buttonsActive and combat
 end
 
+local syncParty
+local partyHooks = {}
+
+local function hookParty(frame, name, hook)
+    if partyHooks[name] then return end
+    hook(frame, name, syncParty)
+    partyHooks[name] = true
+end
+
+local function setupParty(frame)
+    local layer, clicks = createLayers()
+    local markers = {}
+    for _, member in ipairs(frame.memberUnitFrames) do
+        markers[member] = { icon = layer:CreateTexture(nil, "OVERLAY") }
+    end
+    hookParty(frame, "OnShow", frame.HookScript)
+    hookParty(frame, "OnHide", frame.HookScript)
+    hookParty(frame, "RefreshMembers", hooksecurefunc)
+    party, partyClicks, partyMarkers = frame, clicks, markers
+end
+
+local partyIconsActive, partyButtonsActive
 function syncParty()
     local combat = addon.access.inCombat()
     if not party then
         if combat or not addon.profile.tankHealerMarks then return end
-        party = CompactPartyFrame
-        if not party then return end
-        setupParty()
+        local frame = CompactPartyFrame
+        if not frame then return end
+        setupParty(frame)
     end
-    local active = markersEnabled() and not hideAll and party:IsVisible() and IsInGroup() and not IsInRaid()
-        and not EditModeManagerFrame:ArePartyFramesForcedShown()
+    if hideAll or not addon.character.enabled or not addon.profile.tankHealerMarks
+        or IsInRaid() or not IsInGroup() then
+        partyIconsActive, partyButtonsActive = hideRows(partyMarkers, partyIconsActive, partyButtonsActive, combat)
+        return
+    end
+    partyIconsActive, partyButtonsActive = true, true
+    local active = markersEnabled() and party:IsVisible() and not EditModeManagerFrame:ArePartyFramesForcedShown()
     for member, row in pairs(partyMarkers) do
         syncMember(member, row, active, combat, false)
-    end
-    -- Keep only replacements shown this refresh, even if players changed rows.
-    for _, click in pairs(clicked) do
-        click.shownReplacement, click.nextReplacement = click.nextReplacement, nil
     end
 end
 
 local function initParty()
-    hooksecurefunc("CompactPartyFrame_Generate", syncParty)
     _G.PartyFrame:HookScript("OnShow", syncParty)
     syncParty()
 end
@@ -205,7 +223,10 @@ end
 local visibleRaidRows = {}
 local function prepareRaidIcon(member)
     local unit = member.unit
-    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or not unit or not member:IsVisible() then return end
+    if member.groupType ~= CompactRaidGroupTypeEnum.Raid or not unit or not unit:match("^raid%d+$")
+        or not member:IsVisible() then
+        return
+    end
     -- Combined groups can show a player only in the Main Tank or Main Assist row.
     if member.frameType == "flagged" and visibleRaidRows[unit] then return end
     visibleRaidRows[unit] = member
@@ -218,22 +239,15 @@ local raidIconsActive, raidButtonsActive
 local function syncRaid()
     local combat = addon.access.inCombat()
     if hideAll or not markersEnabled() or not IsInRaid() then
-        local hideButtons = raidButtonsActive and not combat
-        if not raidIconsActive and not hideButtons then return end
         if raidIconsActive then raidLayer:SetShown(false) end
-        for _, row in pairs(raidMarkers) do
-            if raidIconsActive then row.icon:Hide() end
-            if hideButtons and row.button then row.button:Hide() end
-        end
-        raidIconsActive = false
-        if hideButtons then raidButtonsActive = false end
+        raidIconsActive, raidButtonsActive = hideRows(raidMarkers, raidIconsActive, raidButtonsActive, combat)
         return
     end
     if not raidLayer and combat then return end
     local raid = CompactRaidFrameContainer
     if not raid then return end
     if not raidLayer then
-        raidLayer, raidClicks = createLayers("MEDIUM", raid:GetFrameLevel() + 5)
+        raidLayer, raidClicks = createLayers()
         raid:HookScript("OnShow", syncRaid)
         raid:HookScript("OnHide", syncRaid)
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
@@ -243,8 +257,8 @@ local function syncRaid()
     if not combat then raidButtonsActive = true end
     raidLayer:SetShown(true)
     for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
-    raid:ApplyToFrames("normal", prepareRaidIcon)
     local active = raid:IsVisible()
+    if active then raid:ApplyToFrames("normal", prepareRaidIcon) end
     for member, row in pairs(raidMarkers) do
         syncMember(member, row, active and visibleRaidRows[member.unit] == member, combat, true)
     end
@@ -283,6 +297,6 @@ local function toggle()
 end
 
 addon.partyMarks = {
-    update = update, rosterChanged = rosterChanged, iconPath = iconPath,
+    update = update, updateParty = syncParty, rosterChanged = rosterChanged, iconPath = iconPath,
     initParty = initParty, restore = restore, toggle = toggle,
 }

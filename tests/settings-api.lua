@@ -96,7 +96,7 @@ local function install(env, world)
             local value = self:GetValue()
             self.notifications = (self.notifications or 0) + 1
             if self.changed then self.changed(self, value) end
-            for callback in pairs(self.callbacks) do callback() end
+            for owner, callback in pairs(self.callbacks) do callback(owner) end
             for control in pairs(self.controls) do control:SetValue(value) end
         end
         function setting:SetValueChangedCallback(fn) self.changed = fn end
@@ -180,10 +180,11 @@ local function install(env, world)
             return makeSetting(parent, variable, key, varType, label, default, get, set)
         end,
         NotifyUpdate = function(variable) variables[variable]:Notify() end,
-        SetOnValueChangedCallback = function(variable, callback)
+        SetOnValueChangedCallback = function(variable, callback, owner)
             local callbacks = variables[variable].callbacks
-            callbacks[callback] = true
-            return { Unregister = function() callbacks[callback] = nil end }
+            owner = owner or callback
+            callbacks[owner] = callback
+            return { Unregister = function() callbacks[owner] = nil end }
         end,
         CreateCheckboxInitializer = function(setting, _, tooltip)
             return control(setting, "checkbox", tooltip)
@@ -363,5 +364,35 @@ local function createMessageRow(env, initializer, widths)
     return row
 end
 
+local function createButtonRow(env, initializer)
+    local function setPoint(self, point, ...) self[point] = { ... } end
+    local function clear(self) self.LEFT, self.RIGHT = nil, nil end
+    local text = { SetPoint = setPoint, ClearAllPoints = clear, RIGHT = true }
+    local button = { SetPoint = setPoint, ClearAllPoints = clear }
+    function text:SetWordWrap(wrap) self.wrap = wrap end
+    function button:GetFontString() return self end
+    function button.GetUnboundedStringWidth() return 36 end
+    function button:SetWidth(width) self.width = width end
+    local handles = {}
+    local row = { Text = text, Button = button, Tooltip = { SetPoint = setPoint }, cbrHandles = {}, evaluations = 0 }
+    function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
+        handles[#handles + 1] = env.Settings.SetOnValueChangedCallback(variable, callback, owner)
+    end
+    initializer.EvaluateModifyPredicates = initializer.predicate
+    function row:EvaluateState()
+        self.evaluations = self.evaluations + 1
+        self.Button.enabled = initializer:EvaluateModifyPredicates()
+    end
+    function row:DisplayEnabled(enabled) self.Text.enabled = enabled end
+    function row:Init(data)
+        self.cbrHandles:SetOnValueChangedCallback(data.parent.setting:GetVariable(), self.EvaluateState, self)
+    end
+    function row.Release()
+        for _, handle in ipairs(handles) do handle:Unregister() end
+        handles = {}
+    end
+    return row
+end
+
 return { install = install, trackTabs = trackTabs, createMessageRow = createMessageRow, rowName = rowName,
-    findRow = findRow }
+    findRow = findRow, createButtonRow = createButtonRow }

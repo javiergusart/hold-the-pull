@@ -20,13 +20,9 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, arg2, ...)
-    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
-        addon.partyMarks.rosterChanged()
-    elseif event == "PLAYER_ROLES_ASSIGNED" then
+    if event == "PLAYER_ROLES_ASSIGNED" then
         addon.partyMarks.update(true)
         return
-    elseif event == "PLAYER_ENTERING_WORLD" then
-        addon.partyMarks.update()
     end
     if event == "PLAYER_LOGIN" then
         addon.power.login(frame)
@@ -49,7 +45,9 @@ local function dispatch(event, arg1, arg2, ...)
     end
     local handled, roster = comms.onEvent(event, arg1, arg2, ...)
     if not handled then runtime.onEvent(event, arg1, arg2, roster) end
-    if event == "PLAYER_REGEN_ENABLED" then
+    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
+        addon.partyMarks.rosterChanged()
+    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         addon.partyMarks.update()
     end
 end
@@ -159,8 +157,8 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     comms.registerEvents(frame)
     runtime.registerEvents(frame)
     settings.register()
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.initParty)
     addon.minimap.refresh()
     startup.loaded = true
     enterWorld()
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.initParty)
 end)

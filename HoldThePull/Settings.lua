@@ -6,7 +6,7 @@ local registered, previous = {}, {}
 local profiles = addon.profiles
 local refreshing, deferMarkerUpdate
 local pausedNotice
-local markerSettings = { tankMarker = true, healerMarker = true }
+local markerSettings = profiles.markerSettings
 
 local function refreshPausedNotice()
     if pausedNotice then pausedNotice:SetShown(not addon.character.enabled) end
@@ -19,15 +19,18 @@ local function changed(key, deferMarks)
         return
     end
     if key == "profileID" then return end
-    if markerSettings[key] or key == "keepMarkIcons"
+    if key == "keepMarkIcons" then return addon.partyMarks.updateParty() end
+    if markerSettings[key] or key == "tankHealerMarks"
         or key == "markDungeons" or key == "markRaids" or key == "markOpenWorld" then
         addon.partyMarks.update()
         return
     end
-    if key == "enabled" or key == "tankHealerMarks" then
-        if not deferMarks then addon.partyMarks.update() end
-        if key ~= "enabled" then return end
+    if key == "enabled" then
         refreshPausedNotice()
+        addon.comms.notifyBannerFailure()
+        addon.runtime.update(key)
+        if not deferMarks then addon.partyMarks.update() end
+        return
     end
     if key == "showWhatsNew" then
         if not HoldThePullDB.showWhatsNew then addon.whatsNew.skipAutomatic() end
@@ -79,13 +82,13 @@ local function refreshSettings(tab)
         end
     end
     if tab ~= "extras" then notify("watchedSpell") end
+    refreshing = nil
     refreshPausedNotice()
     addon.comms.notifyBannerFailure()
     if not tab or tab == "extras" then
-        addon.partyMarks.update()
         addon.thankBuffers.onEvent("SETTINGS")
+        addon.partyMarks.update()
     end
-    refreshing = nil
 end
 
 local function set(key, value, deferMarks)
@@ -203,6 +206,8 @@ local function proxy(category, key, default, label)
     local function put(value)
         if key == "profileID" then
             if not profiles.switch(value) then Settings.NotifyUpdate(variable) end
+        elseif markerSettings[key] and not profiles.validMarker(value) then
+            Settings.NotifyUpdate(variable)
         elseif key == "minimap" then
             HoldThePullDB.minimap.hide = not value
         elseif profiles.available(key) and (key ~= "watchedSpell" or addon.power.canWatch()) then

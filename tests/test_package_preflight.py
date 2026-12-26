@@ -257,7 +257,7 @@ class CheckCommandTest(unittest.TestCase):
 
     def test_check_runs_all_suites(self):
         helpers = {
-            "client.lua", "generator.lua", "load-addon.lua",
+            "client.lua", "generator.lua", "load-addon.lua", "marker-frames.lua",
             "minimap-api.lua", "sender-home.lua", "settings-api.lua",
         }
         tests = SCRIPTS.parent / "tests"
