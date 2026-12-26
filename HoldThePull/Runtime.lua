@@ -1780,7 +1780,8 @@ end
 
 local function restoreEntry(entry)
     -- A reload during a fight misses its PLAYER_REGEN_DISABLED.
-    inCombat = InCombatLockdown and readableBoolean(InCombatLockdown())
+    -- InCombatLockdown can still be false here in Forever 1.60.1 while UnitAffectingCombat is already true.
+    inCombat = InCombatLockdown and readableBoolean(InCombatLockdown()) or playerCombat() == true
     local drink, sameFight = HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat
     HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat = nil, nil
     if inCombat and sameFight ~= true then comms.rearmMana() end

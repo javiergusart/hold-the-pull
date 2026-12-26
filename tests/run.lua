@@ -1921,7 +1921,7 @@ end)
 
 local affordable, insufficientMana, unavailable = { true, false }, { false, true }, { false, false }
 
-local function manaWorld(db, items, class, reloading, character, combat)
+local function manaWorld(db, items, class, reloading, character, combat, lockdown)
     items = items or { { spellID = 2050, name = "Lesser Heal", cost = 30 } }
     class = class or "Priest"
     return new(db, function(w)
@@ -1929,6 +1929,7 @@ local function manaWorld(db, items, class, reloading, character, combat)
         local checked
         w.usability = affordable
         w.reloading, w.combat = reloading, combat
+        if lockdown ~= nil then w.api.InCombatLockdown = function() return lockdown end end
         w.api.UnitClass = function() return class, class:upper() end
         client.setSpellBook(w, items)
         w.api.C_Spell.IsSpellUsable = function(id)
@@ -2194,6 +2195,44 @@ test("out of mana works again after a reload only if a new fight started", funct
         expect(w.chat, case.sends and "PARTY " .. outOfMana or nil)
         assert(#w.markers == (case.sends and 1 or 0))
     end
+end)
+
+-- After a reload during a fight, Forever 1.60.1 can still report no lockdown at PLAYER_ENTERING_WORLD.
+for _, sameFight in ipairs({ false, true }) do
+    test("a reload before lockdown reads true " .. (sameFight and "keeps out of mana quiet in the same fight"
+        or "lets out of mana post in a new fight"), function()
+        local w = manaWorld({ announceOutOfMana = true })
+        if sameFight then setCombat(w, true) end
+        w:manaError(insufficientMana)
+        expect(w.chat, "PARTY " .. outOfMana)
+        w:event("PLAYER_LOGOUT")
+        local db = client.copySave(w.api.HoldThePullDB)
+        assert(db.inCombat == (sameFight or nil))
+        w = manaWorld(db, nil, nil, true, nil, true, false)
+        w:manaError(insufficientMana)
+        w:manaError(insufficientMana)
+        expect(w.chat, not sameFight and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (sameFight and 0 or 1))
+    end)
+end
+
+test("a reload before lockdown reads true skips idle buff scans until the fight ends", function()
+    local w = manaWorld(nil, nil, nil, true, nil, true, false)
+    local auras, reads = w.api.C_UnitAuras, 0
+    for _, name in ipairs({ "GetAuraDataByIndex", "GetAuraDataByAuraInstanceID" }) do
+        local read = auras[name]
+        auras[name] = function(...)
+            reads = reads + 1
+            return read(...)
+        end
+    end
+    w:buffs(w:drink())
+    w:event("UNIT_AURA", "player", { addedAuras = { w:drink() } })
+    assert(reads == 0, "a reloaded fight read " .. reads .. " buffs")
+    expect(w.chat)
+    setCombat(w, false)
+    assert(reads > 0)
+    expect(w.chat, "PARTY " .. hold)
 end)
 
 test("out of mana stays quiet for a cooldown or a missing spell", function()
@@ -5709,4 +5748,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 302)
+report("Settings and messaging scenarios", 305)
