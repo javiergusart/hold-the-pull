@@ -2848,17 +2848,21 @@ test("the minimap button stays guarded when LibDBIcon locks, unlocks or refreshe
     assert(icons.tooltip:IsOwned(button) and fades.alpha == 1)
 end)
 
+local function loadIcons(w, version)
+    local file = assert(io.open("HoldThePull/Libs/LibDBIcon-1.0.lua"))
+    local source, bumped = file:read("*a"):gsub("DBICON10_MINOR = %d+", "DBICON10_MINOR = " .. version)
+    file:close()
+    assert(bumped == 1)
+    setfenv(assert(loadstring(source)), w.api)()
+end
+
 test("a newer LibDBIcon loaded later gets the same drag guards", function()
     local w = new()
     local icons = w.api.LibStub("LibDBIcon-1.0")
     local button = icons:GetMinimapButton("HoldThePull")
     icons:Register("Sibling", { icon = "sibling", OnTooltipShow = function(tip) tip:AddLine("Sibling") end }, {})
     local sibling = icons:GetMinimapButton("Sibling")
-    local file = assert(io.open("HoldThePull/Libs/LibDBIcon-1.0.lua"))
-    local source, bumped = file:read("*a"):gsub("DBICON10_MINOR = %d+", "DBICON10_MINOR = 1000")
-    file:close()
-    assert(bumped == 1)
-    setfenv(assert(loadstring(source)), w.api)()
+    loadIcons(w, 1000)
     w:event("ADDON_LOADED", "LaterAddon")
     setCombat(w, true)
     button:GetScript("OnDragStart")(button)
@@ -2869,7 +2873,7 @@ test("a newer LibDBIcon loaded later gets the same drag guards", function()
     button:GetScript("OnDragStart")(button)
     assert(not button:GetScript("OnUpdate"))
 
-    setfenv(assert(loadstring((source:gsub("MINOR = 1000", "MINOR = 1001")))), w.api)()
+    loadIcons(w, 1001)
     local start = button:GetScript("OnDragStart")
     w:event("ADDON_LOADED", "LaterAddon")
     assert(button:GetScript("OnDragStart") == start, "the button was changed during a fight")
@@ -3046,6 +3050,150 @@ test("a drag that LibDBIcon started for another addon ends without blocking hove
     button:GetScript("OnDragStop")(button)
     button:GetScript("OnEnter")(button)
     assert(icons.tooltip:IsOwned(button) and icons.tooltip:IsShown())
+end)
+
+local function assertHoverAfterInterruptedDrag(w)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    icons:Register("Sibling", { icon = "sibling", OnTooltipShow = function(tip) tip:AddLine("Sibling") end }, {})
+    local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+    button:GetScript("OnMouseDown")(button)
+    button:GetScript("OnDragStart")(button)
+    assert(button:GetScript("OnUpdate"))
+    setCombat(w, true)
+    button:GetScript("OnDragStop")(button)
+    sibling:GetScript("OnEnter")(sibling)
+    assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), "the drag blocked another button's hover")
+    setCombat(w, false)
+    assert(not button.isMouseDown)
+end
+
+test("a drag wrapped when LibDBIcon creates the button leaves other buttons' hover working in combat", function()
+    for _, claimed in ipairs({ false, true }) do
+        local starts = 0
+        local w = startWithIcons(function(icons, world)
+            whenCreated(icons, function(button)
+                local start = button:GetScript("OnDragStart")
+                button:SetScript("OnDragStart", function(frame, ...)
+                    starts = starts + 1
+                    start(frame, ...)
+                end)
+            end)
+            if not claimed then return end
+            world.api.LibStub("LibDataBroker-1.1").RegisterCallback({}, "LibDataBroker_DataObjectCreated",
+                function(_, name, launcher) icons:Register(name, launcher, {}) end)
+        end)
+        assertHoverAfterInterruptedDrag(w)
+        assert(starts == 1)
+    end
+end)
+
+test("another addon's button registered under our name keeps LibDBIcon's own scripts", function()
+    local foreign
+    local w = startWithIcons(function(_, world)
+        foreign = world.api.LibStub("LibDataBroker-1.1"):NewDataObject("HoldThePull", { icon = "foreign" })
+    end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    icons:Register("Sibling", { icon = "sibling" }, {})
+    icons:Register("HoldThePull", foreign, {})
+    local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+    for _, name in ipairs({ "OnDragStart", "OnEnter", "OnLeave" }) do
+        assert(button:GetScript(name) and button:GetScript(name) == sibling:GetScript(name), name)
+    end
+end)
+
+test("the minimap drag guards recover when LibDBIcon's drag scripts cannot be read at first", function()
+    local broken = true
+    local w = startWithIcons(function(icons)
+        local unlock = icons.Unlock
+        icons.Unlock = function(...)
+            if broken then failing() end
+            return unlock(...)
+        end
+    end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local unlock, refresh, fire = icons.Unlock, icons.Refresh, icons.callbacks.Fire
+    w.addon.minimap.refresh()
+    broken = false
+    w.addon.minimap.refresh()
+    assert(icons.Unlock == unlock and icons.Refresh == refresh and icons.callbacks.Fire == fire, "wrapped twice")
+    assertHoverAfterInterruptedDrag(w)
+    loadIcons(w, 1000)
+    w:event("ADDON_LOADED", "LaterAddon")
+    assert(icons.callbacks.Fire == fire, "an upgrade wrapped the callbacks twice")
+end)
+
+test("other addons' OnLeave cleanup runs once even when the minimap fade has to wait", function()
+    for _, when in ipairs({ "created", "later", "upgraded" }) do
+        for depth = 0, 2 do
+            local cleaned, broken = {}, false
+            local function wrapLeave(button, level)
+                local leave = button:GetScript("OnLeave")
+                button:SetScript("OnLeave", function(frame, ...)
+                    if broken then failing() end
+                    cleaned[level] = (cleaned[level] or 0) + 1
+                    assert(select("#", ...) == 2 and (...) == "motion")
+                    leave(frame, ...)
+                end)
+            end
+            local w = startWithIcons(function(icons)
+                if when ~= "created" then return end
+                whenCreated(icons, function(button)
+                    for level = 1, depth do wrapLeave(button, level) end
+                end)
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            if when == "upgraded" then
+                loadIcons(w, 1000)
+                w:event("ADDON_LOADED", "LaterAddon")
+            end
+            if when ~= "created" then
+                for level = 1, depth do
+                    wrapLeave(button, level)
+                    w.addon.minimap.refresh()
+                end
+            end
+            local fades = fadingSibling(icons)
+            local function hover() button:GetScript("OnEnter")(button) end
+            local function leave() button:GetScript("OnLeave")(button, "motion", nil) end
+            local function check(count, plays, reason)
+                for level = 1, depth do assert(cleaned[level] == count, reason) end
+                assert(fades.plays == plays, reason)
+            end
+
+            hover()
+            setCombat(w, true)
+            leave()
+            fades.mouseOver = true
+            setCombat(w, false)
+            check(1, 0, "over a sibling")
+            fades.mouseOver = false
+
+            local other = {}
+            for round, fight in ipairs({ true, false }) do
+                hover()
+                if fight then
+                    setCombat(w, true)
+                    leave()
+                end
+                icons.tooltip:SetOwner(other, "ANCHOR_LEFT")
+                icons.tooltip:Show()
+                if fight then setCombat(w, false) else leave() end
+                check(1 + round, 0, "another tooltip is open")
+                assert(icons.tooltip:IsOwned(other) and icons.tooltip:IsShown())
+            end
+
+            if depth > 0 then
+                hover()
+                broken = true
+                assert(not pcall(leave))
+                broken = false
+            end
+            hover()
+            leave()
+            check(4, 1, "nothing to wait for")
+        end
+    end
 end)
 
 test("releasing the minimap button keeps an OnUpdate that another addon just set", function()
@@ -8291,4 +8439,4 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 419)
+report("Settings and messaging scenarios", 423)
