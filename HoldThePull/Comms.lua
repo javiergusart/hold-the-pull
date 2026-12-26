@@ -13,7 +13,6 @@ local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
 local latestBreaks = {}
-local previousBreaks = {} -- The ID each latest break replaced. Never saved.
 local recipient
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
@@ -627,14 +626,15 @@ local function rememberBreak(route, sender, id, open)
     local key = breakKey(route, sender)
     local last = latestBreaks[key]
     local known = last and last.id == id
+    local previous = last and last.id
+    if known then previous = last.previous end
     local legacy = last and last.legacy
     if id:sub(2, 2) ~= "D" and sentAt(id) then
         legacy = legacy or {}
         if last and last.id:sub(2, 2) == "D" then rememberLegacy(legacy, last.id) end
-        rememberLegacy(legacy, id, last and last.id)
+        rememberLegacy(legacy, id, id, previous)
     end
-    if last and not known then previousBreaks[key] = last.id end
-    latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
+    latestBreaks[key] = { id = id, previous = previous, at = known and last.at or GetServerTime(), open = open,
         home = open and channelGroup(route), legacy = legacy }
 end
 
@@ -646,8 +646,7 @@ end
 
 local function isNewBreak(route, sender, id, kind)
     local entry = openHold(route, sender)
-    local key = breakKey(route, sender)
-    local last = latestBreaks[key]
+    local last = latestBreaks[breakKey(route, sender)]
     if not last then return true end
     -- A reload or a hidden zone can discard the banner while its Done is still due.
     local pending = last.open and maybeSameGroup(last.home, route)
@@ -656,7 +655,7 @@ local function isNewBreak(route, sender, id, kind)
     local newer = isNewer(id, last)
     if newer or (newer == nil and not (kind and (entry or pending))) then return true end
     if last.legacy and recipientBannersEnabled() ~= false and group.rosterMember(sender, route) then
-        rememberLegacy(last.legacy, id, last.id, previousBreaks[key])
+        rememberLegacy(last.legacy, id, last.id, last.previous)
     end
     return false
 end
@@ -963,6 +962,8 @@ local function restoreEntry(entry)
                 -- Keep only this login and the preceding one. Reloads stay in the same login.
                 local prior = record.prior == true
                 if reload or not prior then
+                    local previous = record.previous
+                    if not validId(previous) or previous == record.id then previous = nil end
                     local legacy
                     if type(record.legacy) == "table" then
                         legacy = {}
@@ -971,9 +972,9 @@ local function restoreEntry(entry)
                                 legacy[id] = reload and current
                             end
                         end
-                        trimLegacy(legacy, maxLegacyIDs, record.id)
+                        trimLegacy(legacy, maxLegacyIDs, record.id, previous)
                     end
-                    latestBreaks[key] = { id = record.id, prior = prior or not reload,
+                    latestBreaks[key] = { id = record.id, previous = previous, prior = prior or not reload,
                         at = record.at, legacy = legacy, open = record.open == true,
                         home = group.validHomeID(record.home) and record.home or nil }
                 end

@@ -4859,39 +4859,59 @@ test("a full 1.2.2 history never lets the previous Done end a newer Hold", funct
     end
 end)
 
-test("a late older break never lets the previous Done end a newer Hold", function()
-    local warning = "Hold the pull, Lin is eating/drinking."
-    local interrupted = "Lin's break was interrupted, back in the fight."
-    for number = 1, 64 do
-        local previous = breakID(1000 + number)
-        local w = new()
-        w:receive("F1:" .. previous, "Lin")
-        w:event("PLAYER_LOGOUT")
-        local db, savedAt = w.api.HoldThePullDB, w.serverNow
-        local _, record = next(db.peerBreaks)
-        for older = 1, 299 do record.legacy[breakID(older)] = true end
-        for _, reloading in ipairs({ true, false }) do
-            for _, late in ipairs({ "D3:%s:0", "F1:%s" }) do
-                w = new(client.copySave(db), function(world)
-                    world.reloading, world.serverNow = reloading, savedAt
-                end)
-                w:advance(60)
-                -- The sender's computer restarted, so its newer break has a smaller time.
-                local newer = ("dd30000000abcdef%08x"):format(number)
-                w:receive("D3:" .. newer, "Lin")
-                -- Each late break started one second before the open Hold.
-                for count = 1, 8 do
-                    w:receive(late:format(("dd29999000%06x%08x"):format(count, number)), "Lin")
+for _, path in ipairs({ "live", "after reload" }) do
+    test("a late older break never lets the previous Done end a newer Hold " .. path, function()
+        local warning = "Hold the pull, Lin is eating/drinking."
+        local interrupted = "Lin's break was interrupted, back in the fight."
+        local random = generator()
+        -- Random digits spread the IDs through the history, so trimming can reach any of them.
+        local function randomID(milliseconds, number)
+            return ("dd%d%06x%08x"):format(milliseconds, random(0xffffff), number)
+        end
+        local function load(db, reloading, now, serverNow)
+            local w = new(client.copySave(db), function(world)
+                world.reloading, world.now, world.serverNow = reloading, now, serverNow
+            end)
+            w:event("GROUP_JOINED", 1, "Home")
+            return w
+        end
+        for number = 1, 64 do
+            local previous = randomID(37000000 + number * 1000, number)
+            local first = new()
+            first:receive("F1:" .. previous, "Lin")
+            first:event("PLAYER_LOGOUT")
+            local db = first.api.HoldThePullDB
+            local _, record = next(db.peerBreaks)
+            for older = 1, 299 do record.legacy[randomID(36000000 + older * 1000, older)] = true end
+            for _, reloading in ipairs({ true, false }) do
+                for _, late in ipairs({ "D3:%s:0", "F1:%s" }) do
+                    local w = load(db, reloading, first.now, first.serverNow)
+                    w:advance(60)
+                    -- The sender's computer restarted, so its newer break has a smaller time.
+                    local newer = randomID(30000000, number)
+                    w:receive("D3:" .. newer, "Lin")
+                    expect(w.warnings, warning)
+                    local shown = { warning }
+                    if path == "after reload" then
+                        w:event("PLAYER_LOGOUT")
+                        w, shown = load(w.api.HoldThePullDB, true, w.now, w.serverNow), {}
+                    end
+                    local function replay()
+                        -- Each late break started one second before the newer Hold.
+                        for _ = 1, 32 do w:receive(late:format(randomID(29999000, number)), "Lin") end
+                        w:receive("F1:" .. previous, "Lin")
+                        expect(w.warnings, unpack(shown))
+                    end
+                    replay()
+                    w:receive("I1:" .. newer, "Lin")
+                    shown[#shown + 1] = interrupted
+                    replay()
+                    assert(legacyIDs(w) == 256)
                 end
-                w:receive("F1:" .. previous, "Lin")
-                expect(w.warnings, warning)
-                w:receive("I1:" .. newer, "Lin")
-                expect(w.warnings, warning, interrupted)
-                assert(legacyIDs(w) == 256)
             end
         end
-    end
-end)
+    end)
+end
 
 test("a reload keeps the latest break in order even without a saved party roster", function()
     for _, channel in ipairs({ "PARTY", "INSTANCE_CHAT" }) do
@@ -6080,4 +6100,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 320)
+report("Settings and messaging scenarios", 321)
