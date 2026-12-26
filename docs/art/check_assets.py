@@ -9,20 +9,17 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ROOT / "docs/images"
 APPROVED = {
-    "banner": ((1600, 500), "f46df8932faefcf6192514cd50d829e1d20103b8ecd8dd6e136d625ab32f1529"),
-    "chat": ((1600, 844), "56ff4775b4498f3e41d045653dc82dc8cd701fffc5f951d00f138e32cda7959e"),
-    "settings": ((1600, 844), "ca69700854fcd90e9a8cdf9e581d8e34a0b15e7e9dfdef4a7e64735cc620a969"),
-    "icon-512": ((512, 512), "153f8dd4292af472cc78e756712265d7d02248295ae41edaf69f4341e339c5d6"),
-    "icon-64": ((64, 64), "def412f67496e1743c3098406c064083b9211cf8778f3c23575424375d81a277"),
+    "banner": "f524d3778c828c367e77a0e7eb70b7da6ed3d9397262e2cab5044fdfc213609b",
+    "chat": "59f1155b0cf018fd1fe7aa48f5cf3f01a5177b58ee82a9d360e1969ce530d536",
+    "settings": "363da93fa4e48c83a62a8842840d35f582ef5b9e0418d74178c49117a4f9ea90",
+    "icon-512": "153f8dd4292af472cc78e756712265d7d02248295ae41edaf69f4341e339c5d6",
+    "icon-64": "def412f67496e1743c3098406c064083b9211cf8778f3c23575424375d81a277",
 }
 
 
 def check_pngs():
-    for name, (size, digest) in APPROVED.items():
+    for name, digest in APPROVED.items():
         path = IMAGES / f"hold-the-pull-{name}.png"
-        with Image.open(path, formats=["PNG"]) as image:
-            if image.size != size:
-                raise ValueError(f"{path.name} has size {image.size}, expected {size}")
         if sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"{path.name} differs from the approved artwork")
 
@@ -49,4 +46,4 @@ if __name__ == "__main__":
         check_texture("compartment-icon.tga", icon.resize((16, 16), Image.Resampling.LANCZOS))
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from None
-    print(f"Verified {len(APPROVED)} PNG sizes and hashes, 2 TGA formats and dimensions, and 2 TGA pixel matches.")
+    print(f"Verified {len(APPROVED)} PNG hashes, 2 TGA formats and dimensions, and 2 TGA pixel matches.")

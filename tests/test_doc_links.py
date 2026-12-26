@@ -1,5 +1,7 @@
+from hashlib import sha256
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import unittest
 from urllib.parse import unquote, urlsplit
@@ -17,8 +19,14 @@ class DocumentationLinks(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         draft = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
         self.assertIn(f"# Hold the Pull {version}\n", readme)
+        notes = changelog.split("\n## v", 2)[1].split("\n- ", 1)[1].strip()
+        notes = re.sub(r"^### (.+)$", r"**\1**", notes, flags=re.M)
         for guide in (readme, draft):
-            self.assertIn(f"## What's new\n\nVersion {version} ", guide)
+            intro = guide.split("\n## Break alerts\n", 1)[0]
+            self.assertIn("Version 1.3.0 gives everyone a fresh start with clean defaults.", intro)
+            self.assertIn("Hold the Pull clears all data saved by earlier versions", intro)
+            published = guide.split("## What's new\n\n", 1)[1].split("\nSee the [changelog]", 1)[0].strip()
+            self.assertEqual(published, f"Version {version} · {notes}")
         self.assertIn(f"tag=v{version}\n", (ROOT / "docs/curseforge.md").read_text(encoding="utf-8"))
 
     def test_break_instructions_match_in_both_guides(self):
@@ -30,16 +38,26 @@ class DocumentationLinks(unittest.TestCase):
         self.assertIn("Hold the pull, eating/drinking.", instructions)
         self.assertIn("Done eating/drinking, ready.", instructions)
         self.assertIn("Break interrupted, back in the fight.", instructions)
+        self.assertIn("Out of mana, need a drink.", instructions)
         self.assertEqual(instructions, published)
+
+    def test_forever_player_summary_matches_the_store(self):
+        heading = "### What Hold the Pull can and can't do in Forever\n"
+
+        def summary(path):
+            text = (ROOT / path).read_text(encoding="utf-8")
+            return text.split(heading, 1)[1].split("\n##", 1)[0].strip()
+
+        player_text = summary("README.md")
+        self.assertTrue(player_text)
+        self.assertEqual(player_text, summary("docs/curseforge-description.md"))
 
     def test_break_wording(self):
         for path in ("HoldThePull/Strings.lua", "README.md", "docs/curseforge-description.md"):
             text = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn("when combat interrupts your break.", text)
-            self.assertNotIn("move or start casting in combat", text)
-            self.assertNotIn("Food and drink spells don't count", text)
-        for path in ("CHANGELOG.md", "HoldThePull/WhatsNew.lua"):
-            self.assertIn("your drink or food runs out", (ROOT / path).read_text(encoding="utf-8"))
+        release = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## v", 2)[1]
+        self.assertIn("If you eat and drink together, Done waits until both have finished or you move away.", release)
 
     def test_readme_badges_follow_the_introduction(self):
         intro = (ROOT / "README.md").read_text(encoding="utf-8").split("\n## Install\n")[0]
@@ -71,6 +89,19 @@ class DocumentationLinks(unittest.TestCase):
                     "docs/images/hold-the-pull-chat.png",
                     "docs/images/hold-the-pull-settings.png",
                 ])
+
+    @unittest.skipUnless((ROOT / ".git").exists(), "No local Git history")
+    def test_pinned_artwork_matches_approved_hashes(self):
+        approved = runpy.run_path(str(ROOT / "docs/art/check_assets.py"))["APPROVED"]
+        text = (ROOT / "docs/curseforge-description.md").read_text(encoding="utf-8")
+        pins = re.findall(r"/([0-9a-f]{40})/(docs/images/hold-the-pull-([\w-]+)\.png)\)", text)
+        self.assertEqual(len(pins), 3)
+        for commit, path, name in pins:
+            with self.subTest(image=name, commit=commit):
+                if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT).returncode == 1:
+                    self.skipTest("Pinned commit unavailable locally")
+                blob = subprocess.check_output(["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT)
+                self.assertEqual(sha256(blob).hexdigest(), approved[name])
 
     def test_local_inline_links_resolve_from_the_document(self):
         if (ROOT / ".git").exists():

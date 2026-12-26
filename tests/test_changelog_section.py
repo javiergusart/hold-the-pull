@@ -49,6 +49,13 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertIn("No CHANGELOG section for v9.9.9", run.stderr)
         self.assertEqual(run.stdout, "")
 
+    def test_duplicate_version_after_another_release_fails(self):
+        text = "## v1.0.0\nFirst.\n\n## v0.9.0\nOlder.\n\n## v1.0.0\nSecond.\n"
+        run = self.extract("v1.0.0", text)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Duplicate CHANGELOG section for v1.0.0", run.stderr)
+        self.assertEqual(run.stdout, "")
+
     def test_prefix_collision_is_guarded(self):
         text = "## v1.0.0\n\nFirst.\n\n## v1.0.01\n\nSecond.\n"
         first = self.extract("v1.0.0", text)
@@ -162,21 +169,11 @@ class ChangelogSectionTest(unittest.TestCase):
             if re.match(r"^\s*scripts/changelog-section.sh(?:\s|$)", line)
         ]
 
-    def test_guarded_invocation_is_not_counted(self):
-        self.assertEqual(self.active_invocations("false && scripts/changelog-section.sh\n"), [])
-        self.assertEqual(self.active_invocations("  # scripts/changelog-section.sh\n"), [])
-        self.assertEqual(
-            len(self.active_invocations('  scripts/changelog-section.sh "$GITHUB_REF_NAME" CHANGELOG.md\n')),
-            1,
-        )
-
     def test_workflow_uses_the_script(self):
-        raw = WORKFLOW.read_text()
-        self.assertNotIn("$0 ~", raw)
-        workflow = yaml.safe_load(raw)
+        workflow = yaml.safe_load(WORKFLOW.read_text())
         release_run = next(
             step["run"]
-            for step in workflow["jobs"]["package"]["steps"]
+            for step in workflow["jobs"]["release"]["steps"]
             if step.get("name") == "Create a GitHub Release"
         )
         notes_run = next(

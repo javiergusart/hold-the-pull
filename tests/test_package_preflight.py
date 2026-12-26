@@ -2,14 +2,14 @@ import os
 from pathlib import Path
 import random
 import re
-import runpy
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
+
+import yaml
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -125,6 +125,7 @@ class PackagePreflightTest(unittest.TestCase):
             "Libs/LICENSE.txt": b"Library license\n",
             "Libs/NOTICES.txt": b"Library notices\n",
             "Media/icon.tga": b"\x00\x01",
+            "Media/compartment-icon.tga": b"\x00\x02",
             "Core.lua": b"return {}\n",
             "Minimap.lua": b"return nil\n",
         }
@@ -175,12 +176,29 @@ class PackagePreflightTest(unittest.TestCase):
             head,
         )
 
+    def test_tracked_package_files_match_pkgmeta_and_toc(self):
+        root = SCRIPTS.parent
+        meta = yaml.safe_load((root / ".pkgmeta").read_text())
+        self.assertEqual(meta["package-as"], "HoldThePull")
+        self.assertEqual(meta["move-folders"], {"HoldThePull/HoldThePull": "HoldThePull"})
+        self.assertEqual(meta["manual-changelog"], {"filename": "CHANGELOG.md", "markup-type": "markdown"})
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root, text=True).split("\0")[:-1]
+        ignored = {".editorconfig", ".gitattributes", ".gitignore", ".luacheckrc", ".pkgmeta", *meta["ignore"]}
+        packaged = [path for path in tracked
+                    if not any(path == name or path.startswith(name + "/") for name in ignored)]
+        toc = "HoldThePull/HoldThePull_Camelot.toc"
+        expected = ["LICENSE", toc, "HoldThePull/Libs/LICENSE.txt", "HoldThePull/Libs/NOTICES.txt",
+                    "HoldThePull/Media/icon.tga", "HoldThePull/Media/compartment-icon.tga"]
+        entries = (line.strip().replace("\\", "/") for line in (root / toc).read_text().splitlines())
+        expected.extend("HoldThePull/" + line for line in entries if line and not line.startswith("#"))
+        self.assertCountEqual(packaged, expected)
+
     def test_verify_version_counts_toc_entries(self):
         version = "1.2.3"
         commit = self.package_fixture("@project-version@", version)
         result = self.preflight(commit, "--verify-version", version)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Verified 7 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
+        self.assertIn("Verified 8 files under HoldThePull/ with 2 TOC load entries", result.stdout.splitlines())
 
     def test_directory_records_must_be_empty_before_integrity_check(self):
         commit = self.package_fixture("1.2.0", "1.2.0")
@@ -215,57 +233,42 @@ class PackagePreflightTest(unittest.TestCase):
 
 
 class CheckCommandTest(unittest.TestCase):
-    def test_benchmark_runs_the_suites_declared_by_the_legacy_checkout(self):
-        commands = runpy.run_path(str(SCRIPTS / "benchmark-suites.py"))["commands"]
-        with tempfile.TemporaryDirectory() as directory:
-            tree = Path(directory)
-            runner = tree / "scripts/check.sh"
-            runner.parent.mkdir()
-            for names in ("run drink-alert", "run drink-alert break-finish whats-new"):
-                with self.subTest(names=names):
-                    runner.write_text(
-                        "#!/bin/sh\n"
-                        "if [ \"$1\" = --help ]; then echo 'Usage: check.sh [--proofs]'; exit; fi\n"
-                        f"for suite in {names}; do\n  echo \"$suite\"\ndone\n"
-                        "for proof in tests/proofs/check.lua; do\n  echo \"$proof\"\ndone\n"
-                    )
-                    runner.chmod(0o755)
-                    paths = [f"tests/{name}.lua" for name in names.split()] + ["tests/proofs/check.lua"]
-                    for engine in ("lua5.1", "luajit"):
-                        self.assertEqual(commands(tree, engine), [[engine, path] for path in paths])
-
     def run_checks(self, fail_at=""):
         with tempfile.TemporaryDirectory() as directory:
-            lua = Path(directory) / "lua5.1"
-            lua.write_text('#!/bin/sh\necho "$1"\nif [ "$1" = "$FAIL_AT" ]; then exit 42; fi\n')
-            lua.chmod(0o755)
-            for tool, stub in (("luajit", "echo"), ("python3", "true"), ("luacheck", "false")):
-                (Path(directory) / tool).symlink_to(shutil.which(stub))
+            files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
+            for tool in ("lua5.1", "luajit", "python3", "luacheck"):
+                stub = Path(directory) / tool
+                stub.write_text(f'#!/bin/sh\necho "$*"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
+                                f'echo "Total: 0 warnings / 0 errors in {files} files"\n')
+                stub.chmod(0o755)
             return subprocess.run(["sh", SCRIPTS / "check.sh"], capture_output=True, text=True,
                                   env={**os.environ, "FAIL_AT": fail_at,
                                        "PATH": directory + os.pathsep + os.environ["PATH"]})
 
-    def test_check_propagates_proof_and_suite_failures(self):
-        for path in ("tests/proofs/check.lua", "tests/run.lua"):
-            with self.subTest(path=path):
-                self.assertEqual(self.run_checks(path).returncode, 42)
+    def test_check_propagates_every_kind_of_failure(self):
+        self.assertEqual(self.run_checks().returncode, 0)
+        for command in ("lua5.1 tests/proofs/check.lua", "lua5.1 tests/run.lua", "luajit tests/run.lua",
+                        "luacheck --no-color --formatter default .", "python3 -B docs/art/check_assets.py",
+                        "lua5.1 scripts/benchmark-events.lua 2"):
+            with self.subTest(command=command):
+                run = self.run_checks(command)
+                self.assertEqual(run.returncode, 42)
+                self.assertTrue(run.stderr.endswith("FAILED (exit 42)\n"), run.stderr)
 
-    def test_help_matches_the_number_of_lua_suites(self):
-        help_text = subprocess.check_output(["sh", SCRIPTS / "check.sh", "--help"], text=True)
+    def test_check_runs_all_suites(self):
+        helpers = {
+            "client.lua", "generator.lua", "load-addon.lua", "marker-frames.lua",
+            "minimap-api.lua", "sender-home.lua", "settings-api.lua",
+        }
+        tests = SCRIPTS.parent / "tests"
+        expected = {
+            path.relative_to(tests).as_posix() for path in tests.rglob("*.lua")
+            if path.is_file() and path.name not in helpers
+        }
+        expected.update(path.name for path in tests.glob("test_*.py"))
         run = self.run_checks()
-        suites = set(re.findall(r"^tests/[^/\s]+\.lua$", run.stdout, re.MULTILINE))
-        self.assertTrue(suites, run.stderr)
-        self.assertRegex(help_text.lower(), r"\bsuites?\b")
-        words = ("zero one two three four five six seven eight nine ten eleven twelve thirteen "
-                 "fourteen fifteen sixteen seventeen eighteen nineteen").split()
-        numbers = {word: count for count, word in enumerate(words)}
-        tens = "twenty thirty forty fifty sixty seventy eighty ninety".split()
-        numbers.update({word: count * 10 for count, word in enumerate(tens, 2)})
-        for count in re.findall(r"\b([\w-]+)(?: lua)? suites?\b", help_text.lower()):
-            parts = count.split("-")
-            if count.isdecimal() or all(part in numbers for part in parts):
-                advertised = int(count) if count.isdecimal() else sum(numbers[part] for part in parts)
-                self.assertEqual(advertised, len(suites), f"{help_text}\nScheduled suites: {sorted(suites)}")
+        scheduled = set(re.findall(r"^(?:-B )?tests/(\S+\.(?:lua|py))$", run.stdout, re.MULTILINE))
+        self.assertEqual(scheduled, expected)
 
 
 if __name__ == "__main__":

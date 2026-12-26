@@ -1,13 +1,14 @@
 ## Interface: 16001
 ## Title: HoldThePull
-## Notes: Tell your group when you stop to eat or drink.
+## Notes: Tell your party or raid when you eat, drink, finish a break, get interrupted or run out of mana. Choose group chat, banners or both.
 ## Author: jeglr
-## Version: 1.2.2
+## Version: 1.3.0
 ## IconTexture: Interface\AddOns\HoldThePull\Media\icon
 ## Category: Chat
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/javiergusart/hold-the-pull
 ## SavedVariables: HoldThePullDB
+## SavedVariablesPerCharacter: HoldThePullCharDB
 ## Dependencies: Blizzard_Minimap, Blizzard_Settings_Shared
 
 Libs\LibStub.lua
@@ -19,15 +20,16 @@ Strings.lua
 Channels.lua
 Banner.lua
 Auras.lua
-Timing.lua
+SpellBook.lua
 Power.lua
 Comms.lua
 ThankBuffers.lua
 Runtime.lua
 Access.lua
+PartyMarks.lua
 Minimap.lua
 SettingsMessage.lua
-SettingsMessage.xml
+Profiles.lua
 Settings.lua
 WhatsNew.lua
 HoldThePull.lua

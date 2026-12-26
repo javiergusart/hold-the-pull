@@ -136,14 +136,14 @@ local function installWindowAPI(w, version)
     api.GameMenuFrame = widget("Frame", "GameMenuFrame", api.UIParent)
     api.SettingsPanel:Hide()
     api.GameMenuFrame:Hide()
-    local settingsClosed
-    api.EventRegistry = { RegisterCallback = function(_, event, fn)
-        assert(event == "SettingsPanel.OnHide")
-        settingsClosed = fn
-    end }
-    api.SettingsPanel:SetScript("OnHide", function()
-        if settingsClosed then settingsClosed() end
-    end)
+    local register = api.EventRegistry.RegisterCallback
+    function api.EventRegistry:RegisterCallback(event, fn, owner)
+        if event == "SettingsPanel.OnHide" then
+            api.SettingsPanel:HookScript("OnHide", fn)
+        else
+            register(self, event, fn, owner)
+        end
+    end
     local openSettings = api.Settings.OpenToCategory
     api.Settings.OpenToCategory = function(...)
         openSettings(...)
@@ -151,7 +151,10 @@ local function installWindowAPI(w, version)
     end
     local createAddonFrame = api.CreateFrame
     function api.CreateFrame(kind, name, parent, template)
-        if not parent then return createAddonFrame(kind, name, parent, template) end
+        -- Banners share UIParent but use no template.
+        if not parent or (parent == api.UIParent and not template) then
+            return createAddonFrame(kind, name, parent, template)
+        end
         local frame = widget(kind, name, parent)
         if template == "BasicFrameTemplateWithInset" then
             frame.TitleText = frame:CreateFontString()
@@ -189,8 +192,8 @@ local function installWindowAPI(w, version)
     end
 end
 
-local function session(db, version)
-    local w = client.new(db, function(world) installWindowAPI(world, version) end,
+local function session(db, version, create)
+    local w = (create or client.new)(db, function(world) installWindowAPI(world, version) end,
         function(world, loaded) world.load = loaded end)
     w.db = db
     function w:login(reload)
@@ -229,16 +232,16 @@ local function expectLogins(db, versions, counts)
     return save
 end
 
-local function assertUnseen(w, version, previous)
-    assert(w.db.lastSeenVersion == previous and not w.db.seenVersions[version])
+local function assertUnseen(w, version)
+    assert(not w.db.seenVersions[version])
 end
 
 local function assertSeen(w, version)
-    assert(w.db.lastSeenVersion == version and w.db.seenVersions[version] == true)
+    assert(w.db.seenVersions[version] == true)
 end
 
 local function upgrade(save)
-    local w = session(save or { lastSeenVersion = "1.0.0" }, "1.1.0")
+    local w = session(save or { seenVersions = { ["1.0.0"] = true } }, "1.1.0")
     w.load()
     return w
 end
@@ -248,7 +251,7 @@ test("a missing save records the installed version without opening a window", fu
     assert(w.api.HoldThePullDB == nil)
     w.load()
     local db = w.api.HoldThePullDB
-    assert(db.lastSeenVersion == "1.1.0" and db.seenVersions["1.1.0"])
+    assert(db.seenVersions["1.1.0"])
     w:login()
     w:advance(15)
     assert(#w.windows == 0)
@@ -257,15 +260,35 @@ test("a missing save records the installed version without opening a window", fu
     expectLogins(db, { "1.1.0", "1.1.1", "1.1.0" }, { 0, 1, 0 })
 end)
 
-test("a 1.0.0 save without version fields sees the upgrade and keeps its settings", function()
-    local w = upgrade({ enabled = true, manaPercent = 45, minimap = { hide = true } })
-    assert(w.db.manaPercent == 45 and w.db.minimap.hide)
-    assertUnseen(w, "1.1.0", nil)
+test("a 1.2.2 account starts with clean defaults and sees the 1.3.0 notes", function()
+    local w = session({ enabled = false, minimap = { hide = true }, showWhatsNew = false,
+        seenVersions = { ["1.2.2"] = true } }, "1.3.0", client.fromSave)
+    w.load()
+    local db = w.api.HoldThePullDB
+    assert(w.api.HoldThePullCharDB.enabled and not db.minimap.hide and db.showWhatsNew)
+    assert(not db.seenVersions["1.2.2"])
+    assertUnseen(w, "1.3.0")
     assert(w.api.SlashCmdList.HTP)
     w:login()
     w:advance(5)
     assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0", nil)
+    assertUnseen(w, "1.3.0")
+end)
+
+test("a flat 130 account keeps its reading history across profiles and characters", function()
+    local w = session({ settingsVersion = 130, seenVersions = { ["1.2.2"] = true, ["1.3.0"] = true } },
+        "1.3.0", client.fromSave)
+    w.load()
+    w:login()
+    w:advance(5)
+    assert(#w.windows == 0)
+    assert(w.addon.profiles.create(1, "Raid"))
+    w:event("PLAYER_ENTERING_WORLD", false, false)
+    w:advance(5)
+    assert(#w.windows == 0)
+    assertSeen(w, "1.3.0")
+    w:event("PLAYER_LOGOUT")
+    expectLogins(client.copySave(w.api.HoldThePullDB), { "1.3.0", "1.2.2", "1.3.1" }, { 0, 0, 1 })
 end)
 
 local function visibleNotes(w)
@@ -277,18 +300,66 @@ local function visibleNotes(w)
     return notes
 end
 
+test("only versions saved as true count as read", function()
+    local db = { seenVersions = { ["1.0.0"] = true, ["1.1.0"] = "yes", ["0.9.0"] = false, [1] = true } }
+    local w = upgrade(db)
+    assert(next(db.seenVersions) == "1.0.0" and next(db.seenVersions, "1.0.0") == nil)
+    w:login()
+    w:advance(5)
+    assert(w:visible())
+    db.seenVersions["1.1.0"] = 1
+    w:advance(5)
+    assertSeen(w, "1.1.0")
+end)
+
+test("the notes open by request when the game can't read the addon's version", function()
+    for _, version in ipairs({ false, "  " }) do
+        local w = session({ seenVersions = { ["1.0.0"] = true } }, version or nil)
+        w.load()
+        w:login()
+        w:advance(20)
+        assert(#w.windows == 0)
+        client.setCombat(w, true)
+        w:manual()
+        assert(w:visible() and w.windows[1].TitleText:GetText() == "What's New in HoldThePull")
+        client.setCombat(w, false)
+        assert(w:visible() and w:escape())
+        w:manual()
+        assert(w:visible())
+        w:advance(10)
+        w.close:GetScript("OnClick")(w.close, "LeftButton")
+        assert(not w:visible())
+        w:set("showWhatsNew", false)
+        w:set("showWhatsNew", true)
+        w:event("PLAYER_ENTERING_WORLD", false, false)
+        w:advance(20)
+        assert(not w:visible() and #w.windows == 1)
+        assert(next(w.db.seenVersions) == "1.0.0" and next(w.db.seenVersions, "1.0.0") == nil)
+    end
+end)
+
+test("View Changelog opens the notes beside an unchecked Show What's New setting", function()
+    local w = upgrade({ showWhatsNew = false })
+    w:login()
+    w.api.SlashCmdList.HTP("")
+    local row = dofile("tests/settings-api.lua").findRow(w.option.pages[1], "Show What's New")
+    assert(row.buttonText == "View Changelog" and not w:visible())
+    row.buttonClick()
+    assert(w:visible() and w.api.SettingsPanel:IsVisible() and not w.db.showWhatsNew)
+end)
+
 test("the upgrade notes match the published version, headings and items in order", function()
     local version
     for line in io.lines("HoldThePull/HoldThePull_Camelot.toc") do
         version = line:match("^## Version: (%d+%.%d+%.%d+)$") or version
     end
     assert(version, "missing version in the addon manifest")
-    local w = session({ lastSeenVersion = "1.1.0" }, version)
+    local w = session({ seenVersions = { ["1.1.0"] = true } }, version)
     w.load()
     w:login()
     w:advance(5)
 
-    local expected = { "What's New in Hold the Pull " .. version }
+    local expected = { "What's New in HoldThePull " .. version }
     local inRelease = false
     for line in io.lines("CHANGELOG.md") do
         if line:match("^## ") then
@@ -313,8 +384,8 @@ test("Close counts as read before five seconds and keeps the notes closed throug
     w:login()
     w:advance(5)
     assert(w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
-    local close = w.close or w.windows[1].CloseButton
+    assertUnseen(w, "1.1.0")
+    local close = w.close
     close:GetScript("OnClick")(close, "LeftButton")
     assertSeen(w, "1.1.0")
     w:event("PLAYER_ENTERING_WORLD", false, false)
@@ -333,7 +404,7 @@ test("Escape closes the notes and preserves their actual reading time", function
     w:advance(5)
     local frame = assert(w.api.HoldThePullWhatsNewFrame)
     assert(frame:IsVisible() and w:escape() and not frame:IsShown())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(6)
     assert(not w:visible())
     w:manual()
@@ -367,7 +438,7 @@ for _, order in ipairs({ "settings first", "automatic notes first", "manual note
         w:closeSettings()
         assert(w.api.GameMenuFrame:IsVisible() and not w:visible())
         w:advance(7)
-        assertUnseen(w, "1.1.0", "1.0.0")
+        assertUnseen(w, "1.1.0")
         assert(not w:visible())
         w.api.GameMenuFrame:Hide()
         w:advance(1)
@@ -414,11 +485,11 @@ test("the game closing special windows at death leaves interrupted notes unread"
     assert(w:closeSpecialWindows())
     w:advance(10)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(5)
     assert(w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(5)
     assertSeen(w, "1.1.0")
 end)
@@ -433,7 +504,7 @@ test("automatic notes wait five seconds from the later world entry and five visi
     w:advance(0.125)
     assert(w:visible())
     w:advance(4.875)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(0.125)
     assertSeen(w, "1.1.0")
     assert(w:visible())
@@ -445,13 +516,49 @@ test("combat defers automatic notes through the login delay", function()
     w:login()
     w:advance(8)
     assert(#w.windows == 0)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     client.setCombat(w, false)
     w:advance(1)
     assert(w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(5)
     assertSeen(w, "1.1.0")
+end)
+
+test("reloading in combat rechecks once and then waits for combat to end", function()
+    local w = upgrade()
+    w.combat = true
+    w:login(true)
+    local inCombatLockdown, checks = w.api.InCombatLockdown, 0
+    function w.api.InCombatLockdown()
+        checks = checks + 1
+        return inCombatLockdown()
+    end
+    w:advance(60)
+    assert(checks == 1, "expected one combat recheck after reload, got " .. checks)
+    assert(#w.windows == 0)
+    w:manual()
+    assert(w:visible() and w:escape())
+    assertUnseen(w, "1.1.0")
+    client.setCombat(w, false)
+    assert(w:visible())
+end)
+
+test("automatic notes recover when the combat flag clears after PLAYER_REGEN_ENABLED", function()
+    for _, duration in ipairs({ 2.875, 60 }) do
+        local w = upgrade()
+        w.combat = true
+        w:login(true)
+        w:advance(duration)
+        local fighting = true
+        function w.api.UnitAffectingCombat() return fighting end
+        client.setCombat(w, false)
+        w:advance(1)
+        assert(not w:visible())
+        fighting = false
+        w:advance(3)
+        assert(w:visible() and #w.windows == 1, "notes stayed closed after " .. duration .. "s of combat")
+    end
 end)
 
 test("combat hides unread notes and invalidates the previous reading timer", function()
@@ -466,7 +573,7 @@ test("combat hides unread notes and invalidates the previous reading timer", fun
     client.setCombat(w, false)
     w:advance(1)
     assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(5)
     assertSeen(w, "1.1.0")
 end)
@@ -491,7 +598,7 @@ test("querying combat at the display deadline catches a fight before the combat 
     w.combat = true
     w:advance(0.125)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     client.setCombat(w, false)
     w:advance(1)
     assert(w:visible())
@@ -504,7 +611,7 @@ for _, zone in ipairs({ "party", "raid", "pvp", "arena", "scenario" }) do
         w:login()
         w:advance(12)
         assert(not w:visible())
-        assertUnseen(w, "1.1.0", "1.0.0")
+        assertUnseen(w, "1.1.0")
         w:event("PLAYER_LEAVING_WORLD")
         w.zone = "none"
         w:event("PLAYER_ENTERING_WORLD", false, false)
@@ -522,7 +629,7 @@ test("unclear instance status blocks automatic notes until the zone is known", f
     w:login()
     w:advance(8)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w.api.IsInInstance = readInstance
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(5)
@@ -535,7 +642,7 @@ test("login during a loading screen waits until the screen ends", function()
     w:login()
     w:advance(9)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:event("LOADING_SCREEN_DISABLED")
     w:advance(1)
     assert(w:visible())
@@ -553,81 +660,57 @@ test("loading interrupts reading and entering the next world cancels stale timer
     w:event("LOADING_SCREEN_DISABLED")
     w:advance(3)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(2)
     assert(w:visible())
     w:advance(4.875)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(0.125)
     assertSeen(w, "1.1.0")
 end)
 
 test("hidden UI prevents display and breaks the continuous reading interval", function()
-    local w = session({ lastSeenVersion = "1.1.0" }, "1.1.1")
+    local w = session({ seenVersions = { ["1.1.0"] = true } }, "1.1.1")
     w.api.UIParent:Hide()
     w.load()
     w:login()
     w:advance(8)
     assert(not w:visible())
-    assertUnseen(w, "1.1.1", "1.1.0")
+    assertUnseen(w, "1.1.1")
     w.api.UIParent:Show()
     w:advance(1)
     assert(w:visible())
     w.api.UIParent:Hide()
     w:advance(4)
     assert(not w:visible())
-    assertUnseen(w, "1.1.1", "1.1.0")
+    assertUnseen(w, "1.1.1")
     w.api.UIParent:Show()
     w:advance(1)
     assert(w:visible())
-    assertUnseen(w, "1.1.1", "1.1.0")
+    assertUnseen(w, "1.1.1")
     w:advance(5)
     assertSeen(w, "1.1.1")
 end)
 
-test("missing version metadata leaves the previous version alone", function()
-    local w = session({ lastSeenVersion = "1.0.0" }, nil)
-    w.load()
-    w:login()
-    w:advance(10)
-    w:manual()
-    assert(#w.windows == 0 and w.db.lastSeenVersion == "1.0.0")
-end)
-
-test("a missing metadata API leaves the popup closed", function()
-    local w = session({}, "1.1.0")
-    w.api.C_AddOns = nil
-    w.load()
-    w:login()
-    w:advance(10)
-    w:manual()
-    assert(#w.windows == 0 and w.db.lastSeenVersion == nil)
-end)
-
 test("repeat logins and downgrades skip versions already displayed", function()
     local save = expectLogins({}, { "1.1.0", "1.1.0", "1.1.1", "1.1.0" }, { 0, 0, 1, 0 })
-    assert(save.lastSeenVersion == "1.1.1" and save.seenVersions["1.1.0"] and save.seenVersions["1.1.1"])
-end)
-
-test("upgrading a legacy save remembers the previous version through downgrade and reupgrade", function()
-    local save = expectLogins({ lastSeenVersion = "1.1.0" }, { "1.1.1", "1.1.0", "1.1.1" }, { 1, 0, 0 })
-    assert(save.lastSeenVersion == "1.1.1" and save.seenVersions["1.1.0"] and save.seenVersions["1.1.1"])
+    assert(save.seenVersions["1.1.0"] and save.seenVersions["1.1.1"])
 end)
 
 test("leaving the UI hidden keeps the version eligible for the next login", function()
-    local db = { lastSeenVersion = "1.1.0" }
+    local db = { seenVersions = { ["1.1.0"] = true } }
     local w = session(db, "1.1.1")
     w.api.UIParent:Hide()
     w.load()
     w:login()
     w:advance(20)
     assert(not w:visible())
-    assertUnseen(w, "1.1.1", "1.1.0")
+    assertUnseen(w, "1.1.1")
     expectLogins(db, { "1.1.0", "1.1.1", "1.1.1" }, { 0, 1, 0 })
 end)
 
 test("turning automatic notes back on applies to the next unseen version", function()
-    local db = { showWhatsNew = false, lastSeenVersion = "1.0.0" }
+    local db = { showWhatsNew = false, seenVersions = { ["1.0.0"] = true } }
     local w = upgrade(db)
     w:login()
     w:advance(10)
@@ -648,7 +731,7 @@ test("manual notes reopen the same window with automatic notes off and in an ins
     w.api.SlashCmdList.HTP("  WhatsNew ")
     assert(#w.windows == 1 and w:visible())
     w:manual()
-    local close = w.close or w.windows[1].CloseButton
+    local close = w.close
     close:GetScript("OnClick")(close, "LeftButton")
     w:advance(10)
     assert(not w:visible())
@@ -662,7 +745,7 @@ test("turning off automatic notes cancels a combat-deferred upgrade", function()
     w:login()
     w:advance(6)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:set("showWhatsNew", false)
     w:set("showWhatsNew", true)
     client.setCombat(w, false)
@@ -677,7 +760,7 @@ test("turning off automatic notes cancels an upgrade while the UI is hidden", fu
     w.api.UIParent:Hide()
     w:login()
     w:advance(6)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:set("showWhatsNew", false)
     w:set("showWhatsNew", true)
     w.api.UIParent:Show()
@@ -697,10 +780,10 @@ test("manual notes open in combat and only start counting after combat ends", fu
     assert(w:visible())
     w:advance(8)
     assert(w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     client.setCombat(w, false)
     w:advance(4.875)
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w:advance(0.125)
     assertSeen(w, "1.1.0")
     client.setCombat(w, true)
@@ -727,18 +810,33 @@ test("a manual request during load and combat survives an automatic opt-out", fu
     assert(not w:visible())
 end)
 
-test("Escape while fighting leaves the manual notes eligible for a later automatic display", function()
-    local w = upgrade()
-    client.setCombat(w, true)
-    w:login()
-    w:manual()
-    assert(w:visible() and w:escape())
-    assertUnseen(w, "1.1.0", "1.0.0")
-    client.setCombat(w, false)
-    w:advance(5)
-    assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0", "1.0.0")
-end)
+for label, dismiss in pairs({
+    Escape = function(w) assert(w:escape()) end,
+    Close = function(w) w.close:GetScript("OnClick")(w.close, "LeftButton") end,
+    ["the title bar Close"] = function(w)
+        local close = w.api.HoldThePullWhatsNewFrame.CloseButton
+        close:GetScript("OnClick")(close, "LeftButton")
+    end,
+}) do
+    test(label .. " while fighting leaves the manual notes eligible for a later automatic display", function()
+        local w = upgrade()
+        client.setCombat(w, true)
+        w:login()
+        w:manual()
+        assert(w:visible())
+        dismiss(w)
+        assert(not w:visible())
+        assertUnseen(w, "1.1.0")
+        w:advance(5)
+        assert(not w:visible())
+        client.setCombat(w, false)
+        w:advance(1)
+        assert(w:visible() and #w.windows == 1)
+        assertUnseen(w, "1.1.0")
+        w:advance(5)
+        assertSeen(w, "1.1.0")
+    end)
+end
 
 test("a manual request behind the hidden UI opens without waiting for automatic eligibility", function()
     local w = upgrade()
@@ -748,11 +846,11 @@ test("a manual request behind the hidden UI opens without waiting for automatic 
     w:manual()
     w:advance(1)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     w.api.UIParent:Show()
     w:advance(1)
     assert(w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
 end)
 
 test("revealing the UI in combat still waits for automatic notes", function()
@@ -764,7 +862,7 @@ test("revealing the UI in combat still waits for automatic notes", function()
     w.api.UIParent:Show()
     w:advance(6)
     assert(not w:visible())
-    assertUnseen(w, "1.1.0", "1.0.0")
+    assertUnseen(w, "1.1.0")
     client.setCombat(w, false)
     w:advance(1)
     assert(w:visible())
@@ -773,7 +871,7 @@ test("revealing the UI in combat still waits for automatic notes", function()
 end)
 
 test("manually reading an older version preserves existing history", function()
-    local db = { lastSeenVersion = "1.1.1", seenVersions = { ["1.1.0"] = true } }
+    local db = { seenVersions = { ["1.1.0"] = true, ["1.1.1"] = true } }
     local w = upgrade(db)
     w:login()
     w:advance(6)
@@ -781,7 +879,7 @@ test("manually reading an older version preserves existing history", function()
     w:manual()
     assert(w:visible() and #w.windows == 1)
     w:advance(6)
-    assert(db.lastSeenVersion == "1.1.1")
+    assert(db.seenVersions["1.1.0"] and db.seenVersions["1.1.1"])
     expectLogins(db, { "1.1.1", "1.1.0" }, { 0, 0 })
 end)
 
@@ -793,7 +891,7 @@ end
 
 local function assertNotesLayout(scroll)
     local content = assert(scroll.scrollChild)
-    local headings, rows, markers = {}, {}, {}
+    local rows, markers = {}, {}
     for _, label in ipairs(content.children) do
         if label.kind == "FontString" and label:IsVisible() then
             if label:GetText() == "- " then
@@ -812,7 +910,6 @@ local function assertNotesLayout(scroll)
         local heading, marker = label.font == "GameFontNormalLarge", markers[label]
         local inset = heading and 0 or 16
         if heading then
-            headings[#headings + 1] = label:GetText()
             assert(not marker)
         else
             assert(label.font == "GameFontHighlightMedium" and marker and marker.font == label.font, label:GetText())
@@ -826,7 +923,6 @@ local function assertNotesLayout(scroll)
         assert(label.justifyH == "LEFT" and label.wordWrap)
         textHeight = textHeight + label:GetStringHeight()
     end
-    client.expect(headings, "Improved", "Fixed")
     assert(next(markers) == nil and content:GetHeight() == textHeight + 4)
     return content:GetHeight()
 end
@@ -836,12 +932,28 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:login()
     w:manual()
     local scroll = assert(notesScroll(w))
+    local frame = w.api.HoldThePullWhatsNewFrame
+    local width, height = frame:GetSize()
+    assert(width == 620 and height == 520)
+    assert(scroll:GetWidth() == 620 - 26 - 40 and scroll:GetHeight() == 520 - 42 - 50)
+    local initialRange = math.max(0, assertNotesLayout(scroll) - scroll:GetHeight())
+    assert(scroll:GetVerticalScrollRange() == initialRange)
+    assert(scroll.ScrollBar:IsShown() == (initialRange > 0) and scroll:GetVerticalScroll() == 0)
+
+    -- Exercise scrolling even when the release notes fit on one screen.
+    for _, label in ipairs(scroll.scrollChild.children) do
+        if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
+            label:SetText(string.rep(label:GetText() .. " ", 10))
+        end
+    end
+    frame:SetWidth(frame:GetWidth() - 1)
     local defaultHeight = assertNotesLayout(scroll)
     local defaultRange = scroll:GetVerticalScrollRange()
     assert(scroll.ScrollBar:IsShown() == (defaultRange > 0) and scroll:GetVerticalScroll() == 0)
 
-    local frame = w.api.HoldThePullWhatsNewFrame
     local minWidth, minHeight, maxWidth, maxHeight = unpack(frame.resizeBounds)
+    frame:SetHeight(maxHeight)
+    assert(assertNotesLayout(scroll) == defaultHeight and scroll:GetVerticalScrollRange() < defaultRange)
     frame:SetSize(minWidth, minHeight)
     assert(assertNotesLayout(scroll) > defaultHeight)
     local narrowRange = scroll:GetVerticalScrollRange()
@@ -872,6 +984,23 @@ local function assertOnScreen(w)
     assert(math.abs(x) + width / 2 <= ui:GetWidth() / 2)
     assert(math.abs(y) + height / 2 <= ui:GetHeight() / 2)
 end
+
+test("the notes open at 620 by 520 and grow short saved windows without losing their position", function()
+    local w = upgrade()
+    w:login()
+    w:manual()
+    local frame = w.api.HoldThePullWhatsNewFrame
+    assert(frame:GetWidth() == 620 and frame:GetHeight() == 520)
+
+    local saved = { width = 700, height = 380, x = 35, y = -50 }
+    w = upgrade({ whatsNewWindow = saved })
+    w:login(true)
+    w:manual()
+    frame = w.api.HoldThePullWhatsNewFrame
+    local x, y = position(frame, w.api.UIParent)
+    assert(frame:GetWidth() == 700 and frame:GetHeight() == 520 and x == 35 and y == -50)
+    assert(w.db.whatsNewWindow.height == 520)
+end)
 
 test("dragging and resizing persist the window geometry across a UI reload", function()
     local w = upgrade()
@@ -928,9 +1057,30 @@ test("saved size and position are clamped again when the display or UI scale cha
     assert(frame:IsVisible())
 end)
 
+test("display and scale changes while hidden keep saved window geometry intact", function()
+    local w = upgrade({ whatsNewWindow = { width = 750, height = 600, x = 48, y = -30 } })
+    w:login()
+    w:manual()
+    local ui, frame = w.api.UIParent, w.api.HoldThePullWhatsNewFrame
+    assert(frame:GetWidth() == 750 and frame:GetHeight() == 600)
+    assert(w:escape())
+    assert(not frame:IsShown())
+
+    ui:SetSize(640, 480)
+    w:event("DISPLAY_SIZE_CHANGED")
+    w:event("UI_SCALE_CHANGED")
+    local saved = w.db.whatsNewWindow
+    assert(saved.width == 750 and saved.height == 600 and saved.x == 48 and saved.y == -30)
+
+    ui:SetSize(1440, 900)
+    w:manual()
+    local x, y = position(frame, ui)
+    assert(frame:GetWidth() == 750 and frame:GetHeight() == 600 and x == 48 and y == -30)
+end)
+
 for _, event in ipairs({ "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED" }) do
     test(event .. " leaves the group's active drink announcement alone", function()
-        local w = upgrade({ chatTime = false, bannerCountdown = false })
+        local w = upgrade()
         w.zone = "party"
         w:login()
         w:buffs(w:drink(81, 30))
@@ -949,30 +1099,25 @@ end
 
 test("malformed and non-finite window saves still open with usable geometry", function()
     for _, geometry in ipairs({ "invalid", {}, { width = "600", height = false, x = 0 / 0, y = -math.huge },
-        { width = math.huge, height = 0 / 0, x = client.secret, y = {} },
+        { width = math.huge, height = 0 / 0, x = "invalid", y = {} },
         { width = -400, height = -50, x = 0, y = 0 } }) do
-        local w = upgrade({ lastSeenVersion = "1.0.0", manaPercent = 45, whatsNewWindow = geometry })
+        local w = upgrade({ seenVersions = { ["1.0.0"] = true }, watchedSpell = "Flash Heal",
+            whatsNewWindow = geometry })
         w:login()
         w:manual()
-        assert(w:visible() and w.db.manaPercent == 45)
+        assert(w:visible() and w.option.settings.watchedSpell:GetValue() == "Flash Heal")
         assertOnScreen(w)
     end
 end)
 
-for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
-    test("9d6abd1 What's New shows each read version once across " .. initial .. " saves", function()
+for _, initial in ipairs({ "fresh", "single version", "version history" }) do
+    test("What's New shows each read version once across " .. initial .. " saves", function()
         local random = generator()
         local versions = { "1.1.0", "1.1.1", ("1.%d.%d"):format(1 + random(6), random(20)) }
-        local last = initial ~= "fresh" and versions[1] or nil
         local seen, db = {}, nil
-        if last then
-            seen[last] = true
-            db = { lastSeenVersion = last }
-        end
-        if initial == "version history" then
-            db.seenVersions = { [versions[3]] = true }
-            seen[versions[3]] = true
-        end
+        if initial ~= "fresh" then seen[versions[1]] = true end
+        if initial == "version history" then seen[versions[3]] = true end
+        if next(seen) then db = { seenVersions = client.copySave(seen) } end
 
         local function login(version, hidden, combat, reveal)
             local w = session(db, version)
@@ -981,41 +1126,43 @@ for _, initial in ipairs({ "fresh", "legacy", "version history" }) do
             if combat then client.setCombat(w, true) end
             if not db then
                 db = w.api.HoldThePullDB
-                seen[version], last = true, version
+                seen[version] = true
+            end
+            local function expectSeen()
+                for _, candidate in ipairs(versions) do
+                    assert((db.seenVersions[candidate] == true) == (seen[candidate] == true))
+                end
             end
             w:login()
             w:advance(5)
             assert(w:visible() == (not seen[version] and not hidden and not combat))
-            assert(db.lastSeenVersion == last)
+            expectSeen()
             if combat then client.setCombat(w, false) end
             if hidden and reveal then w.api.UIParent:Show() end
 
             local visible = not seen[version] and (not hidden or reveal)
             w:advance(1)
             assert(w:visible() == visible)
-            assert(db.lastSeenVersion == last)
+            expectSeen()
             w:advance(5)
-            if visible then seen[version], last = true, version end
-            assert(db.lastSeenVersion == last)
-            for _, candidate in ipairs(versions) do
-                assert((db.seenVersions[candidate] == true) == (seen[candidate] == true))
-            end
+            if visible then seen[version] = true end
+            expectSeen()
             w:event("PLAYER_LOGOUT")
             db = client.copySave(db)
         end
 
-        local initialDB, initialSeen, initialLast = client.copySave(db), client.copySave(seen), last
+        local initialDB, initialSeen = client.copySave(db), client.copySave(seen)
         for _, first in ipairs({ versions[1], versions[2] }) do
             for _, second in ipairs({ versions[1], versions[2] }) do
                 for _, third in ipairs({ versions[1], versions[2] }) do
-                    db, seen, last = client.copySave(initialDB), client.copySave(initialSeen), initialLast
+                    db, seen = client.copySave(initialDB), client.copySave(initialSeen)
                     login(first, false, false)
                     login(second, false, false)
                     login(third, false, false)
                 end
             end
         end
-        db, seen, last = initialDB, initialSeen, initialLast
+        db, seen = initialDB, initialSeen
         login(versions[1], false, false)
         login(versions[2], true, true, false)
         login(versions[1], false, false)
@@ -1042,11 +1189,9 @@ local interruptions = {
         end },
 }
 
-local readingCases = 0
 for _, mode in ipairs({ "automatic", "manual" }) do
     for _, elapsed in ipairs({ 0, 2.5, 4.875 }) do
         for _, interruption in ipairs(interruptions) do
-            readingCases = readingCases + 1
             local cause, blockReading, restoreReading = unpack(interruption)
             test(("NOTES-READING %s / %gs / %s"):format(mode, elapsed, cause), function()
                 local w = upgrade()
@@ -1054,12 +1199,12 @@ for _, mode in ipairs({ "automatic", "manual" }) do
                 if mode == "manual" then w:manual() else w:advance(5) end
                 w:advance(elapsed)
                 assert(w:visible())
-                assertUnseen(w, "1.1.0", "1.0.0")
+                assertUnseen(w, "1.1.0")
 
                 blockReading(w)
                 w:advance(6)
                 assert(not w:visible())
-                assertUnseen(w, "1.1.0", "1.0.0")
+                assertUnseen(w, "1.1.0")
 
                 restoreReading(w)
                 local delay = 0
@@ -1069,13 +1214,12 @@ for _, mode in ipairs({ "automatic", "manual" }) do
                 end
                 assert(w:visible() and #w.windows == 1)
                 w:advance(4.75)
-                assertUnseen(w, "1.1.0", "1.0.0")
+                assertUnseen(w, "1.1.0")
                 w:advance(0.25)
                 assertSeen(w, "1.1.0")
             end)
         end
     end
 end
-assert(readingCases == 30)
 
-report("What's New", 49 + readingCases)
+report("What's New", 86)

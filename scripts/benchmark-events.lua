@@ -4,7 +4,7 @@ assert(count and count >= 2 and count % 2 == 0, "expected a positive even event 
 local only = arg[2]
 local fixtures = os.getenv("HTP_BENCH_FIXTURES") or arg[0]:match("^(.*)/scripts/[^/]+$") or "."
 
--- Only fixture scripts come from this directory. TOC entries, XML and addon Lua come from cwd.
+-- Only fixtures come from this directory. The loader compiles the Lua files listed in the checkout's manifest.
 local function loadClient()
     local env = setmetatable({}, { __index = _G })
     function env.dofile(path)
@@ -55,7 +55,7 @@ if not only or only == "cold-load-start" then
             retained = heap() - start
         end
         assert(w.frame.events.UNIT_AURA and w.frame.events.CHAT_MSG_ADDON and w.frame.events.GROUP_ROSTER_UPDATE)
-        assert(w.option.settings.enabled:GetValue() and w.api.SlashCmdList.HTP and #w.registeredCategories == 1)
+        assert(w.option.settings.breaksEnabled:GetValue() and w.api.SlashCmdList.HTP and #w.registeredCategories == 1)
         return elapsed, retained
     end
     local seconds = cold(false)
@@ -120,7 +120,7 @@ bench("aura-full-16", function() return idleAuras(16, false) end)
 bench("aura-delta-16", function() return idleAuras(16, true) end)
 
 bench("aura-biscuit", function()
-    local w = client.new({ chatTime = false, bannerCountdown = false, sendBanner = false })
+    local w = client.new({ shareHold = false, shareDone = false })
     local biscuit = {
         { spellId = 26260, name = "Essen", auraInstanceID = 101 },
         { spellId = 26261, name = "Trinken", auraInstanceID = 102 },
@@ -144,17 +144,26 @@ bench("aura-biscuit", function()
 end)
 
 local function packets(accepted)
-    local w = client.new({ sound = false })
+    local w = client.new({ holdSound = false, doneSound = false })
     local prefix = accepted and "HoldPull" or "Other"
-    local startMessage = w.addon.strings.warningMessage("Lin")
-    local banners = 0
-    function w.api.RaidWarningUtil.AddMessage(message)
-        assert(message == (banners % 2 == 0 and startMessage or client.done))
-        banners = banners + 1
+    local startMessage = w.addon.strings.warningMessage("Lin", "Hold")
+    local finishMessage = w.addon.strings.warningMessage("Lin", "Done")
+    local payloads, index = {}, 0
+    for i = 1, warmup + 2 * count, 2 do
+        local id = ("dD%d00000000000000"):format(i)
+        payloads[i], payloads[i + 1] = "D3:" .. id .. ":0", "F1:" .. id
     end
-    return function(i)
+    local banners = 0
+    -- Check each banner without storing it, so the log doesn't count as addon memory.
+    w.banners = setmetatable({}, { __newindex = function() end })
+    w.warnings = setmetatable({}, { __newindex = function(_, _, message)
+        assert(message == (banners % 2 == 0 and startMessage or finishMessage))
+        banners = banners + 1
+    end })
+    return function()
         w.now = w.now + 12
-        w:receive(i % 2 == 1 and "D3:a1:0" or "F1:a1", "Lin", "PARTY", prefix)
+        index = index + 1
+        w:receive(payloads[index], "Lin", "PARTY", prefix)
     end, function(n)
         assert(banners == (accepted and n or 0))
         return banners .. " banners total"
@@ -165,7 +174,7 @@ bench("packet-foreign-prefix", function() return packets(false) end)
 
 local function groupClient(raid)
     local slots = raid and 40 or 5
-    local w = client.new(nil, function(world)
+    local w = client.new({ doneSound = false }, function(world)
         world.group = raid and "RAID" or "PARTY"
         world.api.GetNumGroupMembers = function() return slots end
         for i = 2, slots do world.roster[raid and "raid" .. i or "party" .. (i - 1)] = { "Member" .. i } end
@@ -182,7 +191,7 @@ bench("packet-duplicate-raid", function()
         assert(#w.warnings == 1 and #w.sounds == 1)
         if finished then
             w:receive("F1:a1", "Member40")
-            assert(w.warnings[2] == client.done and #w.sounds == 1)
+            assert(w.warnings[2] == w.addon.strings.warningMessage("Member40", "Done") and #w.sounds == 1)
         end
         return n .. " repeats, 1 paired Hold"
     end
@@ -199,17 +208,24 @@ local function roster(raid, changing, busy)
     local first = busy and 2 or slots
     local peers = slots - first + 1
     for i = first, slots do w:receive("D3:a1:0", "Member" .. i) end
-    assert(#w.warnings == peers and #w.sounds == peers)
+    -- Four Holds fit on screen. The rest go to private chat.
+    assert(#w.warnings + #w.printed == peers and #w.sounds == peers)
     return function(i)
         w.roster[lastUnit] = changing and i % 2 == 1 and substitute or original
         w:event("GROUP_ROSTER_UPDATE")
     end, function(_, finished)
-        assert(w.roster[lastUnit] == original and #w.warnings == peers)
+        assert(w.roster[lastUnit] == original and #w.warnings + #w.printed == peers)
         -- Finish outside both measured passes so stable rosters keep every receipt open.
         if finished then
-            for i = first, slots do w:receive("F1:a1", "Member" .. i) end
-            assert(#w.warnings == peers * 2 - (changing and 1 or 0) and #w.sounds == peers)
-            for i = peers + 1, #w.warnings do assert(w.warnings[i] == client.done) end
+            local shown = #w.warnings
+            for i = first, slots do
+                w:advance(6)
+                w:receive("F1:a1", "Member" .. i)
+            end
+            assert(#w.warnings - shown == peers - (changing and 1 or 0) and #w.sounds == peers)
+            for i = 1, #w.warnings - shown do
+                assert(w.warnings[shown + i] == w.addon.strings.warningMessage("Member" .. (first + i - 1), "Done"))
+            end
         end
         return peers .. " Holds, " .. lastSlotReads .. " last-slot reads total"
     end

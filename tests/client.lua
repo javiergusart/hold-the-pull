@@ -9,6 +9,16 @@ local function record(list)
     return function(value) list[#list + 1] = value end
 end
 
+-- PlaySound's third argument would stop overlapping banners from playing their own sounds.
+local function recordSound(list)
+    return function(...)
+        local count = select("#", ...)
+        local call = { ... }
+        for index = 1, count do call[index] = tostring(call[index]) end
+        list[#list + 1] = count == 1 and ... or table.concat(call, ", ")
+    end
+end
+
 local function copySave(value)
     if type(value) ~= "table" then return value end
     local result = {}
@@ -16,9 +26,81 @@ local function copySave(value)
     return result
 end
 
+local function recordErrors(w)
+    w.errors = {}
+    w.reportError = record(w.errors)
+    return w.errors
+end
+
+-- The addon contains errors from the handler, so an unexpected report has to end the run itself.
+local function failOnReport(message)
+    io.stderr:write(debug.traceback("unexpected addon error: " .. tostring(message), 2), "\n")
+    os.exit(1)
+end
+
 local function setCombat(w, active)
     w.combat = active
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+end
+
+local function secureHook(frame, name, callback)
+    assert(not frame[name], "duplicate hook for " .. name)
+    frame[name] = callback
+end
+
+-- Blizzard's raid warning frame breaks after an addon adds text to it. No scenario may use it.
+local nativeWarningUses = 0
+local function useNativeWarning()
+    nativeWarningUses = nativeWarningUses + 1
+    error("the addon used Blizzard's raid warning frame")
+end
+local nativeWarning = setmetatable({}, { __index = useNativeWarning, __newindex = useNativeWarning })
+
+local function setBannerPoint(region, ...) region.point = { ... } end
+
+-- Each banner line keeps its own state. Only the calls Forever allows here exist, so any other one fails.
+local function createBannerLine(w, font)
+    local line = { font = font, SetPoint = setBannerPoint }
+    function line.SetWidth(_, width) line.width = width end
+    function line.SetJustifyH(_, justify) line.justify = justify end
+    function line.SetText(_, text)
+        if w.bannerFailure then error("the banner text could not be set") end
+        line.text = text
+    end
+    function line.SetTextColor(_, ...) line.color = { ... } end
+    function line.SetAlpha(_, alpha) line.alpha = alpha end
+    function line.Show()
+        assert(not line.banner, "a visible banner was overwritten")
+        line.banner = { text = line.text, color = line.color, line = line, hidden = false }
+        w.banners[#w.banners + 1] = line.banner
+        w.warnings[#w.warnings + 1] = line.text
+    end
+    function line.Hide()
+        if line.banner then line.banner.hidden = true end
+        line.banner = nil
+    end
+    return line
+end
+
+local function createBannerFrame(w, parent)
+    local frame = { parent = parent, lines = {}, SetPoint = setBannerPoint }
+    function frame:SetFrameStrata(strata) self.strata = strata end
+    function frame:EnableMouse(enabled) self.mouse = enabled end
+    function frame:SetSize(width, height) self.width, self.height = width, height end
+    function frame:SetScript(script, fn) self[script] = fn end
+    function frame:CreateFontString(_, _, font)
+        self.lines[#self.lines + 1] = createBannerLine(w, font)
+        return self.lines[#self.lines]
+    end
+    w.bannerFrame = frame
+    return frame
+end
+
+-- Forever's HookScript returns whether it worked. hooksecurefunc returns nothing.
+local function hookScript(frame, name, callback)
+    if frame.rejectHook == name then return false end
+    secureHook(frame, name, callback)
+    return true
 end
 
 local function captureSends(w, results, attempts)
@@ -34,22 +116,61 @@ local function captureSends(w, results, attempts)
     return attempts
 end
 
-local function client(db, change, startup)
+-- A boss-fight lock can start after the chat line and reject the shared banner.
+local function lockDuringSend(w)
+    w.markerFailure = function()
+        w.locked, w.markerFailure = true, nil
+        return w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown
+    end
+end
+
+local function setSpellBook(world, items)
+    local api = world.api
+    local book = api.C_SpellBook
+    function book.GetNumSpellBookSkillLines() return 1 end
+    function book.GetSpellBookSkillLineInfo()
+        return { itemIndexOffset = 0, numSpellBookItems = #items }
+    end
+    function book.GetSpellBookItemInfo(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        local item = items[slot]
+        return { spellID = item.spellID, name = item.name, subName = item.subName,
+            isPassive = item.isPassive == true, itemType = item.itemType or api.Enum.SpellBookItemType.Spell }
+    end
+    function book.IsSpellBookItemLowRank(slot, bank)
+        assert(bank == api.Enum.SpellBookSpellBank.Player)
+        return items[slot].lowRank == true
+    end
+    function api.C_Spell.GetSpellPowerCost(id)
+        for _, item in ipairs(items) do
+            if item.spellID == id and item.cost ~= nil then
+                return { { type = item.powerType or api.Enum.PowerType.Mana, cost = item.cost } }
+            end
+        end
+    end
+end
+
+local function client(db, change, startup, character)
     local w = {
-        group = "PARTY", zone = "none", mana = 25, manaMax = 100, health = 80, healthMax = 100,
-        chat = {}, chatTimes = {}, markers = {}, printed = {}, warnings = {}, sounds = {}, emotes = {}, auras = {},
+        group = "PARTY", zone = "none", mana = 25, manaMax = 100,
+        chat = {}, chatSentAt = {}, markers = {}, printed = {}, warnings = {}, banners = {}, sounds = {},
+        emotes = {}, auras = {},
         now = 0, serverNow = 1000000, aurasSecret = false, secretSpells = {}, secretInstances = {},
         blockedCalls = 0, playerUnits = { player = true },
         selfUnits = { player = true }, controlledUnits = { pet = true },
         roster = { player = { "Mira" }, party1 = { "Lin" }, party2 = { "Paz", "Other" },
             raid1 = { "Mira" }, raid2 = { "Lin" }, raid3 = { "Paz", "Other" } },
+        guids = {},
     }
     local frame, timers = { events = {} }, {}
     function frame:RegisterEvent(event) self.events[event] = true end
-    function frame:IsEventRegistered(event) return self.events[event] == true end
+    function frame:RegisterUnitEvent(event, unit) self.events[event] = unit end
+    function frame:IsEventRegistered(event) return self.events[event] ~= nil end
     function frame:SetScript(script, fn) self[script] = fn end
     function w:event(event, ...)
-        assert(frame.events[event], "event was not registered " .. event)
+        local registered = assert(frame.events[event], "event was not registered " .. event)
+        if registered ~= true and registered ~= (...) then return end
+        self.libraryEvent(event, ...)
         if event == "UNIT_AURA" and self.aurasSecret then
             local unit = ...
             frame:OnEvent(event, unit, secret)
@@ -71,10 +192,6 @@ local function client(db, change, startup)
         self.mana = mana
         self:event(event or "UNIT_POWER_UPDATE", "player", "MANA")
     end
-    function w:heal(health)
-        self.health = health
-        self:event("UNIT_HEALTH", "player")
-    end
     function w:advance(seconds)
         local untilTime = self.now + seconds
         while #timers > 0 do
@@ -84,21 +201,25 @@ local function client(db, change, startup)
             self.serverNow = self.serverNow + (timer.at - self.now)
             self.now = timer.at
             timer.fn()
+            self:drawFrame()
         end
         self.serverNow = self.serverNow + (untilTime - self.now)
         self.now = untilTime
+        self:drawFrame()
+    end
+    function w:drawFrame()
+        local banners = self.bannerFrame
+        if banners.OnUpdate then banners:OnUpdate(frameTime) end
     end
     function w:nextFrame()
         self:advance(frameTime)
     end
     function w:set(key, value)
+        if key == "enabled" then return self.addon.settings.set(key, value) end
         self.option.settings[key]:SetValue(value)
     end
     function w:receive(payload, sender, channel, prefix)
         self:event("CHAT_MSG_ADDON", prefix or "HoldPull", payload, channel or self.group, sender)
-    end
-    function w:raidWarning(message)
-        if frame:IsEventRegistered("CHAT_MSG_RAID_WARNING") then self:event("CHAT_MSG_RAID_WARNING", message) end
     end
 
     local function restrictedIndex(index)
@@ -121,10 +242,12 @@ local function client(db, change, startup)
     w.emotes.unitName = getUnitName
 
     local api = {
-        HoldThePullDB = db, SlashCmdList = {}, print = record(w.printed),
-        CreateFrame = function() return frame end,
+        HoldThePullDB = db, HoldThePullCharDB = character, SlashCmdList = {}, print = record(w.printed),
+        CreateFrame = function(_, _, parent) return parent and createBannerFrame(w, parent) or frame end,
+        PartyFrame = { HookScript = hookScript }, hooksecurefunc = secureHook,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
+        geterrorhandler = function() return w.reportError or failOnReport end,
         issecretvalue = function(value) return value == secret end,
         UNKNOWNOBJECT = "Placeholder",
         IsInInstance = function() return w.zone ~= "none", w.zone end,
@@ -139,10 +262,10 @@ local function client(db, change, startup)
         end,
         LE_PARTY_CATEGORY_HOME = 1,
         LE_PARTY_CATEGORY_INSTANCE = 2,
+        LE_GAME_ERR_OUT_OF_MANA = "OUT_OF_MANA",
         GetNumGroupMembers = function() return 3 end,
         GetHomePartyInfo = function() return w.homeNames end,
-        GetNormalizedRealmName = function() return "MoonGuard" end,
-        UnitGUID = function(unit) if w.roster[unit] then return unit end end,
+        UnitGUID = function(unit) if w.roster[unit] then return w.guids[unit] or unit end end,
         C_PartyInfo = { IsGUIDInGroup = function(guid, category)
             assert(category == 2)
             return w.api.IsInGroup(category) == true
@@ -170,8 +293,6 @@ local function client(db, change, startup)
             return w.playerUnits[unit] == true
         end,
         UnitClass = function() return "Priest", "PRIEST" end,
-        UnitIsGroupLeader = function(unit) assert(unit == "player") return w.leader == true end,
-        UnitIsGroupAssistant = function(unit) assert(unit == "player") return w.assist == true end,
         UnitAffectingCombat = function(unit)
             assert(unit == "player")
             if w.combat == nil then return false end
@@ -182,10 +303,12 @@ local function client(db, change, startup)
         UnitChannelInfo = function(unit) assert(unit == "player") return w.channeling end,
         UnitIsDead = function(unit) assert(unit == "player") return w.dead == true end,
         UnitIsGhost = function(unit) assert(unit == "player") return w.ghost == true end,
+        UnitIsDeadOrGhost = function(unit)
+            assert(unit == "player")
+            return w.dead == true or w.ghost == true
+        end,
         UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
         UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
-        UnitHealth = function(unit, predicted) assert(unit == "player" and predicted == false) return w.health end,
-        UnitHealthMax = function(unit) assert(unit == "player") return w.healthMax end,
         C_UnitAuras = {
             GetAuraDataByAuraInstanceID = function(unit, id)
                 if id == secret then w.secretInstanceLookup = true end
@@ -236,6 +359,7 @@ local function client(db, change, startup)
         C_Timer = { After = function(delay, fn)
             timers[#timers + 1] = { at = w.now + (delay == 0 and frameTime or delay), fn = fn }
         end },
+        C_RestrictedActions = { GetAddOnRestrictionState = function() return 0 end },
         C_ChatInfo = {
             PerformEmote = function(emote, target)
                 w.emotes[#w.emotes + 1] = emote .. " " .. target
@@ -243,7 +367,7 @@ local function client(db, change, startup)
                 return w.emoteResult ~= false
             end,
             InChatMessagingLockdown = function() return w.locked or false end,
-            AreOutgoingAddonChatMessagesRestricted = function() return w.addonRestricted or false end,
+            AreOutgoingAddonChatMessagesRestricted = function() return true end,
             RegisterAddonMessagePrefix = function(prefix)
                 assert(prefix == "HoldPull")
                 return w.prefixResult or 0
@@ -256,13 +380,13 @@ local function client(db, change, startup)
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 w.chat[#w.chat + 1] = channel .. " " .. message
-                w.chatTimes[#w.chat] = w.now
+                w.chatSentAt[#w.chat] = w.now
             end,
             SendAddonMessage = function(prefix, payload, channel)
                 local validChannel = ((channel == "PARTY" or channel == "RAID") and channel == w.group)
                     or (channel == "INSTANCE_CHAT" and w.api.IsInGroup(2) == true)
                 local allowed = prefix == "HoldPull" and validChannel
-                    and not w.locked and not w.addonRestricted and w.zone ~= "pvp"
+                    and not w.locked and w.zone ~= "pvp"
                 if not allowed then w.blockedCalls = w.blockedCalls + 1 end
                 assert(allowed)
                 if w.markerFailure then return w.markerFailure(payload, channel) end
@@ -273,22 +397,25 @@ local function client(db, change, startup)
         Enum = {
             PowerType = { Mana = 0 },
             RegisterAddonMessagePrefixResult = { Success = 0, DuplicatePrefix = 1 },
-            SendAddonMessageResult = { Success = 0, GeneralError = 9 },
+            SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8, GeneralError = 9,
+                AddOnMessageLockdown = 11 },
+            AddOnRestrictionType = { Chat = 5 },
             SpellBookSpellBank = { Player = 0 },
-            SpellBookItemType = { Spell = 1 },
+            SpellBookItemType = { Spell = 1, FutureSpell = 2 },
         },
         C_SpellBook = { GetNumSpellBookSkillLines = function() return 0 end },
         C_Spell = { IsSpellUsable = function() return false, w.insufficient == true end },
-        RaidWarningUtil = { AddMessage = record(w.warnings) },
+        RaidWarningFrame = nativeWarning, RaidWarningUtil = nativeWarning,
+        ChatTypeInfo = {},
         SOUNDKIT = { RAID_WARNING = 8959 },
-        PlaySound = record(w.sounds),
+        PlaySound = recordSound(w.sounds),
     }
     settings.install(api, w)
     api._G = api
     w.api, w.frame = setmetatable(api, { __index = _G }), frame
     if change then change(w) end
-    local addon, loaded = loadAddon(api)
-    w.addon = addon
+    local addon, loaded, libraryEvent = loadAddon(api)
+    w.addon, w.libraryEvent = addon, libraryEvent
     if startup then
         startup(w, loaded)
     else
@@ -322,6 +449,22 @@ local function expect(actual, ...)
     end
 end
 
+local function expectAudibleBanners(w, ...)
+    expect(w.warnings, ...)
+    local sounds = {}
+    for index in ipairs({ ... }) do sounds[index] = 8959 end
+    expect(w.sounds, unpack(sounds))
+end
+
+-- The banners on screen from top to bottom.
+local function visibleBanners(w)
+    local visible = {}
+    for _, line in ipairs(w.bannerFrame.lines) do
+        if line.banner then visible[#visible + 1] = line.text end
+    end
+    return visible
+end
+
 local function suite(selection)
     local registered, passed = 0, 0
     return function(name, run)
@@ -330,6 +473,7 @@ local function suite(selection)
         local before = assertions
         local ok, reason = xpcall(run, debug.traceback)
         if not ok then error(name .. "\n" .. reason, 0) end
+        assert(nativeWarningUses == 0, name .. " used Blizzard's raid warning frame")
         assert(assertions ~= before, name .. " ran no assertions")
         passed = passed + 1
     end, function(label, expectedCount)
@@ -340,8 +484,20 @@ local function suite(selection)
     end
 end
 
+-- Nonempty scenario fixtures describe current preferences. Raw upgrade saves use fromSave.
+local function current(db, change, startup, character)
+    if type(db) == "table" and next(db) then
+        db.settingsVersion = 130
+        character = character or { watchedSpell = db.watchedSpell, enabled = db.enabled }
+    end
+    return client(db, change, startup, character)
+end
+
 return {
-    new = client, assert = scenarioAssert, expect = expect, suite = suite,
+    new = current, fromSave = client, setSpellBook = setSpellBook,
+    assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners,
+    visibleBanners = visibleBanners, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
+    lockDuringSend = lockDuringSend, recordErrors = recordErrors,
     secret = secret, hold = hold, done = done,
 }
