@@ -610,7 +610,15 @@ end
 
 local function breakKey(route, sender)
     recipient = recipient or group.unitFullName("player")
-    if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient:lower(), sender) end
+    if not recipient then return end
+    local scope, viewer = route == "INSTANCE_CHAT" and "instance" or "home", recipient:lower()
+    local key = peerKey(scope, viewer, sender)
+    if not latestBreaks[key] and recipient ~= viewer then
+        -- Earlier 1.3.0 builds hashed the viewer's name with its capitals. Move their record to the new key.
+        local earlier = peerKey(scope, recipient, sender)
+        latestBreaks[key], latestBreaks[earlier] = latestBreaks[earlier], nil
+    end
+    return key
 end
 
 -- The latest break and the one it replaced must survive, or a repeated Done could end a newer Hold.
@@ -668,11 +676,12 @@ local function isNewBreak(route, sender, id, kind)
 end
 
 -- A tagged ID already names its group. An untagged one can't follow us into another group.
+-- A reload can lose the instance's name, so leaving one ends its tagged breaks too.
 local function forgetHolds(route)
     local entries = holds[route]
     for sender, entry in pairs(entries) do
         addon.banner.hide(entry.banner)
-        if not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
+        if route == "INSTANCE_CHAT" or not markerOrigin(entry.id) then rememberBreak(route, sender, entry.id) end
         entries[sender] = nil
     end
 end
@@ -934,14 +943,17 @@ local function observeHome(event, category, id)
     savedPeers = nil
 end
 
-local function forgetInstance()
+local function forgetInstance(left)
     forgetHolds("INSTANCE_CHAT")
     for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
     for key, entry in pairs(savedInstance and savedInstance.peers or {}) do
         local last = latestBreaks[key]
-        if last and type(entry) == "table" and entry.id == last.id and not markerOrigin(last.id) then
-            last.open = nil
-        end
+        if last and type(entry) == "table" and entry.id == last.id then last.open = nil end
+    end
+    -- A sender who left first has no receipt, but the tag still names this instance.
+    local origin = left and channelOrigin("INSTANCE_CHAT", left)
+    for _, last in pairs(origin and latestBreaks or {}) do
+        if markerOrigin(last.id) == origin then last.open = nil end
     end
     savedInstance = nil
 end
@@ -954,18 +966,19 @@ local function observeInstance(event, id, member)
     if event == "GROUP_LEFT" then
         if not group.validHomeID(id) or (knownInstance and knownInstance ~= id) then return end
         knownInstance, instanceJoinPending = nil, nil
-        forgetInstance()
+        forgetInstance(id)
         instanceGeneration = instanceGeneration + 1
     elseif event and group.validHomeID(id) then
         local last = knownInstance or (savedInstance and savedInstance.home)
-        if last and last ~= id then forgetInstance() end
+        if last and last ~= id then forgetInstance(last) end
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
     elseif member == true then
         instanceJoinPending = nil
     elseif member == false and not instanceJoinPending then
+        local last = knownInstance or (savedInstance and savedInstance.home)
         knownInstance = nil
-        forgetInstance()
+        forgetInstance(last)
     end
 end
 
@@ -1092,7 +1105,11 @@ local function savePeers(route)
     local home = known or (saved and (saved.matched or (instance and pending)) and saved.home) or nil
     if pending and not home and not instance then return saved end
     local members = (home or instance) and peerRoster(route)
-    if not members then return pending and saved or nil end
+    if not members then
+        if not pending then return end
+        saved.home = home -- An instance can get its name after the last save.
+        return saved
+    end
     local function belongs(record)
         return record.home == home or record.home == known or (instance and not record.home)
     end
@@ -1124,7 +1141,7 @@ local function save(enteringWorld)
     if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
     if recipientBannersEnabled() == false then return end
     -- Another reload can come before the group is readable. Keep the Holds not matched yet.
-    local route = savedPeers and savedPeers.peers and savedPeers.route or group.homeRosterRoute()
+    local route = group.homeRosterRoute() or (savedPeers and savedPeers.peers and savedPeers.route)
     if holds[route] then HoldThePullDB.peerHolds = savePeers(route) end
     HoldThePullDB.instancePeerHolds = savePeers("INSTANCE_CHAT")
 end

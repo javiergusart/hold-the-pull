@@ -2208,4 +2208,119 @@ test("an instance Hold's old finish stays silent after you leave before the relo
     end
 end)
 
-report("Roster security scenarios", 138)
+test("an instance learned after a reload keeps its name when the roster can't be read at the next one", function()
+    for _, joined in ipairs({ "Instance-A", "Instance-B" }) do
+        local w = new(nil, instanceGroup)
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w, function(world) world.roster.party1 = { secret } end)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w.api.GetNumGroupMembers = function() return secret end
+        w = reloadPeer(w)
+        w:event("GROUP_JOINED", 2, joined)
+        w.roster.party1 = { "Lin" }
+        w:receive("I1:a1", "Lin")
+        client.expectAudibleBanners(w, joined == "Instance-A" and linInterrupted or nil)
+    end
+end)
+
+test("a hidden teammate's Hold isn't saved after an unannounced switch between party and raid", function()
+    for _, routes in ipairs({ { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
+        for _, change in ipairs({ "none", "unreadable", "converted" }) do
+            local function hideLin(world) world.roster[routes[1] == "RAID" and "raid2" or "party1"] = { secret } end
+            local w = new(nil, function(world) world.group = routes[1] end)
+            w:event("GROUP_JOINED", 1, "Party-A")
+            w:receive("D3:a1", "Lin")
+            w = reloadPeer(w, hideLin)
+            if change == "converted" then w.group = routes[2] end
+            if change == "unreadable" then w.api.IsInRaid = function() return secret end end
+            w = reloadPeer(w, function(world)
+                world.group = routes[1]
+                world.roster[routes[1] == "RAID" and "raid2" or "party1"] = { "Lin" }
+            end)
+            w:receive("I1:a1", "Lin")
+            client.expectAudibleBanners(w, change ~= "converted" and linInterrupted or nil)
+        end
+    end
+end)
+
+test("a tagged instance Hold's old finish stays silent once you leave, even after another reload", function()
+    local sender = new({ breaksEnabled = false }, function(world)
+        instanceGroup(world)
+        world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    sender:event("GROUP_JOINED", 2, "Instance-A")
+    sender:buffs(sender:drink())
+    local start, id = assert(sender.markers[1]):match("^INSTANCE_CHAT (D3:(%x+):0)$")
+    assert(#id == 32)
+    local function check(joined, hidden, leave)
+        local w = new(nil, instanceGroup)
+        if joined then w:event("GROUP_JOINED", 2, "Instance-A") end
+        w:receive(start, "Lin")
+        expect(w.warnings, hold)
+        if leave == "live" then w:event("GROUP_LEFT", 2, "Instance-A") end
+        w = reloadPeer(w, function(world)
+            if hidden then world.roster.party1 = { secret } end
+        end, function(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            if leave == "startup" then world:event("GROUP_LEFT", 2, "Instance-A") end
+            world:event("GROUP_ROSTER_UPDATE")
+            world:event("PLAYER_ENTERING_WORLD", false, true)
+        end)
+        if leave == "none" then
+            -- An unreadable group is not a departure.
+            local inGroup = w.api.IsInGroup
+            w.api.IsInGroup = function() return secret end
+            w:event("GROUP_ROSTER_UPDATE")
+            w.api.IsInGroup = inGroup
+            w:event("GROUP_ROSTER_UPDATE")
+        else
+            if leave == "after Lin" then
+                w.roster.party1 = { "Nox" }
+                w:event("GROUP_ROSTER_UPDATE")
+            end
+            if leave == "after Lin" or leave == "after reload" then w:event("GROUP_LEFT", 2, "Instance-A") end
+            if leave == "unannounced" then
+                w.group = "PARTY"
+                w:event("GROUP_ROSTER_UPDATE")
+                instanceGroup(w)
+            end
+            w:event("GROUP_JOINED", 2, "Instance-B")
+        end
+        w:receive("D3:a2", "Paz Other")
+        w = reloadPeer(w, function(world) world.roster.party1 = { "Lin" } end)
+        w:receive("F1:" .. id, "Lin")
+        client.expectAudibleBanners(w, leave == "none" and done or nil)
+    end
+    for _, joined in ipairs({ false, true }) do
+        for _, hidden in ipairs({ false, true }) do
+            for _, leave in ipairs({ "none", "live", "startup", "after reload", "unannounced", "after Lin" }) do
+                check(joined, hidden, leave)
+            end
+        end
+    end
+end)
+
+test("a finished break saved by an earlier 1.3.0 build doesn't show Done again", function()
+    -- Commit 200f00c saved these keys for Lin's breaks as seen by Mira.
+    for channel, key in pairs({ PARTY = "131b878dcb0f", INSTANCE_CHAT = "d54d4efb5fee" }) do
+        for _, reloading in ipairs({ true, false }) do
+            local function enter(world)
+                world.reloading = reloading
+                if channel == "INSTANCE_CHAT" then instanceGroup(world) end
+            end
+            local w = new({ peerBreaks = { [key] = { id = "a1", at = 1000000 } } }, enter)
+            w:receive("F1:a1", "Lin")
+            expect(w.warnings)
+            w:receive("D3:a2", "Lin")
+            w:receive("F1:a2", "Lin")
+            client.expectAudibleBanners(w, hold, done)
+            w:event("PLAYER_LOGOUT")
+            w = new(copySave(w.api.HoldThePullDB), enter)
+            w:receive("F1:a2", "Lin")
+            expect(w.warnings)
+        end
+    end
+end)
+
+report("Roster security scenarios", 142)
