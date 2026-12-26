@@ -13,11 +13,12 @@ for _, section in ipairs(L.sections) do
 end
 
 -- UTF-8 for C1 controls, soft hyphens, fillers, joiners, line separators, text direction marks, variation
--- selectors, tags and the blank Braille pattern.
+-- selectors, tags, shorthand and music controls, reserved invisible characters and the blank Braille pattern.
 local hiddenCharacters = { "\194[\128-\159]", "\194\173", "\205\143", "\216\156", "\225\133[\159\160]",
     "\225\158[\180\181]", "\225\160[\139-\143]", "\226\128[\139-\143]",
     "\226\128[\168-\174]", "\226\129[\160-\175]", "\226\160\128", "\227\133\164",
-    "\239\184[\128-\143]", "\239\187\191", "\239\190\160", "\243\160[\128-\135]" }
+    "\239\184[\128-\143]", "\239\187\191", "\239\190\160", "\243\160[\128-\191]",
+    "\239\191[\176-\184]", "\240\155\178[\160-\163]", "\240\157\133[\179-\186]" }
 local wideSpaces = { "\194\160", "\225\154\128", "\226\128[\128-\138]", "\226\128\175", "\226\129\159",
     "\227\128\128" }
 

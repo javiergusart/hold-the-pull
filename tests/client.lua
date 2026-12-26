@@ -34,7 +34,8 @@ end
 
 -- The addon contains errors from the handler, so an unexpected report has to end the run itself.
 local function failOnReport(message)
-    io.stderr:write(debug.traceback("unexpected addon error: " .. tostring(message), 2), "\n")
+    local ok, text = pcall(tostring, message)
+    io.stderr:write(debug.traceback("unexpected addon error: " .. (ok and text or type(message)), 2), "\n")
     os.exit(1)
 end
 

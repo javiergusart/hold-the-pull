@@ -106,6 +106,9 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
     elseif event == "SPELL_TEXT_UPDATE" then
         addon.spellBook.textUpdated(arg1)
         return
+    elseif event == "ADDON_LOADED" then
+        protect(addon.minimap.addonLoaded)
+        return
     end
     if not startup and (runtimeOnlyEvents[event] or manaEvents[event]) then
         runtime.onEvent(event, arg1, ...)
@@ -169,6 +172,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     runtime.registerEvents(frame)
     protect(settings.register)
     protect(addon.minimap.refresh)
+    frame:RegisterEvent("ADDON_LOADED")
     startup.loaded = true
     EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", function()
         addon.partyMarks.initParty(not startup)

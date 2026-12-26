@@ -943,7 +943,7 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     -- Exercise scrolling even when the release notes fit on one screen.
     for _, label in ipairs(scroll.scrollChild.children) do
         if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
-            label:SetText(string.rep(label:GetText() .. " ", 10))
+            label:SetText(string.rep("A note that wraps. ", 200))
         end
     end
     frame:SetWidth(frame:GetWidth() - 1)

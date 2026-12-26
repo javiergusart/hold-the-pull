@@ -5,8 +5,8 @@ local broker = LibStub("LibDataBroker-1.1")
 local icon = LibStub("LibDBIcon-1.0")
 local media = "Interface\\AddOns\\" .. addonName .. "\\Media\\"
 local launcher, iconDB
-local compartmentRegistered, guardedVersion, libraryStart
-local pendingRelease, pendingLeave, hovered, settlingLeave
+local compartmentRegistered, guardedVersion, libraryStart, libraryStop
+local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, ownDrag
 local wrappers, dragStop = {}
 
 local function click(_, button)
@@ -43,6 +43,8 @@ local function moveButton(frame)
     local position = math.deg(math.atan2(cursorY / scale - y, cursorX / scale - x)) % 360
     local db = frame.db or frame
     db.minimapPos = position
+    -- Another addon can refresh the button with its own table.
+    HoldThePullDB.minimap.minimapPos = position
     icon:SetButtonToPosition(frame, position)
 end
 local dragUpdate = moveButton
@@ -57,7 +59,7 @@ local function startDrag(frame)
     frame:LockHighlight()
     frame.isMouseDown = true
     frame.icon:UpdateCoord()
-    dragUpdate = moveButton
+    dragUpdate, ownDrag = moveButton, true
     frame:SetScript("OnUpdate", dragUpdate)
 end
 
@@ -65,6 +67,17 @@ local function overMinimapButton()
     if Minimap:IsMouseOver() then return true end
     for _, button in next, icon.objects do
         if button:IsMouseOver() then return true end
+    end
+end
+
+-- LibDBIcon's own stop fades every button even while the mouse is still on one. Leaving that one fades them later.
+local function stopDrag(frame)
+    ownDrag, hovered = nil, frame:IsMouseOver()
+    frame.isMouseDown = false
+    frame.icon:UpdateCoord()
+    if overMinimapButton() then return end
+    for _, button in next, icon.objects do
+        if button.showOnMouseover then button.fadeOut:Play() end
     end
 end
 
@@ -83,14 +96,15 @@ local function guardHover(button)
             if settlingLeave then return leave(frame, ...) end
             local tip = icon.tooltip
             if not hovered and not tip:IsOwned(frame) then return end
-            local fight, args = access.inCombat(), { ... }
+            local fight, args, count = access.inCombat(), { ... }, select("#", ...)
             local function settle()
                 hovered = nil
                 if fight and overMinimapButton() then return end
                 if tip:IsOwned(frame) or not tip:IsShown() then
                     settlingLeave = true
-                    leave(frame, unpack(args))
+                    local ok, problem = pcall(leave, frame, unpack(args, 1, count))
                     settlingLeave = nil
+                    if not ok then error(problem, 0) end
                 end
             end
             if fight then
@@ -105,17 +119,19 @@ end
 
 local function release(frame, handler, ...)
     if pendingRelease then return end
-    local args = { ... }
+    local args, count = { ... }, select("#", ...)
     local function settle()
         local update = frame:GetScript("OnUpdate")
-        handler(frame, unpack(args))
+        handler(frame, unpack(args, 1, count))
         -- LibDBIcon clears OnUpdate after a drag, even when another addon set it.
-        if update then frame:SetScript("OnUpdate", update) end
+        if update and not frame:GetScript("OnUpdate") then frame:SetScript("OnUpdate", update) end
     end
     if access.inCombat() then pendingRelease = settle else settle() end
 end
 
 local function endDrag(frame, stop, ...)
+    dragging = nil
+    if ownDrag and stop == libraryStop then stop = stopDrag end
     if frame:GetScript("OnUpdate") == dragUpdate then frame:SetScript("OnUpdate", nil) end
     frame:UnlockHighlight()
     release(frame, stop, ...)
@@ -131,7 +147,7 @@ local function guardButton(button)
     wrap(button, "OnMouseUp", function(up)
         return function(frame, ...)
             if not frame.isMouseDown then return end
-            if frame:GetScript("OnUpdate") ~= dragUpdate then
+            if not dragging or not frame:GetScript("OnUpdate") then
                 release(frame, up, ...)
             elseif not frame:GetScript("OnDragStop") then
                 -- Locking the button during a drag removes the script that ends it.
@@ -146,6 +162,7 @@ local function guardButton(button)
             start(frame, ...)
             hovered = nil
             local move = frame:GetScript("OnUpdate")
+            dragging = move ~= nil
             if not move or move == dragUpdate then return end
             dragUpdate = function(self, ...)
                 if not access.inCombat() then move(self, ...) end
@@ -171,10 +188,10 @@ local function guardLibrary()
     local _, version = LibStub("LibDBIcon-1.0")
     if version == guardedVersion then return end
     guardedVersion = version
-    -- LibDBIcon keeps its drag script private, so unlock a stand-in button to collect it.
-    local standIn = addonName .. "StandIn"
+    -- LibDBIcon keeps its drag scripts private, so unlock a stand-in button to collect them.
+    local standIn = {}
     icon.objects[standIn] = { SetScript = function(_, script, handler)
-        if script == "OnDragStart" then libraryStart = handler end
+        if script == "OnDragStart" then libraryStart = handler else libraryStop = handler end
     end }
     pcall(icon.Unlock, icon, standIn)
     icon.objects[standIn] = nil
@@ -222,8 +239,9 @@ local function refreshButton()
     if not button then return end
     -- Another addon can register the button with its own table when it hears about the new launcher.
     if not iconDB or button.db ~= iconDB then
-        iconDB = makeIconDB(db, button.db and button.db.lock)
-        icon:Refresh(addonName, iconDB)
+        iconDB = makeIconDB(db, button.db and button.db.lock or not button:GetScript("OnDragStart"))
+        button.db = iconDB
+        icon:SetButtonToPosition(button, db.minimapPos)
     end
     guardButton(button)
     if db.hide and button:IsShown() then
@@ -260,6 +278,12 @@ local function refresh()
     addon.protect(registerCompartment)
 end
 
+-- A newer LibDBIcon puts its own scripts back on every button when it loads.
+local function addonLoaded()
+    local _, version = LibStub("LibDBIcon-1.0")
+    if version ~= guardedVersion then refresh() end
+end
+
 local function afterCombat()
     if access.inCombat() then return end
     local settleRelease, settleLeave = pendingRelease, pendingLeave
@@ -272,4 +296,4 @@ end
 -- LibDBIcon keeps every button visible while you hover the minimap and fades them when you leave it.
 Minimap:HookScript("OnEnter", function() hovered, pendingLeave = nil, nil end)
 
-addon.minimap = { refresh = refresh, afterCombat = afterCombat }
+addon.minimap = { refresh = refresh, addonLoaded = addonLoaded, afterCombat = afterCombat }

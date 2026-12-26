@@ -50,7 +50,12 @@ local function notify(key)
     local setting = registered[key]
     if not setting then return end
     previous[key] = setting:GetValue()
-    Settings.NotifyUpdate(setting:GetVariable())
+    local ok, problem = pcall(Settings.NotifyUpdate, setting:GetVariable())
+    if not ok then
+        -- The old value would hide a later change back to it.
+        previous[key] = nil
+        error(problem, 0)
+    end
 end
 
 local function refreshProfileList()
@@ -70,10 +75,10 @@ local function notifySpells()
     -- Notifying an unchanged checkbox plays its click sound.
     local canWatch = addon.power.canWatch()
     if canWatch ~= lastCanWatch then
-        lastCanWatch = canWatch
         notify("announceOutOfMana")
         notify("ownMana")
         notify("shareMana")
+        lastCanWatch = canWatch
     end
     notify("watchedSpell")
 end
@@ -224,7 +229,9 @@ local function proxy(category, key, default, label)
             HoldThePullDB.minimap.hide = not value
             return true
         end
-        if not profiles.available(key) or key == "watchedSpell" and not addon.power.canWatch() then return false end
+        if not profiles.available(key) or key == "watchedSpell" and not addon.power.canWatch() then
+            return not strings.messageDefaults[key]
+        end
         local saved = strings.messageDefaults[key] and strings.cleanMessage(key, value) or value
         owner(key)[key] = saved
         return saved == value
