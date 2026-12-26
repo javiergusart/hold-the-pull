@@ -6311,10 +6311,13 @@ test("a pause or resume queued in combat refreshes markers once when the fight e
 end)
 
 test("party marks use the assigned role of each party token", function()
-    local w, icons = markedParty()
+    local w = markedParty()
     w.roster.party3, w.roster.party4 = { "Tao" }, { "Nox" }
+    w.roles.party3, w.roles.party4 = "TANK", "HEALER"
     w:set("keepMarkIcons", true)
     local units = { "player", "party1", "party2", "party3", "party4" }
+    local buttons = {}
+    for row in ipairs(units) do buttons[row] = assert(w.api.CompactPartyFrame.memberUnitFrames[row].button) end
     local assigned = { "HEALER", "TANK", "NONE", "TANK", "HEALER" }
     local function expectMarks(tank, healer)
         local markers = { TANK = tank, HEALER = healer, NONE = false }
@@ -6326,7 +6329,7 @@ test("party marks use the assigned role of each party token", function()
                 assert(button:Click(mouseButton) == button.shown, row)
             end
             if marker then
-                assert(button == icons[member.unit] and button:GetAttribute("unit") == member.unit
+                assert(button == buttons[row] and button:GetAttribute("unit") == member.unit
                     and button:GetAttribute("marker") == marker, row)
             end
         end
@@ -6509,6 +6512,7 @@ test("raid hides follow the player and Settings brings all markers back while /h
     assert(first.button:Click("RightButton"))
     w.menu["Hide this marker"]()
     assert(not w:marker(first) and w:marker(second) == 6)
+    assert(not first.button:Click("RightButton") and second.button:Click("RightButton"))
     w.group = nil
     w:event("GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME)
     w.group = "RAID"

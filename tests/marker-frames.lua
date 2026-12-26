@@ -53,7 +53,7 @@ return function(client)
         function w:marker(row)
             local member = type(row) == "number" and self.api.CompactPartyFrame.memberUnitFrames[row] or row
             local icon = member.picture
-            return icon and isVisible(icon) and tonumber(icon.texture:match(iconPattern))
+            return icon and isVisible(icon) and assert(tonumber(icon.texture:match(iconPattern)), icon.texture)
         end
         w.api.CreateFrame = function(kind, _, parent, template)
             assert(not w.combat, "Cannot create marker frames or buttons in combat")
