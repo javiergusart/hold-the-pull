@@ -1158,11 +1158,20 @@ local function savePeers(route)
     local now = GetTime()
     -- Unmatched deadlines already use the last save's server clock, so keep counting on it.
     local serverNow = pending and peerServerTime(saved, now) or GetServerTime()
-    for key, entry in pairs(pending or {}) do peers[key] = entry end
-    local senders = {}
-    for _, sender in ipairs(members or {}) do senders[sender] = members.visible[sender] or nil end
-    -- Only a fully readable roster proves that a sender left the instance.
-    if instance and not (members and members.complete) then
+    local function receiptKey(sender)
+        local entry = entries[sender]
+        return instance and (entry and entry.key or breakKey(route, sender)) or peerKey(home, members.viewer, sender)
+    end
+    local complete = members and members.complete
+    local senders, visibleKeys = {}, {}
+    for _, sender in ipairs(members or {}) do
+        if members.visible[sender] then senders[sender], visibleKeys[receiptKey(sender)] = true, true end
+    end
+    -- Only a fully readable roster proves that a sender left.
+    for key, entry in pairs(pending or {}) do
+        if not complete or visibleKeys[key] then peers[key] = entry end
+    end
+    if instance and not complete then
         for sender in pairs(entries) do senders[sender] = true end
     end
     for sender in pairs(senders) do
@@ -1170,9 +1179,7 @@ local function savePeers(route)
         local id = entry and not entry.clearOnly and belongs(entry) and entry.id or nil
         local recent = savePeerHistory(history[sender], route, now, serverNow, belongs)
         if id or recent then
-            local key = instance and (entry and entry.key or breakKey(route, sender))
-                or peerKey(home, members.viewer, sender)
-            peers[key] = { id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
+            peers[receiptKey(sender)] = { id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
         end
     end
     if next(peers) then

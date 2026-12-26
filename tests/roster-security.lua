@@ -2614,4 +2614,30 @@ test("a live instance Hold survives a reload unless its sender is known to have 
     end
 end)
 
-report("Roster security scenarios", 152)
+test("a hidden teammate's Hold is dropped at the next save only if a readable roster shows they left", function()
+    local rosters = {
+        { name = "another player", party2 = { "Ode" } },
+        { name = "same name on our realm", party2 = { "Paz" } },
+        { name = "still here", party2 = { "Paz", "Other" }, kept = true },
+        { name = "still hidden", party2 = { secret }, kept = true },
+    }
+    for _, channel in ipairs({ "INSTANCE_CHAT", "PARTY" }) do
+        local instance = channel == "INSTANCE_CHAT"
+        for _, roster in ipairs(rosters) do
+            local w = new(nil, instance and instanceGroup or nil)
+            w:event("GROUP_JOINED", instance and 2 or 1, "Group-A")
+            w:receive("D3:a1", "Paz Other")
+            w:receive("D3:a2", "Lin")
+            client.expectAudibleBanners(w, pazHold, hold)
+            w = reloadPeer(w, function(world) world.roster.party2 = { secret } end)
+            -- No roster event follows, so only the save can drop the Hold.
+            w.roster.party2 = roster.party2
+            w = reloadPeer(w, function(world) world.roster.party2 = { "Paz", "Other" } end)
+            w:receive("I1:a1", "Paz Other")
+            assert(#w.warnings == (roster.kept and 1 or 0), channel .. ", " .. roster.name)
+            client.expectAudibleBanners(w, roster.kept and pazInterrupted or nil)
+        end
+    end
+end)
+
+report("Roster security scenarios", 153)
