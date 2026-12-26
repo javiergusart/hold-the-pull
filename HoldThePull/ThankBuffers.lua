@@ -1,4 +1,4 @@
--- luacheck: read globals C_Timer.After UnitAffectingCombat UNKNOWNOBJECT
+-- luacheck: read globals C_Timer.After UnitAffectingCombat
 local _, addon = ...
 local isSecret, readableBoolean, channels = addon.isSecret, addon.readableBoolean, addon.channels
 local readableID = addon.isPositiveInteger
@@ -114,13 +114,11 @@ local function caster(source)
     local raw, surname = UnitName(source)
     if isSecret(raw) or isSecret(surname) then return nil, true end
     local name = nameWithoutRealm(raw)
-    if not name then
-        return nil, raw == nil or raw == UNKNOWNOBJECT
-    end
+    if not name then return nil, true end
     if name:find(" ", 1, true) then return name end
-    if surname == nil or surname == "" then return nil, true end
     surname = nameWithoutRealm(surname)
-    if surname then return channels.validName(name .. " " .. surname) end
+    name = surname and channels.validName(name .. " " .. surname)
+    return name, not name
 end
 
 local function readableGUID(guid)
@@ -235,7 +233,7 @@ local fighting, loading, leaving
 local startedAt, stale
 local retrySeconds = 5
 local retryTimer, retryUntil
-local rescan
+local rescan, lookupCasters
 
 local function readable(fn, ...)
     return unitCheck(fn, ...) == false
@@ -264,17 +262,14 @@ end
 
 local function drain()
     if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
-    local casting, channeling = UnitCastingInfo("player"), UnitChannelInfo("player")
-    if isSecret(casting) or isSecret(channeling) or casting ~= nil or channeling ~= nil then return end
     if not canRead() then
         stale = true
         return
     end
+    local casting, channeling = UnitCastingInfo("player"), UnitChannelInfo("player")
+    if isSecret(casting) or isSecret(channeling) or casting ~= nil or channeling ~= nil then return end
+    if stale then return rescan(retryUntil) end
     local now = GetTime()
-    if stale then
-        retryUntil = retryUntil or now
-        return rescan(retryUntil)
-    end
     local index = 1
     while queue[index] do
         if now < nextAttempt then
@@ -388,7 +383,8 @@ local function retry(deadline, restricted)
     local function check()
         if retryTimer ~= check then return end
         retryTimer = nil
-        if nextLookup or GetTime() <= retryUntil then rescan(retryUntil) end
+        local firedAt = GetTime()
+        if firedAt <= retryUntil then rescan(retryUntil) else lookupCasters(firedAt) end
     end
     retryTimer = check
     C_Timer.After(delay, check)
@@ -434,13 +430,30 @@ function rescan(deadline, full)
     drain()
 end
 
-local function inspectChange(aura, id, now)
+local function inspectChange(aura, id, now, deadline)
     local seen, pending
     if not isSecret(aura) and type(aura) == "table" then
         seen, pending = inspect(aura, id, known, now)
     end
     if not seen and readableID(id) and known[id] then known[id].lastSeen = nil end
-    if not seen or pending then retry(nil, not seen) end
+    -- An unknown caster has its own deadline. Only an unread buff reopens the shared retry window.
+    if seen then deadline = retryUntil end
+    if not seen or pending then retry(deadline, not seen) end
+end
+
+function lookupCasters(now)
+    if not available() then return end
+    local auraReadable = canRead()
+    for id, buff in pairs(known) do
+        if buff.deadline and now <= buff.deadline then
+            local ok, aura
+            if auraReadable and instanceReadable(id) then
+                ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
+            end
+            inspectChange(ok and aura, id, now, retryUntil)
+        end
+    end
+    drain()
 end
 
 local function onAura(info, inCombat)

@@ -1929,9 +1929,11 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
         end
         if setting == "enabled" and not addon.character.enabled then comms.cancelPendingMana(false) end
-        if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
-            pcall(thankBuffers.onEvent, "SETTINGS")
-        end
+        pcall(function()
+            if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
+                thankBuffers.onEvent("SETTINGS")
+            end
+        end)
         -- Resuming announces a meal already in progress. Other settings wait for the next buff update.
         refresh(setting == "enabled" and addon.character.enabled and "RESUMED" or "SETTINGS")
     end }

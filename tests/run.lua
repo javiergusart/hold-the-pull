@@ -6295,6 +6295,17 @@ test("a party marker error during a profile switch leaves later settings and Tha
     assert(not button:IsShown(), "later settings must still apply")
 end)
 
+test("a Thank Buffers zone error leaves a settings change able to finish the break", function()
+    local w = new({ thankBuffers = true })
+    w:buffs(w:drink())
+    w:nextFrame()
+    w.auras = {}
+    expect(w.chat, "PARTY " .. hold)
+    w.addon.thankBuffers.zoneSetting = function() error("simulated zone failure") end
+    w:set("holdSound", false)
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+end)
+
 local function rejectBannerPrefix(world)
     world.api.Enum.RegisterAddonMessagePrefixResult.InvalidPrefix, world.prefixResult = 2, 2
 end
@@ -7200,4 +7211,4 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 376)
+report("Settings and messaging scenarios", 377)

@@ -1983,4 +1983,166 @@ test("a secret cast or channel counts as still casting", function()
     end
 end)
 
-report("Thank Buffers security scenarios", 97)
+test("an unusable live name keeps caster retries running until the full name loads", function()
+    for _, fields in ipairs({ { "" }, { "Lin\n" }, { "Lin", "Va\nle" }, { "Lin", "-" } }) do
+        for _, source in ipairs({ false, "target" }) do
+            local w = world()
+            mockGUIDLookups(w, { GetPlayerInfoByGUID = false, UnitNameFromGUID = false })
+            local unitGUID = w.api.UnitGUID
+            w.api.UnitGUID = function(unit)
+                if unit == "target" then return casterGUID end
+                return unitGUID(unit)
+            end
+            w.roster.target = fields
+            added(w, timedBuff(w, source or nil, 1243, 20))
+            w:advance(1)
+            expect(w.emotes)
+            w.roster.target = { "Lin", "Vale" }
+            w:advance(1)
+            expect(w.emotes, "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a restriction noticed while casting rechecks queued buffs after the cast", function()
+    for _, trigger in ipairs({ "cast stop", "delivery timer" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            if trigger == "cast stop" then w.casting = "Heal" end
+            added(w, lin, paz)
+            w.casting, w.aurasSecret = "Heal", true
+            if trigger == "cast stop" then
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            else
+                w:advance(1)
+            end
+            if outcome == "removed" then w.auras = { lin } end
+            w.aurasSecret, w.casting = false, nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(2)
+            if outcome == "active" then
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+            else
+                expect(w.emotes, "THANK Lin Vale")
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns["paz other"] == nil)
+                applyBuff(w, "focus", 21)
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+            end
+        end
+    end
+end)
+
+test("a queued buff hidden during its recheck gets a full retry window", function()
+    for _, cause in ipairs({ "unreadable removal", "aura restriction" }) do
+        for _, lifted in ipairs({ 4, 6 }) do
+            local w = world()
+            w.casting = "Heal"
+            applyBuff(w, "target", 10)
+            w:advance(1)
+            if cause == "unreadable removal" then
+                w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+            else
+                w.casting, w.aurasSecret = nil, true
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            end
+            w.casting, w.aurasSecret, w.secretIndex = nil, false, 1
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(lifted)
+            expect(w.emotes)
+            w.secretIndex = nil
+            w:advance(1)
+            if lifted == 4 then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
+        end
+    end
+end)
+
+test("rechecking queued buffs does not extend a retry window already open", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    w.secretInstances[10] = true
+    added(w, lin)
+    w:advance(3)
+    w.casting, w.auras = "Heal", { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Paz Other")
+    w:advance(3)
+    w.secretInstances[10] = nil
+    w:advance(3)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a late retry still looks up a caster added while it was waiting", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit, w.secretInstances[10] = nil, true
+    local lag, after = 0, w.api.C_Timer.After
+    w.api.C_Timer.After = function(delay, fn) after(delay + lag, fn) end
+    added(w, lin)
+    w:advance(4.25)
+    lag = 1
+    w:advance(0.5)
+    lag, w.auras = 0, { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    paz.sourceUnit = "focus"
+    w:advance(0.25)
+    expect(w.emotes)
+    w:advance(1.5)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a caster lookup leaves another buff's expired retry window closed", function()
+    for _, arrival in ipairs({ 3, 6 }) do
+        for _, hiddenBy in ipairs({ "instance", "slot" }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            paz.sourceUnit = nil
+            if hiddenBy == "instance" then w.secretInstances[10] = true else w.secretIndex = 1 end
+            added(w)
+            w.auras = { lin }
+            w:event("UNIT_AURA", "player", {})
+            w:advance(arrival)
+            w.auras = { lin, paz }
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            w:advance(6.5 - arrival)
+            w.secretInstances[10], w.secretIndex = nil, nil
+            w:advance(1)
+            expect(w.emotes)
+            paz.sourceUnit = "focus"
+            w:advance(0.5)
+            expect(w.emotes, "THANK Paz Other")
+            w:advance(4)
+            expect(w.emotes, "THANK Paz Other")
+            w:buffs(lin, paz)
+            expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a pending caster lookup survives a restriction after the shared retry window", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit, w.secretInstances[10] = nil, true
+    added(w, lin)
+    w:advance(3)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(2.5)
+    local read, restrictedReads = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID, 0
+    w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(...)
+        if w.aurasSecret then restrictedReads = restrictedReads + 1 end
+        return read(...)
+    end
+    w.aurasSecret, paz.sourceUnit = true, "focus"
+    w:advance(1)
+    expect(w.emotes)
+    assert(restrictedReads == 0)
+    w.aurasSecret = false
+    w:advance(0.5)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+report("Thank Buffers security scenarios", 104)
