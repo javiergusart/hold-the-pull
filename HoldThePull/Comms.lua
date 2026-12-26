@@ -1148,7 +1148,7 @@ local function savePeers(route)
     local members = (home or instance) and peerRoster(route)
     if not members and not instance then
         if not pending then return end
-        saved.home = home -- An instance can get its name after the last save.
+        saved.home = home -- A party or raid can get its name after the last save.
         return saved
     end
     local function belongs(record)
