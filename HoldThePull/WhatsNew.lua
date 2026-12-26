@@ -221,7 +221,7 @@ end
 
 local function rememberVersion()
     local db = HoldThePullDB
-    if db.seenVersions[installedVersion] then return end
+    if not installedVersion or db.seenVersions[installedVersion] == true then return end
     db.seenVersions[installedVersion] = true
 end
 
@@ -290,7 +290,7 @@ local function createWindow()
     frame:SetMovable(true)
     frame:SetResizable(true)
     frame:SetClampedToScreen(true)
-    frame.TitleText:SetText("What's New in HoldThePull " .. installedVersion)
+    frame.TitleText:SetText("What's New in HoldThePull" .. (installedVersion and " " .. installedVersion or ""))
 
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", scrollLeft, -scrollTop)
@@ -417,10 +417,10 @@ local function open(mode)
 end
 
 local function update(combatRecheck)
-    if not installedVersion or not inWorld or loading or (combat and not manualRequested) then return end
+    if not inWorld or loading or (combat and not manualRequested) then return end
     if openMode and not window:IsVisible() then interrupt() end
     local db = HoldThePullDB
-    local unseen = not db.seenVersions[installedVersion]
+    local unseen = installedVersion and db.seenVersions[installedVersion] ~= true
     local automatic = unseen and db.showWhatsNew and not closedByGame
     if not manualRequested and not (openMode and unseen) and not automatic then return end
 
@@ -475,7 +475,6 @@ local function load(freshInstall)
 end
 
 local function show()
-    if not installedVersion then return end
     if openMode and window:IsVisible() then
         openMode = "manual"
         return
@@ -485,7 +484,6 @@ local function show()
 end
 
 local function skipAutomatic()
-    if not installedVersion then return end
     rememberVersion()
     hideAutomatic()
 end

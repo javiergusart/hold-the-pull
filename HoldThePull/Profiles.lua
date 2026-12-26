@@ -12,11 +12,21 @@ for _, section in ipairs(L.sections) do
     end
 end
 
+-- UTF-8 for C1 controls, soft hyphens, fillers, joiners, line separators and text direction marks.
+local hiddenCharacters = { "\194[\128-\159]", "\194\173", "\216\156", "\225\160\142", "\226\128[\139-\143]",
+    "\226\128[\168-\174]", "\226\129[\160-\175]", "\227\133\164", "\239\187\191", "\239\190\160" }
+local wideSpaces = { "\194\160", "\225\154\128", "\226\128[\128-\138]", "\226\128\175", "\226\129\159",
+    "\227\128\128" }
+
 local function normalizeName(text)
-    if type(text) ~= "string" or text:find("[%z\1-\31\127|]") or text:find("\194[\128-\159]")
+    if type(text) ~= "string" or text:find("[%z\1-\31\127|]")
         or text:gsub("[\128-\255]+", strings.cleanUTF8) ~= text then
         return nil, L.profileNameInvalid
     end
+    for _, pattern in ipairs(hiddenCharacters) do
+        if text:find(pattern) then return nil, L.profileNameInvalid end
+    end
+    for _, pattern in ipairs(wideSpaces) do text = text:gsub(pattern, " ") end
     text = text:gsub("^ +", ""):gsub(" +$", ""):gsub(" +", " ")
     if text == "" then return nil, L.profileNameRequired end
     local _, length = text:gsub("[^\128-\191]", "")
@@ -93,15 +103,20 @@ local function validateProfiles(db)
     local nextID = validID(db.nextProfileID) and db.nextProfileID or 2
     local exhausted = db.profileIDsExhausted == true
         or type(db.nextProfileID) == "number" and db.nextProfileID > lastID
-    local generation = validGeneration(db.profileGeneration) and db.profileGeneration or "1"
+    -- If the count is lost, the server clock is still higher than any generation a deleted profile used.
+    local generation = validGeneration(db.profileGeneration) and db.profileGeneration
+        or ("%d"):format(GetServerTime())
+    local damaged = {}
     if type(profiles[1]) ~= "table" then profiles[1] = {} end
     profiles[1].name = L.defaultProfile
     for id, profile in pairs(profiles) do
         if validID(id) and type(profile) == "table" then
             ids[#ids + 1] = id
             if id < lastID then nextID = math.max(nextID, id + 1) end
-            if id == 1 or not validGeneration(profile.generation) then
+            if id == 1 then
                 profile.generation = nil
+            elseif not validGeneration(profile.generation) then
+                if profile.generation ~= nil then damaged[#damaged + 1] = profile end
             elseif not laterGeneration(generation, profile.generation) then
                 generation = generationAfter(profile.generation)
             end
@@ -109,6 +124,9 @@ local function validateProfiles(db)
         else
             profiles[id] = nil
         end
+    end
+    for _, profile in ipairs(damaged) do
+        profile.generation, generation = generation, generationAfter(generation)
     end
     db.profileIDsExhausted = (exhausted or profiles[lastID] ~= nil) or nil
     db.nextProfileID = db.profileIDsExhausted and firstFreeID(profiles) or nextID
@@ -140,22 +158,36 @@ local function selectProfile(id)
     addon.profile = profile.values
 end
 
+local function newerThan(version, supported)
+    return type(version) == "number" and version > supported
+end
+
+local function hasSavedProfile(profiles)
+    if type(profiles) ~= "table" then return false end
+    for id, profile in pairs(profiles) do
+        if validID(id) and type(profile) == "table" and type(profile.values) == "table" then return true end
+    end
+    return false
+end
+
 local function load()
     local db = HoldThePullDB
+    if type(db) == "table" and (newerThan(db.settingsVersion, 130) or newerThan(db.profilesVersion, 1)) then
+        strings.localMessage(L.newerProfiles)
+        return nil
+    end
     local fresh = type(db) ~= "table" or next(db) == nil
     if fresh or db.settingsVersion ~= 130 then
         if type(db) ~= "table" then db = {} end
         for key in pairs(db) do db[key] = nil end
         db.settingsVersion = 130
         HoldThePullDB, HoldThePullCharDB = db, nil
-    elseif type(db.profilesVersion) == "number" and db.profilesVersion > 1 then
-        strings.localMessage(L.newerProfiles)
-        return nil
     end
-    if db.profilesVersion == nil then
+    if db.profilesVersion ~= 1 and not hasSavedProfile(db.profiles) then
         local values = {}
         for key in pairs(defaults) do values[key] = db[key] end
-        db.profiles, db.nextProfileID = { [1] = { values = values } }, 2
+        db.profiles = { [1] = { values = values } }
+        if not (db.profilesVersion or db.nextProfileID or db.profileGeneration) then db.profileGeneration = "1" end
     end
     for key in pairs(defaults) do db[key] = nil end
     db.enabled, db.watchedSpell, db.profileID = nil, nil, nil
@@ -164,6 +196,9 @@ local function load()
     if type(db.showWhatsNew) ~= "boolean" then db.showWhatsNew = true end
     if type(db.showCompartment) ~= "boolean" then db.showCompartment = true end
     if type(db.seenVersions) ~= "table" then db.seenVersions = {} end
+    for version, seen in pairs(db.seenVersions) do
+        if type(version) ~= "string" or seen ~= true then db.seenVersions[version] = nil end
+    end
     if type(db.minimap) ~= "table" then db.minimap = {} end
     local minimap = db.minimap
     minimap.hide = minimap.hide == true
@@ -234,6 +269,7 @@ local function rename(id, text)
     if not allowed(id) or id == 1 then return false end
     local name, problem = validateName(text, id)
     if not name then return false, problem end
+    StaticPopup_Hide("HOLDTHEPULL_PROFILE_NEW")
     StaticPopup_Hide("HOLDTHEPULL_PROFILE_DELETE")
     StaticPopup_Hide("HOLDTHEPULL_PROFILE_RESET")
     HoldThePullDB.profiles[id].name = name
@@ -243,8 +279,9 @@ end
 
 local function delete(id)
     if not allowed(id) or id == 1 then return false end
-    HoldThePullDB.profiles[id] = nil
     replace(1)
+    HoldThePullDB.profiles[id] = nil
+    addon.settings.refreshProfileList()
     return true
 end
 

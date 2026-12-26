@@ -4,7 +4,7 @@ local L = strings.enUS
 
 local registered, previous = {}, {}
 local profiles = addon.profiles
-local refreshing, deferMarkerUpdate
+local refreshing, deferMarkerUpdate, selectingProfile
 local pausedNotice
 local markerSettings = profiles.markerSettings
 
@@ -74,7 +74,8 @@ end
 
 local function refreshSettings(tab)
     refreshing = true
-    if not tab then refreshProfileList() end
+    -- Settings updates the profile dropdown itself after a selection.
+    if not tab and not selectingProfile then refreshProfileList() end
     for key, owner in pairs(profiles.tabs) do
         if not tab or tab == owner then
             local last = previous[key]
@@ -114,10 +115,11 @@ local function spellChoices()
     local container = Settings.CreateControlTextContainer()
     container:Add("", L.anySpell)
     local selected = addon.power.canWatch() and addon.character.watchedSpell or ""
-    if selected ~= "" and not addon.spellBook.id(selected) then
-        container:Add(selected, L.unavailableSpell)
-    end
-    for _, choice in ipairs(addon.spellBook.choices()) do
+    local choices, listed = addon.spellBook.choices(), selected == ""
+    for _, choice in ipairs(choices) do listed = listed or choice.key == selected end
+    -- A rank can load after its spell, so a spell you know may not be in the list yet.
+    if not listed then container:Add(selected, addon.spellBook.name(selected) or L.unavailableSpell) end
+    for _, choice in ipairs(choices) do
         container:Add(choice.key, L.spellWithRank:format(choice.name, choice.rank or L.highestRank))
     end
     return container:GetData()
@@ -203,16 +205,24 @@ local function proxy(category, key, default, label)
         if type(default) == "boolean" and not profiles.available(key) then return false end
         return owner(key)[key]
     end
-    local function put(value)
-        if key == "profileID" then
-            if not profiles.switch(value) then Settings.NotifyUpdate(variable) end
-        elseif markerSettings[key] and not profiles.validMarker(value) then
-            Settings.NotifyUpdate(variable)
-        elseif key == "minimap" then
+    local function write(value)
+        if key == "profileID" then return profiles.switch(value) end
+        if markerSettings[key] and not profiles.validMarker(value) then return false end
+        if key == "minimap" then
             HoldThePullDB.minimap.hide = not value
         elseif profiles.available(key) and (key ~= "watchedSpell" or addon.power.canWatch()) then
-            owner(key)[key] = value
+            local saved = strings.messageDefaults[key] and strings.cleanMessage(key, value) or value
+            owner(key)[key] = saved
+            return saved == value
         end
+        return true
+    end
+    -- Forever locks a setting while it writes. An error that escapes here would keep it locked until a reload.
+    local function put(value)
+        selectingProfile = key == "profileID"
+        local ok, accepted = addon.protect(write, value)
+        selectingProfile = nil
+        if not ok or not accepted then addon.protect(Settings.NotifyUpdate, variable) end
     end
     -- Blizzard runs its own default writes before the category event. Handle the whole reset there.
     local setting = Settings.RegisterProxySetting(category, variable, type(default), label,

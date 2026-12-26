@@ -6,9 +6,9 @@ files["HoldThePull/HoldThePull.lua"].read_globals = {
     "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
 }
 files["HoldThePull/HoldThePull.lua"].globals = { "SLASH_HTP1", "SLASH_HTP2", "SlashCmdList.HTP" }
-files["HoldThePull/SecretValues.lua"].read_globals = { "issecretvalue" }
+files["HoldThePull/SecretValues.lua"].read_globals = { "geterrorhandler", "issecretvalue" }
 files["HoldThePull/Profiles.lua"].globals = { "HoldThePullDB", "HoldThePullCharDB" }
-files["HoldThePull/Profiles.lua"].read_globals = { "StaticPopup_Hide" }
+files["HoldThePull/Profiles.lua"].read_globals = { "GetServerTime", "StaticPopup_Hide" }
 files["HoldThePull/WhatsNew.lua"].globals = { "HoldThePullDB.seenVersions", "HoldThePullDB.whatsNewWindow" }
 files["HoldThePull/WhatsNew.lua"].read_globals = {
     "C_AddOns.GetAddOnMetadata", "HoldThePullDB", "CreateFrame", "UIParent", "UISpecialFrames", "CLOSE",
@@ -73,7 +73,8 @@ files["HoldThePull/Runtime.lua"].read_globals = {
 files["HoldThePull/Access.lua"].read_globals = {
     "HoldThePullDB", "Settings", "InCombatLockdown",
 }
-files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub" }
+files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub",
+    "Minimap.HookScript" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
 files["HoldThePull/PartyMarks.lua"].read_globals = {
     "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",

@@ -300,6 +300,44 @@ local function visibleNotes(w)
     return notes
 end
 
+test("only versions saved as true count as read", function()
+    local db = { seenVersions = { ["1.0.0"] = true, ["1.1.0"] = "yes", ["0.9.0"] = false, [1] = true } }
+    local w = upgrade(db)
+    assert(next(db.seenVersions) == "1.0.0" and next(db.seenVersions, "1.0.0") == nil)
+    w:login()
+    w:advance(5)
+    assert(w:visible())
+    db.seenVersions["1.1.0"] = 1
+    w:advance(5)
+    assertSeen(w, "1.1.0")
+end)
+
+test("the notes open by request when the game can't read the addon's version", function()
+    for _, version in ipairs({ false, "  " }) do
+        local w = session({ seenVersions = { ["1.0.0"] = true } }, version or nil)
+        w.load()
+        w:login()
+        w:advance(20)
+        assert(#w.windows == 0)
+        client.setCombat(w, true)
+        w:manual()
+        assert(w:visible() and w.windows[1].TitleText:GetText() == "What's New in HoldThePull")
+        client.setCombat(w, false)
+        assert(w:visible() and w:escape())
+        w:manual()
+        assert(w:visible())
+        w:advance(10)
+        w.close:GetScript("OnClick")(w.close, "LeftButton")
+        assert(not w:visible())
+        w:set("showWhatsNew", false)
+        w:set("showWhatsNew", true)
+        w:event("PLAYER_ENTERING_WORLD", false, false)
+        w:advance(20)
+        assert(not w:visible() and #w.windows == 1)
+        assert(next(w.db.seenVersions) == "1.0.0" and next(w.db.seenVersions, "1.0.0") == nil)
+    end
+end)
+
 test("View Changelog opens the notes beside an unchecked Show What's New setting", function()
     local w = upgrade({ showWhatsNew = false })
     w:login()
@@ -772,18 +810,33 @@ test("a manual request during load and combat survives an automatic opt-out", fu
     assert(not w:visible())
 end)
 
-test("Escape while fighting leaves the manual notes eligible for a later automatic display", function()
-    local w = upgrade()
-    client.setCombat(w, true)
-    w:login()
-    w:manual()
-    assert(w:visible() and w:escape())
-    assertUnseen(w, "1.1.0")
-    client.setCombat(w, false)
-    w:advance(5)
-    assert(w:visible() and #w.windows == 1)
-    assertUnseen(w, "1.1.0")
-end)
+for label, dismiss in pairs({
+    Escape = function(w) assert(w:escape()) end,
+    Close = function(w) w.close:GetScript("OnClick")(w.close, "LeftButton") end,
+    ["the title bar Close"] = function(w)
+        local close = w.api.HoldThePullWhatsNewFrame.CloseButton
+        close:GetScript("OnClick")(close, "LeftButton")
+    end,
+}) do
+    test(label .. " while fighting leaves the manual notes eligible for a later automatic display", function()
+        local w = upgrade()
+        client.setCombat(w, true)
+        w:login()
+        w:manual()
+        assert(w:visible())
+        dismiss(w)
+        assert(not w:visible())
+        assertUnseen(w, "1.1.0")
+        w:advance(5)
+        assert(not w:visible())
+        client.setCombat(w, false)
+        w:advance(1)
+        assert(w:visible() and #w.windows == 1)
+        assertUnseen(w, "1.1.0")
+        w:advance(5)
+        assertSeen(w, "1.1.0")
+    end)
+end
 
 test("a manual request behind the hidden UI opens without waiting for automatic eligibility", function()
     local w = upgrade()
@@ -880,6 +933,13 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     w:manual()
     local scroll = assert(notesScroll(w))
     local frame = w.api.HoldThePullWhatsNewFrame
+    local width, height = frame:GetSize()
+    assert(width == 620 and height == 520)
+    assert(scroll:GetWidth() == 620 - 26 - 40 and scroll:GetHeight() == 520 - 42 - 50)
+    local initialRange = assertNotesLayout(scroll) - scroll:GetHeight()
+    assert(initialRange > 0 and scroll:GetVerticalScrollRange() == initialRange)
+    assert(scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
+
     -- Exercise scrolling even when the release notes fit on one screen.
     for _, label in ipairs(scroll.scrollChild.children) do
         if label.font == "GameFontHighlightMedium" and label:GetText() ~= "- " then
@@ -1162,4 +1222,4 @@ for _, mode in ipairs({ "automatic", "manual" }) do
     end
 end
 
-report("What's New", 82)
+report("What's New", 86)

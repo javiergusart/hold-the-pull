@@ -28,12 +28,14 @@ local function install(env, world)
         box:GetParent():GetButton1().enabled = box:GetText() ~= ""
     end
     env.StaticPopup_StandardEditBoxOnEscapePressed = function(box) box:GetParent():Hide() end
+    local dialogs = {}
     env.StaticPopup_Hide = function(name)
-        local dialog = world.dialog
-        if dialog and dialog.shown and dialog.which == name then dialog:Hide() end
+        local dialog = dialogs[name]
+        if dialog and dialog.shown then dialog:Hide() end
     end
     env.StaticPopup_Show = function(name, label, _, id)
         local definition = assert(env.StaticPopupDialogs[name])
+        env.StaticPopup_Hide(name)
         local dialog = { which = name, data = id, prompt = definition.text:format(label), shown = true }
         local box, button = {}, { enabled = true }
         function dialog.GetEditBox() return box end
@@ -58,7 +60,7 @@ local function install(env, world)
         function button:Click()
             if self.enabled and not definition.OnAccept(dialog, id) then dialog:Hide() end
         end
-        world.dialog = dialog
+        world.dialog, dialogs[name] = dialog, dialog
         if definition.OnShow then definition.OnShow(dialog) end
         if name == "HOLDTHEPULL_PROFILE_RESET" and not world.deferReset then button:Click() end
         return dialog
@@ -69,6 +71,15 @@ local function install(env, world)
             self.data = initializer.data
             self.IsEnabled = initializer.predicate
             self.data.setting.controls[self] = true
+            assert(not self.handles, "a pooled control was reused before its release")
+            self.handles = {}
+            local function watch(variable)
+                self.handles[#self.handles + 1] = env.Settings.SetOnValueChangedCallback(variable, function()
+                    self:EvaluateState()
+                end)
+            end
+            if initializer.parent then watch(initializer.parent.setting:GetVariable()) end
+            for variable in pairs(initializer.evaluateOn or {}) do watch(variable) end
         end,
         GetSetting = function(self) return self.data.setting end,
         SetTooltipFunc = function(self, func) self.tooltipFunc = func end,
@@ -76,7 +87,8 @@ local function install(env, world)
         DisplayEnabled = setEnabled,
         Release = function(self)
             self.data.setting.controls[self] = nil
-            self.data = nil
+            for _, handle in ipairs(self.handles) do handle:Unregister() end
+            self.data, self.handles = nil, nil
         end,
     }
 
@@ -89,7 +101,12 @@ local function install(env, world)
         function setting.GetName() return label end
         function setting:SetValue(value)
             assert(type(value) == varType)
-            if value ~= self:GetValue() then set(value) end
+            if self.locked then return end
+            if value ~= self:GetValue() then
+                self.locked = true
+                set(value)
+                self.locked = false
+            end
             self:Emit(value)
         end
         function setting:Notify() self:Emit(self:GetValue()) end

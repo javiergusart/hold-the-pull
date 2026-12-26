@@ -10,11 +10,22 @@ local function readEditorDraft(row)
     if text ~= staleEditorText[row] then return text end
 end
 
+local function editorText(key, value)
+    return key == "message" and value:sub(#strings.holdPrefix + 1) or value
+end
+
+local function hasDraft(row)
+    local key = row.data.messageKey
+    if pendingDrafts[key] then return true end
+    local text = activeEditor == row and readEditorDraft(row)
+    return text and text ~= editorText(key, row.committedValue)
+end
+
 local function cleanEditorDraft(row, text)
     local key = row.data.messageKey
     if key == "message" then
         local value = row:GetSetting():GetValue()
-        if text == value:sub(#strings.holdPrefix + 1) then return value end
+        if text == editorText(key, value) then return value end
     end
     return strings.cleanMessage(key, text, "editor")
 end
@@ -112,7 +123,9 @@ function messageControl:Init(initializer)
     self.Reset:SetTooltipFunc(function()
         Settings.InitTooltip(L.resetMessage, L.resetMessageTooltip)
     end)
+    self.committedValue = nil
     self:SetValue(pendingDrafts[key] or self:GetSetting():GetValue())
+    self.committedValue = self:GetSetting():GetValue()
     layoutEditor(self, key == "message")
     self:EvaluateState()
     self.Editor:Show()
@@ -131,12 +144,14 @@ function messageControl:EvaluateState()
 end
 
 function messageControl:SetValue(value)
+    local key = self.data.messageKey
+    -- Settings sends the text as it was requested, before the setter cleaned it.
+    value = strings.cleanMessage(key, value)
+    if value == self.committedValue and hasDraft(self) then return end
+    self.committedValue = value
     if not inCombat() or activeEditor ~= self then
-        if self.data.messageKey == "message" then
-            showPrefix(self.HoldPrefix, value)
-            value = value:sub(#strings.holdPrefix + 1)
-        end
-        self.Editor:SetText(value)
+        if key == "message" then showPrefix(self.HoldPrefix, value) end
+        self.Editor:SetText(editorText(key, value))
     end
     staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
 end
@@ -185,9 +200,8 @@ function messageControl:ResetMessage()
     if activeEditor == self then activeEditor = nil end
     pendingDrafts[key], staleEditorText[self] = nil, nil
     self.Editor:ClearFocus()
-    local value = strings.messageDefaults[key]
-    self:GetSetting():SetValue(value)
-    self:SetValue(value)
+    local value, setting = strings.messageDefaults[key], self:GetSetting()
+    if value == setting:GetValue() then self:SetValue(value) else setting:SetValue(value) end
 end
 
 function messageControl:Release()

@@ -26,6 +26,12 @@ local function copySave(value)
     return result
 end
 
+local function recordErrors(w)
+    w.errors = {}
+    w.reportError = record(w.errors)
+    return w.errors
+end
+
 local function setCombat(w, active)
     w.combat = active
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
@@ -158,6 +164,7 @@ local function client(db, change, startup, character)
     function w:event(event, ...)
         local registered = assert(frame.events[event], "event was not registered " .. event)
         if registered ~= true and registered ~= (...) then return end
+        self.libraryEvent(event, ...)
         if event == "UNIT_AURA" and self.aurasSecret then
             local unit = ...
             frame:OnEvent(event, unit, secret)
@@ -234,6 +241,8 @@ local function client(db, change, startup, character)
         PartyFrame = { HookScript = hookScript }, hooksecurefunc = secureHook,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
+        -- Errors the addon reports still fail a scenario unless it collects them with recordErrors.
+        geterrorhandler = function() return w.reportError or error end,
         issecretvalue = function(value) return value == secret end,
         UNKNOWNOBJECT = "Placeholder",
         IsInInstance = function() return w.zone ~= "none", w.zone end,
@@ -400,8 +409,8 @@ local function client(db, change, startup, character)
     api._G = api
     w.api, w.frame = setmetatable(api, { __index = _G }), frame
     if change then change(w) end
-    local addon, loaded = loadAddon(api)
-    w.addon = addon
+    local addon, loaded, libraryEvent = loadAddon(api)
+    w.addon, w.libraryEvent = addon, libraryEvent
     if startup then
         startup(w, loaded)
     else
@@ -484,6 +493,6 @@ return {
     assert = scenarioAssert, expect = expect, expectAudibleBanners = expectAudibleBanners,
     visibleBanners = visibleBanners, suite = suite,
     copySave = copySave, setCombat = setCombat, captureSends = captureSends,
-    lockDuringSend = lockDuringSend,
+    lockDuringSend = lockDuringSend, recordErrors = recordErrors,
     secret = secret, hold = hold, done = done,
 }

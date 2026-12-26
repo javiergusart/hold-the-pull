@@ -30,12 +30,12 @@ return function(env)
         return result
     end
     local createAddonFrame = env.CreateFrame
-    local createMinimapFrame = installMinimapAPI(env)
+    local createMinimapFrame, libraryEvent = installMinimapAPI(env)
     if not entries then entries = readEntries() end
     for _, entry in ipairs(entries) do
         env.CreateFrame = entry.library and createMinimapFrame or createAddonFrame
         setfenv(entry.chunk, env)("HoldThePull", addon)
         setfenv(entry.chunk, _G)
     end
-    return addon, assert(onLoaded)
+    return addon, assert(onLoaded), libraryEvent
 end

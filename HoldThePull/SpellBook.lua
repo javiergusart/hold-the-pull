@@ -102,6 +102,11 @@ local function resolve(choice)
     end
 end
 
+local function spellName(choice)
+    local id = resolve(choice)
+    return id and spells[id].name
+end
+
 local function lowMana()
     local maximum = UnitPowerMax("player", Enum.PowerType.Mana)
     if not addon.isPositiveInteger(maximum) then return false end
@@ -148,4 +153,5 @@ addon.spellBook = {
     choices = choices,
     lowMana = lowMana,
     id = resolve,
+    name = spellName,
 }

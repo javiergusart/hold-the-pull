@@ -1,10 +1,23 @@
 return function(env)
     local noop = function() end
+    local listeners = {}
     local function widget(parent)
-        local frame = { parent = parent, shown = true, scripts = {} }
+        local frame = { parent = parent, shown = true, scripts = {}, scale = 1 }
         function frame:GetParent() return self.parent end
         function frame:GetScript(name) return self.scripts[name] end
         function frame:SetScript(name, fn) self.scripts[name] = fn end
+        function frame:HookScript(name, fn)
+            local previous = self.scripts[name]
+            self.scripts[name] = function(...)
+                if previous then previous(...) end
+                fn(...)
+            end
+        end
+        function frame:RegisterEvent(event)
+            listeners[event] = listeners[event] or {}
+            listeners[event][self] = true
+        end
+        function frame:SetPoint(...) self.point = { ... } end
         function frame:SetSize(width, height) self.width, self.height = width, height end
         function frame:GetWidth() return self.width end
         function frame:GetHeight() return self.height end
@@ -21,12 +34,11 @@ return function(env)
         function frame:LockHighlight() self.highlightLocked = true end
         function frame:UnlockHighlight() self.highlightLocked = false end
         function frame.GetCenter() return 100, 100 end
-        function frame.GetEffectiveScale() return 1 end
+        function frame:GetEffectiveScale() return self.scale end
         function frame.GetVertexColor() return 1, 1, 1 end
         local ignoredMethods = {
             "SetFrameStrata", "SetFixedFrameStrata", "SetFrameLevel", "SetFixedFrameLevel",
-            "RegisterEvent", "RegisterForClicks", "RegisterForDrag",
-            "SetHighlightTexture", "ClearAllPoints", "SetPoint",
+            "RegisterForClicks", "RegisterForDrag", "SetHighlightTexture", "ClearAllPoints",
             "SetTexture", "SetVertexColor", "SetOrder", "SetDuration", "SetFromAlpha",
             "SetToAlpha", "SetStartDelay", "SetToFinalAlpha",
         }
@@ -40,7 +52,6 @@ return function(env)
     end
     env.Minimap = widget(env.UIParent)
     env.Minimap:SetSize(200, 200)
-    env.Minimap.HookScript = noop
     env.GetCursorPosition = function() return 100, 200 end
     local compartment = widget(env.Minimap)
     compartment.registeredAddons = {}
@@ -77,5 +88,10 @@ return function(env)
         end
         return frame
     end
-    return createFrame
+    return createFrame, function(event, ...)
+        for frame in pairs(listeners[event] or {}) do
+            local handler = frame:GetScript("OnEvent")
+            if handler then handler(frame, event, ...) end
+        end
+    end
 end

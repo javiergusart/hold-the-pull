@@ -2,6 +2,7 @@ local addonName, addon = ...
 local settings = addon.settings
 local runtime, comms, whatsNew = addon.runtime, addon.comms, addon.whatsNew
 local runtimeOnlyEvents, manaEvents = runtime.runtimeOnlyEvents, addon.power.manaEvents
+local protect = addon.protect
 
 function addon.registerOptionalEvent(frame, event)
     local ok, registered = pcall(function()
@@ -36,11 +37,12 @@ local function dispatch(event, arg1, arg2, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         addon.banner.hidePreview()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        settings.register()
-        addon.spellBook.afterCombat()
-        addon.applyPendingMessage()
-        addon.minimap.afterCombat()
-        addon.access.afterCombat()
+        -- An error in one of these can't stop break alerts or leave the addon thinking you're still fighting.
+        protect(settings.register)
+        protect(addon.spellBook.afterCombat)
+        protect(addon.applyPendingMessage)
+        protect(addon.minimap.afterCombat)
+        protect(addon.access.afterCombat)
     end
     local handled, roster = comms.onEvent(event, arg1, arg2, ...)
     if not handled then runtime.onEvent(event, arg1, arg2, roster) end
@@ -109,7 +111,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
         runtime.onEvent(event, arg1, ...)
         return
     end
-    whatsNew.onEvent(event)
+    protect(whatsNew.onEvent, event)
     if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
     local entered
     if startup then
@@ -157,7 +159,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
         frame:SetScript("OnEvent", nil)
         return
     end
-    whatsNew.load(freshInstall)
+    protect(whatsNew.load, freshInstall)
     runtime.initialize()
     SLASH_HTP1 = "/htp"
     SLASH_HTP2 = "/holdthepull"
@@ -165,8 +167,8 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     frame:RegisterEvent("PLAYER_LOGOUT")
     comms.registerEvents(frame)
     runtime.registerEvents(frame)
-    settings.register()
-    addon.minimap.refresh()
+    protect(settings.register)
+    protect(addon.minimap.refresh)
     startup.loaded = true
     EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", function()
         addon.partyMarks.initParty(not startup)

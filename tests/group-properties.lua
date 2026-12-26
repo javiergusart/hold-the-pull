@@ -396,7 +396,6 @@ test("Break Chat Line dims the fixed opening along with the disabled editor", fu
     local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
     for _, enabled in ipairs({ true, false, true }) do
         w:set("meals", enabled)
-        row:EvaluateState()
         local color = enabled and w.api.HIGHLIGHT_FONT_COLOR or w.api.GRAY_FONT_COLOR
         expect(row.HoldPrefix.color, color:GetRGB())
         check(row.HoldPrefix.shown and row.HoldPrefix.font == "ChatFontNormal")
