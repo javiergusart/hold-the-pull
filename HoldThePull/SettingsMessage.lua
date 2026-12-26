@@ -145,7 +145,8 @@ end
 
 function messageControl:SetValue(value)
     local key = self.data.messageKey
-    -- Settings sends the text as it was requested, before the setter cleaned it.
+    -- Settings sends the text as it was requested, even when the setter cleaned or rejected it.
+    if not addon.profiles.available(key) then value = self:GetSetting():GetValue() end
     value = strings.cleanMessage(key, value)
     if value == self.committedValue and hasDraft(self) then return end
     self.committedValue = value

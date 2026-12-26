@@ -1192,7 +1192,10 @@ test("profile names reject hidden characters and treat every kind of space the s
     assert(p.create(1, "Raid One"))
     local hidden = { "\194\133", "\194\173", "\216\156", "\225\160\142", "\226\128\139",
         "\226\128\143", "\226\128\168", "\226\128\174", "\226\129\160",
-        "\226\129\175", "\227\133\164", "\239\187\191", "\239\190\160" }
+        "\226\129\175", "\227\133\164", "\239\187\191", "\239\190\160",
+        "\205\143", "\225\133\159", "\225\133\160", "\225\158\180", "\225\158\181", "\225\160\139",
+        "\225\160\141", "\225\160\143", "\226\160\128", "\239\184\128", "\239\184\143",
+        "\243\160\128\128", "\243\160\135\175" }
     for _, character in ipairs(hidden) do
         for _, name in ipairs({ character, "Raid" .. character .. "Two" }) do
             local created, createProblem = p.create(2, name)
@@ -1210,7 +1213,8 @@ test("profile names reject hidden characters and treat every kind of space the s
         assert(p.rename(2, "Raid" .. space .. "Two") and w.api.HoldThePullDB.profiles[2].name == "Raid Two")
         assert(p.rename(2, "Raid One"))
     end
-    for _, name in ipairs({ "Tank \226\128\148 Heal", "\227\133\161", "Élune", "\240\159\144\159" }) do
+    for _, name in ipairs({ "Tank \226\128\148 Heal", "\227\133\161", "Élune", "\240\159\144\159",
+        "\205\142", "\225\133\158", "\225\133\161", "\225\160\144", "\226\160\129", "\239\184\144" }) do
         assert(p.rename(2, name) and w.api.HoldThePullDB.profiles[2].name == name)
     end
     local profiles = client.fromSave({ settingsVersion = 130, profilesVersion = 1, profiles = {
@@ -1228,7 +1232,8 @@ test("a damaged generation never matches a character and the repaired profile ca
                 profileGeneration = "9", profiles = { [2] = raid } }, nil, nil,
                 { profileID = 2, profileGeneration = character })
         end
-        for _, w in ipairs({ start(damage, damage), start(damage, nil), start(nil, damage), start("4", damage) }) do
+        for _, w in ipairs({ start(damage, damage), start(damage, nil), start(damage, "9"), start(nil, damage),
+            start("4", damage) }) do
             assert(w.addon.character.profileID == 1 and w.api.HoldThePullDB.profiles[2].values.tankMarker == 8)
             assert(w.addon.profiles.switch(2))
             assert(reload(w).addon.character.profileID == 2)
@@ -1273,13 +1278,90 @@ test("an error while deleting a profile never leaves the character on a missing 
         local db, character = w.api.HoldThePullDB, w.addon.character
         assert(character.profileID == (stage == "before" and 2 or 1))
         assert(db.profiles[character.profileID].values == w.addon.profile)
-        assert(w.addon.profiles.switch(2))
+        if stage == "after" then
+            assert(not db.profiles[2] and not w.addon.profiles.switch(2))
+            assert(w.addon.profiles.create(1, "Raid") and character.profileID == 3)
+        end
+        local id = character.profileID
         local selector, listed = w.option.settings.profileID, nil
         w.api.Settings.SetOnValueChangedCallback(selector:GetVariable(), function()
             listed = #settings.findRow(w.option, "Profile").choices()
         end)
-        assert(w.addon.profiles.delete(2) and not db.profiles[2])
+        assert(w.addon.profiles.delete(id) and not db.profiles[id])
         assert(listed == 1 and selector:GetValue() == 1)
+    end
+end)
+
+test("deleting a profile sends one selector update and a listener cannot pick the deleted profile again", function()
+    local w = new()
+    assert(w.addon.profiles.create(1, "Raid"))
+    local selector, switched = w.option.settings.profileID, nil
+    local notifications = selector.notifications
+    w.api.Settings.SetOnValueChangedCallback(selector:GetVariable(), function()
+        switched = w.addon.profiles.switch(2)
+    end)
+    assert(w.addon.profiles.delete(2))
+    assert(switched == false and selector.notifications == notifications + 1)
+    assert(selector:GetValue() == 1 and w.addon.character.profileID == 1 and not w.api.HoldThePullDB.profiles[2])
+    assert(w.addon.profile == w.api.HoldThePullDB.profiles[1].values)
+end)
+
+test("an error handler that throws never escapes a protected call", function()
+    local w = new()
+    local problem = {}
+    w.reportError = function(message) error("handler joined " .. message) end
+    local ok, result = w.addon.protect(function() error(problem) end)
+    assert(ok == false and result == problem)
+    ok, result = w.addon.protect(function(value) return value end, 5)
+    assert(ok == true and result == 5)
+end)
+
+test("a settings listener error during a refresh leaves later changes working", function()
+    for _, method in ipairs({ "refresh", "refreshSpells" }) do
+        local w = new()
+        local working = w.api.Settings.NotifyUpdate
+        w.api.Settings.NotifyUpdate = function() error("simulated failure", 0) end
+        local ok, problem = pcall(w.addon.settings[method])
+        assert(not ok and problem == "simulated failure", method)
+        w.api.Settings.NotifyUpdate = working
+        w:set("minimap", false)
+        assert(not w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull"):IsShown(), method)
+    end
+end)
+
+test("a settings refresh started inside another keeps the outer one quiet when it fails", function()
+    local w = new()
+    local working, updates = w.api.Settings.NotifyUpdate, 0
+    local variable = w.option.settings.watchedSpell:GetVariable()
+    w.addon.partyMarks.update = function() updates = updates + 1 end
+    local nested
+    w.api.Settings.NotifyUpdate = function(name)
+        if name == variable and not nested then
+            nested = true
+            w.api.Settings.NotifyUpdate = function() error("simulated failure", 0) end
+            assert(not pcall(w.addon.settings.refreshSpells))
+            w.api.Settings.NotifyUpdate = working
+            w:set("markRaids", false)
+            assert(updates == 0, "a change made by the refresh was applied early")
+        end
+        working(name)
+    end
+    w.addon.settings.refresh()
+    assert(nested and updates == 1)
+end)
+
+test("a chat line your class can't use keeps showing the saved text when a change is rejected", function()
+    for _, class in ipairs({ "Warrior", "Rogue" }) do
+        local w = new({ outOfManaMessage = "Wait." }, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+        end)
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Out of Mana Chat Line"))
+        local setting = w.option.settings.outOfManaMessage
+        local notifications = setting.notifications or 0
+        assert(row.Editor:GetText() == "Wait." and not row.Editor.enabled)
+        w:set("outOfManaMessage", "Changed")
+        assert(w.addon.profile.outOfManaMessage == "Wait." and row.Editor:GetText() == "Wait.", class)
+        assert(setting.notifications == notifications + 2, "the rejected change was not corrected")
     end
 end)
 
@@ -2321,26 +2403,50 @@ test("combat UI hides an open minimap tooltip as soon as you leave it and blocks
     local tip = minimap.tooltip
     icon:GetScript("OnEnter")(icon)
     assert(tip:IsOwned(icon) and tip:IsShown())
+    local writes = #tip.writes
 
     setCombat(w, true)
-    assert(tip:IsShown())
+    assert(tip:IsShown() and #tip.writes == writes)
     icon:GetScript("OnLeave")(icon)
-    assert(not tip:IsShown())
+    assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
     icon:GetScript("OnEnter")(icon)
-    entry.funcOnEnter({})
-    assert(not tip:IsShown())
+    assert(not tip:IsShown() and #tip.writes == writes + 1)
     setCombat(w, false)
-    assert(not tip:IsShown())
+    assert(not tip:IsShown() and #tip.writes == writes + 1)
 
     local row = {}
     entry.funcOnEnter(row)
     assert(tip:IsOwned(row) and tip:IsShown())
+    writes = #tip.writes
     setCombat(w, true)
     entry.funcOnLeave({})
-    assert(tip:IsOwned(row) and tip:IsShown())
+    assert(tip:IsOwned(row) and tip:IsShown() and #tip.writes == writes)
     entry.funcOnLeave(row)
-    assert(not tip:IsShown())
+    assert(not tip:IsShown() and #tip.writes == writes + 1 and tip.writes[writes + 1] == "Hide")
     setCombat(w, false)
+    assert(not tip:IsShown() and #tip.writes == writes + 1)
+end)
+
+test("combat UI blocks a new compartment hover without touching the tooltip", function()
+    local w = new()
+    local minimap = w.api.LibStub("LibDBIcon-1.0")
+    local icon = minimap:GetMinimapButton("HoldThePull")
+    local entry = w.api.AddonCompartmentFrame.registeredAddons[1]
+    local tip = minimap.tooltip
+    local writes = #tip.writes
+    setCombat(w, true)
+    entry.funcOnEnter({})
+    assert(not tip:IsShown() and #tip.writes == writes)
+    setCombat(w, false)
+
+    icon:GetScript("OnEnter")(icon)
+    setCombat(w, true)
+    icon:GetScript("OnLeave")(icon)
+    writes = #tip.writes
+    entry.funcOnEnter({})
+    assert(not tip:IsShown() and #tip.writes == writes)
+    setCombat(w, false)
+    for index = writes + 1, #tip.writes do assert(tip.writes[index] == "Hide") end
     assert(not tip:IsShown())
 end)
 
@@ -2348,6 +2454,7 @@ local function fadingSibling(minimap)
     local fades = { stops = 0, plays = 0 }
     minimap.objects.Sibling = {
         showOnMouseover = true,
+        IsMouseOver = function() return fades.mouseOver == true end,
         SetAlpha = function(_, value) fades.alpha = value end,
         fadeOut = {
             Stop = function() fades.stops = fades.stops + 1 end,
@@ -2420,6 +2527,84 @@ test("a newer minimap hover cancels the fade left over from combat", function()
     assert(fades.plays == 3)
     icon:GetScript("OnLeave")(icon)
     assert(fades.plays == 3, "the drag already faded them")
+
+    local stops = fades.stops
+    icon:GetScript("OnDragStart")(icon)
+    assert(fades.stops == stops + 1 and not minimap.tooltip:IsShown(), "a second drag shows them again")
+    icon:GetScript("OnLeave")(icon)
+    icon:GetScript("OnEnter")(icon)
+    assert(fades.plays == 3 and not minimap.tooltip:IsShown(), "the button is still being dragged")
+    icon:GetScript("OnDragStop")(icon)
+    assert(fades.plays == 4)
+end)
+
+test("a minimap fade left over from combat waits while the mouse is on another button or the minimap", function()
+    for _, over in ipairs({ "sibling", "minimap", "neither" }) do
+        local w = new()
+        local minimap = w.api.LibStub("LibDBIcon-1.0")
+        local icon = minimap:GetMinimapButton("HoldThePull")
+        local fades = fadingSibling(minimap)
+        icon:GetScript("OnEnter")(icon)
+        setCombat(w, true)
+        icon:GetScript("OnLeave")(icon)
+        fades.mouseOver, w.api.Minimap.mouseOver = over == "sibling", over == "minimap"
+        setCombat(w, false)
+        assert(fades.plays == (over == "neither" and 1 or 0), over)
+        icon:GetScript("OnLeave")(icon)
+        assert(fades.plays == (over == "neither" and 1 or 0), over .. " kept the old hover")
+
+        icon:GetScript("OnEnter")(icon)
+        icon:GetScript("OnLeave")(icon)
+        assert(not minimap.tooltip:IsShown() and fades.plays == (over == "neither" and 2 or 1), over)
+    end
+end)
+
+test("another addon's OnLeave wrapper still gets one fade in and out of combat", function()
+    for depth = 1, 2 do
+        local w = new()
+        local minimap = w.api.LibStub("LibDBIcon-1.0")
+        local icon = minimap:GetMinimapButton("HoldThePull")
+        local fades, forwarded = fadingSibling(minimap), {}
+        for level = 1, depth do
+            local ours = icon:GetScript("OnLeave")
+            icon:SetScript("OnLeave", function(frame, ...)
+                forwarded[#forwarded + 1] = level .. " " .. tostring(...)
+                ours(frame, ...)
+            end)
+            w.addon.minimap.refresh()
+        end
+        for round, fight in ipairs({ true, false, true }) do
+            icon:GetScript("OnEnter")(icon)
+            if fight then setCombat(w, true) end
+            icon:GetScript("OnLeave")(icon, "motion")
+            if fight then
+                assert(#forwarded == (round - 1) * depth and fades.plays == round - 1)
+                setCombat(w, false)
+            end
+            assert(fades.plays == round and #forwarded == round * depth and not minimap.tooltip:IsShown())
+            assert(forwarded[#forwarded] == "1 motion")
+        end
+        icon:GetScript("OnLeave")(icon)
+        assert(fades.plays == 3)
+    end
+end)
+
+test("a drag interrupted by combat leaves hover working on other minimap buttons", function()
+    local w = new({ minimap = { minimapPos = 225 } })
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    icons:Register("Sibling", { icon = "sibling", OnTooltipShow = function(tip) tip:AddLine("Sibling") end }, {})
+    local icon, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+    icon:GetScript("OnMouseDown")(icon)
+    icon:GetScript("OnDragStart")(icon)
+    icon:GetScript("OnUpdate")(icon, 0.1)
+    assert(w.api.HoldThePullDB.minimap.minimapPos == 90)
+    setCombat(w, true)
+    icon:GetScript("OnDragStop")(icon)
+    sibling:GetScript("OnEnter")(sibling)
+    assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown())
+    sibling:GetScript("OnLeave")(sibling)
+    setCombat(w, false)
+    assert(not icon.isMouseDown and w.api.HoldThePullDB.minimap.minimapPos == 90)
 end)
 
 local function failing() error("simulated failure", 0) end
@@ -2475,7 +2660,7 @@ test("the minimap shortcut copes with a missing, claimed or late button", functi
             world:event("PLAYER_LOGIN")
             world:event("PLAYER_ENTERING_WORLD", true, false)
         end)
-        assert(#w.api.AddonCompartmentFrame.registeredAddons == (w.errors[1] and 0 or 1))
+        assert(#w.api.AddonCompartmentFrame.registeredAddons == 1)
         return w
     end
 
@@ -2492,19 +2677,56 @@ test("the minimap shortcut copes with a missing, claimed or late button", functi
         expect(w.errors)
     end
 
-    local w = start(function(world)
-        world.broker.RegisterCallback({}, "LibDataBroker_DataObjectCreated", function(_, name, launcher)
-            world.icons:Register(name, launcher, {})
+    for _, claim in ipairs({ { db = {} }, { db = { lock = true } }, {} }) do
+        local w = start(function(world)
+            world.broker.RegisterCallback({}, "LibDataBroker_DataObjectCreated", function(_, name, launcher)
+                world.icons:Register(name, launcher, claim.db)
+            end)
         end)
+        expect(w.errors)
+        local button = w.icons:GetMinimapButton("HoldThePull")
+        if claim.db and claim.db.lock then
+            assert(button.db.lock and not button:GetScript("OnDragStart"))
+            w.icons:Unlock("HoldThePull")
+        end
+        button:GetScript("OnDragStart")(button)
+        button:GetScript("OnUpdate")(button)
+        button:GetScript("OnDragStop")(button)
+        assert(w.api.HoldThePullDB.minimap.minimapPos == 90, "the dragged position was not saved")
+        setCombat(w, true)
+        button:GetScript("OnDragStart")(button)
+        assert(not button:GetScript("OnUpdate"))
+        setCombat(w, false)
+        w:set("minimap", false)
+        assert(not button:IsShown())
+    end
+
+    local foreign
+    local w = start(function(world)
+        foreign = world.broker:NewDataObject("HoldThePull", { icon = "foreign" })
     end)
     expect(w.errors)
-    local button = w.icons:GetMinimapButton("HoldThePull")
-    setCombat(w, true)
-    button:GetScript("OnDragStart")(button)
-    assert(not button:GetScript("OnUpdate"))
-    setCombat(w, false)
+    assert(not w.icons:GetMinimapButton("HoldThePull"))
+    w.icons:Register("HoldThePull", foreign, {})
+    local claimed = w.icons:GetMinimapButton("HoldThePull")
+    local enter = claimed:GetScript("OnEnter")
     w:set("minimap", false)
-    assert(not button:IsShown())
+    assert(claimed:IsShown() and claimed:GetScript("OnEnter") == enter, "another addon's button was changed")
+
+    w = start(function(world)
+        local compartment = world.api.AddonCompartmentFrame
+        local working = compartment.RegisterAddon
+        compartment.RegisterAddon = function(self, entry)
+            compartment.RegisterAddon = failing
+            working(self, entry)
+            failing()
+        end
+    end)
+    expect(w.errors, "simulated failure")
+    assert(w.icons:GetMinimapButton("HoldThePull"):IsShown())
+    w:set("minimap", false)
+    expect(w.errors, "simulated failure", "simulated failure")
+    assert(not w.icons:GetMinimapButton("HoldThePull"):IsShown())
 
     local register
     w = start(function(world) register, world.icons.Register = world.icons.Register, failing end)
@@ -2530,6 +2752,8 @@ test("the minimap button stays guarded when LibDBIcon locks, unlocks or refreshe
     for _, restore in ipairs({ "Unlock", "Refresh" }) do
         icons[restore](icons, "HoldThePull")
         setCombat(w, true)
+        script("OnDragStart")
+        assert(not button.highlightLocked and not button:GetScript("OnUpdate"), restore)
         setCombat(w, false)
         script("OnMouseDown")
         script("OnDragStart")
@@ -2554,6 +2778,96 @@ test("the minimap button stays guarded when LibDBIcon locks, unlocks or refreshe
     local fades = fadingSibling(icons)
     script("OnEnter")
     assert(icons.tooltip:IsOwned(button) and fades.alpha == 1)
+end)
+
+test("a newer LibDBIcon loaded later gets the same drag guards", function()
+    local w = new()
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    icons:Register("Sibling", { icon = "sibling", OnTooltipShow = function(tip) tip:AddLine("Sibling") end }, {})
+    local sibling = icons:GetMinimapButton("Sibling")
+    local file = assert(io.open("HoldThePull/Libs/LibDBIcon-1.0.lua"))
+    local source, bumped = file:read("*a"):gsub("DBICON10_MINOR = %d+", "DBICON10_MINOR = 1000")
+    file:close()
+    assert(bumped == 1)
+    setfenv(assert(loadstring(source)), w.api)()
+    w.addon.minimap.refresh()
+    icons:Unlock("HoldThePull")
+    setCombat(w, true)
+    button:GetScript("OnDragStart")(button)
+    assert(not button:GetScript("OnUpdate"))
+    setCombat(w, false)
+    button:GetScript("OnDragStart")(button)
+    setCombat(w, true)
+    button:GetScript("OnDragStop")(button)
+    sibling:GetScript("OnEnter")(sibling)
+    assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown())
+end)
+
+test("a minimap button keeps another addon's OnUpdate and passes every script argument on", function()
+    local seen
+    local names = { "OnEnter", "OnLeave", "OnMouseDown", "OnMouseUp", "OnDragStart", "OnDragStop" }
+    local w = new(nil, nil, function(world, loaded)
+        world.api.LibStub("LibDBIcon-1.0").RegisterCallback({}, "LibDBIcon_IconCreated", function(_, button)
+            for _, name in ipairs(names) do
+                local original = button:GetScript(name)
+                button:SetScript(name, function(frame, ...)
+                    seen[#seen + 1] = name .. " " .. table.concat({ ... }, " ")
+                    if name == "OnDragStart" then
+                        frame.isMouseDown = true
+                        frame:SetScript("OnUpdate", function(_, elapsed) seen[#seen + 1] = "OnUpdate " .. elapsed end)
+                    else
+                        original(frame, ...)
+                    end
+                end)
+            end
+        end)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    local function script(name, ...) button:GetScript(name)(button, ...) end
+
+    for _, fight in ipairs({ false, true }) do
+        seen = {}
+        script("OnEnter", "a", "b")
+        script("OnMouseDown", "LeftButton")
+        script("OnDragStart", "LeftButton", "c")
+        script("OnUpdate", 0.25)
+        if fight then setCombat(w, true) end
+        if fight then script("OnUpdate", 0.5) end
+        script("OnDragStop", "d")
+        setCombat(w, false)
+        script("OnEnter", "e")
+        if fight then setCombat(w, true) end
+        script("OnLeave", "f", "g")
+        setCombat(w, false)
+        script("OnMouseDown", "RightButton")
+        if fight then setCombat(w, true) end
+        script("OnMouseUp", "RightButton", "h")
+        setCombat(w, false)
+        expect(seen, "OnEnter a b", "OnMouseDown LeftButton", "OnDragStart LeftButton c", "OnUpdate 0.25",
+            "OnDragStop d", "OnEnter e", "OnLeave f g", "OnMouseDown RightButton", "OnMouseUp RightButton h")
+        assert(not button:GetScript("OnUpdate"))
+    end
+
+    local function foreign() end
+    for _, action in ipairs({ "click", "drag", "locked click" }) do
+        for _, fight in ipairs({ false, true }) do
+            if action == "locked click" then icons:Lock("HoldThePull") end
+            button:SetScript("OnUpdate", foreign)
+            script("OnMouseDown", "LeftButton")
+            assert(button.isMouseDown)
+            if fight then setCombat(w, true) end
+            if action == "drag" then script("OnDragStop") end
+            script("OnMouseUp", "LeftButton")
+            setCombat(w, false)
+            assert(not button.isMouseDown and button:GetScript("OnUpdate") == foreign, action)
+            button:SetScript("OnUpdate", nil)
+        end
+    end
 end)
 
 test("the minimap button works with scripts another addon removed or replaced", function()
@@ -7744,4 +8058,4 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 398)
+report("Settings and messaging scenarios", 409)

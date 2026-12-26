@@ -32,6 +32,12 @@ local function recordErrors(w)
     return w.errors
 end
 
+-- The addon contains errors from the handler, so an unexpected report has to end the run itself.
+local function failOnReport(message)
+    io.stderr:write(debug.traceback("unexpected addon error: " .. tostring(message), 2), "\n")
+    os.exit(1)
+end
+
 local function setCombat(w, active)
     w.combat = active
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
@@ -241,8 +247,7 @@ local function client(db, change, startup, character)
         PartyFrame = { HookScript = hookScript }, hooksecurefunc = secureHook,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
-        -- Errors the addon reports still fail a scenario unless it collects them with recordErrors.
-        geterrorhandler = function() return w.reportError or error end,
+        geterrorhandler = function() return w.reportError or failOnReport end,
         issecretvalue = function(value) return value == secret end,
         UNKNOWNOBJECT = "Placeholder",
         IsInInstance = function() return w.zone ~= "none", w.zone end,

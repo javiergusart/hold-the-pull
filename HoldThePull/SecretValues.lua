@@ -10,7 +10,7 @@ end
 -- Lua 5.1's xpcall drops arguments, so report the error through WoW's handler after pcall.
 function addon.protect(fn, ...)
     local ok, result = pcall(fn, ...)
-    if not ok and geterrorhandler then geterrorhandler()(result) end
+    if not ok and geterrorhandler then pcall(geterrorhandler(), result) end
     return ok, result
 end
 

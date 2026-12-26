@@ -24,6 +24,7 @@ return function(env)
         function frame:Show() self.shown = true end
         function frame:Hide() self.shown = false end
         function frame:IsShown() return self.shown end
+        function frame:IsMouseOver() return self.mouseOver == true end
         function frame:CreateTexture() return widget(self) end
         function frame:CreateAnimationGroup() return widget(self) end
         function frame:CreateAnimation() return widget(self) end

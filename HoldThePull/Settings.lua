@@ -57,9 +57,16 @@ local function refreshProfileList()
     notify("profileID")
 end
 
-local lastCanWatch
-local function refreshSpells()
+local function whileRefreshing(update, ...)
+    local before = refreshing
     refreshing = true
+    local ok, problem = pcall(update, ...)
+    refreshing = before
+    if not ok then error(problem, 0) end
+end
+
+local lastCanWatch
+local function notifySpells()
     -- Notifying an unchanged checkbox plays its click sound.
     local canWatch = addon.power.canWatch()
     if canWatch ~= lastCanWatch then
@@ -69,11 +76,13 @@ local function refreshSpells()
         notify("shareMana")
     end
     notify("watchedSpell")
-    refreshing = nil
 end
 
-local function refreshSettings(tab)
-    refreshing = true
+local function refreshSpells()
+    whileRefreshing(notifySpells)
+end
+
+local function notifySettings(tab)
     -- Settings updates the profile dropdown itself after a selection.
     if not tab and not selectingProfile then refreshProfileList() end
     for key, owner in pairs(profiles.tabs) do
@@ -83,7 +92,10 @@ local function refreshSettings(tab)
         end
     end
     if tab ~= "extras" then notify("watchedSpell") end
-    refreshing = nil
+end
+
+local function refreshSettings(tab)
+    whileRefreshing(notifySettings, tab)
     refreshPausedNotice()
     addon.comms.notifyBannerFailure()
     if not tab or tab == "extras" then
@@ -210,12 +222,12 @@ local function proxy(category, key, default, label)
         if markerSettings[key] and not profiles.validMarker(value) then return false end
         if key == "minimap" then
             HoldThePullDB.minimap.hide = not value
-        elseif profiles.available(key) and (key ~= "watchedSpell" or addon.power.canWatch()) then
-            local saved = strings.messageDefaults[key] and strings.cleanMessage(key, value) or value
-            owner(key)[key] = saved
-            return saved == value
+            return true
         end
-        return true
+        if not profiles.available(key) or key == "watchedSpell" and not addon.power.canWatch() then return false end
+        local saved = strings.messageDefaults[key] and strings.cleanMessage(key, value) or value
+        owner(key)[key] = saved
+        return saved == value
     end
     -- Forever locks a setting while it writes. An error that escapes here would keep it locked until a reload.
     local function put(value)

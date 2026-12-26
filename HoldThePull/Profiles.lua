@@ -12,9 +12,12 @@ for _, section in ipairs(L.sections) do
     end
 end
 
--- UTF-8 for C1 controls, soft hyphens, fillers, joiners, line separators and text direction marks.
-local hiddenCharacters = { "\194[\128-\159]", "\194\173", "\216\156", "\225\160\142", "\226\128[\139-\143]",
-    "\226\128[\168-\174]", "\226\129[\160-\175]", "\227\133\164", "\239\187\191", "\239\190\160" }
+-- UTF-8 for C1 controls, soft hyphens, fillers, joiners, line separators, text direction marks, variation
+-- selectors, tags and the blank Braille pattern.
+local hiddenCharacters = { "\194[\128-\159]", "\194\173", "\205\143", "\216\156", "\225\133[\159\160]",
+    "\225\158[\180\181]", "\225\160[\139-\143]", "\226\128[\139-\143]",
+    "\226\128[\168-\174]", "\226\129[\160-\175]", "\226\160\128", "\227\133\164",
+    "\239\184[\128-\143]", "\239\187\191", "\239\190\160", "\243\160[\128-\135]" }
 local wideSpaces = { "\194\160", "\225\154\128", "\226\128[\128-\138]", "\226\128\175", "\226\129\159",
     "\227\128\128" }
 
@@ -116,7 +119,7 @@ local function validateProfiles(db)
             if id == 1 then
                 profile.generation = nil
             elseif not validGeneration(profile.generation) then
-                if profile.generation ~= nil then damaged[#damaged + 1] = profile end
+                if profile.generation ~= nil then damaged[id] = profile end
             elseif not laterGeneration(generation, profile.generation) then
                 generation = generationAfter(profile.generation)
             end
@@ -125,7 +128,7 @@ local function validateProfiles(db)
             profiles[id] = nil
         end
     end
-    for _, profile in ipairs(damaged) do
+    for _, profile in pairs(damaged) do
         profile.generation, generation = generation, generationAfter(generation)
     end
     db.profileIDsExhausted = (exhausted or profiles[lastID] ~= nil) or nil
@@ -150,6 +153,7 @@ local function validateProfiles(db)
         until not used[name:lower()]
         profiles[id].name, used[name:lower()] = name, true
     end
+    return damaged
 end
 
 local function selectProfile(id)
@@ -191,7 +195,7 @@ local function load()
     end
     for key in pairs(defaults) do db[key] = nil end
     db.enabled, db.watchedSpell, db.profileID = nil, nil, nil
-    validateProfiles(db)
+    local damaged = validateProfiles(db)
     db.profilesVersion = 1
     if type(db.showWhatsNew) ~= "boolean" then db.showWhatsNew = true end
     if type(db.showCompartment) ~= "boolean" then db.showCompartment = true end
@@ -213,7 +217,7 @@ local function load()
     HoldThePullCharDB, addon.character = character, character
     local id = character.profileID
     local profile = validID(id) and db.profiles[id]
-    if not profile or id ~= 1 and profile.generation ~= character.profileGeneration then id = 1 end
+    if not profile or damaged[id] or id ~= 1 and profile.generation ~= character.profileGeneration then id = 1 end
     selectProfile(id)
     return fresh
 end
@@ -231,7 +235,7 @@ local function allowed(id)
     return id == addon.character.profileID and HoldThePullDB.profiles[id] ~= nil
 end
 
-local function replace(id)
+local function replace(id, beforeRefresh)
     StaticPopup_Hide("HOLDTHEPULL_PROFILE_NEW")
     StaticPopup_Hide("HOLDTHEPULL_PROFILE_RENAME")
     StaticPopup_Hide("HOLDTHEPULL_PROFILE_DELETE")
@@ -239,6 +243,7 @@ local function replace(id)
     addon.discardMessageDrafts()
     addon.runtime.profileChanged(false)
     selectProfile(id)
+    if beforeRefresh then beforeRefresh() end
     addon.settings.refresh()
 end
 
@@ -279,9 +284,7 @@ end
 
 local function delete(id)
     if not allowed(id) or id == 1 then return false end
-    replace(1)
-    HoldThePullDB.profiles[id] = nil
-    addon.settings.refreshProfileList()
+    replace(1, function() HoldThePullDB.profiles[id] = nil end)
     return true
 end
 

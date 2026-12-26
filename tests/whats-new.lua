@@ -936,9 +936,9 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     local width, height = frame:GetSize()
     assert(width == 620 and height == 520)
     assert(scroll:GetWidth() == 620 - 26 - 40 and scroll:GetHeight() == 520 - 42 - 50)
-    local initialRange = assertNotesLayout(scroll) - scroll:GetHeight()
-    assert(initialRange > 0 and scroll:GetVerticalScrollRange() == initialRange)
-    assert(scroll.ScrollBar:IsShown() and scroll:GetVerticalScroll() == 0)
+    local initialRange = math.max(0, assertNotesLayout(scroll) - scroll:GetHeight())
+    assert(scroll:GetVerticalScrollRange() == initialRange)
+    assert(scroll.ScrollBar:IsShown() == (initialRange > 0) and scroll:GetVerticalScroll() == 0)
 
     -- Exercise scrolling even when the release notes fit on one screen.
     for _, label in ipairs(scroll.scrollChild.children) do

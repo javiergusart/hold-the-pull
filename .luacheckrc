@@ -74,7 +74,7 @@ files["HoldThePull/Access.lua"].read_globals = {
     "HoldThePullDB", "Settings", "InCombatLockdown",
 }
 files["HoldThePull/Minimap.lua"].read_globals = { "HoldThePullDB.minimap.hide", "HoldThePullDB.showCompartment", "LibStub",
-    "Minimap.HookScript" }
+    "Minimap", "GetCursorPosition" }
 files["HoldThePull/Minimap.lua"].globals = { "HoldThePullDB.minimap.minimapPos" }
 files["HoldThePull/PartyMarks.lua"].read_globals = {
     "CreateFrame", "UIParent", "CompactPartyFrame", "EditModeManagerFrame.ArePartyFramesForcedShown",
