@@ -606,16 +606,19 @@ local function breakKey(route, sender)
     if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
 end
 
-local function trimLegacy(legacy, limit)
-    local count = 0
+-- The latest break must survive, or its repeated Done could end a newer Hold.
+local function trimLegacy(legacy, limit, latest)
+    local count = legacy[latest] ~= nil and 1 or 0
     for id in pairs(legacy) do
-        count = count + 1
-        if count > limit then legacy[id] = nil end
+        if id ~= latest then
+            count = count + 1
+            if count > limit then legacy[id] = nil end
+        end
     end
 end
 
-local function rememberLegacy(legacy, id)
-    if legacy[id] == nil then trimLegacy(legacy, maxLegacyIDs - 1) end
+local function rememberLegacy(legacy, id, latest)
+    if legacy[id] == nil then trimLegacy(legacy, maxLegacyIDs - 1, latest) end
     legacy[id] = true
 end
 
@@ -627,7 +630,7 @@ local function rememberBreak(route, sender, id, open)
     if id:sub(2, 2) ~= "D" and sentAt(id) then
         legacy = legacy or {}
         if last and last.id:sub(2, 2) == "D" then rememberLegacy(legacy, last.id) end
-        rememberLegacy(legacy, id)
+        rememberLegacy(legacy, id, last and last.id)
     end
     latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
         home = open and channelGroup(route), legacy = legacy }
@@ -650,7 +653,7 @@ local function isNewBreak(route, sender, id, kind)
     local newer = isNewer(id, last)
     if newer or (newer == nil and not (kind and (entry or pending))) then return true end
     if last.legacy and recipientBannersEnabled() ~= false and group.rosterMember(sender, route) then
-        rememberLegacy(last.legacy, id)
+        rememberLegacy(last.legacy, id, last.id)
     end
     return false
 end
@@ -965,7 +968,7 @@ local function restoreEntry(entry)
                                 legacy[id] = reload and current
                             end
                         end
-                        trimLegacy(legacy, maxLegacyIDs)
+                        trimLegacy(legacy, maxLegacyIDs, record.id)
                     end
                     latestBreaks[key] = { id = record.id, prior = prior or not reload,
                         at = record.at, legacy = legacy, open = record.open == true,
