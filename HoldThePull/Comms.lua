@@ -610,7 +610,7 @@ end
 
 local function breakKey(route, sender)
     recipient = recipient or group.unitFullName("player")
-    if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
+    if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient:lower(), sender) end
 end
 
 -- The latest break and the one it replaced must survive, or a repeated Done could end a newer Hold.
@@ -815,6 +815,8 @@ local function receive(tag, payload, channel, sender)
         matchSavedPeers(saved, channel, recipientBannersEnabled(), peerRoster(channel))
         route, missed = matchPacket(version, kind, id, channel, canonical)
         if not route then return end
+    elseif saved and saved.route ~= channel then
+        dropSaved(saved) -- The group changed between party and raid before the roster update.
     end
     if missed then version, standalone = "3", "Done" end
 
@@ -935,6 +937,12 @@ end
 local function forgetInstance()
     forgetHolds("INSTANCE_CHAT")
     for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
+    for key, entry in pairs(savedInstance and savedInstance.peers or {}) do
+        local last = latestBreaks[key]
+        if last and type(entry) == "table" and entry.id == last.id and not markerOrigin(last.id) then
+            last.open = nil
+        end
+    end
     savedInstance = nil
 end
 
@@ -1077,13 +1085,17 @@ end
 -- but only here. Nothing else may treat that name as the current group.
 local function savePeers(route)
     local saved, known = savedGroup(route), channelGroup(route)
+    if saved and saved.route ~= route then saved = nil end
     local instance = route == "INSTANCE_CHAT"
-    local home = known or (saved and saved.matched and saved.home) or nil
     local pending = saved and saved.peers
-    if pending and not known and not saved.matched then return saved end
+    -- Another instance's join drops these receipts, so new ones can join them before any name matches.
+    local home = known or (saved and (saved.matched or (instance and pending)) and saved.home) or nil
+    if pending and not home and not instance then return saved end
     local members = (home or instance) and peerRoster(route)
     if not members then return pending and saved or nil end
-    local function belongs(record) return record.home == home or record.home == known end
+    local function belongs(record)
+        return record.home == home or record.home == known or (instance and not record.home)
+    end
     local entries, history, peers = holds[route], channelHistory(route), {}
     local now = GetTime()
     -- Unmatched deadlines already use the last save's server clock, so keep counting on it.

@@ -16,6 +16,7 @@ end
 
 local hold, done = holdText("Lin"), doneText("Lin")
 local linInterrupted = "Lin's break was interrupted, back in the fight."
+local pazInterrupted = "Paz Other's break was interrupted, back in the fight."
 
 local function names(w)
     w.roster.player = { "Fern-Ash", "Vale" }
@@ -1945,8 +1946,7 @@ test("an instance group's saved receipts hold no names and go away with the grou
             w.group = "PARTY"
             w:event("GROUP_ROSTER_UPDATE")
         elseif change == "banners off" then
-            w.roster.party1 = { secret }
-            w = reloadPeer(w)
+            w = reloadPeer(w, function(world) world.roster.party1 = { secret } end)
             w:set("bannersEnabled", false)
             w:event("GROUP_ROSTER_UPDATE")
             w:set("bannersEnabled", true)
@@ -1956,6 +1956,8 @@ test("an instance group's saved receipts hold no names and go away with the grou
         w:event("GROUP_ROSTER_UPDATE")
         w:receive("I1:a1", "Lin")
         client.expectAudibleBanners(w, change == "none" and linInterrupted or nil)
+        w:receive("D3:a2", "Lin")
+        client.expectAudibleBanners(w, change == "none" and linInterrupted or hold)
     end
 end)
 
@@ -2104,4 +2106,106 @@ test("a restored group name only links reloads and ends with the group", functio
     client.expectAudibleBanners(w, pazHold)
 end)
 
-report("Roster security scenarios", 134)
+test("an instance Hold heard while earlier teammates are hidden survives the next reload", function()
+    for _, joined in ipairs({ false, true }) do
+        local w = new(nil, instanceGroup)
+        if joined then w:event("GROUP_JOINED", 2, "Instance-A") end
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w, function(world) world.roster.party1 = { secret } end)
+        w:receive("D3:a2", "Paz Other")
+        expect(w.warnings, pazHold)
+        w:advance(1)
+        w = reloadPeer(w)
+        w:receive("I1:a2", "Paz Other")
+        w:advance(8.875)
+        w:receive("D3:a3", "Paz Other")
+        expect(w.warnings, pazInterrupted)
+        w.roster.party1 = { "Lin" }
+        w:receive("I1:a1", "Lin")
+        expect(w.warnings, pazInterrupted, linInterrupted)
+        w:advance(0.125)
+        w:receive("D3:a4", "Paz Other")
+        client.expectAudibleBanners(w, pazInterrupted, linInterrupted, pazHold)
+    end
+
+    -- The saved group's name still tells the next instance apart.
+    local w = new(nil, instanceGroup)
+    w:event("GROUP_JOINED", 2, "Instance-A")
+    w:receive("D3:a1", "Lin")
+    w = reloadPeer(w, function(world) world.roster.party1 = { secret } end)
+    w:receive("D3:a2", "Paz Other")
+    w = reloadPeer(w)
+    w:event("GROUP_JOINED", 2, "Instance-B")
+    w.roster.party1 = { "Lin" }
+    w:receive("I1:a1", "Lin")
+    w:receive("I1:a2", "Paz Other")
+    client.expectAudibleBanners(w)
+end)
+
+test("an instance Hold heard before the group has a name survives a reload once it does", function()
+    for _, reloaded in ipairs({ false, true }) do
+        for _, replaced in ipairs({ false, true }) do
+            local w = new(nil, instanceGroup)
+            w:receive("D3:a1", "Lin")
+            if reloaded then w = reloadPeer(w) end
+            w:event("GROUP_JOINED", 2, "Instance-A")
+            if replaced then w:event("GROUP_JOINED", 2, "Instance-B") end
+            w:advance(1)
+            w = reloadPeer(w)
+            w:receive("I1:a1", "Lin")
+            w:advance(8.875)
+            w:receive("D3:a2", "Lin")
+            client.expectAudibleBanners(w, replaced and hold or linInterrupted)
+            if not replaced then
+                w:advance(0.125)
+                w:receive("D3:a3", "Lin")
+                client.expectAudibleBanners(w, linInterrupted, hold)
+            end
+        end
+    end
+end)
+
+test("a Hold heard before the roster shows a party or raid change isn't saved under the old group", function()
+    for _, routes in ipairs({ { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
+        for _, change in ipairs({ "none", "converted", "converted and back" }) do
+            local w = new(nil, function(world) world.group = routes[1] end)
+            w:event("GROUP_JOINED", 1, "Party-A")
+            w:receive("D3:a1", "Lin")
+            w = reloadPeer(w)
+            if change ~= "none" then w.group = routes[2] end
+            w:receive("D3:a2", "Paz Other")
+            expect(w.warnings, pazHold)
+            if change == "converted and back" then w.group = routes[1] end
+            w:event("PLAYER_LOGOUT")
+            local saved = w.api.HoldThePullDB.peerHolds
+            assert((saved and saved.home) == (change == "none" and "Party-A" or nil), routes[1] .. " " .. change)
+        end
+    end
+end)
+
+test("an instance Hold's old finish stays silent after you leave before the reload finds its sender", function()
+    for _, joined in ipairs({ false, true }) do
+        for _, leave in ipairs({ "none", "startup", "later" }) do
+            for _, named in ipairs({ false, true }) do
+                local w = new(nil, instanceGroup)
+                if joined then w:event("GROUP_JOINED", 2, "Instance-A") end
+                w:receive("D3:a1", "Lin")
+                w = reloadPeer(w, function(world) world.roster.party1 = { secret } end, function(world, loaded)
+                    loaded()
+                    world:event("PLAYER_LOGIN")
+                    if leave == "startup" then world:event("GROUP_LEFT", 2, "Instance-A") end
+                    world:event("PLAYER_ENTERING_WORLD", false, true)
+                end)
+                if leave == "later" then w:event("GROUP_LEFT", 2, "Instance-A") end
+                if named then w:event("GROUP_JOINED", 2, leave == "none" and "Instance-A" or "Instance-B") end
+                w.roster.party1 = { "Lin" }
+                w:receive("F1:a1", "Lin")
+                client.expectAudibleBanners(w, leave == "none" and done or nil)
+                w:receive("D3:a2", "Lin")
+                client.expectAudibleBanners(w, leave == "none" and done or hold)
+            end
+        end
+    end
+end)
+
+report("Roster security scenarios", 138)

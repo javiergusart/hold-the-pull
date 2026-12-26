@@ -6986,6 +6986,8 @@ test("a drawn Preview Banner button works again after its row is recycled", func
     end
 end)
 
+local privateLines = { Hold = "Hold the pull, Lin is eating/drinking.", Done = "Lin is done eating/drinking, ready.",
+    Interrupted = "Lin's break was interrupted, back in the fight.", Mana = "Lin is out of mana." }
 local bannerSounds = { Hold = "holdSound", Done = "doneSound", Interrupted = "interruptedSound", Mana = "manaSound" }
 
 -- Shows one banner of a kind and returns the sounds it played.
@@ -7024,6 +7026,9 @@ for _, delivery in ipairs({ "personal", "group", "private chat" }) do
                 local played = soundsFrom(w, show)
                 local fallback = delivery == "private chat"
                 assert(#w.warnings == shown + (fallback and 0 or 1) and #w.printed == printed + (fallback and 1 or 0))
+                if fallback then
+                    assert(w.printed[#w.printed] == "|cffFFD100HoldThePull:|r |cffFF9C85" .. privateLines[kind] .. "|r")
+                end
                 assert(played == (kind == muted and 0 or 1), kind .. " with " .. tostring(muted) .. " muted")
             end
         end

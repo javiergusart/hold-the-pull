@@ -207,7 +207,6 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
     -- Your own finish doesn't need to identify the party you left.
     local regrouped = owner == state and delivery.laterHomes and (channel == "PARTY" or channel == "RAID")
     if (canFinish or regrouped) and not delivery.ownFinished and addon.banner.enabled("own", kind, zone) then
-        hideOwnHolds(owner)
         addon.banner.show(kind, "player")
         delivery.ownFinished = true
     end

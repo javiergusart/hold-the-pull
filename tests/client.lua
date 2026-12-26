@@ -9,6 +9,16 @@ local function record(list)
     return function(value) list[#list + 1] = value end
 end
 
+-- PlaySound's third argument would stop overlapping banners from playing their own sounds.
+local function recordSound(list)
+    return function(...)
+        local count = select("#", ...)
+        local call = { ... }
+        for index = 1, count do call[index] = tostring(call[index]) end
+        list[#list + 1] = count == 1 and ... or table.concat(call, ", ")
+    end
+end
+
 local function copySave(value)
     if type(value) ~= "table" then return value end
     local result = {}
@@ -384,7 +394,7 @@ local function client(db, change, startup, character)
         RaidWarningFrame = nativeWarning, RaidWarningUtil = nativeWarning,
         ChatTypeInfo = {},
         SOUNDKIT = { RAID_WARNING = 8959 },
-        PlaySound = record(w.sounds),
+        PlaySound = recordSound(w.sounds),
     }
     settings.install(api, w)
     api._G = api
