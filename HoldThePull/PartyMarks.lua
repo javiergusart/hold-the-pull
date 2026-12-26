@@ -160,7 +160,7 @@ local function syncMember(member, row, active, combat, raid)
     end
 end
 
--- Refreshes while markers are off skip rows that are already hidden. Buttons wait until combat ends.
+-- Refreshes while markers are off skip rows that are already hidden. Buttons and positions wait until combat ends.
 local function hideRows(rows, iconsActive, buttonsActive, combat)
     local hideButtons = buttonsActive and not combat
     if iconsActive or hideButtons then
@@ -253,8 +253,7 @@ local function syncRaid()
         -- Blizzard refreshes the size after separate raid groups finish assigning units.
         hooksecurefunc(raid, "RefreshSize", syncRaid)
     end
-    raidIconsActive = true
-    if not combat then raidButtonsActive = true end
+    raidIconsActive, raidButtonsActive = true, true
     raidLayer:SetShown(true)
     for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
     local active = raid:IsVisible()
@@ -290,6 +289,8 @@ local function toggle()
     if not addon.profile.tankHealerMarks then return addon.strings.localMessage(L.marksDisabled) end
     if not IsInGroup() or IsInRaid() then return addon.strings.localMessage(L.marksPartyOnly) end
     if not markersEnabled() then return addon.strings.localMessage(L.marksZoneDisabled) end
+    local frame = party or CompactPartyFrame
+    if not frame or not frame:IsVisible() then return addon.strings.localMessage(L.marksCompactPartyOnly) end
     for _, row in pairs(partyMarkers) do
         if row.button and row.button:IsShown() then return hideAllIcons() end
     end

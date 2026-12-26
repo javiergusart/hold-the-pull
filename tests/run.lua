@@ -5377,6 +5377,46 @@ test("/htp marks explains when markers are off in the current zone or a battlegr
     expect(w.printed, note, note)
 end)
 
+local compactPartyNote = noticePrefix
+    .. "Party markers need Blizzard's Use Raid-Style Party Frames turned on in Edit Mode.|r"
+
+test("/htp marks asks for raid-style party frames when they're missing and keeps manual hides", function()
+    local w = new({ tankHealerMarks = true })
+    local member = raidFrame(w, { raid2 = "TANK" })
+    assert(member.button:Click("RightButton"))
+    w.menu["Hide this marker"]()
+    w.group = "PARTY"
+    w:event("GROUP_ROSTER_UPDATE")
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, compactPartyNote)
+    w.group = "RAID"
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(not w:marker(member))
+end)
+
+test("/htp marks asks for raid-style party frames when they're not visible and keeps manual hides", function()
+    local w, icons = markedParty()
+    local party = w.api.CompactPartyFrame
+    assert(icons.party1:Click("RightButton"))
+    w.menu["Hide this marker"]()
+    assert(icons.party2:Click("LeftButton"))
+    party.hidden = true
+    party:OnHide()
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed, compactPartyNote)
+    party.hidden = false
+    party:OnShow()
+    assert(w:marker(1) == 4 and not w:marker(2) and not w:marker(3))
+end)
+
+test("/htp marks sets up visible raid-style party frames that HoldThePull hasn't seen yet", function()
+    local w = new({ tankHealerMarks = true })
+    installPartyFrames(w)
+    w.api.SlashCmdList.HTP("marks")
+    expect(w.printed)
+    assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4)
+end)
+
 test("a clicked party marker stays hidden through role and roster updates until combat ends", function()
     local w, icons = markedParty()
     assert(icons.party1:Click("LeftButton"))
@@ -6193,6 +6233,22 @@ test("markers reused in combat follow a frame layout that changed while they wer
     end
 end)
 
+test("raid markers turned on and off in one fight follow a layout changed before the next fight", function()
+    local w, member, raid = markedTank("raid")
+    w:set("tankHealerMarks", false)
+    setCombat(w, true)
+    w:set("tankHealerMarks", true)
+    assert(w:marker(member) == 6)
+    w:set("tankHealerMarks", false)
+    setCombat(w, false)
+    member.right = true
+    raid:RefreshSize()
+    setCombat(w, true)
+    w:set("tankHealerMarks", true)
+    assert(w:marker(member) == 6)
+    expect(member.picture.anchor, "TOP", "TOPRIGHT", -11.5, -21)
+end)
+
 test("a marker with no room under the role icon appears once the frame grows, even in combat", function()
     for _, group in ipairs({ "party", "raid" }) do
         for _, combat in ipairs({ false, true }) do
@@ -6399,4 +6455,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 344)
+report("Settings and messaging scenarios", 348)

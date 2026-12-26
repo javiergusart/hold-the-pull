@@ -83,6 +83,7 @@ local enUS = {
     marksDisabled = "Turn on Tank & Healer Markers in Settings first.",
     marksPartyOnly = "/htp marks works only in a party. In raids, right-click a marker to hide it.",
     marksZoneDisabled = "Tank & Healer Markers are off in this zone.",
+    marksCompactPartyOnly = "Party markers need Blizzard's Use Raid-Style Party Frames turned on in Edit Mode.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
