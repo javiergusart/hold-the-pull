@@ -4,7 +4,7 @@ local booleans = { false, true }
 local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
-    S1 = 468, S2 = 5576, S3 = 18,
+    S1 = 656, S2 = 5576, S3 = 18,
     E1 = 250,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
@@ -115,6 +115,12 @@ prove("S1 saved settings shape and defaults", function(check)
         check(db.minimap.minimapPos == ((input == -1 or input == 101) and input or nil))
     end
     for key, default in pairs({ tankMarker = 6, healerMarker = 4 }) do
+        local setting, dropdown, sent = w.option.settings[key], {}, nil
+        function dropdown:SetValue() self.selected = setting:GetValue() end
+        setting.controls[dropdown] = true
+        api.Settings.SetOnValueChangedCallback(setting:GetVariable(), function(_, _, requested)
+            sent[#sent + 1] = requested
+        end)
         for _, input in ipairs({ absent, 0, -1, 9, 2.5, 0 / 0, math.huge, "6", true, {}, secret,
             1, 2, 3, 4, 5, 6, 7, 8 }) do
             local valid = type(input) == "number" and input >= 1 and input <= 8 and input % 1 == 0
@@ -122,9 +128,13 @@ prove("S1 saved settings shape and defaults", function(check)
             settings.load()
             check(w.addon.profile[key] == (valid and input or default), key)
             if type(input) == "number" then
-                w.addon.profile[key] = 2
-                w.option.settings[key]:SetValue(input)
-                check(w.addon.profile[key] == (valid and input or 2), "live " .. key)
+                w.addon.profile[key], sent = 2, {}
+                setting:SetValue(input)
+                local expected = valid and input or 2
+                check(w.addon.profile[key] == expected and dropdown.selected == expected, "live " .. key)
+                local last = sent[#sent]
+                check(#sent == (valid and 1 or 2) and (valid or sent[1] == 2)
+                    and (last == input or input ~= input and last ~= last), "the requested value is sent last")
             end
         end
     end
@@ -132,25 +142,57 @@ prove("S1 saved settings shape and defaults", function(check)
     for _, counter in ipairs({ absent, 0, 2, last, last + 1, math.huge }) do
         for _, taken in ipairs({ 2, last }) do
             local db = { settingsVersion = 130, profilesVersion = 1, nextProfileID = value(counter),
-                profiles = { [taken] = { name = "Taken" } } }
+                profiles = { [taken] = { name = "Taken", values = { tankMarker = 8 } } } }
+            local order = taken == last and { 2, 3, 4 } or counter == last and { last, 3, 4 } or { 3, 4, 5 }
             api.HoldThePullDB, api.HoldThePullCharDB = db, nil
             settings.load()
-            check(db.nextProfileID >= 2 and db.nextProfileID <= last, "saved profile counter")
-            for index = 1, 3 do
+            local function validCounter()
+                local nextID = db.nextProfileID
+                return nextID >= 2 and nextID <= last and nextID % 1 == 0
+            end
+            check(validCounter(), "saved profile counter")
+            for index, id in ipairs(order) do
                 check(w.addon.profiles.create(w.addon.character.profileID, "New " .. index))
-                local id, nextID = w.addon.character.profileID, db.nextProfileID
-                check(id >= 2 and id <= last and id ~= taken and nextID >= 2 and nextID <= last, "profile ID")
+                check(w.addon.character.profileID == id and validCounter(), "profile ID")
+                w.addon.profile.tankMarker = index
             end
             settings.load()
-            for index = 1, 3 do
-                local found = 0
-                for _, profile in pairs(db.profiles) do
-                    if profile.name == "New " .. index then found = found + 1 end
-                end
-                check(found == 1, "keep each new profile")
+            check(w.addon.character.profileID == order[3] and w.addon.profile.tankMarker == 3, "selection after reload")
+            local count = 0
+            for _ in pairs(db.profiles) do count = count + 1 end
+            check(count == 5 and db.profiles[taken].name == "Taken" and db.profiles[taken].values.tankMarker == 8)
+            for index, id in ipairs(order) do
+                check(db.profiles[id].name == "New " .. index and db.profiles[id].values.tankMarker == index,
+                    "keep each new profile")
+                check(w.addon.profiles.switch(id))
+                settings.load()
+                check(w.addon.character.profileID == id and w.addon.profile.tankMarker == index, "switch then reload")
             end
+            -- Another character still points at the last profile when a new one takes its ID.
+            local other, id = client.copySave(api.HoldThePullCharDB), order[3]
+            check(w.addon.profiles.delete(id) and db.profiles[id] == nil)
+            db.nextProfileID = last + 1
+            settings.load()
+            check(w.addon.profiles.create(1, "Replacement") and w.addon.character.profileID == id)
+            w.addon.profile.tankMarker = 7
+            settings.load()
+            check(w.addon.character.profileID == id and w.addon.profile.tankMarker == 7, "keep the replacement")
+            api.HoldThePullCharDB = other
+            settings.load()
+            check(w.addon.character.profileID == 1 and w.addon.profile.tankMarker == 6, "return to Default")
+            check(db.profiles[id].name == "Replacement" and db.profiles[id].values.tankMarker == 7)
         end
     end
+    api.HoldThePullDB = { settingsVersion = 130, profilesVersion = 1, nextProfileID = last, profiles = {} }
+    api.HoldThePullCharDB = nil
+    settings.load()
+    check(w.addon.profiles.create(1, "Last") and w.addon.character.profileID == last)
+    local other = client.copySave(api.HoldThePullCharDB)
+    check(w.addon.profiles.delete(last) and w.addon.profiles.create(1, "Replacement"))
+    check(w.addon.character.profileID == last, "the last ID can be used again")
+    api.HoldThePullCharDB = other
+    settings.load()
+    check(w.addon.character.profileID == 1, "return to Default after the last ID is reused")
     api.HoldThePullCharDB = { watchedSpell = 2061 }
     settings.load()
     check(api.HoldThePullCharDB.watchedSpell == "", "a non-string selection uses Any Spell")

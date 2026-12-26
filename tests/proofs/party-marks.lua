@@ -3,6 +3,8 @@ local markerFrames = dofile("tests/marker-frames.lua")(client)
 local tankMarkers, healerMarker = { [6] = 8, [8] = 6 }, 4
 local actions = { "click", "hide", "hide all", "restore", "combat", "roster", "role", "assign", "leave",
     "keep", "tank marker", "frame", "paused" }
+assert(table.concat(actions, ",")
+    == "click,hide,hide all,restore,combat,roster,role,assign,leave,keep,tank marker,frame,paused")
 
 -- One party member seen through the rules players rely on. "clicked" is the marker they left-clicked,
 -- "pending" is a role or roster change waiting for combat to end.
@@ -73,8 +75,9 @@ end
 local function member() return party.memberUnitFrames[2] end
 
 local function menu(label)
+    w.menu = nil
     assert(member().button:Click("RightButton"))
-    w.menu[label]()
+    assert(w.menu and w.menu[label], label)()
 end
 
 local function apply(action, s)
@@ -91,6 +94,7 @@ local function apply(action, s)
     elseif action == "leave" then
         w.group = nil
         w:event("GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME)
+        assert(not w:marker(member()) and (s.combat or not member().button.shown), "leaving hides the marker")
         w.group = "PARTY"
         w:event("GROUP_ROSTER_UPDATE")
     elseif action == "keep" then w:set("keepMarkIcons", s.keep)
@@ -125,6 +129,7 @@ for _, s in ipairs(states) do
         end
     end
 end
+assert(#states == 1000 and transitions == 10036, ("%d states, %d transitions"):format(#states, transitions))
 
 -- Rules stated apart from the transition function above.
 for _, s in ipairs(states) do
@@ -149,7 +154,12 @@ local function check(s)
     local marker, tank = shown(s), member()
     local trace = "P5 " .. table.concat(recent, " > ") .. " expects " .. tostring(marker) .. " in " .. key(s)
     assert((w:marker(tank) or false) == marker, trace)
-    if not s.combat then assert((tank.button.shown or false) == (marker and true), trace) end
+    if s.combat then
+        w.menu = nil
+        assert(not tank.button:Click("LeftButton") and not tank.button:Click("RightButton") and not w.menu, trace)
+    else
+        assert((tank.button.shown or false) == (marker and true), trace)
+    end
     if marker and not s.combat then
         assert(tank.button:GetAttribute("marker") == marker and tank.button:GetAttribute("unit") == "party1", trace)
     end
@@ -195,7 +205,13 @@ local function route(from)
     end
 end
 
-local covered, current = 0, root
+-- A click that Keep ignored or a new marker replaced must leave nothing behind for a later change to reveal.
+local function followClick(s, kept)
+    if kept then return take(s, "keep") end
+    return take(take(s, "tank marker"), "tank marker")
+end
+
+local covered, taken, current = 0, {}, root
 check(root)
 while true do
     local path = route(current)
@@ -204,8 +220,15 @@ while true do
     local action = untested(current)
     current.tested = current.tested or {}
     current.tested[action] = true
-    covered = covered + 1
+    covered, taken[action] = covered + 1, (taken[action] or 0) + 1
+    local kept = current.keep
     current = take(current, action)
+    if action == "click" then current = followClick(current, kept) end
 end
 assert(covered == transitions, ("covered %d of %d party marker transitions"):format(covered, transitions))
+for _, action in ipairs(actions) do
+    local expected = (action == "click" or action == "hide" or action == "hide all") and 12 or 1000
+    assert(taken[action] == expected, ("%s covered from %s states"):format(action, tostring(taken[action])))
+end
+assert(steps == 24184, ("expected 24184 live steps, took %d"):format(steps))
 print(("P1-P5: %d party marker states, all %d transitions, %d live steps"):format(#states, transitions, steps))

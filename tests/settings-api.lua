@@ -90,13 +90,14 @@ local function install(env, world)
         function setting:SetValue(value)
             assert(type(value) == varType)
             if value ~= self:GetValue() then set(value) end
-            self:Notify()
+            self:Emit(value)
         end
-        function setting:Notify()
-            local value = self:GetValue()
+        function setting:Notify() self:Emit(self:GetValue()) end
+        -- Forever sends the requested value after a write, even when the setter rejected it.
+        function setting:Emit(value)
             self.notifications = (self.notifications or 0) + 1
             if self.changed then self.changed(self, value) end
-            for owner, callback in pairs(self.callbacks) do callback(owner) end
+            for owner, callback in pairs(self.callbacks) do callback(owner, self, value) end
             for control in pairs(self.controls) do control:SetValue(value) end
         end
         function setting:SetValueChangedCallback(fn) self.changed = fn end
@@ -182,7 +183,7 @@ local function install(env, world)
         NotifyUpdate = function(variable) variables[variable]:Notify() end,
         SetOnValueChangedCallback = function(variable, callback, owner)
             local callbacks = variables[variable].callbacks
-            owner = owner or callback
+            if owner == nil then owner = {} end
             callbacks[owner] = callback
             return { Unregister = function() callbacks[owner] = nil end }
         end,
@@ -373,6 +374,7 @@ local function createButtonRow(env, initializer)
     function button:GetFontString() return self end
     function button.GetUnboundedStringWidth() return 36 end
     function button:SetWidth(width) self.width = width end
+    function button:Click() self:OnClick("LeftButton") end
     local handles = {}
     local row = { Text = text, Button = button, Tooltip = { SetPoint = setPoint }, cbrHandles = {}, evaluations = 0 }
     function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
@@ -386,8 +388,10 @@ local function createButtonRow(env, initializer)
     function row:DisplayEnabled(enabled) self.Text.enabled = enabled end
     function row:Init(data)
         self.cbrHandles:SetOnValueChangedCallback(data.parent.setting:GetVariable(), self.EvaluateState, self)
+        self.Button.text, self.Button.OnClick = data.buttonText, data.buttonClick
     end
-    function row.Release()
+    function row:Release()
+        self.Button.OnClick = nil
         for _, handle in ipairs(handles) do handle:Unregister() end
         handles = {}
     end

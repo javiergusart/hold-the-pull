@@ -7,8 +7,9 @@ local partyMarkers, raidMarkers = {}, {}
 local clicked = {}
 local resetPending = false
 local hidden, hideAll = {}, false
-local party, partyClicks
-local raidLayer, raidClicks
+local party, partyLayer, partyClicks
+local raidLayer, raidClicks, raidReady
+local partyHooks, raidHooks = {}, {}
 
 local function markerFor(unit, raid)
     if raid then
@@ -130,6 +131,15 @@ local function createLayers()
     return art, clicks
 end
 
+-- HookScript returns false when it fails. hooksecurefunc returns nothing.
+local function hookFrame(hooks, frame, name, hook, fn)
+    if not hooks[name] then
+        if hook(frame, name, fn) == false then return false end
+        hooks[name] = true
+    end
+    return true
+end
+
 local function syncMember(member, row, active, combat, raid)
     local icon, unit = row.icon, member.unit
     local marker = active and (raid or member:IsVisible()) and unit and markerFor(unit, raid)
@@ -174,24 +184,20 @@ local function hideRows(rows, iconsActive, buttonsActive, combat)
 end
 
 local syncParty
-local partyHooks = {}
 
-local function hookParty(frame, name, hook)
-    if partyHooks[name] then return end
-    hook(frame, name, syncParty)
-    partyHooks[name] = true
-end
-
+-- A failed setup keeps what it made, so the next refresh only adds what's missing.
 local function setupParty(frame)
-    local layer, clicks = createLayers()
-    local markers = {}
+    if not partyLayer then partyLayer, partyClicks = createLayers() end
     for _, member in ipairs(frame.memberUnitFrames) do
-        markers[member] = { icon = layer:CreateTexture(nil, "OVERLAY") }
+        if not partyMarkers[member] then
+            partyMarkers[member] = { icon = partyLayer:CreateTexture(nil, "OVERLAY") }
+        end
     end
-    hookParty(frame, "OnShow", frame.HookScript)
-    hookParty(frame, "OnHide", frame.HookScript)
-    hookParty(frame, "RefreshMembers", hooksecurefunc)
-    party, partyClicks, partyMarkers = frame, clicks, markers
+    if hookFrame(partyHooks, frame, "OnShow", frame.HookScript, syncParty)
+        and hookFrame(partyHooks, frame, "OnHide", frame.HookScript, syncParty)
+        and hookFrame(partyHooks, frame, "RefreshMembers", hooksecurefunc, syncParty) then
+        party = frame
+    end
 end
 
 local partyIconsActive, partyButtonsActive
@@ -202,6 +208,7 @@ function syncParty()
         local frame = CompactPartyFrame
         if not frame then return end
         setupParty(frame)
+        if not party then return end
     end
     if hideAll or not addon.character.enabled or not addon.profile.tankHealerMarks
         or IsInRaid() or not IsInGroup() then
@@ -215,9 +222,9 @@ function syncParty()
     end
 end
 
-local function initParty()
+local function initParty(refresh)
     _G.PartyFrame:HookScript("OnShow", syncParty)
-    syncParty()
+    if refresh then syncParty() end
 end
 
 local visibleRaidRows = {}
@@ -236,22 +243,29 @@ local function prepareRaidIcon(member)
 end
 
 local raidIconsActive, raidButtonsActive
-local function syncRaid()
+local syncRaid
+
+local function setupRaid(frame)
+    if not raidLayer then raidLayer, raidClicks = createLayers() end
+    -- Blizzard refreshes the size after separate raid groups finish assigning units.
+    raidReady = hookFrame(raidHooks, frame, "OnShow", frame.HookScript, syncRaid)
+        and hookFrame(raidHooks, frame, "OnHide", frame.HookScript, syncRaid)
+        and hookFrame(raidHooks, frame, "RefreshSize", hooksecurefunc, syncRaid)
+end
+
+function syncRaid()
     local combat = addon.access.inCombat()
     if hideAll or not markersEnabled() or not IsInRaid() then
         if raidIconsActive then raidLayer:SetShown(false) end
         raidIconsActive, raidButtonsActive = hideRows(raidMarkers, raidIconsActive, raidButtonsActive, combat)
         return
     end
-    if not raidLayer and combat then return end
+    if not raidReady and combat then return end
     local raid = CompactRaidFrameContainer
     if not raid then return end
-    if not raidLayer then
-        raidLayer, raidClicks = createLayers()
-        raid:HookScript("OnShow", syncRaid)
-        raid:HookScript("OnHide", syncRaid)
-        -- Blizzard refreshes the size after separate raid groups finish assigning units.
-        hooksecurefunc(raid, "RefreshSize", syncRaid)
+    if not raidReady then
+        setupRaid(raid)
+        if not raidReady then return end
     end
     raidIconsActive, raidButtonsActive = true, true
     raidLayer:SetShown(true)

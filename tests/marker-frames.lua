@@ -28,10 +28,12 @@ return function(client)
     local function installMarkerFrames(w)
         local function noop() end
         local buttons = {}
+        w.markerLayers, w.markerDrivers, w.markerTextures = 0, 0, 0
         w.api.RegisterStateDriver = function(frame, state, condition)
             assert(not w.combat and frame.template == "SecureFrameTemplate")
             assert(state == "visibility" and condition == "[combat] hide; show")
             frame.hideInCombat = true
+            w.markerDrivers = w.markerDrivers + 1
         end
         w.api.UnitGroupRolesAssigned = function(unit) return w.roles[unit] end
         w.api.MenuUtil = { CreateContextMenu = function(owner, build)
@@ -46,20 +48,22 @@ return function(client)
         local function isVisible(self)
             return self.shown and self.parent.shown ~= false and not (self.parent.hideInCombat and w.combat)
         end
+        local iconPattern = "^Interface\\TargetingFrame\\UI%-RaidTargetingIcon_(%d+)$"
         local function setTexture(self, texture) self.texture = texture end
         function w:marker(row)
             local member = type(row) == "number" and self.api.CompactPartyFrame.memberUnitFrames[row] or row
             local icon = member.picture
-            return icon and isVisible(icon) and tonumber(icon.texture:match("UI%-RaidTargetingIcon_(%d+)$"))
+            return icon and isVisible(icon) and tonumber(icon.texture:match(iconPattern))
         end
         w.api.CreateFrame = function(kind, _, parent, template)
             assert(not w.combat, "Cannot create marker frames or buttons in combat")
             if kind == "Frame" then
+                w.markerLayers = w.markerLayers + 1
                 return { template = template, SetAllPoints = noop,
                     SetFrameStrata = function(self, strata) self.strata = strata end,
                     SetShown = function(self, shown) self.shown = shown end,
                     CreateTexture = function(layer)
-                        w.markerTextures = (w.markerTextures or 0) + 1
+                        w.markerTextures = w.markerTextures + 1
                         return { parent = layer, SetTexture = setTexture, Show = show, Hide = hide,
                             SetSize = sizeMarker, SetPoint = anchorPicture }
                     end }

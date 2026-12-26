@@ -421,10 +421,28 @@ test("the Show row ignores settings after release and follows each one once afte
             assert(row.evaluations == 2 and row.Button.enabled and row.Text.enabled, key)
         end
         restore:Resetter(row)
-        w:set("tankHealerMarks", false)
-        assert(row.evaluations == 2 and row.Button.enabled, "a released row must stop following Settings")
-        w:set("tankHealerMarks", true)
+        row.evaluations = 0
+        for _, key in ipairs({ "tankHealerMarks", "markDungeons", "markRaids", "markOpenWorld" }) do
+            w:set(key, false)
+            w:set(key, true)
+            assert(row.evaluations == 0 and row.Button.enabled, "a released row must stop following " .. key)
+        end
     end
+end)
+
+test("the Show button brings back hidden markers", function()
+    local w, icons = markedParty()
+    local restore = settings.findRow(w.option, restoreLabel)
+    local row = settings.createButtonRow(w.api, restore)
+    restore:InitFrame(row)
+    assert(row.Button.text == "Show")
+    icons.party1:Click("RightButton")
+    w.menu["Hide this marker"]()
+    assert(not w:marker(2))
+    row.Button:Click()
+    assert(w:marker(2) == 6 and icons.party1.shown)
+    restore:Resetter(row)
+    assert(not row.Button.OnClick)
 end)
 
 test("each line and its Reset button follow Breaks and the matching announcement", function()
@@ -1094,10 +1112,16 @@ test("saved and live marker choices accept only the eight markers", function()
             assert(loaded.addon.profile[key] == default, key)
             local w = new({ [key] = 2 })
             local setting = w.option.settings[key]
-            local notified = setting.notifications or 0
+            local sent, dropdown = {}, {}
+            function dropdown:SetValue() self.selected = setting:GetValue() end
+            setting.controls[dropdown] = true
+            w.api.Settings.SetOnValueChangedCallback(setting:GetVariable(), function(_, changed, requested)
+                assert(changed == setting)
+                sent[#sent + 1] = requested
+            end)
             w:set(key, value)
-            assert(w.addon.profile[key] == 2 and setting:GetValue() == 2, key)
-            assert(setting.notifications == notified + 2, "the rejected choice must refresh its control")
+            assert(w.addon.profile[key] == 2 and setting:GetValue() == 2 and dropdown.selected == 2, key)
+            expect(sent, 2, value)
         end
         for id = 1, 8 do
             local w = new({ [key] = id })
@@ -1106,6 +1130,10 @@ test("saved and live marker choices accept only the eight markers", function()
             assert(w.addon.profile[key] == 9 - id, key)
         end
     end
+    local w = markedParty()
+    w:set("tankMarker", 9)
+    w:set("healerMarker", 9)
+    assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4)
 end)
 
 test("new profiles use the first free ID after the counter runs out and survive a reload", function()
@@ -1123,14 +1151,57 @@ test("new profiles use the first free ID after the counter runs out and survive 
         db = w.api.HoldThePullDB
         assert(w.addon.character.profileID == 4 and db.profiles[3].name == "New 3" and db.profiles[4].name == "New 4")
     end
+    for _, case in ipairs({ { 5, true }, { last, true }, { last + 1, true }, { last + 1, false } }) do
+        local counter, lastTaken = unpack(case)
+        local w = client.fromSave({ settingsVersion = 130, profilesVersion = 1, nextProfileID = counter, profiles = {
+            [2] = { name = "Two" }, [4] = { name = "Four" }, [last] = lastTaken and { name = "Last" } or nil } })
+        for _, id in ipairs({ 3, 5 }) do
+            assert(w.addon.profiles.create(w.addon.character.profileID, "New " .. id))
+            assert(w.addon.character.profileID == id, "fill the first gap once the counter runs out")
+        end
+    end
     local db = { settingsVersion = 130, profilesVersion = 1, nextProfileID = last, profiles = {} }
     local w = client.fromSave(db)
     assert(w.addon.profiles.create(1, "Last") and w.addon.character.profileID == last)
     assert(w.addon.profiles.create(last, "Wrapped") and w.addon.character.profileID == 2 and db.nextProfileID == 3)
 end)
 
-test("General shows Paused through toggles, row reuse and a settings reset", function()
-    local w = new({ enabled = false })
+test("a deleted profile returns other characters to Default even when a new profile gets its ID", function()
+    local last, nines = 2 ^ 53 - 1, ("9"):rep(20)
+    for _, case in ipairs({ { id = 2 }, { id = 2, generation = nines }, { id = last } }) do
+        local id, generation, profiles, character = case.id, case.generation, {}, nil
+        if id == 2 then
+            profiles[2] = { name = "Old", generation = generation, values = { tankMarker = 8 } }
+            character = { profileID = 2, profileGeneration = generation }
+        end
+        local w = client.fromSave({ settingsVersion = 130, profilesVersion = 1, nextProfileID = last,
+            profiles = profiles }, nil, nil, character)
+        local actions, db = w.addon.profiles, w.api.HoldThePullDB
+        assert(w.addon.character.profileID == (id == 2 and 2 or 1))
+        assert(actions.create(w.addon.character.profileID, "Last") and w.addon.character.profileID == last)
+        if id == 2 then assert(actions.switch(2)) else w:set("tankMarker", 8) end
+        local function loadOther(saved)
+            return client.fromSave(client.copySave(db), nil, nil, client.copySave(saved))
+        end
+        local other = client.copySave(w.api.HoldThePullCharDB)
+        assert(loadOther(other).addon.character.profileID == id and loadOther(other).addon.profile.tankMarker == 8)
+
+        assert(actions.delete(id) and actions.create(1, "New") and w.addon.character.profileID == id)
+        w:set("tankMarker", 7)
+        if generation then assert(db.profiles[id].generation == "1" .. ("0"):rep(19) .. "1") end
+        local again = reload(w)
+        assert(again.addon.character.profileID == id and again.addon.profile.tankMarker == 7)
+        local returned = loadOther(other)
+        assert(returned.addon.character.profileID == 1 and returned.addon.profile.tankMarker == 6)
+        returned = reload(returned)
+        assert(returned.addon.character.profileID == 1 and returned.addon.profile.tankMarker == 6)
+        local replacement = returned.api.HoldThePullDB.profiles[id]
+        assert(replacement.name == "New" and replacement.values.tankMarker == 7)
+    end
+end)
+
+-- Lays out the first General row and returns its Paused label with the row and initializer.
+local function pausedRow(w)
     local first = settings.findRow(w.option.pages[1], "Show What's New")
     local function noop() end
     local control = { SetPoint = noop }
@@ -1144,6 +1215,12 @@ test("General shows Paused through toggles, row reuse and a settings reset", fun
         CreateFontString = function() return notice end,
     }
     first:InitFrame(row)
+    return notice, first, row
+end
+
+test("General shows Paused through toggles, row reuse and a settings reset", function()
+    local w = new({ enabled = false })
+    local notice, first, row = pausedRow(w)
     assert(notice.shown and notice.text == "Paused")
     w.api.SlashCmdList.HTP("toggle")
     assert(not notice.shown)
@@ -3948,9 +4025,11 @@ test("a banner-only meal cannot create finish chat when Breaks comes back on", f
     expect(w.warnings)
 end)
 
+local bannerFailureNotice = "|cffFF9C85Hold the Pull couldn't start group banners."
+    .. " You can still use chat and see your own banners.|r"
+
 test("group banner registration failures give one private notice only to players using group banners", function()
-    local notice = "|cffFF9C85Hold the Pull couldn't start group banners."
-        .. " You can still use chat and see your own banners.|r"
+    local notice = bannerFailureNotice
     local function start(result, profile, warrior)
         return new(profile, function(w)
             local results = w.api.Enum.RegisterAddonMessagePrefixResult
@@ -5235,9 +5314,12 @@ test("party marks set up each left click to request that role's marker and hide 
         assert(icon.shown and icon:GetAttribute("unit") == unit and icon:GetAttribute("marker") == marker)
         assert(icon:GetAttribute("*type1") == "raidtarget" and icon:GetAttribute("action") == "set")
         assert(icon:GetAttribute("useOnKeyDown") == false)
+        for _, key in ipairs({ "type1", "shift-type1", "ctrl-type1", "alt-type1", "type2", "*type2" }) do
+            assert(icon:GetAttribute(key) == nil, key)
+        end
     end
     icons.party1:Click("LeftButton")
-    assert(not icons.party1.shown and icons.player.shown and icons.party2.shown)
+    assert(not w:marker(2) and not icons.party1.shown and icons.player.shown and icons.party2.shown)
     w.roster.party2 = nil
     w:event("GROUP_ROSTER_UPDATE")
     assert(w:marker(2) == 6 and icons.party1.shown)
@@ -5382,7 +5464,8 @@ local compactPartyNote = noticePrefix
 
 test("/htp marks asks for raid-style party frames when they're missing and keeps manual hides", function()
     local w = new({ tankHealerMarks = true })
-    local member = raidFrame(w, { raid2 = "TANK" })
+    local member, second = compactRaidMember("raid2"), compactRaidMember("raid3")
+    raidFrame(w, { raid2 = "TANK", raid3 = "HEALER" }, { member, second })
     assert(member.button:Click("RightButton"))
     w.menu["Hide this marker"]()
     w.group = "PARTY"
@@ -5391,7 +5474,7 @@ test("/htp marks asks for raid-style party frames when they're missing and keeps
     expect(w.printed, compactPartyNote)
     w.group = "RAID"
     w:event("GROUP_ROSTER_UPDATE")
-    assert(not w:marker(member))
+    assert(not w:marker(member) and w:marker(second) == 4)
 end)
 
 test("/htp marks asks for raid-style party frames when they're not visible and keeps manual hides", function()
@@ -5499,9 +5582,9 @@ test("a role check alone brings back a clicked marker, after combat if one is un
             assert(icons.party1:Click("LeftButton") and not w:marker(2))
             if combat then setCombat(w, true) end
             if assigned then w:event("PLAYER_ROLES_ASSIGNED") end
-            assert((w:marker(2) == 6) == (assigned and not combat))
+            assert((w:marker(2) or false) == (assigned and not combat and 6 or false))
             if combat then setCombat(w, false) end
-            assert((w:marker(2) == 6) == assigned)
+            assert((w:marker(2) or false) == (assigned and 6 or false))
         end
     end
 end)
@@ -5562,8 +5645,9 @@ test("Hide All also covers party and raid newcomers, and a reload brings every m
     for row = 1, 4 do assert(not party:marker(row), row) end
     local again = reload(party)
     installPartyFrames(again)
+    again.roster.party3, again.roles.party3 = { "Kai" }, "HEALER"
     again.api.PartyFrame:OnShow()
-    assert(again:marker(1) == 4 and again:marker(2) == 6 and again:marker(3) == 4)
+    assert(again:marker(1) == 4 and again:marker(2) == 6 and again:marker(3) == 4 and again:marker(4) == 4)
 
     local roles = { raid2 = "TANK", raid3 = "HEALER" }
     local members = { compactRaidMember("raid2") }
@@ -5608,17 +5692,44 @@ test("party markers do no work after hiding once while paused, off, hidden, solo
         local w = markedParty()
         local party = w.api.CompactPartyFrame
         local tank = party.memberUnitFrames[2]
-        local icon, button, anchor = {}, {}, {}
+        local icon, button, anchor, lookups = {}, {}, {}, {}
         countCalls(icon, tank.picture, "Hide")
         countCalls(button, tank.button, "Hide")
         countCalls(anchor, tank.roleIcon, "GetPoint")
+        countCalls(lookups, w.api, "UnitGroupRolesAssigned")
         hide[reason](w, tank)
         party:RefreshMembers()
         w:event("PLAYER_ROLES_ASSIGNED")
         assert(not w:marker(2) and not tank.button.shown, reason)
-        expect({ icon.Hide, button.Hide, anchor.GetPoint }, 1, 1, 0)
+        expect({ icon.Hide, button.Hide, anchor.GetPoint, lookups.UnitGroupRolesAssigned }, 1, 1, 0, 0)
         restore[reason](w)
         assert(w:marker(2) == 6 and tank.button.shown and anchor.GetPoint > 0, reason)
+        assert(lookups.UnitGroupRolesAssigned > 0, reason)
+    end
+end)
+
+test("a hidden party frame hides only that player's marker without looking up their role", function()
+    for _, combat in ipairs({ false, true }) do
+        local w = markedParty()
+        local party = w.api.CompactPartyFrame
+        local tank = party.memberUnitFrames[2]
+        if combat then setCombat(w, true) end
+        local isVisible, looked = tank.IsVisible, {}
+        local assigned = w.api.UnitGroupRolesAssigned
+        w.api.UnitGroupRolesAssigned = function(unit)
+            looked[unit] = true
+            return assigned(unit)
+        end
+        tank.IsVisible = function() return false end
+        party:RefreshMembers()
+        assert(w:marker(1) == 4 and not w:marker(2) and w:marker(3) == 4)
+        assert(looked.player and looked.party2 and not looked.party1 and w.roster.party1)
+        assert(combat or not tank.button.shown)
+        tank.IsVisible = isVisible
+        party:RefreshMembers()
+        assert(w:marker(2) == 6)
+        if combat then setCombat(w, false) end
+        assert(tank.button:Click("LeftButton") and not w:marker(2))
     end
 end)
 
@@ -5635,45 +5746,95 @@ test("party markers prepare hidden icons but leave hidden click targets alone", 
     local w = markedParty()
     local party = w.api.CompactPartyFrame
     local tank = party.memberUnitFrames[2]
-    w.roles.party1 = "DAMAGER"
-    w:event("PLAYER_ROLES_ASSIGNED")
     local icon, button = {}, {}
     countCalls(icon, tank.picture, "SetPoint")
     countCalls(button, tank.button, "SetPoint")
     countCalls(button, tank.button, "SetSize")
-    party:RefreshMembers()
+    w.roles.party1 = "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
     expect({ icon.SetPoint, button.SetPoint, button.SetSize }, 1, 0, 0)
+    party:RefreshMembers()
+    expect({ icon.SetPoint, button.SetPoint, button.SetSize }, 2, 0, 0)
 end)
 
-test("party marker setup retries cleanly after a partial failure", function()
-    for _, failure in ipairs({ "icon", "hook" }) do
+local function expectMarkerObjects(w, textures)
+    expect({ w.markerLayers, w.markerTextures, w.markerDrivers }, 2, textures, 1)
+end
+
+test("party marker setup reuses its layers, textures and visibility driver across three failed attempts", function()
+    for _, failure in ipairs({ "icon", "hook error", "OnShow", "OnHide" }) do
         local w = new()
         installPartyFrames(w)
         local party, api = w.api.CompactPartyFrame, w.api
         local createFrame, hook = api.CreateFrame, api.hooksecurefunc
+        local attempts = 0
         if failure == "icon" then
-            local created = 0
             api.CreateFrame = function(...)
                 local frame = createFrame(...)
                 local createTexture = frame.CreateTexture
                 frame.CreateTexture = function(...)
-                    created = created + 1
-                    if created == 3 then error(markerError) end
+                    if attempts <= 3 and w.markerTextures == attempts then error(markerError) end
                     return createTexture(...)
                 end
                 return frame
             end
-        else
+        elseif failure == "hook error" then
             api.hooksecurefunc = markerFailure
+        else
+            party.rejectHook = failure
         end
-        expectMarkerError(w.set, w, "tankHealerMarks", true)
-        api.CreateFrame, api.hooksecurefunc = createFrame, hook
+        local throws = failure == "icon" or failure == "hook error"
+        for attempt = 1, 3 do
+            attempts = attempt
+            local run = attempt == 1 and w.set or w.event
+            local event = attempt == 1 and "tankHealerMarks" or "GROUP_ROSTER_UPDATE"
+            if throws then expectMarkerError(run, w, event, true) else run(w, event, true) end
+            for row = 1, 3 do assert(not w:marker(row), failure) end
+        end
+        attempts, api.CreateFrame, api.hooksecurefunc, party.rejectHook = 4, createFrame, hook, nil
         w:event("GROUP_ROSTER_UPDATE")
+        expectMarkerObjects(w, 5)
         assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4, failure)
         assert(party.memberUnitFrames[2].button:Click("LeftButton") and not w:marker(2))
         w.roles.party2 = "TANK"
         party:RefreshMembers()
-        assert(w:marker(3) == 6, "the frame hooks must work after a retry")
+        assert(w:marker(3) == 6, "RefreshMembers must work after a retry")
+        party.hidden = true
+        party:OnHide()
+        assert(not w:marker(3), "OnHide must work after a retry")
+        party.hidden = false
+        party:OnShow()
+        assert(w:marker(3) == 6, "OnShow must work after a retry")
+        expectMarkerObjects(w, 5)
+    end
+end)
+
+test("raid marker setup installs the missing hooks after three failed attempts", function()
+    for _, failure in ipairs({ "OnShow", "OnHide", "RefreshSize" }) do
+        local w = new()
+        local roles = { raid2 = "TANK" }
+        local member = raidFrame(w, roles)
+        local raid, hook = w.api.CompactRaidFrameContainer, w.api.hooksecurefunc
+        if failure == "RefreshSize" then w.api.hooksecurefunc = markerFailure else raid.rejectHook = failure end
+        for attempt = 1, 3 do
+            local run = attempt == 1 and w.set or w.event
+            local event = attempt == 1 and "tankHealerMarks" or "GROUP_ROSTER_UPDATE"
+            if failure == "RefreshSize" then expectMarkerError(run, w, event, true) else run(w, event, true) end
+            assert(not w:marker(member) and not raid.RefreshSize, failure)
+        end
+        w.api.hooksecurefunc, raid.rejectHook = hook, nil
+        w:event("GROUP_ROSTER_UPDATE")
+        assert(w:marker(member) == 6 and member.button:Click("RightButton"), failure)
+        roles.raid2 = "HEALER"
+        raid:RefreshSize()
+        assert(w:marker(member) == 4, "RefreshSize must work after a retry")
+        raid.hidden = true
+        raid:OnHide()
+        assert(not w:marker(member), "OnHide must work after a retry")
+        raid.hidden = false
+        raid:OnShow()
+        assert(w:marker(member) == 4, "OnShow must work after a retry")
+        expectMarkerObjects(w, 1)
     end
 end)
 
@@ -5836,13 +5997,87 @@ end)
 
 test("a party marker error while loading leaves the minimap button and breaks working", function()
     local w = new({ tankHealerMarks = true }, nil, function(world, loaded)
-        world.addon.partyMarks.initParty = markerFailure
+        world.addon.partyMarks.update = markerFailure
+        world.auras = { world:drink() }
         world:event("PLAYER_ENTERING_WORLD", true, false)
         expectMarkerError(loaded)
+        expect(world.chat, "PARTY " .. hold)
     end)
     assert(w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull"):IsShown())
-    w:buffs(w:drink())
-    expect(w.chat, "PARTY " .. hold)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. hold, "PARTY " .. done)
+end)
+
+test("party markers recover when the party frame shows after an error while loading", function()
+    for _, worldFirst in ipairs({ false, true }) do
+        local w = new({ tankHealerMarks = true }, nil, function(world, loaded)
+            installPartyFrames(world)
+            local register = world.api.RegisterStateDriver
+            world.api.RegisterStateDriver = markerFailure
+            world.auras = { world:drink() }
+            if worldFirst then world:event("PLAYER_ENTERING_WORLD", true, false) end
+            expectMarkerError(loaded)
+            expect(world.chat, worldFirst and "PARTY " .. hold or nil)
+            world.api.RegisterStateDriver = register
+        end)
+        assert(not w:marker(2))
+        assert(w.api.PartyFrame.OnShow, "the party frame hook must survive a marker error")
+        w.api.PartyFrame:OnShow()
+        assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4)
+    end
+end)
+
+test("party markers set up when Blizzard's raid frames load after the world", function()
+    local continue
+    local w = new({ tankHealerMarks = true }, nil, function(world, loaded)
+        world.api.EventUtil.ContinueOnAddOnLoaded = function(name, callback)
+            assert(name == "Blizzard_CompactRaidFrames" and not continue)
+            continue = callback
+        end
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    installPartyFrames(w)
+    continue()
+    assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4 and w.api.PartyFrame.OnShow)
+end)
+
+-- Leaves a reload waiting for one more event before it enters the world.
+local function unsettledReload(event, ...)
+    local fields = { ... }
+    return new({ tankHealerMarks = true }, function(world)
+        world.combat = event == "UI_ERROR_MESSAGE"
+    end, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        world.settle = function() world:event(event, unpack(fields)) end
+    end)
+end
+
+test("a marker error while a reload settles keeps the message or mana alert that settled it", function()
+    local w = unsettledReload("CHAT_MSG_ADDON", "HoldPull", "D3:ab:0", "PARTY", "Lin")
+    w.addon.partyMarks.update = markerFailure
+    expectMarkerError(w.settle)
+    expect(w.warnings, "Hold the pull, Lin is eating/drinking.")
+
+    w = unsettledReload("UI_ERROR_MESSAGE", "OUT_OF_MANA")
+    w.addon.partyMarks.update = markerFailure
+    expectMarkerError(w.settle)
+    expect(w.chat, "PARTY " .. outOfMana)
+    expect(w.warnings, "Mira is out of mana.")
+end)
+
+test("the event that settles a reload refreshes markers once", function()
+    for _, event in ipairs({ "CHAT_MSG_ADDON", "PLAYER_REGEN_ENABLED", "PLAYER_ROLES_ASSIGNED" }) do
+        local w = unsettledReload(event)
+        local calls = {}
+        countCalls(calls, w.addon.partyMarks, "update")
+        w.settle()
+        expect({ calls.update }, 1)
+    end
 end)
 
 test("a party marker error while entering the world leaves breaks working", function()
@@ -5876,28 +6111,111 @@ test("a party marker error on leaving a group still forgets that group's breaks"
     end
 end)
 
+test("a party marker error on leaving a group still tells the next group about your break", function()
+    for _, fails in ipairs({ false, true }) do
+        local w = new({ tankHealerMarks = true })
+        w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME, "A")
+        w:buffs(w:drink())
+        expect(w.chat, "PARTY " .. hold)
+        w.group = nil
+        local rosterChanged = w.addon.partyMarks.rosterChanged
+        if fails then
+            w.addon.partyMarks.rosterChanged = markerFailure
+            expectMarkerError(w.event, w, "GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME, "A")
+            w.addon.partyMarks.rosterChanged = rosterChanged
+        else
+            w:event("GROUP_LEFT", w.api.LE_PARTY_CATEGORY_HOME, "A")
+        end
+        w.group = "PARTY"
+        w:event("GROUP_JOINED", w.api.LE_PARTY_CATEGORY_HOME, "B")
+        w:event("GROUP_ROSTER_UPDATE")
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. hold)
+        w:nextFrame()
+        w:buffs()
+        w:advance(3)
+        expect(w.chat, "PARTY " .. hold, "PARTY " .. hold, "PARTY " .. done)
+    end
+end)
+
+test("a party marker error on a roster change still forgets a replaced player and hears the new one", function()
+    for _, updated in ipairs({ false, true }) do
+        local w = new({ tankHealerMarks = true })
+        w:receive("D3:ab:0", "Lin")
+        w.addon.partyMarks.rosterChanged = markerFailure
+        local function replace(name)
+            w.roster.party1 = { name }
+            if updated then expectMarkerError(w.event, w, "GROUP_ROSTER_UPDATE") end
+        end
+        replace("Kai")
+        if updated then w:receive("D3:cd:0", "Kai") end
+        replace("Lin")
+        w:receive("F1:ab", "Lin")
+        expect(w.warnings, "Hold the pull, Lin is eating/drinking.",
+            updated and "Hold the pull, Kai is eating/drinking." or linDone)
+    end
+end)
+
 test("a party marker error during a profile switch leaves later settings and Thank Buffers working", function()
     local w = thankWorld({ tankHealerMarks = true })
     assert(w.addon.profiles.create(1, "Raid"))
     w:set("thankBuffers", true)
     w:set("profileID", 1)
+    local buff = buffFrom("target")
+    w.auras = { buff }
+    addedBuffs(w, buff)
     w.addon.partyMarks.update = markerFailure
     expectMarkerError(w.set, w, "profileID", 2)
-    addedBuffs(w, buffFrom("target"))
-    expect(w.emotes, "THANK target")
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { buff.auraInstanceID } })
+    expect(w.emotes)
+    local fresh = buffFrom("focus")
+    w.auras = { buff, fresh }
+    addedBuffs(w, fresh)
+    expect(w.emotes, "THANK focus")
     local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
     assert(button:IsShown())
     w:set("minimap", false)
     assert(not button:IsShown(), "later settings must still apply")
 end)
 
-test("a party marker error while resuming still announces the current break", function()
-    local w = new({ enabled = false, tankHealerMarks = true })
+local function rejectBannerPrefix(world)
+    world.api.Enum.RegisterAddonMessagePrefixResult.InvalidPrefix, world.prefixResult = 2, 2
+end
+
+test("a party marker error while resuming still clears Paused, warns about banners and announces the break", function()
+    local w = new({ enabled = false, tankHealerMarks = true }, rejectBannerPrefix)
+    local label = pausedRow(w)
+    assert(label.shown)
     w:buffs(w:drink())
     expect(w.chat)
+    expect(w.printed)
     w.addon.partyMarks.update = markerFailure
     expectMarkerError(w.set, w, "enabled", true)
+    assert(not label.shown)
+    expect(w.printed, bannerFailureNotice)
     expect(w.chat, "PARTY " .. hold)
+end)
+
+test("a party marker error during a profile switch still reports broken banners first", function()
+    local w = new({ profilesVersion = 1, profiles = {
+        [1] = { values = { bannersEnabled = false } }, [2] = { name = "Raid", values = {} },
+    } }, rejectBannerPrefix)
+    expect(w.printed)
+    w.addon.partyMarks.update = markerFailure
+    expectMarkerError(w.set, w, "profileID", 2)
+    expect(w.printed, bannerFailureNotice)
+end)
+
+test("a pause or resume queued in combat refreshes markers once when the fight ends", function()
+    for _, enabled in ipairs({ true, false }) do
+        local w = new({ enabled = enabled, tankHealerMarks = true })
+        setCombat(w, true)
+        w.api.SlashCmdList.HTP("toggle")
+        local calls = {}
+        countCalls(calls, w.addon.partyMarks, "update")
+        setCombat(w, false)
+        assert(w.addon.character.enabled == not enabled)
+        expect({ calls.update }, 1)
+    end
 end)
 
 test("party marks use the assigned role of each party token", function()
@@ -5906,9 +6224,15 @@ test("party marks use the assigned role of each party token", function()
     w.roles = { player = "HEALER", party1 = "TANK", party2 = "NONE", party3 = "TANK", party4 = "HEALER" }
     local function expectMarks(tank, healer)
         for row, marker in ipairs({ healer, tank, false, tank, healer }) do
-            assert((w:marker(row) or false) == marker, row)
+            local member = w.api.CompactPartyFrame.memberUnitFrames[row]
+            local button = member.button
+            assert((w:marker(row) or false) == marker and button.shown == (marker and true or false), row)
+            assert(button:Click("RightButton") == button.shown, row)
+            if marker then
+                assert(button == icons[member.unit] and button:GetAttribute("unit") == member.unit
+                    and button:GetAttribute("marker") == marker, row)
+            end
         end
-        assert(icons.party1:GetAttribute("marker") == tank and icons.player:GetAttribute("marker") == healer)
     end
     w:event("GROUP_ROSTER_UPDATE")
     expectMarks(6, 4)
@@ -5930,7 +6254,18 @@ test("raid icons follow the current assigned roles of all tanks and healers", fu
     end
     raidFrame(w, roles, frames)
     local function expectMarks(...)
-        for index, marker in ipairs({ ... }) do assert((w:marker(frames[index]) or false) == marker, index) end
+        for index, marker in ipairs({ ... }) do
+            local member = frames[index]
+            local button = member.button
+            assert((w:marker(member) or false) == marker, index)
+            if marker then
+                assert(button.shown and button:GetAttribute("unit") == member.unit, index)
+                assert(button:Click("RightButton"), index)
+                assert(not button:GetAttribute("marker") and not button:Click("LeftButton"), index)
+            else
+                assert(not button, "raid members without a role need no click target")
+            end
+        end
     end
     expectMarks(6, false, 4, 6, 4)
     roles.raid1, roles.raid3 = roles.raid3, roles.raid1
@@ -5978,31 +6313,58 @@ test("party and raid markers and click targets stay below the role on both sides
     end
 end)
 
-test("party markers and click targets fit short frames with 200% buff icons", function()
-    local party = markedParty().api.CompactPartyFrame
-    local member = party.memberUnitFrames[2]
-    member.GetBuffAuraSize = function() return 22 end
-    local function check(height, size)
-        member.GetHeight = function() return height end
-        party:RefreshMembers()
-        assert(member.picture.shown and member.button.shown)
-        for _, marker in ipairs({ member.picture, member.button }) do
-            expect({ marker.width, marker.height, marker.anchor[4] }, size, size, -21 * member.scale)
-            if type(height) == "number" then assert(marker.anchor[4] - marker.height >= -height * member.scale) end
-        end
+-- Returns a world with one marked tank, its row, the frame that owns it and a role setter.
+local function markedTank(group)
+    local w, roles, unit, member, frame
+    if group == "raid" then
+        w, roles, unit = new({ tankHealerMarks = true }), { raid2 = "TANK" }, "raid2"
+        member = raidFrame(w, roles)
+        frame = w.api.CompactRaidFrameContainer
+    else
+        w, unit = markedParty(), "party1"
+        roles, frame = w.roles, w.api.CompactPartyFrame
+        member = frame.memberUnitFrames[2]
     end
-    check(36, 15)
-    check(44, 22)
-    check(secret, 22)
-    member.scale = 2
-    check(36, 30)
+    return w, member, frame, function(role)
+        roles[unit] = role
+        w:event("PLAYER_ROLES_ASSIGNED")
+    end
+end
+
+local function refreshFrame(frame)
+    local refresh = frame.RefreshMembers or frame.RefreshSize
+    refresh(frame)
+end
+
+test("party and raid markers and click targets fit short frames with 200% buff icons", function()
+    for _, group in ipairs({ "party", "raid" }) do
+        local _, member, frame = markedTank(group)
+        member.GetBuffAuraSize = function() return 22 end
+        local function check(height, size)
+            member.GetHeight = function() return height end
+            refreshFrame(frame)
+            assert(member.picture.shown and member.button.shown, group)
+            for _, marker in ipairs({ member.picture, member.button }) do
+                expect({ marker.width, marker.height, marker.anchor[4] }, size, size, -21 * member.scale)
+                if type(height) == "number" then
+                    assert(marker.anchor[4] - marker.height >= -height * member.scale)
+                end
+            end
+        end
+        check(36, 15)
+        check(44, 22)
+        check(secret, 22)
+        member.scale = 2
+        check(36, 30)
+    end
 end)
 
 test("raid markers pass left clicks through and offer the hide menu only outside combat", function()
     local w = new({ tankHealerMarks = true })
     local member = raidFrame(w, { raid2 = "TANK" })
     local button = assert(member.button)
-    assert(not button:GetAttribute("*type1") and not button:Click("LeftButton"))
+    assert(not button:GetAttribute("*type1") and not button:GetAttribute("type1"))
+    assert(not button:Click("LeftButton"))
     assert(not w.menu and w:marker(member) == 6)
     assert(button:Click("RightButton"))
     local menu = w.menu
@@ -6081,15 +6443,17 @@ test("raid markers and click targets hide and return with the raid frames", func
     assert(w:marker(member) == 6 and member.button.shown)
 end)
 
-test("raid markers draw above the frames and skip the extra main tank frame and Edit Mode preview", function()
+test("raid markers draw above the frames and skip duplicates, empty slots and Edit Mode previews", function()
     local w = new({ tankHealerMarks = true })
     local member, flagged = compactRaidMember("raid2"), compactRaidMember("raid2")
     flagged.frameType = "flagged"
-    local preview = compactRaidMember("player")
-    raidFrame(w, { raid2 = "TANK", player = "HEALER" }, { member, flagged, preview })
+    local skipped = { compactRaidMember("player"), compactRaidMember("party1"), compactRaidMember() }
+    raidFrame(w, { raid2 = "TANK", player = "HEALER", party1 = "TANK" },
+        { skipped[3], member, flagged, unpack(skipped) })
     assert(w:marker(member) == 6 and member.picture.parent.strata == "MEDIUM" and not flagged.picture)
     assert(member.button:Click("RightButton") and not flagged.button)
-    assert(w.markerTextures == 1 and not w:marker(preview) and not preview.button)
+    assert(w.markerTextures == 1)
+    for index = 1, 3 do assert(not skipped[index].picture and not skipped[index].button, index) end
 end)
 
 test("combined raid groups show markers on the only visible Main Tank and Main Assist rows", function()
@@ -6122,7 +6486,7 @@ test("raid markers and click targets stay off frames that aren't raid member fra
 
     local alone = new({ tankHealerMarks = true })
     raidFrame(alone, { raid2 = "TANK" }, { other })
-    assert(not alone.markerTextures and not other.button)
+    assert(alone.markerTextures == 0 and not other.button)
 end)
 
 test("raid icons skip an unreadable anchor without losing the next member", function()
@@ -6185,22 +6549,9 @@ test("raid markers stop refreshing after disable or Hide All and resume with cur
     assert(w:marker(member) == 4)
 end)
 
--- Returns a world with one marked tank, its row, the frame that owns it and a role setter.
-local function markedTank(group)
-    local w, roles, unit, member, frame
-    if group == "raid" then
-        w, roles, unit = new({ tankHealerMarks = true }), { raid2 = "TANK" }, "raid2"
-        member = raidFrame(w, roles)
-        frame = w.api.CompactRaidFrameContainer
-    else
-        w, unit = markedParty(), "party1"
-        roles, frame = w.roles, w.api.CompactPartyFrame
-        member = frame.memberUnitFrames[2]
-    end
-    return w, member, frame, function(role)
-        roles[unit] = role
-        w:event("PLAYER_ROLES_ASSIGNED")
-    end
+local function expectPlaced(marker, corner, scale)
+    expect(marker.anchor, "TOP", corner, (corner == "TOPRIGHT" and -11.5 or 11.5) * scale, -21 * scale)
+    expect({ marker.width, marker.height }, 11 * scale, 11 * scale)
 end
 
 test("markers reused in combat follow a frame layout that changed while they were off", function()
@@ -6217,53 +6568,70 @@ test("markers reused in combat follow a frame layout that changed while they wer
             for _, offInCombat in ipairs({ false, true }) do
                 local w, member, frame, setRole = markedTank(group)
                 local label = group .. " " .. name
-                expect(member.picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
+                w.api.UIParent.GetEffectiveScale = function() return 1 end
+                expectPlaced(member.picture, "TOPLEFT", 1)
                 if offInCombat then setCombat(w, true) end
                 switch(w, frame, false, setRole)
                 assert(not w:marker(member), label)
                 if offInCombat then setCombat(w, false) end
-                member.right = true
+                member.right, member.scale = true, 1.5
                 w:event("GROUP_ROSTER_UPDATE")
                 setCombat(w, true)
                 switch(w, frame, true, setRole)
                 assert(w:marker(member) == 6, label)
-                expect(member.picture.anchor, "TOP", "TOPRIGHT", -11.5, -21)
+                expectPlaced(member.picture, "TOPRIGHT", 1.5)
+                setCombat(w, false)
+                assert(w:marker(member) == 6 and member.button.shown, label)
+                expectPlaced(member.picture, "TOPRIGHT", 1.5)
+                expectPlaced(member.button, "TOPRIGHT", 1.5)
             end
         end
     end
 end)
 
-test("raid markers turned on and off in one fight follow a layout changed before the next fight", function()
-    local w, member, raid = markedTank("raid")
-    w:set("tankHealerMarks", false)
-    setCombat(w, true)
-    w:set("tankHealerMarks", true)
-    assert(w:marker(member) == 6)
-    w:set("tankHealerMarks", false)
-    setCombat(w, false)
-    member.right = true
-    raid:RefreshSize()
-    setCombat(w, true)
-    w:set("tankHealerMarks", true)
-    assert(w:marker(member) == 6)
-    expect(member.picture.anchor, "TOP", "TOPRIGHT", -11.5, -21)
+test("markers turned on and off in one fight follow a layout changed before the next fight", function()
+    for _, group in ipairs({ "raid", "party" }) do
+        local w, member, frame = markedTank(group)
+        w.api.UIParent.GetEffectiveScale = function() return 1 end
+        w:set("tankHealerMarks", false)
+        assert(not w:marker(member) and not member.button.shown, group)
+        setCombat(w, true)
+        w:set("tankHealerMarks", true)
+        assert(w:marker(member) == 6, group)
+        w:set("tankHealerMarks", false)
+        assert(not w:marker(member), group)
+        setCombat(w, false)
+        assert(not w:marker(member) and not member.button.shown, group)
+        member.right, member.scale = true, 1.5
+        refreshFrame(frame)
+        setCombat(w, true)
+        w:set("tankHealerMarks", true)
+        assert(w:marker(member) == 6, group)
+        expectPlaced(member.picture, "TOPRIGHT", 1.5)
+        setCombat(w, false)
+        assert(w:marker(member) == 6 and member.button.shown, group)
+        expectPlaced(member.button, "TOPRIGHT", 1.5)
+    end
 end)
 
 test("a marker with no room under the role icon appears once the frame grows, even in combat", function()
     for _, group in ipairs({ "party", "raid" }) do
         for _, combat in ipairs({ false, true }) do
             local w, member, frame = markedTank(group)
-            local refresh = frame.RefreshMembers or frame.RefreshSize
             local height = member.GetHeight
             for _, short in ipairs({ 21, 10 }) do
                 member.GetHeight = function() return short end
-                refresh(frame)
+                refreshFrame(frame)
                 assert(not w:marker(member) and not member.button.shown, group)
             end
             if combat then setCombat(w, true) end
             member.GetHeight = height
-            refresh(frame)
-            assert(w:marker(member) == 6 and member.picture.width == 11, group)
+            refreshFrame(frame)
+            assert(w:marker(member) == 6, group)
+            expectPlaced(member.picture, "TOPLEFT", 1)
+            if combat then setCombat(w, false) end
+            assert(member.button.shown, group)
+            expectPlaced(member.button, "TOPLEFT", 1)
         end
     end
 end)
@@ -6287,8 +6655,10 @@ test("raid markers skip the frame walk for party-only settings and hidden raid f
     local member = raidFrame(w, { raid2 = "TANK" })
     local raid, walks = w.api.CompactRaidFrameContainer, {}
     countCalls(walks, raid, "ApplyToFrames")
-    w:set("keepMarkIcons", true)
-    assert(walks.ApplyToFrames == 0 and w:marker(member) == 6)
+    for _, keep in ipairs({ true, false }) do
+        w:set("keepMarkIcons", keep)
+        assert(w.addon.profile.keepMarkIcons == keep and walks.ApplyToFrames == 0 and w:marker(member) == 6)
+    end
     w:set("tankMarker", 8)
     assert(walks.ApplyToFrames == 1 and w:marker(member) == 8)
     raid.hidden = true
@@ -6324,6 +6694,26 @@ test("a raid frame added during combat gets its healer icon on the existing over
     expect(member.picture.anchor, "TOP", "TOPLEFT", 11.5, -21)
     setCombat(w, false)
     assert(member.button:Click("RightButton") and w.menu["Hide this marker"])
+end)
+
+test("a raid frame added during combat loses its marker with its role and gets a click target later", function()
+    local w = new({ tankHealerMarks = true })
+    local roles, frames = { raid2 = "HEALER" }, {}
+    raidFrame(w, roles, frames)
+    local member = compactRaidMember("raid2")
+    setCombat(w, true)
+    frames[1] = member
+    w.api.CompactRaidFrameContainer:RefreshSize()
+    assert(w:marker(member) == 4)
+    roles.raid2 = "DAMAGER"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(not w:marker(member))
+    setCombat(w, false)
+    assert(not w:marker(member) and not member.button)
+    roles.raid2 = "TANK"
+    w:event("PLAYER_ROLES_ASSIGNED")
+    assert(w:marker(member) == 6 and member.button:Click("RightButton"))
+    expectPlaced(member.button, "TOPLEFT", 1)
 end)
 
 test("raid icons follow new occupants of the same frame during combat", function()
@@ -6455,4 +6845,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 348)
+report("Settings and messaging scenarios", 361)

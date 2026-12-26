@@ -21,9 +21,16 @@ local function setCombat(w, active)
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
-local function hookScript(frame, name, callback)
+local function secureHook(frame, name, callback)
     assert(not frame[name], "duplicate hook for " .. name)
     frame[name] = callback
+end
+
+-- Forever's HookScript returns whether it worked. hooksecurefunc returns nothing.
+local function hookScript(frame, name, callback)
+    if frame.rejectHook == name then return false end
+    secureHook(frame, name, callback)
+    return true
 end
 
 local function captureSends(w, results, attempts)
@@ -159,7 +166,7 @@ local function client(db, change, startup, character)
     local api = {
         HoldThePullDB = db, HoldThePullCharDB = character, SlashCmdList = {}, print = record(w.printed),
         CreateFrame = function() return frame end,
-        PartyFrame = { HookScript = hookScript }, hooksecurefunc = hookScript,
+        PartyFrame = { HookScript = hookScript }, hooksecurefunc = secureHook,
         GetTime = function() return w.now end,
         GetServerTime = function() return w.serverNow end,
         issecretvalue = function(value) return value == secret end,

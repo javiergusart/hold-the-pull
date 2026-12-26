@@ -54,37 +54,64 @@ local function validateValues(values)
     return values
 end
 
+local lastID = 2 ^ 53 - 1
 local function validID(id)
-    return addon.isPositiveInteger(id) and id < 2 ^ 53
+    return addon.isPositiveInteger(id) and id <= lastID
 end
 
--- Deleted IDs stay retired until the counter runs out, so other characters return to Default.
+local function firstFreeID(profiles)
+    local id = 2
+    while profiles[id] do id = id + 1 end
+    return id
+end
+
 local function nextUnusedID(db)
     local id = db.nextProfileID
-    if not validID(id) or db.profiles[id] then
-        id = 2
-        while db.profiles[id] do id = id + 1 end
-    end
-    if validID(id + 1) then db.nextProfileID = id + 1 end
+    if not validID(id) or db.profiles[id] then id = firstFreeID(db.profiles) end
+    if id < lastID then db.nextProfileID = id + 1 end
     return id
+end
+
+-- IDs can repeat once the counter runs out. Generations never do, so a character whose profile
+-- was deleted returns to Default. They count in decimal text, which has no upper limit.
+local function validGeneration(generation)
+    return type(generation) == "string" and generation:find("^[1-9]%d*$") ~= nil
+end
+
+local function generationAfter(generation)
+    local head, nines = generation:match("^(%d-)(9*)$")
+    return head:sub(1, -2) .. (head == "" and 1 or head:sub(-1) + 1) .. ("0"):rep(#nines)
+end
+
+local function laterGeneration(first, second)
+    if #first ~= #second then return #first > #second end
+    return first > second
 end
 
 local function validateProfiles(db)
     if type(db.profiles) ~= "table" then db.profiles = {} end
     local profiles, ids = db.profiles, {}
     local nextID = validID(db.nextProfileID) and db.nextProfileID or 2
+    local exhausted = type(db.nextProfileID) == "number" and db.nextProfileID > lastID
+    local generation = validGeneration(db.profileGeneration) and db.profileGeneration or "1"
     if type(profiles[1]) ~= "table" then profiles[1] = {} end
     profiles[1].name = L.defaultProfile
     for id, profile in pairs(profiles) do
         if validID(id) and type(profile) == "table" then
             ids[#ids + 1] = id
-            if validID(id + 1) then nextID = math.max(nextID, id + 1) end
+            if id < lastID then nextID = math.max(nextID, id + 1) end
+            if id == 1 or not validGeneration(profile.generation) then
+                profile.generation = nil
+            elseif not laterGeneration(generation, profile.generation) then
+                generation = generationAfter(profile.generation)
+            end
             profile.values = validateValues(profile.values)
         else
             profiles[id] = nil
         end
     end
-    db.nextProfileID = nextID
+    db.nextProfileID = (exhausted or profiles[lastID]) and firstFreeID(profiles) or nextID
+    db.profileGeneration = generation
     table.sort(ids)
     local used, unnamed = {}, {}
     for _, id in ipairs(ids) do
@@ -107,8 +134,9 @@ local function validateProfiles(db)
 end
 
 local function selectProfile(id)
-    addon.character.profileID = id
-    addon.profile = HoldThePullDB.profiles[id].values
+    local profile = HoldThePullDB.profiles[id]
+    addon.character.profileID, addon.character.profileGeneration = id, profile.generation
+    addon.profile = profile.values
 end
 
 local function load()
@@ -148,7 +176,9 @@ local function load()
     if type(character.watchedSpell) ~= "string" then character.watchedSpell = "" end
     HoldThePullCharDB, addon.character = character, character
     local id = character.profileID
-    selectProfile(validID(id) and db.profiles[id] and id or 1)
+    local profile = validID(id) and db.profiles[id]
+    if not profile or id ~= 1 and profile.generation ~= character.profileGeneration then id = 1 end
+    selectProfile(id)
     return fresh
 end
 
@@ -193,7 +223,8 @@ local function create(id, text)
     local db, values = HoldThePullDB, {}
     for key in pairs(defaults) do values[key] = addon.profile[key] end
     local newID = nextUnusedID(db)
-    db.profiles[newID] = { name = name, values = values }
+    db.profiles[newID] = { name = name, values = values, generation = db.profileGeneration }
+    db.profileGeneration = generationAfter(db.profileGeneration)
     replace(newID)
     return true
 end

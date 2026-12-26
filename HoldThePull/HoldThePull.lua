@@ -20,10 +20,7 @@ end
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, arg2, ...)
-    if event == "PLAYER_ROLES_ASSIGNED" then
-        addon.partyMarks.update(true)
-        return
-    end
+    if event == "PLAYER_ROLES_ASSIGNED" then return end
     if event == "PLAYER_LOGIN" then
         addon.power.login(frame)
     elseif event == "PLAYER_LOGOUT" then
@@ -45,14 +42,20 @@ local function dispatch(event, arg1, arg2, ...)
     end
     local handled, roster = comms.onEvent(event, arg1, arg2, ...)
     if not handled then runtime.onEvent(event, arg1, arg2, roster) end
-    if event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
+end
+
+-- Markers refresh last so an error in them can't stop breaks, banners or thanks.
+local function refreshMarks(event, entered)
+    if event == "PLAYER_ROLES_ASSIGNED" then
+        addon.partyMarks.update(true)
+    elseif event == "GROUP_ROSTER_UPDATE" or event == "GROUP_LEFT" then
         addon.partyMarks.rosterChanged()
-    elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
+    elseif entered or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
         addon.partyMarks.update()
     end
 end
 
-local function enterWorld(recheck)
+local function enterWorld(recheck, deferMarks)
     if not startup or not startup.loaded or not startup.world then return end
     if not addon.isSecret(startup.reload) and startup.reload == true then
         -- Recheck incomplete or conflicting group readings before resuming a reload.
@@ -78,6 +81,7 @@ local function enterWorld(recheck)
     comms.restoreEntry(entry)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
+    if not deferMarks then refreshMarks("PLAYER_ENTERING_WORLD") end
 end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
@@ -105,6 +109,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
     end
     whatsNew.onEvent(event)
     if event == "DISPLAY_SIZE_CHANGED" or event == "UI_SCALE_CHANGED" then return end
+    local entered
     if startup then
         if event == "GROUP_ROSTER_UPDATE" then
             startup.sawRoster, startup.roster = true, addon.channels.route()
@@ -135,11 +140,13 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
         end
         if not startup.loaded then return end
         if event ~= "PLAYER_LOGIN" and event ~= "PLAYER_LOGOUT" then
-            enterWorld(true)
+            enterWorld(true, true)
             if startup then return end
+            entered = true
         end
     end
     dispatch(event, arg1, ...)
+    refreshMarks(event, entered)
 end)
 
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
@@ -159,6 +166,10 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
     settings.register()
     addon.minimap.refresh()
     startup.loaded = true
+    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", function()
+        addon.partyMarks.initParty(not startup)
+    end)
     enterWorld()
-    EventUtil.ContinueOnAddOnLoaded("Blizzard_CompactRaidFrames", addon.partyMarks.initParty)
+    -- Prepare the markers now in case a reload finishes during a fight.
+    if startup then addon.partyMarks.updateParty() end
 end)
