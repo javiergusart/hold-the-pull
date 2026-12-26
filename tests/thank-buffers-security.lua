@@ -158,6 +158,52 @@ test("world entry records existing buffs when the first list becomes readable", 
     end
 end)
 
+-- After a reload during a fight, Forever 1.60.1 can still report no lockdown at PLAYER_ENTERING_WORLD.
+local function reloadBeforeLockdown(thankBuffers)
+    local reads = 0
+    local w = world({ thankBuffers = thankBuffers }, function(player)
+        player.reloading, player.combat = true, true
+        player.api.InCombatLockdown = function() return false end
+        player.auras = { timedBuff(player, "target", 1243, 10) }
+        local auras = player.api.C_UnitAuras
+        local read = auras.GetAuraDataByIndex
+        auras.GetAuraDataByIndex = function(...)
+            reads = reads + 1
+            return read(...)
+        end
+    end)
+    return w, function() return reads end
+end
+
+test("a reload before lockdown reads true leaves buffs unread until the fight ends", function()
+    local _, otherReads = reloadBeforeLockdown(false)
+    local w, reads = reloadBeforeLockdown(true)
+    assert(reads() == otherReads(), ("Thank Buffers added %d reads"):format(reads() - otherReads()))
+    combat(w, false)
+    expect(w.emotes)
+    applyBuff(w, "focus", 20)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a restriction change after a reload before lockdown reads true sends no thanks mid-fight", function()
+    local w = reloadBeforeLockdown(true)
+    w.auras[2] = timedBuff(w, "focus", 1243, 20)
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(6)
+    expect(w.emotes)
+    combat(w, false)
+    w:advance(6)
+    expect(w.emotes)
+    applyBuff(w, "focus", 30)
+    expect(w.emotes, "THANK Paz Other")
+    combat(w, true)
+    applyBuff(w, "target", 40)
+    expect(w.emotes, "THANK Paz Other")
+    combat(w, false)
+    w:advance(1)
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
 test("a buff present at login can earn thanks when the caster renews it during play", function()
     for _, full in ipairs({ false, true }) do
         local w = world(nil, function(player)
@@ -1627,4 +1673,4 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 83)
+report("Thank Buffers security scenarios", 85)

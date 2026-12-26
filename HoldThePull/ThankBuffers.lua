@@ -1,4 +1,4 @@
--- luacheck: read globals C_Timer.After UNKNOWNOBJECT
+-- luacheck: read globals C_Timer.After UnitAffectingCombat UNKNOWNOBJECT
 local _, addon = ...
 local isSecret, readableBoolean, channels = addon.isSecret, addon.readableBoolean, addon.channels
 local readableID = addon.isPositiveInteger
@@ -469,6 +469,9 @@ local function onEvent(event)
         leaving = true
     elseif event == "PLAYER_ENTERING_WORLD" then
         leaving = false
+        -- A reload during a fight misses PLAYER_REGEN_DISABLED, and Forever 1.60.1 may not report lockdown yet.
+        local ok, combat = pcall(UnitAffectingCombat, "player")
+        if ok and readableBoolean(combat) then fighting = true end
     end
     if event == "SETTINGS" or event == "PLAYER_DEAD" or loading or leaving
         or event == "PLAYER_ENTERING_WORLD" or event == "LOADING_SCREEN_DISABLED" then
