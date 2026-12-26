@@ -2267,4 +2267,20 @@ test("spaced thanks from a late caster lookup recheck only their own buffs", fun
     end
 end)
 
-report("Thank Buffers security scenarios", 109)
+test("a spaced thank from a late caster lookup leaves the buff already thanked unread", function()
+    local w = staleLookup("focus", "party1")
+    w:advance(0.5)
+    assert(#w.emotes == 1)
+    local waiting = w.emotes[1] == "THANK Paz Other" and 30 or 20
+    local auras, reads = w.api.C_UnitAuras, {}
+    local read = auras.GetAuraDataByAuraInstanceID
+    auras.GetAuraDataByAuraInstanceID = function(unit, id)
+        reads[#reads + 1] = id
+        return read(unit, id)
+    end
+    w:advance(4)
+    assert(#w.emotes == 2)
+    expect(reads, waiting)
+end)
+
+report("Thank Buffers security scenarios", 110)

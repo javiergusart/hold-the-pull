@@ -448,7 +448,8 @@ function lookupCasters(now)
     if not available() then return end
     local auraReadable = canRead()
     for id, buff in pairs(known) do
-        if buff.lookedUp or (buff.deadline and now <= buff.deadline) then
+        local entry = buff.lookedUp and buff.name and queued[buff.name:lower()]
+        if (entry and entry.ids[id]) or (buff.deadline and now <= buff.deadline) then
             local ok, aura
             if auraReadable and instanceReadable(id) then
                 ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
