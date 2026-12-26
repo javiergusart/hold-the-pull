@@ -228,7 +228,7 @@ end
 local known = {}
 local scan = 0
 local queue, queued = {}, {}
-local nextAttempt, deliveryTimer = 0
+local nextAttempt, deliveryTimer, deliveryLookup = 0
 local fighting, loading, leaving
 local startedAt, stale
 local retrySeconds = 5
@@ -248,42 +248,45 @@ local function available()
         and unitCheck(UnitIsDead, "player") == false and unitCheck(UnitIsGhost, "player") == false
 end
 
-local function buffStatus(entry, now)
+local function buffStatus(entry, now, lookedUp)
     local status = "missing"
     for id in pairs(entry.ids) do
         local buff = known[id]
         if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then
-            if buff.lastSeen == scan then return "active" end
+            if buff.lastSeen == scan and (not lookedUp or buff.lookedUp) then return "active" end
             status = "unseen"
         end
     end
     return status
 end
 
-local function drain()
-    if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
+-- A late caster lookup never starts a rescan. When one is due, it sends only the thanks it just rechecked.
+local function drain(lookup)
+    if not queue[1] or fighting or addon.access.inCombat() or not available() then return end
+    deliveryLookup = deliveryLookup and lookup
     if not canRead() then
         stale = true
         return
     end
+    if deliveryTimer then return end
     local casting, channeling = UnitCastingInfo("player"), UnitChannelInfo("player")
     if isSecret(casting) or isSecret(channeling) or casting ~= nil or channeling ~= nil then return end
-    if stale then return rescan(retryUntil) end
     local now = GetTime()
+    if stale and not lookup then return rescan(retryUntil and now < retryUntil and retryUntil or nil) end
     local index = 1
     while queue[index] do
         if now < nextAttempt then
             local function resume()
                 if deliveryTimer ~= resume then return end
                 deliveryTimer = nil
-                drain()
+                if deliveryLookup then lookupCasters(GetTime()) else drain() end
             end
-            deliveryTimer = resume
+            deliveryTimer, deliveryLookup = resume, lookup
             C_Timer.After(nextAttempt - now, resume)
             return
         end
         local entry = queue[index]
-        local status = buffStatus(entry, now)
+        local status = buffStatus(entry, now, stale)
         if status == "unseen" then
             index = index + 1
         else
@@ -445,15 +448,17 @@ function lookupCasters(now)
     if not available() then return end
     local auraReadable = canRead()
     for id, buff in pairs(known) do
-        if buff.deadline and now <= buff.deadline then
+        if buff.lookedUp or (buff.deadline and now <= buff.deadline) then
             local ok, aura
             if auraReadable and instanceReadable(id) then
                 ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
             end
             inspectChange(ok and aura, id, now, retryUntil)
+            buff = known[id]
+            buff.lookedUp = buff.name and not buff.deadline and buff.lastSeen == scan
         end
     end
-    drain()
+    drain(true)
 end
 
 local function onAura(info, inCombat)

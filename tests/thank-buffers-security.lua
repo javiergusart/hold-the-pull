@@ -2145,4 +2145,126 @@ test("a pending caster lookup survives a restriction after the shared retry wind
     expect(w.emotes, "THANK Paz Other")
 end)
 
-report("Thank Buffers security scenarios", 104)
+test("a restriction while the next thank is spaced out rechecks the queued buff", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        added(w, lin, paz)
+        w:advance(0.5)
+        w.aurasSecret = true
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        if outcome == "removed" then w.auras = { lin } end
+        w.aurasSecret = false
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+        else
+            expect(w.emotes, "THANK Lin Vale")
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns["paz other"] == nil)
+            applyBuff(w, "focus", 21)
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+        end
+    end
+end)
+
+test("a queued buff recheck gets a full retry window after an earlier one expired", function()
+    for _, cause in ipairs({ "unreadable removal", "aura restriction" }) do
+        for _, lifted in ipairs({ 4, 6 }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            w.secretInstances[10] = true
+            added(w, lin)
+            w:advance(6)
+            w.casting, w.auras = "Heal", { lin, paz }
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            if cause == "unreadable removal" then
+                w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+            else
+                w.aurasSecret = true
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            end
+            w.casting, w.aurasSecret, w.secretIndex = nil, false, 2
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(lifted)
+            expect(w.emotes)
+            w.secretIndex = nil
+            w:advance(1)
+            if lifted == 4 then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
+        end
+    end
+end)
+
+-- Lin's buff outlasts the shared retry window. The other casters are still pending when a removal goes unread.
+local function staleLookup(...)
+    local w = world()
+    local lin = threeCasters(w)
+    w.secretInstances[10] = true
+    added(w, lin)
+    w:advance(3)
+    local pending = {}
+    for i = 1, select("#", ...) do
+        pending[i] = timedBuff(w, nil, 1243, 10 + i * 10)
+        w.auras[i + 1] = pending[i]
+    end
+    w:event("UNIT_AURA", "player", { addedAuras = pending })
+    w:advance(2.5)
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+    w.secretInstances[10] = nil
+    for i, unit in ipairs({ ... }) do pending[i].sourceUnit = unit end
+    return w, lin, pending
+end
+
+test("a late caster lookup leaves unrelated buffs for the next aura event", function()
+    local w = staleLookup("focus")
+    w:advance(4)
+    expect(w.emotes, "THANK Paz Other")
+    w:event("UNIT_AURA", "player", {})
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("a late caster lookup leaves another queued thank waiting for its recheck", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w, lin, pending = staleLookup("focus")
+        local tao = timedBuff(w, "party1", 1243, 30)
+        w.casting, w.auras = "Heal", { lin, pending[1], tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+        if outcome == "removed" then w.auras = { lin, pending[1] } end
+        w.casting = nil
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Paz Other", "THANK Tao East", "THANK Lin Vale")
+        else
+            expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns["tao east"] == nil)
+        end
+    end
+end)
+
+test("spaced thanks from a late caster lookup recheck only their own buffs", function()
+    for _, outcome in ipairs({ "active", "removed", "aura event" }) do
+        local w, lin, pending = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+        if outcome == "removed" then
+            w.auras = { lin, pending[pazFirst and 1 or 2] }
+        elseif outcome == "aura event" then
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+        end
+        w:advance(4)
+        if outcome == "active" then
+            expect(w.emotes, first, second)
+        elseif outcome == "removed" then
+            expect(w.emotes, first)
+        else
+            expect(w.emotes, first, second, "THANK Lin Vale")
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 109)
