@@ -1,6 +1,6 @@
 local _, addon = ...
 local auras, comms = addon.auras, addon.comms
-local isSecret, channels = addon.isSecret, addon.channels
+local isSecret, readableBoolean, channels = addon.isSecret, addon.readableBoolean, addon.channels
 local positiveInteger = addon.isPositiveInteger
 local thankBuffers = addon.thankBuffers
 
@@ -25,8 +25,12 @@ local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCR
     PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true, RESUMED = true }
 
 local state, saved, leaving, loading, inCombat
+-- Set once a combat event confirms inCombat. Until then it holds the reading taken at load.
+local combatChanged
 local seen, unclear, observation = {}, false
 local partialDrinkIDs
+-- A Drink named in the added buffs while its slot is hidden.
+local hiddenDrink
 local drinkSpellObservations, drinkSpellZone
 local drinkDeadlines = {}
 local unresolvedDrink = {}
@@ -242,7 +246,7 @@ local function finishDelivery(owner, channel, zoneEnabled, interruptChat)
 end
 
 local function playerCombat()
-    if inCombat then return true end
+    if inCombat and combatChanged then return true end
     local ok, combat = pcall(UnitAffectingCombat, "player")
     if ok and not isSecret(combat) and type(combat) == "boolean" then return combat end
 end
@@ -348,12 +352,19 @@ local function removeQualifiedDrink(owner, pending, id)
 end
 
 local function scanAuras(now, update, prefix)
-    local wasDrinking = observation and observation.mealIDs.drink
+    local wasDrinking = seen.drink
     local observedSlots, expiredDrinks, occupiedIDs
     seen, unclear, observedSlots, expiredDrinks, occupiedIDs, observation =
         auras.scan(now, drinkSpellObservations, update, prefix)
-    if observation.mealIDs.drink and not wasDrinking then comms.rearmMana(true) end
-    local auraGap = not unclear and not next(seen) and not (observedSlots and observedSlots[1])
+    local visibleDrink = observedSlots and observedSlots[1]
+    if unclear and not visibleDrink and observation.addedDrink then
+        hiddenDrink = observation.addedDrink
+    elseif visibleDrink or not unclear or (observation.removed and observation.removed[hiddenDrink]) then
+        -- A hidden Drink rearms Out of Mana once it becomes visible or ends.
+        if hiddenDrink or (visibleDrink and not wasDrinking) then comms.rearmMana(true) end
+        hiddenDrink = nil
+    end
+    local auraGap = not unclear and not next(seen) and not visibleDrink
     drinkSpellObservations = auras.observeDrinkSpells(drinkSpellObservations, observedSlots, expiredDrinks, unclear)
     local owner = state
     local wasQualified = owner and owner.qualifiedDrink
@@ -864,9 +875,11 @@ local function observe(event, update, roster)
         and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
         -- Hold waits for the fight to end, and PLAYER_REGEN_ENABLED scans the buffs then.
         if inCombat then return end
-        local ok
-        ok, prefix = pcall(auras.mealPrefix)
-        if not ok or not prefix then return end
+        if not hiddenDrink then
+            local ok
+            ok, prefix = pcall(auras.mealPrefix)
+            if not ok or not prefix then return end
+        end
     end
     local rosterCheck = rosterEvents[event]
     -- A drink can still be listed at expiry. The next mana update may see its replacement.
@@ -949,7 +962,7 @@ local function observe(event, update, roster)
         end
         if state and state.delivery then
             -- Only the fight already in progress at reload missed its combat entry event.
-            local reloadedFight = state.quietAfterReloadCombat and inCombat == nil
+            local reloadedFight = state.quietAfterReloadCombat and not combatChanged
             if dead and not state.delivery.interrupted
                 and (not combat or state.phase ~= "holding" or reloadedFight) then
                 -- The next readable scan may already show another drink.
@@ -1764,6 +1777,8 @@ local function observeHome(event, unit, detail, observed)
 end
 
 local function restoreEntry(entry)
+    -- A reload during a fight misses its PLAYER_REGEN_DISABLED.
+    inCombat = InCombatLockdown and readableBoolean(InCombatLockdown())
     restore(entry.reload)
     for _, home in ipairs(entry.homes) do
         observeHome(home.event, home.category, home.id, home)
@@ -1782,7 +1797,7 @@ end
 local function onEvent(event, unit, detail, roster)
     if event == "UI_ERROR_MESSAGE" then
         -- Between fights, someone already eating or drinking doesn't need to ask for a break.
-        if unit == LE_GAME_ERR_OUT_OF_MANA and (not next(seen) or playerCombat() ~= false) then
+        if unit == LE_GAME_ERR_OUT_OF_MANA and ((not next(seen) and not hiddenDrink) or playerCombat() ~= false) then
             comms.manaPress()
         end
         return
@@ -1822,8 +1837,11 @@ local function onEvent(event, unit, detail, roster)
     elseif event == "PLAYER_DEAD" then
         comms.cancelPendingMana(true)
     elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-        inCombat = event == "PLAYER_REGEN_DISABLED"
-        if inCombat then comms.rearmMana(true) end
+        inCombat, combatChanged = event == "PLAYER_REGEN_DISABLED", true
+        if inCombat then
+            hiddenDrink = nil
+            comms.rearmMana(true)
+        end
     end
     if event == "PLAYER_REGEN_ENABLED" or event == restriction then
         comms.chatChanged()

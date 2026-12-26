@@ -103,9 +103,9 @@ end
 -- Each call reuses one table. The scan finishes with it before the next call.
 local reusedPrefix = {}
 local function mealPrefix()
-    if not unrestricted() then return end
     local prefix = reusedPrefix
     for index = #prefix, 1, -1 do prefix[index] = nil end
+    if not unrestricted() then return end
     for index = 1, 255 do
         local aura = readSlot(index)
         if not aura then break end
@@ -177,7 +177,7 @@ local function allVisible(ids, visible)
     return true
 end
 
-local function readDelta(update, observation, occupiedIDs)
+local function readDelta(now, update, observation, occupiedIDs)
     if isSecret(update) then return end
     if not update then return true end
     if type(update) ~= "table" then return end
@@ -202,7 +202,11 @@ local function readDelta(update, observation, occupiedIDs)
                     observation.changed[id] = true
                     -- The scan already placed any meal whose timer it could read, including an expired one.
                     if not (observation.expires and observation.expires[id]) then
-                        addMeal(observation.mealIDs, kind, id)
+                        local read, expired = pcall(readDuration, id, now)
+                        if not (read and expired) then
+                            addMeal(observation.mealIDs, kind, id)
+                            if kind == drink then observation.addedDrink = id end
+                        end
                     end
                 end
                 if not ok or kind == nil then readable = false end
@@ -241,9 +245,12 @@ local function scanAuras(now, observedDrinkSpells, update, prefix)
     local observation = { ids = {}, mealIDs = {} }
     local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
         observation, prefix)
-    if not ok then seen, unclear, slots, observation.mealIDs = {}, true, nil, {} end
+    if not ok then
+        seen, unclear, slots = {}, true, nil
+        observation.mealIDs, observation.expires = {}, nil
+    end
     if observation.unrestricted then
-        local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
+        local parsed, readable = pcall(readDelta, now, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
     end
     return seen, unclear, slots, expiredDrinks, occupiedIDs, observation

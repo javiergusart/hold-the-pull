@@ -66,7 +66,7 @@ files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldT
 files["HoldThePull/Runtime.lua"].read_globals = {
     "LE_GAME_ERR_OUT_OF_MANA",
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitAffectingCombat", "UnitIsDead", "UnitIsGhost",
-    "C_Timer.After",
+    "C_Timer.After", "InCombatLockdown",
 }
 files["HoldThePull/Access.lua"].read_globals = {
     "HoldThePullDB", "Settings", "InCombatLockdown",
