@@ -1903,6 +1903,18 @@ local function reloadPeer(w, change, startup)
     end, startup)
 end
 
+local function taggedInstanceBreak(home)
+    local sender = new({ breaksEnabled = false }, function(world)
+        instanceGroup(world)
+        world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
+    end)
+    sender:event("GROUP_JOINED", 2, home)
+    sender:buffs(sender:drink())
+    local start, id = assert(sender.markers[1]):match("^INSTANCE_CHAT (D3:(%x+):0)$")
+    assert(#id == 32)
+    return start, id
+end
+
 test("an instance group Hold still pairs with its finish after one or more reloads", function()
     for _, joined in ipairs({ false, true }) do
         for _, finish in ipairs({ "I1:a1", "F1:a1" }) do
@@ -2143,16 +2155,17 @@ test("an instance Hold heard while earlier teammates are hidden survives the nex
 end)
 
 test("an instance Hold heard before the group has a name survives a reload once it does", function()
+    local start, id = taggedInstanceBreak("Instance-A")
     for _, reloaded in ipairs({ false, true }) do
         for _, replaced in ipairs({ false, true }) do
             local w = new(nil, instanceGroup)
-            w:receive("D3:a1", "Lin")
+            w:receive(start, "Lin")
             if reloaded then w = reloadPeer(w) end
             w:event("GROUP_JOINED", 2, "Instance-A")
             if replaced then w:event("GROUP_JOINED", 2, "Instance-B") end
             w:advance(1)
             w = reloadPeer(w)
-            w:receive("I1:a1", "Lin")
+            w:receive("I1:" .. id, "Lin")
             w:advance(8.875)
             w:receive("D3:a2", "Lin")
             client.expectAudibleBanners(w, replaced and hold or linInterrupted)
@@ -2200,25 +2213,28 @@ test("an instance Hold's old finish stays silent after you leave before the relo
                 if named then w:event("GROUP_JOINED", 2, leave == "none" and "Instance-A" or "Instance-B") end
                 w.roster.party1 = { "Lin" }
                 w:receive("F1:a1", "Lin")
-                client.expectAudibleBanners(w, leave == "none" and done or nil)
+                -- The first named join can't tell whether an untagged Hold is from this instance, so it ends it.
+                local finished = leave == "none" and (joined or not named) and done or nil
+                client.expectAudibleBanners(w, finished)
                 w:receive("D3:a2", "Lin")
-                client.expectAudibleBanners(w, leave == "none" and done or hold)
+                client.expectAudibleBanners(w, leave == "none" and finished or leave ~= "none" and hold or nil)
             end
         end
     end
 end)
 
 test("an instance learned after a reload keeps its name when the roster can't be read at the next one", function()
+    local start, id = taggedInstanceBreak("Instance-A")
     for _, joined in ipairs({ "Instance-A", "Instance-B" }) do
         local w = new(nil, instanceGroup)
-        w:receive("D3:a1", "Lin")
+        w:receive(start, "Lin")
         w = reloadPeer(w, function(world) world.roster.party1 = { secret } end)
         w:event("GROUP_JOINED", 2, "Instance-A")
         w.api.GetNumGroupMembers = function() return secret end
         w = reloadPeer(w)
         w:event("GROUP_JOINED", 2, joined)
         w.roster.party1 = { "Lin" }
-        w:receive("I1:a1", "Lin")
+        w:receive("I1:" .. id, "Lin")
         client.expectAudibleBanners(w, joined == "Instance-A" and linInterrupted or nil)
     end
 end)
@@ -2242,18 +2258,6 @@ test("a hidden teammate's Hold isn't saved after an unannounced switch between p
         end
     end
 end)
-
-local function taggedInstanceBreak(home)
-    local sender = new({ breaksEnabled = false }, function(world)
-        instanceGroup(world)
-        world.roster.player, world.roster.party1 = { "Lin" }, { "Mira" }
-    end)
-    sender:event("GROUP_JOINED", 2, home)
-    sender:buffs(sender:drink())
-    local start, id = assert(sender.markers[1]):match("^INSTANCE_CHAT (D3:(%x+):0)$")
-    assert(#id == 32)
-    return start, id
-end
 
 test("a tagged instance Hold's old finish stays silent once you leave, even after another reload", function()
     local start, id = taggedInstanceBreak("Instance-A")
@@ -2390,6 +2394,95 @@ test("leaving an instance whose name a reload lost ends its tagged breaks but no
     end
 end)
 
+test("joining an instance clears a restored Hold from one whose name was never known", function()
+    local oldStart, oldID = taggedInstanceBreak("Instance-A")
+    local newStart, newID = taggedInstanceBreak("Instance-B")
+    for _, hidden in ipairs({ false, true }) do
+        for _, code in ipairs({ "F1:", "I1:" }) do
+            for _, old in ipairs({ { oldStart, oldID }, { "D3:a1", "a1" } }) do
+                local w = new(nil, instanceGroup)
+                w:receive(old[1], "Lin")
+                w:receive(newStart, "Paz Other")
+                client.expectAudibleBanners(w, hold, pazHold)
+                w = reloadPeer(w, function(world)
+                    if hidden then world.roster.party1, world.roster.party2 = { secret }, { secret } end
+                end)
+                w:event("GROUP_JOINED", 2, "Instance-B")
+                w.roster.party1, w.roster.party2 = { "Lin" }, { "Paz", "Other" }
+                w:receive(code .. old[2], "Lin")
+                expect(w.warnings)
+                w:receive(code .. newID, "Paz Other")
+                client.expectAudibleBanners(w, code == "F1:" and pazDone or pazInterrupted)
+            end
+        end
+    end
+end)
+
+test("a Hold tagged for the next instance keeps Done and Interrupted through reloads before the join", function()
+    local start, id = taggedInstanceBreak("Instance-B")
+    for _, hidden in ipairs({ false, true }) do
+        for reloads = 1, 2 do
+            for _, code in ipairs({ "F1:", "I1:" }) do
+                local w = new(nil, instanceGroup)
+                w:event("GROUP_JOINED", 2, "Instance-A")
+                w:receive("D3:a1", "Lin")
+                w = reloadPeer(w)
+                w:receive(start, "Paz Other")
+                client.expectAudibleBanners(w, pazHold)
+                for _ = 1, reloads do
+                    w = reloadPeer(w, function(world)
+                        if hidden then world.roster.party2 = { secret } end
+                    end)
+                end
+                w:event("GROUP_JOINED", 2, "Instance-B")
+                w.roster.party2 = { "Paz", "Other" }
+                w:receive(code .. "a1", "Lin")
+                expect(w.warnings)
+                w:receive(code .. id, "Paz Other")
+                client.expectAudibleBanners(w, code == "F1:" and pazDone or pazInterrupted)
+            end
+        end
+    end
+end)
+
+test("leaving an instance after a new login ends its untagged breaks but not a party's", function()
+    for _, code in ipairs({ "F1:", "I1:" }) do
+        local w = new()
+        w:receive("D3:a2", "Paz Other")
+        instanceGroup(w)
+        w:receive("D3:a1", "Lin")
+        client.expectAudibleBanners(w, pazHold, hold)
+        w = reloadPeer(w, function(world) world.reloading = false end)
+        w:event("GROUP_LEFT", 2, "Instance-A")
+        w:event("GROUP_JOINED", 2, "Instance-B")
+        w:receive(code .. "a1", "Lin")
+        expect(w.warnings)
+        w.group, w.zone = "PARTY", "none"
+        w:event("GROUP_ROSTER_UPDATE")
+        w:receive("F1:a2", "Paz Other")
+        client.expectAudibleBanners(w, pazDone)
+    end
+end)
+
+test("changing instances while your own name can't be read ends the old break through another reload", function()
+    for _, code in ipairs({ "F1:", "I1:" }) do
+        local w = new(nil, instanceGroup)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w)
+        local player = w.roster.player
+        w.roster.player = { secret }
+        w:event("GROUP_JOINED", 2, "Instance-B")
+        w.roster.player = player
+        w = reloadPeer(w)
+        w:receive(code .. "a1", "Lin")
+        expect(w.warnings)
+        w:receive("D3:a2", "Lin")
+        w:receive(code .. "a2", "Lin")
+        client.expectAudibleBanners(w, hold, code == "F1:" and done or linInterrupted)
+    end
+end)
+
 test("a finished break saved by an earlier 1.3.0 build doesn't show Done again", function()
     -- Commit 200f00c saved these keys for Lin's breaks as seen by Mira.
     for channel, key in pairs({ PARTY = "131b878dcb0f", INSTANCE_CHAT = "d54d4efb5fee" }) do
@@ -2412,4 +2505,4 @@ test("a finished break saved by an earlier 1.3.0 build doesn't show Done again",
     end
 end)
 
-report("Roster security scenarios", 145)
+report("Roster security scenarios", 149)

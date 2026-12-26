@@ -639,7 +639,15 @@ end
 
 local function rememberBreak(route, sender, id, open)
     local key = breakKey(route, sender)
-    if not key then return end
+    if not key then
+        -- We can't read our own name, but the ID still finds a break that ended.
+        if not open then
+            for _, last in pairs(latestBreaks) do
+                if last.id == id then last.open = nil end
+            end
+        end
+        return
+    end
     local last = latestBreaks[key]
     local known = last and last.id == id
     local previous = last and last.id
@@ -948,24 +956,35 @@ local function observeHome(event, category, id)
     savedPeers = nil
 end
 
+-- A Hold can arrive, and be saved, before the join it belongs to. Keep the ones tagged for the new instance.
+-- When we join without knowing the old name, the ten-second gaps stay because they could belong to either.
 local function forgetInstance(left, joined)
     local kept = joined and channelOrigin("INSTANCE_CHAT", joined)
+    local unnamed = joined and not left
     forgetHolds("INSTANCE_CHAT", kept)
-    for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
-    for key, entry in pairs(savedInstance and savedInstance.peers or {}) do
+    for _, entry in pairs(holds.INSTANCE_CHAT) do entry.home = joined end
+    if not unnamed then
+        for sender in pairs(recentInstanceHolds) do recentInstanceHolds[sender] = nil end
+    end
+    local peers = savedInstance and savedInstance.peers or {}
+    for key, entry in pairs(peers) do
+        local id = type(entry) == "table" and validId(entry.id) and entry.id
+        local keep = id and kept and markerOrigin(id) == kept
         local last = latestBreaks[key]
-        if last and type(entry) == "table" and entry.id == last.id
-            and (not kept or markerOrigin(last.id) ~= kept) then last.open = nil end
+        if id and not keep and last and last.id == id then last.open = nil end
+        local recent = unnamed and type(entry) == "table" and entry.recent or nil
+        peers[key] = (keep or recent) and { id = keep and id or nil,
+            showAfterCombat = keep and entry.showAfterCombat, recent = recent } or nil
     end
     -- A sender who left first has no receipt, but the tag still names this instance.
     local origin = left and channelOrigin("INSTANCE_CHAT", left)
     for _, last in pairs(origin and latestBreaks or {}) do
         if markerOrigin(last.id) == origin then last.open = nil end
     end
-    savedInstance = nil
+    if savedInstance and (unnamed or next(peers)) then savedInstance.home = joined else savedInstance = nil end
 end
 
--- A reload can lose the old instance's name. An untagged break could belong to the one we joined, so a join keeps it.
+-- A reload can lose the old instance's name. A join keeps untagged breaks that no Hold ties to the old instance.
 local function closeInstanceBreaks(joined)
     local kept = joined and channelOrigin("INSTANCE_CHAT", joined)
     for _, last in pairs(latestBreaks) do
@@ -985,10 +1004,11 @@ local function observeInstance(event, id, member)
         if not group.validHomeID(id) or (knownInstance and knownInstance ~= id) then return end
         knownInstance, instanceJoinPending = nil, nil
         forgetInstance(id)
+        closeInstanceBreaks()
         instanceGeneration = instanceGeneration + 1
     elseif event and group.validHomeID(id) then
         local last = knownInstance or (savedInstance and savedInstance.home)
-        if last and last ~= id then forgetInstance(last, id) end
+        if last ~= id then forgetInstance(last, id) end
         closeInstanceBreaks(id)
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
