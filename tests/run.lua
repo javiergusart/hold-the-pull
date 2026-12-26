@@ -2176,6 +2176,26 @@ test("Any Spell remembers a mana alert across reloads until reset or a fresh log
     expect(w.chat, "PARTY " .. outOfMana)
 end)
 
+test("out of mana works again after a reload only if a new fight started", function()
+    for _, case in ipairs({
+        { before = false, after = true, sends = true },
+        { before = false, after = false },
+        { before = true, after = true },
+    }) do
+        local w = manaWorld({ announceOutOfMana = true })
+        if case.before then setCombat(w, true) end
+        w:manaError(insufficientMana)
+        expect(w.chat, "PARTY " .. outOfMana)
+        assert(#w.markers == 1)
+        w:event("PLAYER_LOGOUT")
+        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true, nil, case.after)
+        w:manaError(insufficientMana)
+        w:manaError(insufficientMana)
+        expect(w.chat, case.sends and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (case.sends and 1 or 0))
+    end
+end)
+
 test("out of mana stays quiet for a cooldown or a missing spell", function()
     local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
     w:manaError(affordable, 2050)
@@ -5689,4 +5709,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 301)
+report("Settings and messaging scenarios", 302)

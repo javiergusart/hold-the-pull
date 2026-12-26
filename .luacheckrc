@@ -62,7 +62,8 @@ files["HoldThePull/ThankBuffers.lua"].read_globals = {
     "C_UnitAuras.GetAuraDataByIndex",
 }
 files["HoldThePull/Runtime.lua"].globals = { "HoldThePullDB.resumeBreak", "HoldThePullDB.toldHomes",
-    "HoldThePullDB.currentHome", "HoldThePullDB.departedHome", "HoldThePullDB.hiddenDrink" }
+    "HoldThePullDB.currentHome", "HoldThePullDB.departedHome", "HoldThePullDB.hiddenDrink",
+    "HoldThePullDB.inCombat" }
 files["HoldThePull/Runtime.lua"].read_globals = {
     "LE_GAME_ERR_OUT_OF_MANA",
     "HoldThePullDB", "GetTime", "GetServerTime", "UnitAffectingCombat", "UnitIsDead", "UnitIsGhost",

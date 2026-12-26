@@ -1781,8 +1781,9 @@ end
 local function restoreEntry(entry)
     -- A reload during a fight misses its PLAYER_REGEN_DISABLED.
     inCombat = InCombatLockdown and readableBoolean(InCombatLockdown())
-    local drink = HoldThePullDB.hiddenDrink
-    HoldThePullDB.hiddenDrink = nil
+    local drink, sameFight = HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat
+    HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat = nil, nil
+    if inCombat and sameFight ~= true then comms.rearmMana() end
     if readableBoolean(entry.reload) and not inCombat and positiveInteger(drink) then hiddenDrink = drink end
     restore(entry.reload)
     for _, home in ipairs(entry.homes) do
@@ -1885,7 +1886,7 @@ end
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
     runtimeOnlyEvents = runtimeOnlyEvents, profileChanged = profileChanged,
     save = function()
-        HoldThePullDB.hiddenDrink = hiddenDrink
+        HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat = hiddenDrink, inCombat or nil
         local window = saveWatchWindow()
         save(window)
         if window then
