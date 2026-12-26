@@ -98,8 +98,8 @@ local function fullCasterName(raw)
 end
 
 local function unitCheck(fn, ...)
-    if type(fn) ~= "function" then return end
-    return readableBoolean(fn(...))
+    local ok, value = pcall(fn, ...)
+    if ok then return readableBoolean(value) end
 end
 
 local function caster(source)
@@ -151,16 +151,17 @@ local function unitForGUID(guid)
 end
 
 local function casterByGUID(id)
-    if not readableID(id) then return end
     local ok, guid = pcall(C_UnitAuras and C_UnitAuras.GetAuraCasterGUID, "player", id)
-    if not ok or not readableGUID(guid) then return end
-    if unitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid) ~= true then return end
+    if not ok or not readableGUID(guid) then return nil, true end
+    local player = unitCheck(C_PlayerInfo and C_PlayerInfo.GUIDIsPlayer, guid)
+    if not player then return nil, player == nil end
 
     local gotPlayer, playerGUID = pcall(UnitGUID, "player")
-    if not gotPlayer or not readableGUID(playerGUID) or playerGUID == guid then return end
+    if not gotPlayer or not readableGUID(playerGUID) then return nil, true end
+    if playerGUID == guid then return end
 
-    local unit = unitForGUID(guid)
-    if unit then
+    local gotUnit, unit = pcall(unitForGUID, guid)
+    if gotUnit and unit then
         local name, retry = liveCaster(unit)
         if name or not retry then return name end
     end
@@ -168,7 +169,8 @@ local function casterByGUID(id)
     local name = gotInfo and fullCasterName(raw)
     if name then return name end
     local gotName, unitName = pcall(UnitNameFromGUID, guid)
-    if gotName then return fullCasterName(unitName) end
+    name = gotName and fullCasterName(unitName)
+    return name, not name
 end
 
 local function ready(key, now)
@@ -230,6 +232,18 @@ local scan = 0
 local queue, queued = {}, {}
 local nextAttempt, deliveryTimer = 0
 local fighting, loading, leaving
+local startedAt, stale
+local retrySeconds = 5
+local retryTimer, retryUntil
+local rescan
+
+local function readable(fn, ...)
+    return unitCheck(fn, ...) == false
+end
+
+local function canRead()
+    return not fighting and not addon.access.inCombat() and readable(C_Secrets.ShouldAurasBeSecret)
+end
 
 local function available()
     return not loading and not leaving and enabled()
@@ -250,8 +264,17 @@ end
 
 local function drain()
     if not queue[1] or deliveryTimer or fighting or addon.access.inCombat() or not available() then return end
-    if UnitCastingInfo("player") ~= nil or UnitChannelInfo("player") ~= nil then return end
+    local casting, channeling = UnitCastingInfo("player"), UnitChannelInfo("player")
+    if isSecret(casting) or isSecret(channeling) or casting ~= nil or channeling ~= nil then return end
+    if not canRead() then
+        stale = true
+        return
+    end
     local now = GetTime()
+    if stale then
+        retryUntil = retryUntil or now
+        return rescan(retryUntil)
+    end
     local index = 1
     while queue[index] do
         if now < nextAttempt then
@@ -291,23 +314,14 @@ local function enqueue(name, id, now)
     entry.ids[id] = true
 end
 
+local function getField(aura, field)
+    return aura[field]
+end
+
 local function readAuraField(aura, field)
-    local value = aura[field]
-    if isSecret(value) then return nil, true end
+    local ok, value = pcall(getField, aura, field)
+    if not ok or isSecret(value) then return nil, true end
     return value, false
-end
-
-local startedAt
-local retrySeconds = 5
-local retryTimer
-local rescan
-
-local function readable(fn, ...)
-    return readableBoolean(fn(...)) == false
-end
-
-local function canRead()
-    return not fighting and not addon.access.inCombat() and readable(C_Secrets.ShouldAurasBeSecret)
 end
 
 local function instanceReadable(id)
@@ -324,7 +338,7 @@ local function inspect(aura, id, snapshot, now, recheck, full)
     if type(expires) ~= "number" or type(duration) ~= "number" then return false end
     if duration == 0 and expires == 0 then
         if not deliberateAreaCasts[spell] then return true end
-    elseif duration < 30 or expires <= now then
+    elseif duration <= 0 or expires <= now or (duration < 30 and not deliberateAreaCasts[spell]) then
         return true
     end
     local source = readAuraField(aura, "sourceUnit")
@@ -333,8 +347,10 @@ local function inspect(aura, id, snapshot, now, recheck, full)
         or (recheck and buff.source and source and buff.source ~= source)
     if fresh then
         -- Full lists can arrive alongside the first readable scan. Later renewals count as new buffs.
-        local existing = not startedAt or (now == startedAt and (full or (buff and buff.existing)))
-        buff = { spell = spell, existing = existing }
+        local renewed = buff and buff.spell == spell
+        local existing = (buff and buff.existing == now)
+            or (not renewed and (not startedAt or (full and now == startedAt)))
+        buff = { spell = spell, existing = existing and now }
     end
     buff.expires, buff.lastSeen, snapshot[id] = expires, scan, buff
     if buff.existing or (not fresh and not recheck and not buff.deadline) then return true end
@@ -342,37 +358,37 @@ local function inspect(aura, id, snapshot, now, recheck, full)
 
     local name, retry
     if source == nil then
-        name = casterByGUID(id)
-        retry = not name
+        name, retry = casterByGUID(id)
     elseif type(source) == "string" and source ~= "" then
         name, retry = liveCaster(source)
     end
     if retry then
         buff.source = source
         buff.deadline = buff.deadline or now + retrySeconds
-        return now >= buff.deadline
+        return true, now < buff.deadline
     end
     if name and buff.name ~= name then enqueue(name, id, now) end
     buff.name, buff.source, buff.deadline = name, nil, nil
     return true
 end
 
-local function retry(deadline)
-    if retryTimer or fighting or addon.access.inCombat() then return end
+local function retry(deadline, restricted)
+    if fighting or addon.access.inCombat() then return end
     local now = GetTime()
+    if not deadline and (restricted or not retryTimer) then retryUntil = now + retrySeconds end
+    if retryTimer then return end
     local nextLookup
     for _, buff in pairs(known) do
         if buff.deadline and now < buff.deadline then
             nextLookup = math.min(nextLookup or buff.deadline, buff.deadline)
         end
     end
-    local delay = deadline and math.min(0.25, (nextLookup or deadline) - now) or 0
-    deadline = deadline or now + retrySeconds
-    if not nextLookup and now >= deadline then return end
+    if not nextLookup and now >= retryUntil then return end
+    local delay = deadline and math.min(0.25, (nextLookup or retryUntil) - now) or 0
     local function check()
         if retryTimer ~= check then return end
         retryTimer = nil
-        if nextLookup or GetTime() <= deadline then rescan(deadline) end
+        if nextLookup or GetTime() <= retryUntil then rescan(retryUntil) end
     end
     retryTimer = check
     C_Timer.After(delay, check)
@@ -380,7 +396,8 @@ end
 
 function rescan(deadline, full)
     if not available() then return end
-    if not canRead() then return retry(deadline) end
+    stale = not canRead()
+    if stale then return retry(deadline, true) end
     scan = scan + 1
     local snapshot, complete, now = {}, true, GetTime()
     local pendingCaster
@@ -388,18 +405,19 @@ function rescan(deadline, full)
         if not readable(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", index, "HELPFUL") then
             complete = false
         else
-            local aura = C_UnitAuras.GetAuraDataByIndex("player", index, "HELPFUL")
-            if isSecret(aura) or (aura and type(aura) ~= "table") then
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, "HELPFUL")
+            if not ok or isSecret(aura) or (aura and type(aura) ~= "table") then
                 complete = false
             elseif not aura then
                 break
             else
                 local id = readAuraField(aura, "auraInstanceID")
-                if not instanceReadable(id) then
-                    complete = false
-                elseif not inspect(aura, id, snapshot, now, not deadline, full) then
-                    if snapshot[id] then pendingCaster = true else complete = false end
+                local seen, pending
+                if instanceReadable(id) then
+                    seen, pending = inspect(aura, id, snapshot, now, not deadline, full)
                 end
+                complete = complete and seen
+                pendingCaster = pendingCaster or pending
             end
         end
     end
@@ -409,17 +427,25 @@ function rescan(deadline, full)
         for id, buff in pairs(snapshot) do known[id] = buff end
     end
     if complete and not pendingCaster then
-        retryTimer = nil
+        retryTimer, retryUntil = nil, nil
     else
-        retry(deadline)
+        retry(deadline, not complete)
     end
     drain()
 end
 
+local function inspectChange(aura, id, now)
+    local seen, pending
+    if not isSecret(aura) and type(aura) == "table" then
+        seen, pending = inspect(aura, id, known, now)
+    end
+    if not seen and readableID(id) and known[id] then known[id].lastSeen = nil end
+    if not seen or pending then retry(nil, not seen) end
+end
+
 local function onAura(info, inCombat)
     if inCombat or fighting or not available() then return end
-    if not canRead() then return retry() end
-    if not startedAt or isSecret(info) or type(info) ~= "table" then return rescan() end
+    if not canRead() or not startedAt or isSecret(info) or type(info) ~= "table" then return rescan() end
     local full = info.isFullUpdate
     if isSecret(full) or full then return rescan(nil, true) end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
@@ -430,25 +456,24 @@ local function onAura(info, inCombat)
     local now = GetTime()
     if removed then
         for _, id in ipairs(removed) do
-            if readableID(id) then known[id] = nil end
+            if readableID(id) then known[id] = nil else stale = true end
         end
     end
     if added then
         for _, aura in ipairs(added) do
             local id = not isSecret(aura) and type(aura) == "table" and readAuraField(aura, "auraInstanceID")
-            if not instanceReadable(id) or not inspect(aura, id, known, now) then retry() end
+            inspectChange(instanceReadable(id) and aura, id, now)
         end
     end
     if updated then
         for _, id in ipairs(updated) do
+            local ok, aura
             if instanceReadable(id) then
-                local ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
-                if not ok or isSecret(aura) or type(aura) ~= "table" or not inspect(aura, id, known, now) then
-                    retry()
-                end
-            else
-                retry()
+                ok, aura = pcall(C_UnitAuras.GetAuraDataByAuraInstanceID, "player", id)
+            elseif not readableID(id) then
+                stale = true
             end
+            inspectChange(ok and aura, id, now)
         end
     end
     drain()
@@ -479,7 +504,7 @@ local function onEvent(event)
         if queue[1] then queue, queued = {}, {} end
         startedAt, deliveryTimer = nil, nil
     end
-    retryTimer = nil
+    retryTimer, retryUntil = nil, nil
     rescan()
 end
 

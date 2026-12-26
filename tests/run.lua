@@ -652,6 +652,22 @@ test("Thank Buffers ignores harmful, self, pet, NPC, missing, and secret sources
     expect(w.emotes, "THANK target")
 end)
 
+test("the aura handler skips a secret unit even when called directly", function()
+    local hideUnit = true
+    local w = thankWorld({ thankBuffers = true }, function(world)
+        world.api.issecretvalue = function(value)
+            return value == secret or (hideUnit and value == "player")
+        end
+    end)
+    w.auras = { buffFrom("target") }
+    w.frame:OnEvent("UNIT_AURA", "player", { addedAuras = w.auras })
+    w.frame:OnEvent("UNIT_AURA", secret, { addedAuras = w.auras })
+    expect(w.emotes)
+    hideUnit = false
+    w.frame:OnEvent("UNIT_AURA", "player", { addedAuras = w.auras })
+    expect(w.emotes, "THANK target")
+end)
+
 test("Thank Buffers requires a full name before thanking a live caster", function()
     local w = thankWorld({ thankBuffers = true })
     for _, fields in ipairs({ {}, { "" }, { w.api.UNKNOWNOBJECT }, { secret }, { "Lin", secret } }) do
@@ -7184,4 +7200,4 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 375)
+report("Settings and messaging scenarios", 376)

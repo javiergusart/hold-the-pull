@@ -86,7 +86,7 @@ local function refreshSettings(tab)
     refreshPausedNotice()
     addon.comms.notifyBannerFailure()
     if not tab or tab == "extras" then
-        addon.thankBuffers.onEvent("SETTINGS")
+        pcall(addon.thankBuffers.onEvent, "SETTINGS")
         addon.partyMarks.update()
     end
 end

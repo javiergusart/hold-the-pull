@@ -1443,7 +1443,7 @@ end
 
 local function initialize()
     local db = HoldThePullDB
-    thankBuffers.loadCooldowns()
+    pcall(thankBuffers.loadCooldowns)
     -- Login can save again before the reload is restored.
     saved = loadResume(db)
     savedGroups = { told = db.toldHomes, current = db.currentHome, departed = db.departedHome }
@@ -1823,14 +1823,14 @@ local function onEvent(event, unit, detail, roster)
         return
     end
     if event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_CHANNEL_STOP" then
-        if not isSecret(unit) and unit == "player" then thankBuffers.onEvent(event) end
+        if not isSecret(unit) and unit == "player" then pcall(thankBuffers.onEvent, event) end
         return
     end
-    if thankBufferEvents[event] then thankBuffers.onEvent(event) end
+    if thankBufferEvents[event] then pcall(thankBuffers.onEvent, event) end
     if manaEvents[event] or event == "UNIT_AURA" then
         if isSecret(unit) or unit ~= "player" then return end
         if manaEvents[event] and (isSecret(detail) or detail ~= "MANA") then return end
-        if event == "UNIT_AURA" and not leaving and not loading then thankBuffers.onAura(detail, inCombat) end
+        if event == "UNIT_AURA" and not leaving and not loading then pcall(thankBuffers.onAura, detail, inCombat) end
     elseif groupEvents[event] then
         local changed = observeHome(event, unit, detail)
         local delivery = state and state.delivery
@@ -1930,7 +1930,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
         end
         if setting == "enabled" and not addon.character.enabled then comms.cancelPendingMana(false) end
         if setting == "enabled" or setting == "thankBuffers" or setting == thankBuffers.zoneSetting() then
-            thankBuffers.onEvent("SETTINGS")
+            pcall(thankBuffers.onEvent, "SETTINGS")
         end
         -- Resuming announces a meal already in progress. Other settings wait for the next buff update.
         refresh(setting == "enabled" and addon.character.enabled and "RESUMED" or "SETTINGS")
