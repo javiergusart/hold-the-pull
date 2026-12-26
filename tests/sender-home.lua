@@ -38,7 +38,7 @@ return function(test, property, client, immediate, namedHome)
         w.roster.raid2 = w.roster.party1
     end
 
-    local function finishLocked(w, draw)
+    local function finishWithUnreadableLock(w, draw)
         w.locked = client.secret
         local signal = draw(3)
         if signal == 1 then w:event("PLAYER_STARTED_MOVING")
@@ -97,7 +97,7 @@ return function(test, property, client, immediate, namedHome)
         w:buffs(w:drink(draw(100000), 30 + draw(20)))
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
         w:advance(draw(12) / 32)
-        finishLocked(w, draw)
+        finishWithUnreadableLock(w, draw)
         w:advance(7.75 - w.now)
         w.peer = b
         local function reload(lockedOnLogin)
@@ -163,7 +163,7 @@ return function(test, property, client, immediate, namedHome)
                     w:advance(0.625)
                     w:event("GROUP_FORMED", 1, "B")
                     w:advance(0.625)
-                    finishLocked(w, draw)
+                    finishWithUnreadableLock(w, draw)
                     if copied then w = reload(true) end
                     w:advance(0.25)
                     if confirmed then w:event("GROUP_JOINED", 1, "B") end
@@ -221,7 +221,7 @@ return function(test, property, client, immediate, namedHome)
                 end
                 w:advance(0.625)
                 if raidHold then w:set("breaksEnabled", false) end
-                finishLocked(w, draw)
+                finishWithUnreadableLock(w, draw)
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)
                     if mode == "copied save" then w:event("GROUP_JOINED", 1, "B") end

@@ -6,6 +6,7 @@ local finishMessage = strings.enUS.finishMessage
 local prefix = "HoldPull"
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
+local maxLegacyIDs = 256
 local legacyDelayWindow = 60
 local prefixRegistered, bannerErrorShown
 local sequence = 0
@@ -114,14 +115,14 @@ local function chatAllowed()
     if read and not isSecret(state) then return state == 0, state == 1 or state == 2 end
 end
 
-local manaSent, pendingMana
+local manaSent, ownManaShown, pendingMana
 
 local function manaTextEnabled(channel, zone)
     return addon.profile.announceOutOfMana and group.breaksEnabled(zone) and group.chatRoute(channel)
 end
 
 local function markerAvailable(channel)
-    return prefixRegistered and not isSecret(channel) and groupRoutes[channel]
+    return prefixRegistered and groupRoutes[channel]
 end
 
 local function blockedMana()
@@ -138,16 +139,22 @@ local function cancelPendingMana(notify)
     pendingMana = nil
 end
 
+local function cancelManaChat()
+    if not pendingMana then return end
+    pendingMana.text = false
+    if not pendingMana.route then pendingMana = nil end
+end
+
 local function rearmMana(notify)
     cancelPendingMana(notify)
-    manaSent = nil
+    manaSent, ownManaShown = nil, nil
 end
 
 local function profileChanged(resetMana)
     pendingRetry = nil
     HoldThePullDB.blockedMana = nil
     if resetMana then
-        HoldThePullDB.manaSent = nil
+        HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = nil, nil
         rearmMana(false)
     else
         cancelPendingMana(false)
@@ -168,7 +175,7 @@ local function sendMarker(channel, payload, recheck)
     local ok, result = pcall(C_ChatInfo.SendAddonMessage, prefix, payload, channel)
     if not ok or isSecret(result) or type(result) ~= "number" then return false, false end
     -- A lock can start during the send. Done and Interrupted expire with the meal.
-    if result == (Enum.SendAddonMessageResult.AddOnMessageLockdown or 11) then
+    if result == Enum.SendAddonMessageResult.AddOnMessageLockdown then
         sendBlocked = true
         if finish then return false, result, true end
         return nil, nil, true
@@ -210,7 +217,7 @@ local function sendMana(pending)
     local channel, zone = group.route(), group.zone()
     if not channel or channel == "LOCAL" then return end
     local text = manaTextEnabled(channel, zone)
-    local own = not pending and addon.banner.enabled("own", "Mana", zone)
+    local own = not pending and not ownManaShown and addon.banner.enabled("own", "Mana", zone)
     local route = addon.banner.enabled("share", "Mana", zone) and group.bannerRoute()
     if route and not markerAvailable(route) then route = nil end
     local spell = addon.power.shortSpell()
@@ -229,7 +236,7 @@ local function sendMana(pending)
     end
     if own then
         addon.banner.show("Mana", "player")
-        manaSent = true
+        ownManaShown = true
     end
     if not text and not route then return end
     local delivery = pending and pending.delivery
@@ -303,6 +310,11 @@ local function sameRetryAudience(retry)
         and rosterFingerprint(retry.route) == retry.roster
 end
 
+-- Compare the delivery so an old break can't cancel a newer break's retry.
+local function dropRetry(delivery)
+    if pendingRetry and pendingRetry.delivery == delivery then pendingRetry = nil end
+end
+
 local function recordMarker(delivery, route, id, audience)
     delivery.marker = id
     if route ~= delivery.route then delivery.markerRoute = route end
@@ -321,7 +333,6 @@ local function hold(channel, markerAttempted)
     local track = addon.banner.enabled("own", "Done", zone) or addon.banner.enabled("own", "Interrupted", zone)
         or addon.banner.enabled("share", "Done", zone) or addon.banner.enabled("share", "Interrupted", zone)
     if not text and not banner and not track then return end
-    if banner and not text and not markerAvailable(banner) then return end
     local allowed, blocked = chatAllowed()
     if not allowed then
         return nil, nil, blocked and { text = text, banner = banner }
@@ -340,11 +351,11 @@ local function hold(channel, markerAttempted)
         local id = newMarkerID(banner, overlapsDone and "cD" or "dD", audience)
         -- 1.2.2 requires a seconds field. Zero means no countdown.
         local payload = "D3:" .. id .. ":0"
-        local sent
+        local results, sent = Enum.SendAddonMessageResult
         sent, result, blocked = sendMarker(banner, payload)
         if sent then
             recordMarker(delivery, banner, id, audience)
-        elseif sent == nil or result == 3 or result == 8 then
+        elseif sent == nil or result == results.AddonMessageThrottle or result == results.ChannelThrottle then
             local roster = rosterFingerprint(banner)
             if roster then
                 pendingRetry = { delivery = delivery, route = banner, id = id, payload = payload, roster = roster,
@@ -506,7 +517,11 @@ local function restorePeerHistory(recent, home, route, from, to)
         local untilTime = moveDeadline(at, from, to)
         if untilTime then return { expires = untilTime, home = home, route = route, restored = true } end
     end
-    local history = { expires = expires, ready = record(recent.holdReadyAt), ids = {} }
+    local history = { expires = expires, ready = record(recent.holdReadyAt), ids = {}, shown = {} }
+    for _, at in ipairs(type(recent.shown) == "table" and recent.shown or {}) do
+        if #history.shown == maxRecentPeerHolds then break end
+        history.shown[#history.shown + 1] = moveDeadline(at, from, to)
+    end
     local count = 0
     for id, at in pairs(recent.ids) do
         count = count + 1
@@ -556,16 +571,39 @@ local function rememberPeerHold(sender, id, home, route, now)
     for key, prior in pairs(history) do
         if now >= prior.expires then history[key] = nil end
     end
-    local recent = history[sender] or { ids = {} }
+    local recent = history[sender] or { ids = {}, shown = {} }
     recent.expires = now + peerBannerGap
     recent.ids[id] = { expires = recent.expires, home = home, route = route }
     history[sender] = recent
     return recent
 end
 
+-- A Hold and its finish share an ID, so counting IDs alone would miss half the banners.
+local function bannersFull(recent, now)
+    local shown = recent.shown
+    while shown[1] and now >= shown[1] do table.remove(shown, 1) end
+    return #shown >= maxRecentPeerHolds
+end
+
+local function showFromPeer(recent, kind, unit, fullName, dismissible)
+    local now = GetTime()
+    if bannersFull(recent, now) then return end
+    recent.shown[#recent.shown + 1] = now + peerBannerGap
+    return addon.banner.show(kind, unit, fullName, dismissible)
+end
+
 local function breakKey(route, sender)
     recipient = recipient or group.unitFullName("player")
     if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
+end
+
+local function rememberLegacy(legacy, id)
+    if legacy[id] == nil then
+        local count = 0
+        for _ in pairs(legacy) do count = count + 1 end
+        if count >= maxLegacyIDs then legacy[next(legacy)] = nil end
+    end
+    legacy[id] = true
 end
 
 local function rememberBreak(route, sender, id, open)
@@ -575,8 +613,8 @@ local function rememberBreak(route, sender, id, open)
     local legacy = last and last.legacy
     if id:sub(2, 2) ~= "D" and sentAt(id) then
         legacy = legacy or {}
-        if last and last.id:sub(2, 2) == "D" then legacy[last.id] = true end
-        legacy[id] = true
+        if last and last.id:sub(2, 2) == "D" then rememberLegacy(legacy, last.id) end
+        rememberLegacy(legacy, id)
     end
     latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
         home = open and channelGroup(route), legacy = legacy }
@@ -598,7 +636,9 @@ local function isNewBreak(route, sender, id, kind)
     if last.legacy and last.legacy[id] ~= nil then return false end
     local newer = isNewer(id, last)
     if newer or (newer == nil and not (kind and (entry or pending))) then return true end
-    if last.legacy then last.legacy[id] = true end
+    if last.legacy and recipientBannersEnabled() ~= false and group.rosterMember(sender, route) then
+        rememberLegacy(last.legacy, id)
+    end
     return false
 end
 
@@ -615,8 +655,8 @@ end
 local function finishPeerHold(route, sender, receivedRoute)
     local entry = holds[route][sender]
     rememberBreak(route, sender, entry.id)
-    rememberPeerHold(sender, entry.id, entry.home, receivedRoute or route, GetTime())
     holds[route][sender] = nil
+    return rememberPeerHold(sender, entry.id, entry.home, receivedRoute or route, GetTime())
 end
 
 local function clearConvertedHold(route, sender)
@@ -658,15 +698,15 @@ local function showPeerBanner(route, sender, id, isBreakID, unit, fullName, stan
             rememberBreak(route, sender, id)
         end
         local enabled = addon.banner.enabled("group", standalone, group.zone())
-        if enabled then addon.banner.show(standalone, unit, fullName) end
-        if enabled or finished then rememberPeerHold(sender, id, audience, route, now) end
+        if enabled or finished then recent = rememberPeerHold(sender, id, audience, route, now) end
+        if enabled then showFromPeer(recent, standalone, unit, fullName) end
         return
     end
     local previous, banner = holds[route][sender]
-    if addon.profile.groupHold then
-        banner = addon.banner.show("Hold", unit, fullName, true)
-    end
     recent = rememberPeerHold(sender, id, audience, route, now)
+    if addon.profile.groupHold then
+        banner = showFromPeer(recent, "Hold", unit, fullName, true)
+    end
     recent.ready = recent.ids[id]
     if previous and not previous.clearOnly then
         recent.ids[previous.id] = { expires = recent.expires, home = previous.home, route = route,
@@ -701,7 +741,7 @@ local function matchPacket(version, kind, id, route, sender)
     for _, record in pairs(recent.ids) do
         if stillRecent(record, now, route) then count = count + 1 end
     end
-    if count < maxRecentPeerHolds then return route, not version end
+    if count < maxRecentPeerHolds and not bannersFull(recent, now) then return route, not version end
 end
 
 local standaloneKinds = { I2 = "Interrupted", F2 = "Done", M1 = "Mana" }
@@ -763,10 +803,10 @@ local function receive(tag, payload, channel, sender)
     local entry = holds[route][canonical]
     if kind == "I" then
         addon.banner.hide(entry.banner)
+        local recent = finishPeerHold(route, canonical, channel)
         if addon.banner.enabled("group", "Interrupted", group.zone()) then
-            addon.banner.show("Interrupted", unit, fullName)
+            showFromPeer(recent, "Interrupted", unit, fullName)
         end
-        finishPeerHold(route, canonical, channel)
         return
     elseif kind == "C" then
         if holdHasFinishText(entry.id) then
@@ -782,10 +822,9 @@ local function receive(tag, payload, channel, sender)
         entry.showAfterCombat = true
         rememberBreak(route, canonical, id)
         return
-    elseif enabled and addon.profile.groupDone then
-        addon.banner.show("Done", unit, fullName)
     end
-    finishPeerHold(route, canonical, channel)
+    local recent = finishPeerHold(route, canonical, channel)
+    if enabled and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
 end
 
 local function refreshRecipients()
@@ -834,8 +873,8 @@ local function refreshRecipients()
                 entry.clearOnly = nil
             elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience) then
                 local fullName, unit = group.rosterMember(sender, channel)
-                if fullName and addon.profile.groupDone then addon.banner.show("Done", unit, fullName) end
-                finishPeerHold(channel, sender)
+                local recent = finishPeerHold(channel, sender)
+                if fullName and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
             end
         end
     end
@@ -889,9 +928,9 @@ local function restoreEntry(entry)
     HoldThePullDB.markerSequence = nil
     if type(last) == "number" and last > 0 and last % 1 == 0
         and last < (GetServerTime() + 1) * 4096 then sequence = last end
-    local sent = HoldThePullDB.manaSent
-    HoldThePullDB.manaSent = nil
-    if reload and sent == true then manaSent = true end
+    local sent, shown = HoldThePullDB.manaSent, HoldThePullDB.ownManaShown
+    HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = nil, nil
+    if reload then manaSent, ownManaShown = sent == true or nil, shown == true or nil end
     local mana = HoldThePullDB.blockedMana
     HoldThePullDB.blockedMana = nil
     if reload and mana == true then strings.blockedMessage("Mana") end
@@ -969,16 +1008,17 @@ local function savePeerHistory(recent, route, now, serverNow)
             return moveDeadline(record.expires, now, serverNow)
         end
     end
-    local ready, ids = deadline(recent.ready), {}
+    local ready, ids, shown = deadline(recent.ready), {}, {}
     for id, record in pairs(recent.ids) do ids[id] = deadline(record) end
+    for _, at in ipairs(recent.shown) do shown[#shown + 1] = moveDeadline(at, now, serverNow) end
     if ready or next(ids) then
-        return { ids = ids, expires = moveDeadline(recent.expires, now, serverNow), holdReadyAt = ready }
+        return { ids = ids, shown = shown, expires = moveDeadline(recent.expires, now, serverNow), holdReadyAt = ready }
     end
 end
 
 local function save(enteringWorld)
     HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
-    HoldThePullDB.manaSent = manaSent
+    HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = manaSent, ownManaShown
     HoldThePullDB.blockedMana = blockedMana()
     HoldThePullDB.peerHolds, HoldThePullDB.peerBreaks = nil, nil
     if enteringWorld then return end
@@ -1047,10 +1087,11 @@ local function onEvent(event, ...)
     return false, event == "GROUP_ROSTER_UPDATE" and members
 end
 
-addon.comms = { hold = hold, retryHold = retryHold, dropHold = dropHold, done = done,
+addon.comms = { hold = hold, retryHold = retryHold, dropRetry = dropRetry,
+    dropHold = dropHold, done = done,
     holdBlocked = holdBlocked, finishLocked = finishLocked,
     manaPress = manaPress, rearmMana = rearmMana, chatChanged = chatChanged,
-    cancelPendingMana = cancelPendingMana, profileChanged = profileChanged,
+    cancelPendingMana = cancelPendingMana, cancelManaChat = cancelManaChat, profileChanged = profileChanged,
     notifyBannerFailure = notifyBannerFailure,
     finishSeparateBanner = finishSeparateBanner, pairedMarkerRoute = pairedMarkerRoute,
     registerEvents = registerEvents, onEvent = onEvent, validId = validId, save = save,

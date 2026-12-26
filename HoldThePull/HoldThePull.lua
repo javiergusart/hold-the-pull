@@ -32,7 +32,11 @@ local function dispatch(event, arg1, arg2, ...)
         addon.power.login(frame)
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
-        if startup and startup.world then runtime.restoreEntry(startup) end
+        if startup and startup.world then
+            comms.restoreEntry(startup)
+            runtime.restoreEntry(startup)
+            startup = nil
+        end
         runtime.save()
         comms.save(startup ~= nil)
         return

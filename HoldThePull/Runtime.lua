@@ -481,7 +481,12 @@ end
 
 local function hideOwnHolds(owner)
     for _, handle in ipairs(owner.ownHolds or {}) do addon.banner.hide(handle) end
-    owner.ownHolds, owner.ownMeal = nil, nil
+    owner.ownHolds = nil
+end
+
+local function retireOwnMeal(owner)
+    hideOwnHolds(owner)
+    owner.ownMeal = nil
 end
 
 local function recovery(breakState, now)
@@ -892,7 +897,7 @@ local function observe(event, update, roster)
     local enabled = addon.character.enabled
     local currentDelivery = state and state.delivery
     if pendingOwnHold and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" or not enabled) then
-        hideOwnHolds(pendingOwnHold)
+        retireOwnMeal(pendingOwnHold)
         pendingOwnHold = nil
     end
     if not groupEvents[event] and (next(suspendedFinishes)
@@ -990,7 +995,7 @@ local function observe(event, update, roster)
             local kind = owner.phase == "watching" and watchedHoldFinish(owner, event, combat, owner == prior)
             if kind or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
                 or (not enabled and not announced) then
-                hideOwnHolds(owner)
+                retireOwnMeal(owner)
                 if kind and owner.blockedHold and channel and channel ~= "LOCAL"
                     and addon.banner.enabled("own", kind, zone) then
                     addon.banner.show(kind, "player")
@@ -1281,7 +1286,7 @@ announce = function(candidate, channel, zone, now)
     end
     if delivery.retry then
         C_Timer.After(0, function()
-            if state ~= candidate then return end
+            if state ~= candidate then return comms.dropRetry(delivery) end
             refresh("TIMER")
             local currentZone = channels.zone()
             local sameHold = delivery.retryOnly and candidate.phase == "watching" and next(candidate.samples)
@@ -1296,6 +1301,8 @@ announce = function(candidate, channel, zone, now)
                     commitHold(candidate, delivery, zone, GetTime())
                 end
                 save()
+            elseif delivery.retryOnly then
+                comms.dropRetry(delivery)
             end
         end)
     end
@@ -1404,8 +1411,12 @@ refresh = function(event, update, roster)
         return
     end
     local previous = state
+    local delivery = previous and previous.delivery
     observe(event, update, roster)
     if previous and not state then comms.dropHold(previous) end
+    if delivery and not (state and state.phase == "holding" and state.delivery == delivery) then
+        comms.dropRetry(delivery)
+    end
     save()
 end
 

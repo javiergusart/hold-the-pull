@@ -2538,11 +2538,85 @@ test("out of mana drops a disabled, muted, reset or changed spell warning silent
         setChatRestriction(w, 0)
         expect(w.chat)
         expect(w.printed)
-        if toggle == "on" then
-            assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
-        else
-            expect(w.markers)
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
+    end
+end)
+
+test("turning off mana chat keeps only a waiting banner that is still shared", function()
+    for _, case in ipairs({ { shared = true }, { shared = false }, { shared = true, mutedLater = true } }) do
+        local w = manaWorld({ shareMana = case.shared, watchedSpell = "Lesser Heal" })
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        w:set("announceOutOfMana", false)
+        if case.mutedLater then w:set("shareMana", false) end
+        setChatRestriction(w, 0)
+        expect(w.chat)
+        expect(w.printed)
+        assert(#w.markers == (case.shared and not case.mutedLater and 1 or 0))
+        expect(w.warnings, "Mira is out of mana.")
+    end
+end)
+
+test("your own mana banner shows once while a throttled group banner tries again on later casts", function()
+    for _, reloads in ipairs({ false, true }) do
+        local w = manaWorld({ announceOutOfMana = false, watchedSpell = "Lesser Heal" })
+        local attempts = client.captureSends(w, { 3, 8 })
+        w:manaError(insufficientMana)
+        w:manaError(insufficientMana)
+        assert(#attempts == 2)
+        expect(w.markers)
+        client.expectAudibleBanners(w, "Mira is out of mana.")
+        if reloads then
+            w:event("PLAYER_LOGOUT")
+            w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true)
         end
+        for _ = 1, 3 do w:manaError(insufficientMana) end
+        assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
+        client.expectAudibleBanners(w, not reloads and "Mira is out of mana." or nil)
+        setCombat(w, true)
+        w:manaError(insufficientMana)
+        assert(#w.markers == 2 and #w.warnings == (reloads and 1 or 2))
+    end
+end)
+
+test("out of mana stays quiet for a dead or released player", function()
+    for _, state in ipairs({ "dead", "ghost" }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal" })
+        w[state] = true
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings)
+        w[state] = false
+        w:manaError(insufficientMana)
+        expect(w.chat, "PARTY " .. outOfMana)
+    end
+end)
+
+test("a second reload before login settles keeps sent mana alerts and finished breaks", function()
+    local finish = "F1:dd36002000abcdef00000002"
+    for _, newFight in ipairs({ false, true }) do
+        local w = manaWorld({ watchedSpell = "Lesser Heal" })
+        w:receive(finish, "Lin")
+        w:manaError(insufficientMana)
+        expect(w.warnings, linDone, "Mira is out of mana.")
+        w:event("PLAYER_LOGOUT")
+        local sequence = assert(w.api.HoldThePullDB.markerSequence)
+        local function reloadAgain(world, loaded)
+            loaded()
+            world:event("PLAYER_LOGIN")
+            world:event("PLAYER_ENTERING_WORLD", false, true)
+            world:event("PLAYER_LOGOUT")
+        end
+        w = new(client.copySave(w.api.HoldThePullDB), function(world) world.combat = newFight end, reloadAgain)
+        assert(w.api.HoldThePullDB.markerSequence == sequence)
+        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true, nil, newFight)
+        w:receive(finish, "Lin")
+        expect(w.warnings)
+        w:manaError(insufficientMana)
+        -- The fight seen by the second reload allows one new alert.
+        expect(w.chat, newFight and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (newFight and 1 or 0))
     end
 end)
 
@@ -3437,16 +3511,19 @@ test("a blocked instance Done banner never goes out later", function()
         local start = assert(w.markers[1])
         local id = assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
         w:nextFrame()
+        local rejected = {}
         if path == "lockdown result" then
             w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown = 11
             w.markerFailure = function(payload)
-                assert(payload == "F1:" .. id)
+                rejected[#rejected + 1] = payload
                 return 11
             end
         else
             w.locked = true
         end
         w:buffs()
+        -- The addon catches send errors, so check the payload out here.
+        expect(rejected, path == "lockdown result" and "F1:" .. id or nil)
         local lines, markers = { "PARTY " .. hold, path == "lockdown result" and "PARTY " .. done or nil }, { start }
         expect(w.chat, unpack(lines))
         expect(w.markers, unpack(markers))
@@ -4306,6 +4383,107 @@ test("throttled public Holds retry the same marker next frame without repeating 
     end
 end)
 
+test("Hold retries follow the client's named throttle results", function()
+    for _, name in ipairs({ "AddonMessageThrottle", "ChannelThrottle" }) do
+        for _, code in ipairs({ 3, 8, 103 }) do
+            local w = new({ breaksEnabled = false })
+            local results = w.api.Enum.SendAddonMessageResult
+            results.AddonMessageThrottle, results.ChannelThrottle = 101, 102
+            results[name] = 103
+            local attempts = client.captureSends(w, { code })
+            w:buffs(w:drink())
+            w:nextFrame()
+            assert(#attempts == (code == 103 and 2 or 1) and #w.markers == #attempts - 1)
+        end
+    end
+end)
+
+test("a blocked Hold banner waits through a locked combat exit and drops on a loading screen", function()
+    for _, loads in ipairs({ false, true }) do
+        local w = new()
+        client.lockDuringSend(w)
+        local attempts = client.captureSends(w, {})
+        w:buffs(w:drink())
+        w:nextFrame()
+        w:event("PLAYER_REGEN_ENABLED")
+        if loads then
+            w:event("PLAYER_LEAVING_WORLD")
+            w:event("PLAYER_ENTERING_WORLD", false, false)
+        end
+        assert(#attempts == 1)
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        expect(attempts, attempts[1], not loads and attempts[1] or nil)
+        expect(w.markers, not loads and attempts[1] or nil)
+        expect(w.chat, "PARTY " .. hold)
+    end
+end)
+
+test("a finished break's banner retry stops checking the roster", function()
+    local bannerOnly = { breaksEnabled = false, ownDone = false, shareDone = false,
+        ownInterrupted = false, shareInterrupted = false }
+    for _, case in ipairs({ { results = { 11 } }, { results = { 3 }, db = bannerOnly, sameFrame = true },
+        { results = { 3, 11 }, db = bannerOnly } }) do
+        local w = new(client.copySave(case.db))
+        w:event("GROUP_JOINED", 1, "Party-A")
+        local attempts = client.captureSends(w, case.results)
+        w:buffs(w:drink())
+        if not case.sameFrame then w:nextFrame() end
+        w:buffs()
+        w:nextFrame()
+        assert(#attempts >= #case.results)
+        local read, reads = w.api.GetUnitName, 0
+        w.api.GetUnitName = function(unit)
+            if unit:match("^party") then reads = reads + 1 end
+            return read(unit)
+        end
+        w:event("GROUP_JOINED", 1, "Party-A")
+        assert(reads == 0, "a retired retry read " .. reads .. " party names")
+    end
+end)
+
+test("dropping the old group's throttled Hold keeps the new group's retry", function()
+    local w = new({ breaksEnabled = false })
+    local attempts = client.captureSends(w, { 3, 3 })
+    w:event("GROUP_JOINED", 1, "Home-A")
+    w:buffs(w:drink())
+    w:event("GROUP_LEFT", 1, "Home-A")
+    w:event("GROUP_JOINED", 1, "Home-B")
+    w:advance(2)
+    assert(attempts[1] ~= attempts[2])
+    expect(attempts, attempts[1], attempts[2], attempts[2])
+    expect(w.markers, attempts[2])
+end)
+
+test("a Done owed to an unnamed party survives forty other parties but not forty-one", function()
+    for _, visits in ipairs({ 40, 41 }) do
+        local w = new()
+        w:buffs(w:drink())
+        w:nextFrame()
+        w.group = nil
+        w:event("GROUP_ROSTER_UPDATE")
+        w.locked = true
+        w.roster.party1, w.roster.party2 = { "Nox" }, { "Zed" }
+        for index = 1, visits do
+            w.group = "PARTY"
+            w:event("GROUP_JOINED", 1, "Party-" .. index)
+            w.group = nil
+            w:event("GROUP_LEFT", 1, "Party-" .. index)
+        end
+        w:event("GROUP_LEFT", 1, "Original")
+        w.locked = false
+        w:event("ADDON_RESTRICTION_STATE_CHANGED")
+        -- Nox missed the Hold and Paz heard it, so only the party's name can settle who gets Done.
+        w.group, w.roster.party2 = "PARTY", { "Paz", "Other" }
+        w:event("GROUP_JOINED", 1, "Original")
+        w:advance(2)
+        w:event("UNIT_AURA", "player")
+        w:nextFrame()
+        w:buffs()
+        expect(w.chat, "PARTY " .. hold, visits == 40 and "PARTY " .. done or nil)
+    end
+end)
+
 test("a successful instance banner-only retry retains the same finish ID", function()
     local w = categoryClient(nil, "PARTY", { breaksEnabled = false })
     w.zone = "party"
@@ -4563,6 +4741,49 @@ test("a teammate's repeated Done stays quiet after you reload", function()
     client.expectAudibleBanners(w, linDone)
 end)
 
+local function legacyIDs(w)
+    w:event("PLAYER_LOGOUT")
+    local count = 0
+    for _, record in pairs(w.api.HoldThePullDB.peerBreaks) do
+        for _ in pairs(record.legacy or {}) do count = count + 1 end
+    end
+    return count
+end
+
+test("older 1.2.2 breaks are remembered only for a current teammate with banners on", function()
+    for _, case in ipairs({ { ids = 2 }, { ids = 1, left = true }, { ids = 1, toggle = "enabled" },
+        { ids = 1, toggle = "bannersEnabled" }, { ids = 1, toggle = "bannerOpenWorld" } }) do
+        local w = new()
+        w:receive("F1:" .. breakID(2), "Lin")
+        if case.left then w.roster.party1 = { "Nox" } end
+        if case.toggle then w:set(case.toggle, false) end
+        w:receive("F1:" .. breakID(1), "Lin")
+        client.expectAudibleBanners(w, linDone)
+        assert(legacyIDs(w) == case.ids)
+    end
+end)
+
+test("a teammate's 1.2.2 history stops at 256 breaks and still remembers the newest", function()
+    for _, stale in ipairs({ false, true }) do
+        local w = new()
+        local newest
+        w:receive("F1:" .. breakID(1000), "Lin")
+        for number = 1, 300 do
+            -- The stale breaks all started one second before the first, on the same computer.
+            newest = stale and ("dd36999000%06x000003e7"):format(number) or breakID(1000 + number)
+            w:receive("F1:" .. newest, "Lin")
+            if not stale then w:advance(1) end
+        end
+        assert(#w.warnings == (stale and 1 or 301))
+        assert(legacyIDs(w) == 256)
+        w = new(client.copySave(w.api.HoldThePullDB), function(world)
+            world.reloading, world.serverNow = true, w.serverNow + 40000
+        end)
+        w:receive("F1:" .. newest, "Lin")
+        expect(w.warnings)
+    end
+end)
+
 test("a reload keeps the latest break in order even without a saved party roster", function()
     for _, channel in ipairs({ "PARTY", "INSTANCE_CHAT" }) do
         local function setup(w)
@@ -4718,7 +4939,7 @@ test("unknown sender identities and malformed markers stay quiet", function()
     assert(#w.warnings == 1 and #w.sounds == 1)
 end)
 
-test("a new drink during lockdown replaces a pending raid Done with its own Hold", function()
+test("a raid Done dropped in lockdown stays dropped when the next drink sends its own Hold and Done", function()
     local w = new({ shareHold = false, shareDone = false }, function(clientWorld)
         clientWorld.group = "RAID"
     end)
@@ -4795,7 +5016,7 @@ test("default alerts send Hold and both banners immediately and announce the fin
         expect(w.chat, "PARTY " .. hold)
         expect(w.chatSentAt, 0)
         expect(attempts.times, 0)
-        assert(attempts[1]:match("^PARTY D3:%x+:0$"))
+        local id = assert(attempts[1]:match("^PARTY D3:(%x+):0$"))
         expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
         local at = finish == "expiry" and 5 or 2
         w:advance(at)
@@ -4811,6 +5032,8 @@ test("default alerts send Hold and both banners immediately and announce the fin
         w:buffs()
         w:advance(3)
         expect(w.chatSentAt, 0, at)
+        expect(attempts, "PARTY D3:" .. id .. ":0", (finish == "combat" and "PARTY I1:" or "PARTY F1:") .. id)
+        expect(attempts.times, 0, at)
         client.expectAudibleBanners(w, ownBanner, finish == "combat" and miraInterrupted or miraDone)
     end
 end)
@@ -5748,4 +5971,4 @@ test("locked default chat messages, prefix, and break banner text stay exact", f
     assert(strings.warningMessage("Mira", "Hold") == "Hold the pull, Mira is eating/drinking.")
 end)
 
-report("Settings and messaging scenarios", 305)
+report("Settings and messaging scenarios", 316)

@@ -15,7 +15,7 @@ end
 local function changed(key, deferMarks)
     if key == "watchedSpell" then return addon.comms.cancelPendingMana(false) end
     if key == "announceOutOfMana" then
-        if not addon.profile.announceOutOfMana then addon.comms.cancelPendingMana(false) end
+        if not addon.profile.announceOutOfMana then addon.comms.cancelManaChat() end
         return
     end
     if key == "profileID" then return end

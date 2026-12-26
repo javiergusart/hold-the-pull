@@ -279,11 +279,8 @@ end
 
 local function restoreHomeHistory(current, departed)
     -- A saved home can corroborate its leave. A live join still establishes the route.
-    if senderHomeID == nil and validHomeID(current) then restoredHomeID = current end
-    if not lastDepartedHomeID and validHomeID(departed)
-        and (not senderHomeID or (validHomeID(current) and senderHomeID == current)) then
-        lastDepartedHomeID = departed
-    end
+    if validHomeID(current) then restoredHomeID = current end
+    if validHomeID(departed) then lastDepartedHomeID = departed end
 end
 
 local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
@@ -308,14 +305,8 @@ local function restoreUnidentifiedDelivery(delivery, afterHome, laterHomes)
         return
     end
     delivery.afterHome = afterHome
-    if senderHomeID == nil then
-        if not lastDepartedHomeID and type(afterHome) == "string" then lastDepartedHomeID = afterHome end
-        senderSawSolo, unidentifiedDelivery, delivery.needsName = true, delivery, true
-    elseif delivery.away or senderHomeID == false or senderHomeID == afterHome then
-        delivery.away = true
-    else
-        delivery.home, delivery.afterHome = senderHomeID, nil
-    end
+    if not lastDepartedHomeID and type(afterHome) == "string" then lastDepartedHomeID = afterHome end
+    senderSawSolo, unidentifiedDelivery, delivery.needsName = true, delivery, true
 end
 
 local function inDeliveryHome(delivery)
@@ -454,7 +445,7 @@ local function scanRoster(channel, count, units, slots, names)
 end
 
 local function observeRoster(channel, previous, viewer, snapshot)
-    if not homeRoutes[channel] and channel ~= "INSTANCE_CHAT" then return end
+    if not groupRoutes[channel] then return end
     local count, units, slots, names
     if viewer then count, units, slots, names = bannerRoster(channel)
     else count, units, slots = rosterSlots(channel) end

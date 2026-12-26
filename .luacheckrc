@@ -43,7 +43,7 @@ files["HoldThePull/Power.lua"].read_globals = {
 }
 files["HoldThePull/Comms.lua"].globals = {
     "HoldThePullDB.peerHolds", "HoldThePullDB.peerBreaks", "HoldThePullDB.blockedMana",
-    "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence",
+    "HoldThePullDB.manaSent", "HoldThePullDB.markerSequence", "HoldThePullDB.ownManaShown",
 }
 files["HoldThePull/Comms.lua"].read_globals = {
     "HoldThePullDB", "GetTime", "GetServerTime", "C_ChatInfo.InChatMessagingLockdown", "Enum",

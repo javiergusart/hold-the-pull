@@ -78,8 +78,9 @@ property("distinct breaks, completed or replaced Hold", 16, function(random, ind
     receive(firstFinish)
     sender:nextFrame()
     sender:buffs()
-    local finish = marker(#sender.markers)
-    check(finish == "F1:" .. secondID)
+    local finish = "F1:" .. secondID
+    expect(sender.markers, route .. " " .. first, route .. " " .. firstFinish, route .. " " .. second,
+        route .. " " .. finish)
     receive(finish)
     receive(second)
     receive(finish)
@@ -187,12 +188,13 @@ property("dungeon finder banners stay with the instance audience", 24, function(
     check(sender.blockedCalls == 0 and peer.blockedCalls == 0)
 end)
 
-property("regular party senders can hide their own banner without changing delivery", 48, function(random, index)
-    local result = ({ 0, 3, 5 })[(index - 1) % 3 + 1]
-    local send = math.floor((index - 1) / 3) % 2 == 0
-    local showOthers = math.floor((index - 1) / 6) % 2 == 0
-    local text = (index - 1) % 24 < 12
-    local showOwn = index <= 24
+property("regular party senders can hide their own banner without changing delivery", 32, function(random, index)
+    -- False turns sharing off, so there is no send result to vary.
+    local result = ({ 0, 3, 5, false })[(index - 1) % 4 + 1]
+    local send = result ~= false
+    local showOthers = math.floor((index - 1) / 4) % 2 == 0
+    local text = (index - 1) % 16 < 8
+    local showOwn = index <= 16
     local name = "Mira" .. random(999)
     local count = 1 + random(4)
     local w = client.new({ shareHold = send, shareDone = send, groupHold = showOthers, groupDone = showOthers,
@@ -572,7 +574,14 @@ test("Warriors and Rogues can receive mana banners and choose their sound withou
         for _, enabled in ipairs({ false, true }) do
             w:set("groupMana", enabled)
             check(available(w, "groupMana") and sound.enabled == enabled, class)
+            w:receive("M1:a1", "Lin")
+            expect(w.warnings, enabled and "Lin is out of mana." or nil)
+            expect(w.sounds, enabled and 8959 or nil)
         end
+        w:set("manaSound", false)
+        w:receive("M1:a2", "Lin")
+        expect(w.warnings, "Lin is out of mana.", "Lin is out of mana.")
+        expect(w.sounds, 8959)
         local db = w.addon.profile
         check(db.announceOutOfMana and db.ownMana and db.shareMana, class)
         check(db.outOfManaMessage == "Need mana." and w.api.HoldThePullCharDB.watchedSpell == "Lesser Heal", class)
@@ -713,7 +722,6 @@ local function splitBreak(random, home, result, audience, order)
     expectLocalBanner(done)
     expect(sender.chat)
     expect(sender.markers, home .. " " .. homeHold, home .. " " .. homeDone)
-    homeDone = check(sender.markers[2]):match("^%S+ (.+)$")
     sender.markers = {}
     enterFinder(sender, instanceID)
     enterFinder(peer, instanceID)
@@ -835,4 +843,4 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
     end
 end
 
-report("Group properties (seed " .. seed .. ")", 214)
+report("Group properties (seed " .. seed .. ")", 198)
