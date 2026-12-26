@@ -13,6 +13,7 @@ local sequence = 0
 local holds = { PARTY = {}, RAID = {}, INSTANCE_CHAT = {} }
 local recentPeerHolds, recentInstanceHolds = {}, {}
 local latestBreaks = {}
+local previousBreaks = {} -- The ID each latest break replaced. Never saved.
 local recipient
 local knownHome, knownInstance, savedPeers
 local instanceJoinPending, instanceMember
@@ -606,19 +607,19 @@ local function breakKey(route, sender)
     if recipient then return peerKey(route == "INSTANCE_CHAT" and "instance" or "home", recipient, sender) end
 end
 
--- The latest break must survive, or its repeated Done could end a newer Hold.
-local function trimLegacy(legacy, limit, latest)
-    local count = legacy[latest] ~= nil and 1 or 0
+-- The latest break and the one it replaced must survive, or a repeated Done could end a newer Hold.
+local function trimLegacy(legacy, limit, latest, previous)
+    local count = (legacy[latest] ~= nil and 1 or 0) + (legacy[previous] ~= nil and 1 or 0)
     for id in pairs(legacy) do
-        if id ~= latest then
+        if id ~= latest and id ~= previous then
             count = count + 1
             if count > limit then legacy[id] = nil end
         end
     end
 end
 
-local function rememberLegacy(legacy, id, latest)
-    if legacy[id] == nil then trimLegacy(legacy, maxLegacyIDs - 1, latest) end
+local function rememberLegacy(legacy, id, latest, previous)
+    if legacy[id] == nil then trimLegacy(legacy, maxLegacyIDs - 1, latest, previous) end
     legacy[id] = true
 end
 
@@ -632,6 +633,7 @@ local function rememberBreak(route, sender, id, open)
         if last and last.id:sub(2, 2) == "D" then rememberLegacy(legacy, last.id) end
         rememberLegacy(legacy, id, last and last.id)
     end
+    if last and not known then previousBreaks[key] = last.id end
     latestBreaks[key] = { id = id, at = known and last.at or GetServerTime(), open = open,
         home = open and channelGroup(route), legacy = legacy }
 end
@@ -644,7 +646,8 @@ end
 
 local function isNewBreak(route, sender, id, kind)
     local entry = openHold(route, sender)
-    local last = latestBreaks[breakKey(route, sender)]
+    local key = breakKey(route, sender)
+    local last = latestBreaks[key]
     if not last then return true end
     -- A reload or a hidden zone can discard the banner while its Done is still due.
     local pending = last.open and maybeSameGroup(last.home, route)
@@ -653,7 +656,7 @@ local function isNewBreak(route, sender, id, kind)
     local newer = isNewer(id, last)
     if newer or (newer == nil and not (kind and (entry or pending))) then return true end
     if last.legacy and recipientBannersEnabled() ~= false and group.rosterMember(sender, route) then
-        rememberLegacy(last.legacy, id, last.id)
+        rememberLegacy(last.legacy, id, last.id, previousBreaks[key])
     end
     return false
 end
