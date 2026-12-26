@@ -571,7 +571,7 @@ local function matchSavedPeers(saved, route, enabled, members)
         local entry = saved.peers[key]
         if type(entry) == "table" and (entry.id == nil or validId(entry.id)) then
             if entry.id then
-                holds[route][sender] = { id = entry.id, home = saved.home,
+                holds[route][sender] = { id = entry.id, home = saved.home, key = key,
                     showAfterCombat = entry.showAfterCombat == true }
             end
             history[sender] = restorePeerHistory(entry.recent, saved.home, route, serverNow, now)
@@ -640,10 +640,10 @@ end
 local function rememberBreak(route, sender, id, open)
     local key = breakKey(route, sender)
     if not key then
-        -- We can't read our own name, but the ID still finds a break that ended.
+        -- We can't read our own name, but the ID and channel still find a break that ended.
         if not open then
             for _, last in pairs(latestBreaks) do
-                if last.id == id then last.open = nil end
+                if last.id == id and (route == "INSTANCE_CHAT") == (last.instance == true) then last.open = nil end
             end
         end
         return
@@ -984,13 +984,13 @@ local function forgetInstance(left, joined)
     if savedInstance and (unnamed or next(peers)) then savedInstance.home = joined else savedInstance = nil end
 end
 
--- A reload can lose the old instance's name. A join keeps untagged breaks that no Hold ties to the old instance.
-local function closeInstanceBreaks(joined)
+-- An untagged break could be from the instance we joined, unless we know we left another one.
+local function closeInstanceBreaks(joined, left)
     local kept = joined and channelOrigin("INSTANCE_CHAT", joined)
     for _, last in pairs(latestBreaks) do
         if last.open and last.instance then
             local origin = markerOrigin(last.id)
-            if not kept or (origin and origin ~= kept) then last.open = nil end
+            if not kept or ((origin or left) and origin ~= kept) then last.open = nil end
         end
     end
 end
@@ -1009,7 +1009,7 @@ local function observeInstance(event, id, member)
     elseif event and group.validHomeID(id) then
         local last = knownInstance or (savedInstance and savedInstance.home)
         if last ~= id then forgetInstance(last, id) end
-        closeInstanceBreaks(id)
+        closeInstanceBreaks(id, last ~= id and last)
         if knownInstance ~= id then instanceGeneration = instanceGeneration + 1 end
         knownInstance, instanceJoinPending = id, member ~= true
     elseif member == true then
@@ -1146,7 +1146,7 @@ local function savePeers(route)
     local home = known or (saved and (saved.matched or (instance and pending)) and saved.home) or nil
     if pending and not home and not instance then return saved end
     local members = (home or instance) and peerRoster(route)
-    if not members then
+    if not members and not instance then
         if not pending then return end
         saved.home = home -- An instance can get its name after the last save.
         return saved
@@ -1159,13 +1159,20 @@ local function savePeers(route)
     -- Unmatched deadlines already use the last save's server clock, so keep counting on it.
     local serverNow = pending and peerServerTime(saved, now) or GetServerTime()
     for key, entry in pairs(pending or {}) do peers[key] = entry end
-    for _, sender in ipairs(members) do
+    local senders = {}
+    for _, sender in ipairs(members or {}) do senders[sender] = members.visible[sender] or nil end
+    -- Only a fully readable roster proves that a sender left the instance.
+    if instance and not (members and members.complete) then
+        for sender in pairs(entries) do senders[sender] = true end
+    end
+    for sender in pairs(senders) do
         local entry = entries[sender]
         local id = entry and not entry.clearOnly and belongs(entry) and entry.id or nil
         local recent = savePeerHistory(history[sender], route, now, serverNow, belongs)
-        if (id or recent) and members.visible[sender] then
-            peers[peerKey(instance and "instance" or home, members.viewer, sender)] = {
-                id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
+        if id or recent then
+            local key = instance and (entry and entry.key or breakKey(route, sender))
+                or peerKey(home, members.viewer, sender)
+            peers[key] = { id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
         end
     end
     if next(peers) then

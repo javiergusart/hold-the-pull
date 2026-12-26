@@ -2236,6 +2236,9 @@ test("an instance learned after a reload keeps its name when the roster can't be
         w.roster.party1 = { "Lin" }
         w:receive("I1:" .. id, "Lin")
         client.expectAudibleBanners(w, joined == "Instance-A" and linInterrupted or nil)
+        -- Only a known old name lets the join end the ten-second gap.
+        w:receive("D3:a2", "Lin")
+        client.expectAudibleBanners(w, joined == "Instance-A" and linInterrupted or hold)
     end
 end)
 
@@ -2505,4 +2508,110 @@ test("a finished break saved by an earlier 1.3.0 build doesn't show Done again",
     end
 end)
 
-report("Roster security scenarios", 149)
+test("ending a Hold while your own name can't be read leaves the same ID open in your other group", function()
+    local function overlap(w)
+        w.group, w.zone, w.homeNames = "PARTY", "party", { "Lin", "Paz Other" }
+        w.api.IsInGroup = function() return true end
+    end
+    for _, ended in ipairs({ "INSTANCE_CHAT", "PARTY" }) do
+        local open = ended == "PARTY" and "INSTANCE_CHAT" or "PARTY"
+        local category, name = ended == "PARTY" and 1 or 2, ended == "PARTY" and "Party-A" or "Instance-A"
+        local w = new(nil, overlap)
+        w:event("GROUP_JOINED", category, name)
+        w:receive("D3:a1", "Lin", ended)
+        w:receive("D3:a1", "Paz Other", open)
+        client.expectAudibleBanners(w, hold, pazHold)
+        -- Paz is missing from this save, so only the open break can bring back Done.
+        w.homeNames, w.roster.party2 = { "Lin", "Ode" }, { "Ode" }
+        w = reloadPeer(w, function(world)
+            overlap(world)
+            world.homeNames = { "Lin", "Ode" }
+        end)
+        local player = w.roster.player
+        w.roster.player = { secret }
+        w:event("GROUP_LEFT", category, name)
+        w.roster.player = player
+        w.homeNames, w.roster.party2 = { "Lin", "Paz Other" }, { "Paz", "Other" }
+        w:receive("F1:a1", "Lin", ended)
+        expect(w.warnings)
+        w:receive("F1:a1", "Paz Other", open)
+        client.expectAudibleBanners(w, pazDone)
+    end
+end)
+
+test("moving between named instances ends an untagged break that has no receipt but not a party's", function()
+    for _, joined in ipairs({ "Instance-A", "Instance-B" }) do
+        local w = new()
+        w:receive("D3:a2", "Paz Other")
+        instanceGroup(w)
+        w:receive("D3:a1", "Lin")
+        client.expectAudibleBanners(w, pazHold, hold)
+        w = reloadPeer(w, function(world) world.reloading = false end)
+        -- The first join can't tell whether the break is from this instance, so it stays open.
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:event("GROUP_JOINED", 2, joined)
+        w = reloadPeer(w)
+        w:receive("F1:a1", "Lin")
+        local finished = joined == "Instance-A" and done or nil
+        client.expectAudibleBanners(w, finished)
+        w.group, w.zone = "PARTY", "none"
+        w:event("GROUP_ROSTER_UPDATE")
+        w:receive("F1:a2", "Paz Other")
+        if finished then
+            client.expectAudibleBanners(w, finished, pazDone)
+        else
+            client.expectAudibleBanners(w, pazDone)
+        end
+    end
+end)
+
+test("a live instance Hold survives a reload unless its sender is known to have left", function()
+    local start, id = taggedInstanceBreak("Instance-B")
+    local function check(roster, early, reloads, code)
+        local w = new(nil, instanceGroup)
+        w:event("GROUP_JOINED", 2, "Instance-A")
+        w:receive("D3:a1", "Lin")
+        w = reloadPeer(w)
+        if early then w:receive(start, "Paz Other") end
+        w:event("GROUP_JOINED", 2, "Instance-B")
+        if not early then w:receive(start, "Paz Other") end
+        client.expectAudibleBanners(w, pazHold)
+        local player = w.roster.player
+        for _ = 1, reloads do
+            if roster == "unreadable" then w.api.GetNumGroupMembers = function() return secret end end
+            if roster == "hidden" then w.roster.party2 = { secret } end
+            if roster == "own name" then w.roster.player = { secret } end
+            if roster == "left" then w.roster.party2 = { "Ode" } end
+            w = reloadPeer(w, function(world)
+                world.roster.player = player
+                -- Paz is back before the reload ends, so only the save can drop the Hold.
+                if roster == "left" then world.roster.party2 = { "Paz", "Other" } end
+            end)
+        end
+        w.roster.party2 = { "Paz", "Other" }
+        if roster == "left" then
+            w:receive("I1:" .. id, "Paz Other")
+            expect(w.warnings)
+            return
+        end
+        w:receive(code .. id, "Paz Other")
+        local finished = code == "F1:" and pazDone or pazInterrupted
+        client.expectAudibleBanners(w, finished)
+        -- The join ended the ten-second gap for a Hold heard before it.
+        w:receive("D3:a2", "Paz Other")
+        if early then
+            client.expectAudibleBanners(w, finished, pazHold)
+        else
+            client.expectAudibleBanners(w, finished)
+        end
+    end
+    for _, roster in ipairs({ "unreadable", "hidden", "own name", "left" }) do
+        for _, early in ipairs({ true, false }) do
+            for reloads = 1, 2 do
+                for _, code in ipairs({ "I1:", "F1:" }) do check(roster, early, reloads, code) end
+            end
+        end
+    end
+end)
+
+report("Roster security scenarios", 152)
