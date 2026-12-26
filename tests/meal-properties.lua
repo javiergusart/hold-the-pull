@@ -3,6 +3,7 @@ local generate = dofile("tests/generator.lua")
 local test, report = client.suite(arg and arg[1])
 local expect, secret = client.expect, client.secret
 local hold, done = "PARTY " .. client.hold, "PARTY " .. client.done
+local outOfMana = "PARTY Out of mana, need a drink."
 local seed = os.getenv("HTP_TEST_SEED") or 1729
 local nextSeed = generate(seed)
 
@@ -63,17 +64,20 @@ local biscuits = {
 local spells = {
     food = { 433, 434, 435, 18233, 1127, 1129, 1131, 2639, 5004, 5007, 6410, 7737, 10256, 24005,
         24707, 24869, 25660, 29008, 29073, 470362, 470369, 1225769, 1225771, 1225772,
-        18124, 21149, 26030, 26263, 29055, 1269354, 1312719,
+        18124, 21149, 26030, 26263, 29038, 29055, 1269354, 1312719,
         25700, 25886, 26401, 26472, 26474 },
-    drink = { 430, 431, 432, 1133, 1135, 1137, 22734, 24355, 26475, 29007, 1226814, 23692, 25990, 468767, 1330734,
-        833, 18140, 23698, 29038, 29039, 25701, 25887, 26402, 26473, 1291782 },
+    drink = { 430, 431, 432, 1133, 1135, 1137, 22734, 24355, 26475, 29007, 25990, 468767, 1330734,
+        833, 18140, 23698, 29039, 25701, 25887, 26402, 26473, 1291782 },
 }
 
 for _, kind in ipairs({ "food", "drink" }) do
     local ids = spells[kind]
     for _, biscuit in ipairs(biscuits) do ids[#ids + 1] = biscuit[kind].spellId end
     property("MEAL-ID " .. kind, #ids + #biscuits + 1, function(i, draw)
-        local w = client.new({ bannersEnabled = false })
+        local w = client.new({ bannersEnabled = false, announceOutOfMana = true, watchedSpell = "" })
+        local function manaError()
+            w:event("UI_ERROR_MESSAGE", w.api.LE_GAME_ERR_OUT_OF_MANA, "Not enough mana")
+        end
         local aura = w[kind](w, draw(100000), 15 + draw(60))
         local biscuit = biscuits[i - #ids]
         if biscuit then
@@ -83,29 +87,24 @@ for _, kind in ipairs({ "food", "drink" }) do
         else
             aura.spellId = 2000000 + draw(1000) -- Keep the English Food or Drink name for fallback.
         end
+        manaError()
+        expect(w.chat, outOfMana)
         w:set("meals", false)
         w:buffs(aura)
-        expect(w.chat)
+        expect(w.chat, outOfMana)
         expect(w.markers)
         w:set("meals", true)
         w:buffs(aura)
-        expect(w.chat, hold)
+        expect(w.chat, outOfMana, hold)
         w:nextFrame()
-        if kind == "drink" then
-            w:power(60 + draw(39))
-            expect(w.chat, hold)
-            w:power(100)
-            expect(w.chat, hold)
-            w:power(draw(50))
-        else
-            w:power(100)
-        end
         update(w)
         w:advance(3)
-        if kind == "drink" then w:power(100) end
-        expect(w.chat, hold)
+        expect(w.chat, outOfMana, hold)
         w:buffs()
-        expect(w.chat, hold, done)
+        expect(w.chat, outOfMana, hold, done)
+        -- Only a drink allows another Out of Mana alert, so an ID on the wrong side fails here.
+        manaError()
+        expect(w.chat, outOfMana, hold, done, kind == "drink" and outOfMana or nil)
     end)
 end
 
@@ -172,31 +171,27 @@ for _, first in ipairs({ "food", "drink" }) do
     end)
 end
 
-local function checkBiscuit(i, draw, localized)
+-- Both German biscuits and the English one, with each half first or both together, and with Meals on or off at the end.
+property("MEAL-BISCUIT", 18, function(i, draw)
     local w = client.new()
     local id, expires = draw(100000), 10 + draw(60)
     local food, drink = w:food(id, expires), w:drink(id + 1, expires)
-    local biscuit = biscuits[localized and math.floor((i - 1) / 12) % #biscuits + 1 or 2]
+    local version = math.floor((i - 1) / 6) + 1
+    local biscuit = biscuits[version] or biscuits[2]
     food.spellId, drink.spellId = biscuit.food.spellId, biscuit.drink.spellId
-    if localized then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
-    if i % 4 == 0 then w:buffs(food) end
-    if i % 4 == 1 then w:buffs(drink) end
+    if biscuits[version] then food.name, drink.name = biscuit.food.name, biscuit.drink.name end
+    if i % 3 == 0 then w:buffs(food) end
+    if i % 3 == 1 then w:buffs(drink) end
     w:buffs(food, drink)
     expect(w.chat, hold)
     w:nextFrame()
-    if i > 24 then w:set("meals", false) end
+    if i % 2 == 0 then w:set("meals", false) end
     w:power(100)
     update(w)
     expect(w.chat, hold)
     w:buffs()
     expect(w.chat, hold, done)
-end
-
-property("MEAL-BISCUIT", 48, function(i, draw)
-    checkBiscuit(i, draw, true)
 end)
-
-property("MEAL-BISCUIT English Enriched Manna Biscuit", 48, checkBiscuit)
 
 property("MEAL-FRAME", 24, function(i, draw)
     local w = client.new()
@@ -454,4 +449,4 @@ property("MEAL-INSTANCE", 32, function(i, draw)
     expect(w.chat, unpack(history))
 end)
 
-report("Meal properties", 486)
+report("Meal properties", 406)

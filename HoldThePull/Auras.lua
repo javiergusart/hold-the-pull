@@ -6,15 +6,15 @@ local drink, food = "drink", "food"
 local mealSpells = {
     [430] = drink, [431] = drink, [432] = drink, [1133] = drink, [1135] = drink, [1137] = drink,
     [22734] = drink, [24355] = drink, [25696] = drink, [26261] = drink, [26475] = drink, [29007] = drink,
-    [1226814] = drink, [23692] = drink, [25990] = drink, [468767] = drink, [1330734] = drink,
-    [833] = drink, [18140] = drink, [23698] = drink, [29038] = drink, [29039] = drink,
+    [25990] = drink, [468767] = drink, [1330734] = drink,
+    [833] = drink, [18140] = drink, [23698] = drink, [29039] = drink,
     [25701] = drink, [25887] = drink, [26402] = drink, [26473] = drink, [1291782] = drink,
     [433] = food, [434] = food, [435] = food, [18233] = food,
     [1127] = food, [1129] = food, [1131] = food, [2639] = food, [5004] = food, [5007] = food,
     [6410] = food, [7737] = food, [10256] = food, [24005] = food, [24707] = food, [24869] = food,
     [25660] = food, [25695] = food, [26260] = food, [29008] = food, [29073] = food,
     [470362] = food, [470369] = food, [1225769] = food, [1225771] = food, [1225772] = food,
-    [18124] = food, [21149] = food, [26030] = food, [26263] = food, [29055] = food,
+    [18124] = food, [21149] = food, [26030] = food, [26263] = food, [29038] = food, [29055] = food,
     [1269354] = food, [1312719] = food,
     [25700] = food, [25886] = food, [26401] = food, [26472] = food, [26474] = food,
 }
@@ -37,23 +37,23 @@ local function readDuration(id, now)
     end
 end
 
-local function observeAura(seen, kind, id, expires, spell, count)
+local function observeAura(seen, kind, id, expires, spell)
     local previous = seen[kind]
     if not previous then
         previous = { ids = {} }
         seen[kind] = previous
     end
-    if kind == "drink" and (not id or not previous.ids[id]) then
-        previous.size = (previous.size or 0) + count
-        if id then
-            previous.byID = previous.byID or {}
-            previous.byID[id] = spell
-        else
-            previous.anonymous = previous.anonymous or {}
-            previous.anonymous[spell] = (previous.anonymous[spell] or 0) + count
-        end
+    if kind == "drink" and not previous.ids[id] then
+        previous.size = (previous.size or 0) + 1
+        previous.byID = previous.byID or {}
+        previous.byID[id] = spell
     end
-    previous.ids[id or false] = expires or true
+    previous.ids[id] = expires or true
+end
+
+local function addMeal(mealIDs, kind, id)
+    mealIDs[kind] = mealIDs[kind] or {}
+    mealIDs[kind][id] = true
 end
 
 local function classify(aura, observation)
@@ -100,11 +100,12 @@ end
 
 -- An idle player only needs a detailed observation when a meal is possible. Keep the
 -- prefix for that scan so each protected index is read once, even on the first Hold.
-local sparePrefix
+-- Each call reuses one table. The scan finishes with it before the next call.
+local reusedPrefix = {}
 local function mealPrefix()
     if not unrestricted() then return end
-    local prefix = sparePrefix or {}
-    sparePrefix = nil
+    local prefix = reusedPrefix
+    for index = #prefix, 1, -1 do prefix[index] = nil end
     for index = 1, 255 do
         local aura = readSlot(index)
         if not aura then break end
@@ -113,15 +114,13 @@ local function mealPrefix()
         local spell, name = aura.spellId, aura.name
         if isSecret(spell) or isSecret(name) or mealSpells[spell] or names[name] then return prefix end
     end
-    for index = #prefix, 1, -1 do prefix[index] = nil end
-    sparePrefix = prefix
 end
 
 local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observation, prefix)
     local seen, slots = {}, {}
     if not prefix and not unrestricted() then return seen, true, slots end
     observation.unrestricted = true
-    local drinkIDs
+    local mealIDs = observation.mealIDs
     local function readAura(aura)
         local kind, spell, id = classify(aura, observation)
         if kind == nil then return true end
@@ -146,28 +145,28 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observ
             if expired then
                 expiredDrinks[id] = key
             else
-                drinkIDs = drinkIDs or {}
-                if not drinkIDs[id] then
+                if not (mealIDs.drink and mealIDs.drink[id]) then
                     slots[#slots + 1] = { id = id, expires = expires, spell = key }
-                    drinkIDs[id] = true
+                    addMeal(mealIDs, kind, id)
                 end
             end
         elseif not expired then
             observeAura(seen, kind, id, expires)
+            addMeal(mealIDs, kind, id)
         end
     end
     for index = 1, 255 do
         local aura = prefix and prefix[index] or readSlot(index)
         if not aura then
             observation.reachedEnd = true
-            return seen, slots.hidden ~= nil, slots, drinkIDs
+            return seen, slots.hidden ~= nil, slots
         elseif aura == hiddenSlot or readAura(aura) then
             slots.hidden = (slots.hidden or 0) + 1
             observation.hidden = observation.hidden or {}
             observation.hidden[index] = true
         end
     end
-    return seen, true, slots, drinkIDs
+    return seen, true, slots
 end
 
 local function allVisible(ids, visible)
@@ -201,6 +200,10 @@ local function readDelta(update, observation, occupiedIDs)
                     observation.live = true
                     observation.changed = observation.changed or {}
                     observation.changed[id] = true
+                    -- The scan already placed any meal whose timer it could read, including an expired one.
+                    if not (observation.expires and observation.expires[id]) then
+                        addMeal(observation.mealIDs, kind, id)
+                    end
                 end
                 if not ok or kind == nil then readable = false end
             end
@@ -234,12 +237,11 @@ end
 
 local function scanAuras(now, observedDrinkSpells, update, prefix)
     local expiredDrinks, occupiedIDs = {}, {}
-    local observation = { ids = {} }
-    local ok, seen, unclear, slots, drinkIDs = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
+    -- The scan and any added auras in the update both fill mealIDs.
+    local observation = { ids = {}, mealIDs = {} }
+    local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
         observation, prefix)
-    if not ok then seen, unclear, slots = {}, true, nil end
-    local foodIDs = seen.food and seen.food.ids
-    observation.mealIDs = (foodIDs or drinkIDs) and { food = foodIDs, drink = drinkIDs } or empty
+    if not ok then seen, unclear, slots, observation.mealIDs = {}, true, nil, {} end
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, update, observation, occupiedIDs)
         observation.complete = not unclear and parsed and readable
@@ -413,7 +415,7 @@ end
 
 local function addDrinkSlots(seen, slots)
     if not slots then return end
-    for _, slot in ipairs(slots) do observeAura(seen, "drink", slot.id, slot.expires, slot.spell, 1) end
+    for _, slot in ipairs(slots) do observeAura(seen, "drink", slot.id, slot.expires, slot.spell) end
 end
 
 addon.auras = { mealPrefix = mealPrefix,

@@ -298,17 +298,15 @@ local function retainDrinkIDs(record, aura, pending, histories)
         record.ids, record.count = {}, 0
         return includeDrinks(record, visible)
     end
-    local observed = aura
-    local hidden = observed and observed.anonymous
     for id in pairs(record.ids) do
         local bound = record.byID and record.byID[id]
-        local spell = observed and observed.byID and observed.byID[id]
+        local spell = aura and aura.byID and aura.byID[id]
         if spell and (not bound or spell == 0 or bound == spell) then
             if not bound and spell > 0 then
                 record.byID = record.byID or {}
                 record.byID[id] = spell
             end
-        elseif spell or (not unclear and not (hidden and (not bound or hidden[0] or hidden[bound]))) then
+        elseif spell or not unclear then
             record = forgetDrink(record, id)
             if pending then pending[id] = nil end
             if histories then histories[id] = nil end
@@ -740,7 +738,7 @@ local function continuesAfterLoading(id, sample, after)
             local spell = observation.ids[id]
             return not (sample.spell and spell and spell > 0 and spell ~= sample.spell)
         end
-        if not id or after.ids[false] then return nil end
+        if not id then return nil end
     end
     if not unclear then return false end
 end
@@ -864,6 +862,8 @@ local function observe(event, update, roster)
     local prefix
     if event == "UNIT_AURA" and not state and not next(suspendedFinishes)
         and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
+        -- Hold waits for the fight to end, and PLAYER_REGEN_ENABLED scans the buffs then.
+        if inCombat then return end
         local ok
         ok, prefix = pcall(auras.mealPrefix)
         if not ok or not prefix then return end
@@ -1432,13 +1432,13 @@ local function readDrinkIDs(ids)
     return { ids = ids, count = count }
 end
 
-local function readDrinkSpells(bindings, ids, revealed, size)
+local function readDrinkSpells(bindings, ids, size)
     if not (type(bindings) == "table" and next(bindings)) then return end
     local byID, count = {}, 0
     for id, spell in pairs(bindings) do
         count = count + 1
         if count > size or not positiveInteger(id) or not positiveInteger(spell)
-            or (ids and not (ids[id] or (revealed and revealed.ids[id]))) then return end
+            or (ids and not ids[id]) then return end
         byID[id] = spell
     end
     return byID
@@ -1447,7 +1447,7 @@ end
 local function readDrinkRecord(ids, bindings)
     local record = readDrinkIDs(ids)
     if not record then return end
-    record.byID = readDrinkSpells(bindings, record.ids, nil, record.count)
+    record.byID = readDrinkSpells(bindings, record.ids, record.count)
     return record
 end
 
@@ -1586,7 +1586,7 @@ local function restoreWatchWindow(savedWindow)
     if type(savedMeals) ~= "table" then return end
     local meals = {}
     for _, kind in ipairs(auraKinds) do
-        local ids = readDrinkSpells(savedMeals[kind], nil, nil, maxDrinkIDs)
+        local ids = readDrinkSpells(savedMeals[kind], nil, maxDrinkIDs)
         if ids and next(ids) then meals[kind] = ids end
     end
     if not next(meals) then return end

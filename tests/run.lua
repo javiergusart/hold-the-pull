@@ -450,9 +450,7 @@ test("out of mana starts on with Any Spell for mana classes and stays unavailabl
         for _, event in ipairs({ "UNIT_AURA", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_CHANNEL_STOP" }) do
             assert(w.frame.events[event] == "player", class .. " " .. event)
         end
-        for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER" }) do
-            assert(w.frame.events[event] == (available and "player" or nil), class .. " " .. event)
-        end
+        assert(w.frame.events.UNIT_POWER_UPDATE == (available and "player" or nil), class .. " UNIT_POWER_UPDATE")
         local db, options = w.addon.profile, w.option.settings
         assert(db.announceOutOfMana == true and w.addon.character.watchedSpell == "", class)
         assert(options.announceOutOfMana:GetValue() == available and options.watchedSpell:GetValue() == "", class)

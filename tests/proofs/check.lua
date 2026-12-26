@@ -5,7 +5,7 @@ local unreadable = { absent, false, true, secret }
 local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 282, S2 = 5576, S3 = 18,
-    E1 = 330,
+    E1 = 250,
     C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
     R1 = 72,
@@ -228,7 +228,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         w:buffs()
         check(#w.chat == 1 and w.chat[1] == "PARTY " .. client.done, "recovery without a roster callback")
     end
-    local unitEvents = { "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER", "UNIT_AURA" }
+    local unitEvents = { "UNIT_POWER_UPDATE", "UNIT_AURA" }
     local others = { "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "GROUP_ROSTER_UPDATE", "GROUP_JOINED",
         "GROUP_FORMED", "GROUP_LEFT", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD",
         "PLAYER_STARTED_MOVING", "LOADING_SCREEN_ENABLED", "LOADING_SCREEN_DISABLED", "CHAT_MSG_ADDON",

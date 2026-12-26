@@ -840,8 +840,6 @@ for _, origin in ipairs({ "PARTY", "RAID" }) do
             if trigger == "aura" then
                 w:event("UNIT_AURA", "player")
             else
-                w:power(30)
-                w:power(45)
                 w:power(55)
             end
             assert(#w.markers == #sent + 1, "the visible successor did not send its Hold")
