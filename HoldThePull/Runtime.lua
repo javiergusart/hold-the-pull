@@ -358,10 +358,12 @@ local function scanAuras(now, update, prefix)
         auras.scan(now, drinkSpellObservations, update, prefix)
     local visibleDrink = observedSlots and observedSlots[1]
     if unclear and not visibleDrink and observation.addedDrink then
+        -- Rearm Out of Mana now. hiddenDrink keeps it quiet until the Drink ends.
+        comms.rearmMana(true)
         hiddenDrink = observation.addedDrink
-    elseif visibleDrink or not unclear or (observation.removed and observation.removed[hiddenDrink]) then
-        -- A hidden Drink rearms Out of Mana once it becomes visible or ends.
-        if hiddenDrink or (visibleDrink and not wasDrinking) then comms.rearmMana(true) end
+    elseif visibleDrink or not unclear or expiredDrinks[hiddenDrink]
+        or (observation.removed and observation.removed[hiddenDrink]) then
+        if visibleDrink and not wasDrinking then comms.rearmMana(true) end
         hiddenDrink = nil
     end
     local auraGap = not unclear and not next(seen) and not visibleDrink
@@ -1779,6 +1781,9 @@ end
 local function restoreEntry(entry)
     -- A reload during a fight misses its PLAYER_REGEN_DISABLED.
     inCombat = InCombatLockdown and readableBoolean(InCombatLockdown())
+    local drink = HoldThePullDB.hiddenDrink
+    HoldThePullDB.hiddenDrink = nil
+    if readableBoolean(entry.reload) and not inCombat and positiveInteger(drink) then hiddenDrink = drink end
     restore(entry.reload)
     for _, home in ipairs(entry.homes) do
         observeHome(home.event, home.category, home.id, home)
@@ -1880,6 +1885,7 @@ end
 addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEvent = onEvent,
     runtimeOnlyEvents = runtimeOnlyEvents, profileChanged = profileChanged,
     save = function()
+        HoldThePullDB.hiddenDrink = hiddenDrink
         local window = saveWatchWindow()
         save(window)
         if window then

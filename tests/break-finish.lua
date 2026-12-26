@@ -3329,6 +3329,73 @@ test("a visible drink rearms Out of Mana after a hidden drink ends", function()
     expect(w.chat, outOfMana, outOfMana, hold, done, outOfMana)
 end)
 
+test("a hidden drink cancels a queued Out of Mana alert", function()
+    for _, drinking in ipairs({ true, false }) do
+        local w = client.new({ announceOutOfMana = true, watchedSpell = "Lesser Heal" }, function(world)
+            world.zone, world.locked = "party", true
+            client.setSpellBook(world, { { spellID = 2050, name = "Lesser Heal", cost = 30 } })
+            world.api.C_Spell.IsSpellUsable = function() return false, true end
+        end)
+        client.setCombat(w, true)
+        manaError(w)
+        client.setCombat(w, false)
+        if drinking then hiddenMeal(w, w:drink(81, 30)) end
+        unlock(w)
+        expect(w.chat, not drinking and outOfMana or nil)
+        expect(w.printed, drinking and blockedNotice("Out of mana alert") or nil)
+        client.assert(#w.markers == (drinking and 0 or 1))
+        w.secretIndex = nil
+        w:buffs()
+        manaError(w)
+        expect(w.chat, outOfMana)
+        client.assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
+    end
+end)
+
+test("an expired hidden drink allows Out of Mana while another buff stays hidden", function()
+    for _, expired in ipairs({ true, false }) do
+        local w = party({ announceOutOfMana = true, watchedSpell = "" })
+        local drink = w:drink(81, 5)
+        manaError(w)
+        hiddenMeal(w, drink, client.secret)
+        if expired then
+            w:advance(5)
+            w.secretIndex = nil
+        end
+        w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 81 } })
+        manaError(w)
+        manaError(w)
+        expect(w.chat, outOfMana, expired and outOfMana or nil)
+    end
+end)
+
+test("a reload during a hidden drink keeps Out of Mana quiet until the drink ends", function()
+    for _, after in ipairs({ "ended", "still hidden", "fight", "after fight", "no drink" }) do
+        local w = party({ announceOutOfMana = true, watchedSpell = "", meals = false, bannersEnabled = false })
+        manaError(w)
+        expect(w.chat, outOfMana)
+        if after ~= "no drink" then hiddenMeal(w, w:drink(81, 30)) end
+        w:event("PLAYER_LOGOUT")
+        local hidden = after == "still hidden"
+        w = client.new(client.copySave(w.api.HoldThePullDB), function(world)
+            world.zone, world.reloading = "party", true
+            world.combat = after == "fight" or after == "after fight"
+            if hidden then world.auras, world.secretIndex = w.auras, 1 end
+            if world.combat then world.auras = { client.secret } end
+        end)
+        if after == "after fight" then client.setCombat(w, false) end
+        manaError(w)
+        if hidden then
+            expect(w.chat)
+            w.secretIndex = nil
+            w:buffs()
+            manaError(w)
+        end
+        manaError(w)
+        expect(w.chat, after ~= "no drink" and outOfMana or nil)
+    end
+end)
+
 for _, kind in ipairs({ "drink", "food" }) do
     test("MEAL-COMBAT a new " .. kind .. " aura after combat needs no empty scan", function()
         local w = party()
@@ -3622,4 +3689,4 @@ test("standing up with hidden buffs during chat lockdown keeps Done local unless
     expect(w.printed)
 end)
 
-report("Break finish scenarios", 306)
+report("Break finish scenarios", 309)
