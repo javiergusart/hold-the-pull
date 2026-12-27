@@ -116,8 +116,20 @@ local function mealPrefix()
     end
 end
 
+local function observeDuration(observation, id, now)
+    local ok, expired, expires = pcall(readDuration, id, now)
+    expired = ok and expired
+    if ok and expired ~= nil then
+        observation.expires = observation.expires or {}
+        -- Zero records a readable duration with no time remaining. A missing entry is unreadable.
+        observation.expires[id] = expires or 0
+    end
+    if expired then observation.expired = true else observation.live = true end
+    return expired, expires
+end
+
 local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observation, prefix)
-    local seen, slots = {}, {}
+    local seen, slots, clearedDrinkSpells = {}, {}
     if not prefix and not unrestricted() then return seen, true, slots end
     observation.unrestricted = true
     local mealIDs = observation.mealIDs
@@ -129,17 +141,13 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observ
         if kind == "food" or (not kind and spell) then occupiedIDs[id] = true end
         if previous then
             local changed = spell and spell ~= previous
-            if changed or occupiedIDs[id] then observedDrinkSpells[id] = nil end
+            if changed or occupiedIDs[id] then
+                clearedDrinkSpells = clearedDrinkSpells or {}
+                clearedDrinkSpells[id] = true
+            end
         end
         if not kind then return end
-        local ok, expired, expires = pcall(readDuration, id, now)
-        expired = ok and expired
-        if ok and expired ~= nil then
-            observation.expires = observation.expires or {}
-            -- Zero records a readable duration with no time remaining. A missing entry is unreadable.
-            observation.expires[id] = expires or 0
-        end
-        if expired then observation.expired = true else observation.live = true end
+        local expired, expires = observeDuration(observation, id, now)
         if kind == "drink" then
             local key = spell or 0
             if expired then
@@ -159,14 +167,14 @@ local function scan(now, expiredDrinks, occupiedIDs, observedDrinkSpells, observ
         local aura = prefix and prefix[index] or readSlot(index)
         if not aura then
             observation.reachedEnd = true
-            return seen, slots.hidden ~= nil, slots
+            return seen, slots.hidden ~= nil, slots, clearedDrinkSpells
         elseif aura == hiddenSlot or readAura(aura) then
             slots.hidden = (slots.hidden or 0) + 1
             observation.hidden = observation.hidden or {}
             observation.hidden[index] = true
         end
     end
-    return seen, true, slots
+    return seen, true, slots, clearedDrinkSpells
 end
 
 local function allVisible(ids, visible)
@@ -197,14 +205,16 @@ local function readDelta(now, update, observation, occupiedIDs)
             else
                 local ok, kind, _, id = pcall(classify, aura, observation)
                 if ok and kind then
-                    observation.live = true
                     observation.changed = observation.changed or {}
                     observation.changed[id] = true
-                    -- The scan already placed any meal whose timer it could read, including an expired one.
-                    if not (observation.expires and observation.expires[id]) then
-                        local read, expired = pcall(readDuration, id, now)
-                        if not (read and expired) then
-                            addMeal(observation.mealIDs, kind, id)
+                    -- The scan already placed any meal it saw, whether timed, untimed, expired or unreadable.
+                    local mealIDs = observation.mealIDs
+                    local placed = (observation.expires and observation.expires[id] ~= nil)
+                        or (mealIDs.drink and mealIDs.drink[id]) or (mealIDs.food and mealIDs.food[id])
+                    if not placed then
+                        local expired = observeDuration(observation, id, now)
+                        if not expired then
+                            addMeal(mealIDs, kind, id)
                             if kind == drink then observation.addedDrink = id end
                         end
                     end
@@ -243,11 +253,16 @@ local function scanAuras(now, observedDrinkSpells, update, prefix)
     local expiredDrinks, occupiedIDs = {}, {}
     -- The scan and any added auras in the update both fill mealIDs.
     local observation = { ids = {}, mealIDs = {} }
-    local ok, seen, unclear, slots = pcall(scan, now, expiredDrinks, occupiedIDs, observedDrinkSpells,
-        observation, prefix)
-    if not ok then
+    local ok, seen, unclear, slots, clearedDrinkSpells = pcall(scan, now, expiredDrinks, occupiedIDs,
+        observedDrinkSpells, observation, prefix)
+    if ok then
+        if clearedDrinkSpells then
+            for id in pairs(clearedDrinkSpells) do observedDrinkSpells[id] = nil end
+        end
+    else
         seen, unclear, slots = {}, true, nil
-        observation.mealIDs, observation.expires = {}, nil
+        expiredDrinks, occupiedIDs = {}, {}
+        observation = { ids = {}, mealIDs = {}, unrestricted = observation.unrestricted }
     end
     if observation.unrestricted then
         local parsed, readable = pcall(readDelta, now, update, observation, occupiedIDs)
@@ -315,7 +330,8 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
         end
     end
     -- Unidentified auras require a scan. Keep the known spells for its secrecy checks.
-    local removed = readable and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
+    local removed = readable and observation.reachedEnd
+        and not (tracked.anonymous or observation.anonymous or observation.missingIdentity)
         and observation.removed
     if observation.drink or observation.food then
         tracked.removed, tracked.hidden = nil, nil

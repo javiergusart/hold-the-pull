@@ -3716,4 +3716,273 @@ test("dying while a blocked Hold waits clears its banner without a finish", func
     end
 end)
 
-report("Break finish scenarios", 310)
+test("reopening a signalEnd break clears stale endConfirmed when combat state blocks confirmation", function()
+    for _, mode in ipairs({ "secret combat", "active combat" }) do
+        for _, change in ipairs({ "new meal", "refreshed meal" }) do
+            local w = startedDrink(81, 30)
+            w.locked = client.secret
+            w:event("PLAYER_STARTED_MOVING")
+            expect(w.chat, hold)
+
+            w.combat = mode == "secret combat" and client.secret or true
+            w.auras = { change == "new meal" and w:drink(82, 60) or w:drink(81, 60) }
+            unlock(w)
+            expect(w.chat, hold)
+
+            w.combat = false
+            w:buffs()
+            expect(w.chat, hold, done)
+        end
+    end
+
+    -- Explicit combat interruption still finishes immediately and is not reopened.
+    local w = startedDrink(81, 30)
+    w.auras = { w:drink(82, 60) }
+    client.setCombat(w, true)
+    expect(w.chat, hold, "PARTY " .. interrupted)
+end)
+
+test("reopening a deferred break clears stale endConfirmed while preserving homeDone and interruption", function()
+    for _, mode in ipairs({ "secret combat", "active combat" }) do
+        local w = party()
+        w:event("GROUP_JOINED", 1, "Party-A")
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        expect(w.chat, hold)
+
+        w.locked = client.secret
+        w:buffs()
+        w:buffs(w:drink(82, 30))
+        w:buffs()
+        expect(w.chat, hold)
+
+        w.auras = { w:drink(83, 60) }
+        w.combat = mode == "secret combat" and client.secret or true
+        unlock(w)
+        expect(w.chat, hold)
+
+        w.combat = false
+        w:buffs()
+        expect(w.chat, hold, done)
+    end
+
+    -- Explicit interruption on a deferred break still finishes immediately without reopening.
+    local interruptedWorld = party()
+    interruptedWorld:event("GROUP_JOINED", 1, "Party-A")
+    interruptedWorld:buffs(interruptedWorld:drink(81, 30))
+    interruptedWorld:nextFrame()
+    interruptedWorld.locked = client.secret
+    interruptedWorld:buffs()
+    interruptedWorld:buffs(interruptedWorld:drink(82, 30))
+    interruptedWorld.locked = false
+    interruptedWorld.auras = { interruptedWorld:drink(83, 60) }
+    client.setCombat(interruptedWorld, true)
+    expect(interruptedWorld.chat, hold, "PARTY " .. interrupted)
+
+    -- A deferred break whose home Done already went out still sends its separate instance finish.
+    local homeDoneWorld = client.new(nil, function(world)
+        local inGroup = world.api.IsInGroup
+        world.api.IsInGroup = function(category) return category == 2 or inGroup(category) end
+        world.homeNames = { "Lin", "Paz Other" }
+        world.zone = "party"
+    end)
+    homeDoneWorld:event("GROUP_JOINED", 1, "Party-A")
+    homeDoneWorld:buffs(homeDoneWorld:drink(81, 30))
+    homeDoneWorld:nextFrame()
+    local markerID = assert(homeDoneWorld.markers[1]:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    homeDoneWorld.roster.party1 = { client.secret }
+    homeDoneWorld:buffs()
+    expect(homeDoneWorld.chat, hold, done)
+    expect(homeDoneWorld.markers, "INSTANCE_CHAT D3:" .. markerID .. ":0")
+    homeDoneWorld.roster.party1 = { "Lin" }
+    homeDoneWorld.combat = client.secret
+    homeDoneWorld:event("GROUP_ROSTER_UPDATE")
+    expect(homeDoneWorld.markers, "INSTANCE_CHAT D3:" .. markerID .. ":0", "INSTANCE_CHAT F1:" .. markerID)
+end)
+
+test("delta meal durations preserve expiry, untimed liveness, unreadable state and scan decisions", function()
+    -- A readable timed meal in a hidden slot updates owner.expiry instead of wiping it.
+    local w = startedDrink(81, 10)
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 90 }
+    local food = w:food(82, 20)
+    w:advance(5)
+    w.auras, w.secretIndex = { food, w:drink(81, 10) }, 1
+    w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = { food } })
+    w.auras = { shield }
+    w:advance(14)
+    expect(w.chat, hold)
+    w:advance(2)
+    expect(w.chat, hold, done)
+    expect(w.chatSentAt, 0, 20)
+
+    -- Untimed live meals record 0 without losing liveness, and unreadable durations stay nil without double reads.
+    local direct = party()
+    direct:advance(5)
+    local untimed = direct:drink(81)
+    direct.auras, direct.secretIndex = { untimed }, 1
+    local _, _, _, _, _, obs = direct.addon.auras.scan(5, nil, { addedAuras = { untimed } })
+    client.assert(obs.live == true and obs.expires and obs.expires[81] == 0
+        and obs.mealIDs.drink and obs.mealIDs.drink[81] == true and obs.addedDrink == 81)
+
+    direct.secretIndex = nil
+    local _, _, _, _, _, scannedUntimed = direct.addon.auras.scan(5, nil, { addedAuras = { untimed } })
+    client.assert(scannedUntimed.live == true and scannedUntimed.expires and scannedUntimed.expires[81] == 0
+        and scannedUntimed.mealIDs.drink and scannedUntimed.mealIDs.drink[81] == true)
+
+    local reads = 0
+    local readDuration = direct.api.C_UnitAuras.GetAuraDuration
+    direct.api.C_UnitAuras.GetAuraDuration = function()
+        reads = reads + 1
+        return client.secret
+    end
+    direct.auras, direct.secretIndex = { untimed }, 1
+    local _, _, _, _, _, hiddenUnreadable = direct.addon.auras.scan(5, nil, { addedAuras = { untimed } })
+    client.assert(reads == 1 and hiddenUnreadable.live == true
+        and (not hiddenUnreadable.expires or hiddenUnreadable.expires[81] == nil)
+        and hiddenUnreadable.mealIDs.drink and hiddenUnreadable.mealIDs.drink[81] == true)
+
+    reads = 0
+    direct.secretIndex = nil
+    local _, _, _, _, _, scannedUnreadable = direct.addon.auras.scan(5, nil, { addedAuras = { untimed } })
+    client.assert(reads == 1 and scannedUnreadable.live == true
+        and (not scannedUnreadable.expires or scannedUnreadable.expires[81] == nil)
+        and scannedUnreadable.mealIDs.drink and scannedUnreadable.mealIDs.drink[81] == true)
+    direct.api.C_UnitAuras.GetAuraDuration = readDuration
+
+    -- Aggregate liveness remains true when another active meal is present alongside a scanned expired drink.
+    local liveFood = direct:food(82, 30)
+    direct.auras = { direct:drink(81, 5), liveFood }
+    local _, _, _, _, _, mixed = direct.addon.auras.scan(5, nil, { addedAuras = { liveFood } })
+    client.assert(mixed.live == true and mixed.expired == true
+        and mixed.expires[81] == 0 and mixed.expires[82] == 30
+        and mixed.mealIDs.food and mixed.mealIDs.food[82] == true
+        and not (mixed.mealIDs.drink and mixed.mealIDs.drink[81]))
+end)
+
+test("a throwing aura scan resets partial scan state and cannot authorize removing an active meal", function()
+    local w = party()
+    w:advance(5)
+    local observedSpells = { [81] = 430, [82] = 430 }
+    local getAura = w.api.C_UnitAuras.GetAuraDataByIndex
+    w.auras = {
+        { spellId = 17, name = "Power Word: Shield", auraInstanceID = 81 },
+        w:drink(82, 5),
+        w:food(83, 30),
+        w:food(84, 30),
+    }
+    w.api.C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+        if index == 4 then error("slot 4 failure") end
+        return getAura(unit, index, filter)
+    end
+    local seen, unclear, slots, expiredDrinks, occupiedIDs, obs = w.addon.auras.scan(5, observedSpells)
+    client.assert(unclear == true and slots == nil and not next(seen))
+    client.assert(not next(expiredDrinks) and not next(occupiedIDs))
+    client.assert(observedSpells[81] == 430 and observedSpells[82] == 430)
+    client.assert(obs.unrestricted == true and obs.complete == false and obs.reachedEnd == nil)
+    client.assert(obs.live == nil and obs.expired == nil and obs.drink == nil and obs.food == nil
+        and obs.expires == nil and not next(obs.ids) and not next(obs.mealIDs))
+
+    local added = w:drink(85, 30)
+    w.auras[5] = added
+    local _, unclearDelta, _, expiredDelta, occupiedDelta, deltaObs =
+        w.addon.auras.scan(5, observedSpells, { isFullUpdate = false, addedAuras = { added } })
+    client.assert(unclearDelta == true and not next(expiredDelta) and not next(occupiedDelta))
+    client.assert(observedSpells[81] == 430 and observedSpells[82] == 430)
+    client.assert(deltaObs.unrestricted == true and deltaObs.drink == true and deltaObs.food == nil
+        and deltaObs.live == true and deltaObs.ids[85] == 430 and deltaObs.ids[83] == nil
+        and deltaObs.expires and deltaObs.expires[85] == 30 and deltaObs.addedDrink == 85)
+    w.api.C_UnitAuras.GetAuraDataByIndex = getAura
+
+    -- A failed scan with removedAuraInstanceIDs cannot finish an active break.
+    local active = startedDrink(81, 30)
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 90 }
+    local readActive = active.api.C_UnitAuras.GetAuraDataByIndex
+    active.auras = { shield, active:food(82, 30) }
+    active.api.C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+        if index == 2 then error("scan threw before end") end
+        return readActive(unit, index, filter)
+    end
+    active:event("UNIT_AURA", "player", { isFullUpdate = false, removedAuraInstanceIDs = { 81 } })
+    expect(active.chat, hold)
+
+    active.api.C_UnitAuras.GetAuraDataByIndex = readActive
+    active:buffs()
+    expect(active.chat, hold, done)
+end)
+
+test("personal Hold initializes and refreshes expiry for blocked and non-blocked deliveries while keeping safeguards",
+function()
+    local personalOnly = { breaksEnabled = false, shareHold = false, shareDone = false, shareInterrupted = false,
+        ownDone = false, ownInterrupted = false }
+    local shield = { spellId = 17, name = "Power Word: Shield", auraInstanceID = 99 }
+
+    -- Non-blocked personal-only Hold initializes expiry, refreshes on extension, and clears at the deadline.
+    local w = party(personalOnly)
+    w:buffs(w:drink(81, 2))
+    client.assert(not w.banners[1].hidden)
+    w:advance(1)
+    w:buffs(w:drink(81, 2), w:food(82, 4))
+    w.auras, w.secretIndex = { shield, w:food(82, 4) }, 1
+    w:advance(1.5)
+    client.assert(not w.banners[1].hidden, "extended personal Hold cleared early")
+    w.auras = { shield }
+    w:advance(1.5)
+    client.assert(w.banners[1].hidden, "personal Hold stayed visible past refreshed deadline")
+    expect(w.warnings, "Hold the pull, Mira is eating/drinking.")
+
+    -- Throttled retryOnly personal Hold initializes expiry and clears at the deadline even if the retry fails.
+    local retryWorld = party({ breaksEnabled = false, shareHold = true, shareDone = false, shareInterrupted = false,
+        ownDone = false, ownInterrupted = false })
+    client.captureSends(retryWorld, {
+        retryWorld.api.Enum.SendAddonMessageResult.AddonMessageThrottle,
+        retryWorld.api.Enum.SendAddonMessageResult.GeneralError,
+    })
+    retryWorld:buffs(retryWorld:drink(81, 3))
+    retryWorld:nextFrame()
+    client.assert(not retryWorld.banners[1].hidden)
+    retryWorld.auras, retryWorld.secretIndex = { shield }, 1
+    retryWorld:advance(3)
+    client.assert(retryWorld.banners[1].hidden, "retryOnly personal Hold stayed visible past deadline")
+
+    -- Protected lookup at deadline keeps personal Hold alive without spinning timers, then finishes once readable.
+    local protected = party()
+    protected.locked = true
+    protected:buffs(protected:drink(81, 2))
+    protected:nextFrame()
+    protected.auras, protected.secretIndex, protected.secretInstances[81] = { shield }, 1, true
+    protected:advance(1.5)
+    local after, scheduled = protected.api.C_Timer.After, 0
+    protected.api.C_Timer.After = function(...)
+        scheduled = scheduled + 1
+        return after(...)
+    end
+    protected:advance(1)
+    client.assert(not protected.banners[1].hidden and scheduled == 0)
+    protected.secretInstances[81] = false
+    protected:event("ADDON_RESTRICTION_STATE_CHANGED")
+    client.assert(protected.banners[1].hidden)
+    expect(protected.warnings, "Hold the pull, Mira is eating/drinking.", doneBanner)
+
+    -- Hidden update prevents premature personal expiry at the old deadline and stops retrying after the proof window.
+    local updated = party()
+    updated.locked = true
+    updated:buffs(updated:drink(81, 2))
+    updated:nextFrame()
+    updated.auras, updated.secretIndex = { shield }, 1
+    updated:event("UNIT_AURA", "player", { isFullUpdate = false, updatedAuraInstanceIDs = { 81 } })
+    local afterUpdate, retries = updated.api.C_Timer.After, 0
+    updated.api.C_Timer.After = function(...)
+        retries = retries + 1
+        return afterUpdate(...)
+    end
+    updated:advance(2.5)
+    client.assert(not updated.banners[1].hidden and retries > 0)
+    updated:advance(10)
+    client.assert(retries <= 12)
+    expect(updated.warnings, "Hold the pull, Mira is eating/drinking.")
+    updated.secretIndex = nil
+    updated:buffs(shield)
+    expect(updated.warnings, "Hold the pull, Mira is eating/drinking.", doneBanner)
+end)
+
+report("Break finish scenarios", 315)

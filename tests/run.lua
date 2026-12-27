@@ -8777,4 +8777,135 @@ test("a replacement Hold and your own finish take over the old Hold's slot on a 
     end
 end)
 
-report("Settings and messaging scenarios", 437)
+test("login spellbook retry still runs if refreshSpells throws while preserving budget and combat deferral",
+function()
+    local items = { { spellID = 2050, name = "Lesser Heal" } }
+    new(nil, function(world)
+        client.setSpellBook(world, items)
+    end, function(world, loaded)
+        loaded()
+        local working = world.api.Settings.NotifyUpdate
+        world.api.Settings.NotifyUpdate = failing
+        local ok, problem = pcall(world.event, world, "PLAYER_LOGIN")
+        assert(not ok and problem == "simulated failure")
+        world.api.Settings.NotifyUpdate = working
+        items[1].cost = 30
+        world:advance(2)
+        assert(world.addon.spellBook.id("Lesser Heal") == 2050)
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+
+    -- Repeated failures keep the pending-timer guard, respect the 3-retry budget, and defer refresh in combat.
+    local empty = { { spellID = 2050, name = "Lesser Heal" } }
+    new(nil, function(world)
+        client.setSpellBook(world, empty)
+    end, function(world, loaded)
+        loaded()
+        local scheduled = 0
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, callback)
+            if delay == 2 then scheduled = scheduled + 1 end
+            return after(delay, callback)
+        end
+        local working, notifies = world.api.Settings.NotifyUpdate, 0
+        world.api.Settings.NotifyUpdate = function(variable)
+            notifies = notifies + 1
+            failing(variable)
+        end
+        assert(not pcall(world.event, world, "PLAYER_LOGIN"))
+        assert(scheduled == 1)
+        -- Pending timer guard stops a second concurrent retry from being scheduled.
+        assert(not pcall(world.event, world, "SPELLS_CHANGED"))
+        assert(scheduled == 1)
+
+        -- Combat defers refreshSpells while still consuming retry #2.
+        world.combat = true
+        local beforeCombat = notifies
+        world:advance(2)
+        assert(scheduled == 2 and notifies == beforeCombat)
+
+        -- Third and final retry schedules; once exhausted, no 4th retry is scheduled.
+        world.combat = false
+        world.api.Settings.NotifyUpdate = working
+        world:advance(2)
+        assert(scheduled == 3)
+        world:advance(6)
+        assert(scheduled == 3)
+
+        -- Combat deferral still refreshes once costs arrive and combat ends.
+        empty[1].cost = 30
+        world.combat = true
+        world:event("SPELLS_CHANGED")
+        local beforeLeave = notifies
+        world.combat = false
+        world:event("PLAYER_REGEN_ENABLED")
+        assert(world.addon.spellBook.id("Lesser Heal") == 2050 and notifies >= beforeLeave)
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+end)
+
+test("lowMana breaks equal-distance ties deterministically by lower cost then lower spell ID", function()
+    local decoys = {
+        { spellID = 7001, name = "Decoy Low", cost = 50 },
+        { spellID = 7002, name = "Decoy High", cost = 500 },
+        { spellID = 7003, name = "Decoy Far", cost = 150 },
+    }
+    local function checkTie(spells, usableFn, expected)
+        local orders = {
+            spells,
+            { spells[2], spells[1] },
+            { decoys[1], spells[2], decoys[2], spells[1], decoys[3] },
+            { decoys[3], spells[1], decoys[1], spells[2], decoys[2] },
+        }
+        for _, list in ipairs(orders) do
+            local w = new(nil, function(world)
+                world.manaMax = 1000
+                client.setSpellBook(world, list)
+                world.api.C_Spell.IsSpellUsable = usableFn
+            end)
+            assert(w.addon.spellBook.lowMana() == expected)
+        end
+    end
+
+    -- Equal distance (50 from 300): lower cost (250) beats higher cost (350) even when its ID is larger.
+    local costTie = {
+        { spellID = 9001, name = "Cheap", cost = 250 },
+        { spellID = 100, name = "Expensive", cost = 350 },
+    }
+    checkTie(costTie, function(id) return id ~= 9001, id == 9001 end, true)
+    checkTie(costTie, function(id) return id == 9001, id ~= 9001 end, false)
+
+    -- Equal distance and equal cost (300): lower numeric spell ID (105) beats higher ID (905).
+    local idTie = {
+        { spellID = 105, name = "First", cost = 300 },
+        { spellID = 905, name = "Second", cost = 300 },
+    }
+    checkTie(idTie, function(id) return id ~= 105, id == 105 end, true)
+    checkTie(idTie, function(id) return id == 105, id ~= 105 end, false)
+
+    -- An ineligible, secret, or throwing better candidate does not clobber winning cost or ID.
+    for _, failure in ipairs({ "throws", "secret usable", "secret insufficient", "unusable" }) do
+        local list = {
+            { spellID = 105, name = "Broken", cost = 250 },
+            { spellID = 500, name = "Mid", cost = 350 },
+            { spellID = 905, name = "High", cost = 350 },
+        }
+        local w = new(nil, function(world)
+            world.manaMax = 1000
+            client.setSpellBook(world, list)
+            world.api.C_Spell.IsSpellUsable = function(id)
+                if id == 105 then
+                    if failure == "throws" then error("usable failed", 0) end
+                    if failure == "secret usable" then return secret, false end
+                    if failure == "secret insufficient" then return false, secret end
+                    return false, false
+                end
+                if id == 500 then return false, true end
+                return true, false
+            end
+        end)
+        assert(w.addon.spellBook.lowMana() == true, failure)
+    end
+end)
+
+report("Settings and messaging scenarios", 439)

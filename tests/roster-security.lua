@@ -2640,4 +2640,129 @@ test("a hidden teammate's Hold is dropped at the next save only if a readable ro
     end
 end)
 
-report("Roster security scenarios", 153)
+local function parkOwnHold(settingsOverride, mealKind, locked)
+    local w = new(settingsOverride and copySave(settingsOverride) or nil)
+    w.locked = locked
+    w.group = "RAID"
+    local meal = mealKind == "food" and w:food(81, 30) or w:drink(81, 30)
+    w:buffs(meal)
+    w:nextFrame()
+    w.group = "PARTY"
+    w:event("GROUP_ROSTER_UPDATE")
+    return w
+end
+
+test("parked pendingOwnHold finishes on buff clear, movement, combat and unchanged roster after dropHold", function()
+    local ownHold = holdText("Mira")
+    local ownDone = doneText("Mira")
+    local ownInterrupted = "Mira's break was interrupted, back in the fight."
+    local blockedHoldNotice =
+        "|cffFFD100HoldThePull:|r |cffFF9C85Your Hold the pull alert was blocked and didn't go out.|r"
+
+    -- UNIT_AURA fast-return: Food after seen cleared still retires pendingOwnHold and shows personal Done.
+    local auraWorld = parkOwnHold(nil, "food", true)
+    auraWorld.aurasSecret = true
+    auraWorld:event("UNIT_AURA", "player")
+    auraWorld.aurasSecret = false
+    auraWorld:buffs()
+    assert(auraWorld.banners[1].hidden)
+    client.expectAudibleBanners(auraWorld, ownHold, ownDone)
+    expect(auraWorld.printed, blockedHoldNotice)
+
+    -- PLAYER_STARTED_MOVING works even with secret auras after dropHold cleared blockedHold.
+    local moveWorld = parkOwnHold(nil, "drink", true)
+    moveWorld.aurasSecret = true
+    moveWorld:event("PLAYER_STARTED_MOVING")
+    assert(moveWorld.banners[1].hidden)
+    client.expectAudibleBanners(moveWorld, ownHold, ownDone)
+    expect(moveWorld.printed, blockedHoldNotice)
+
+    -- PLAYER_REGEN_DISABLED flows through watchedHoldFinish so personal Interrupted shows.
+    local combatWorld = parkOwnHold(nil, "drink", true)
+    client.setCombat(combatWorld, true)
+    assert(combatWorld.banners[1].hidden)
+    client.expectAudibleBanners(combatWorld, ownHold, ownInterrupted)
+    expect(combatWorld.printed, blockedHoldNotice)
+
+    -- Unchanged GROUP_ROSTER_UPDATE sees ended meal (Done) or going solo (silent clear).
+    local rosterDoneWorld = parkOwnHold(nil, "drink", true)
+    rosterDoneWorld.auras = {}
+    rosterDoneWorld:event("GROUP_ROSTER_UPDATE")
+    assert(rosterDoneWorld.banners[1].hidden)
+    client.expectAudibleBanners(rosterDoneWorld, ownHold, ownDone)
+    expect(rosterDoneWorld.printed, blockedHoldNotice)
+
+    local rosterSoloWorld = parkOwnHold(nil, "drink", true)
+    rosterSoloWorld.group = nil
+    rosterSoloWorld:event("GROUP_ROSTER_UPDATE")
+    assert(rosterSoloWorld.banners[1].hidden)
+    client.expectAudibleBanners(rosterSoloWorld, ownHold)
+    expect(rosterSoloWorld.printed, blockedHoldNotice)
+end)
+
+test("parked pendingOwnHold keeps death, disabling, non-blocked silence and duplicate-Hold suppression intact",
+function()
+    local ownHold = holdText("Mira")
+    local ownDone = doneText("Mira")
+
+    local deadWorld = parkOwnHold(nil, "drink", true)
+    deadWorld.dead = true
+    deadWorld:event("PLAYER_DEAD")
+    assert(deadWorld.banners[1].hidden)
+    client.expectAudibleBanners(deadWorld, ownHold)
+
+    local disabledWorld = parkOwnHold(nil, "drink", true)
+    disabledWorld:set("enabled", false)
+    assert(disabledWorld.banners[1].hidden)
+    client.expectAudibleBanners(disabledWorld, ownHold)
+
+    local silentMove = parkOwnHold(personalHold, "drink", false)
+    silentMove:event("PLAYER_STARTED_MOVING")
+    assert(silentMove.banners[1].hidden)
+    client.expectAudibleBanners(silentMove, ownHold)
+
+    local silentCombat = parkOwnHold(personalHold, "drink", false)
+    client.setCombat(silentCombat, true)
+    assert(silentCombat.banners[1].hidden)
+    client.expectAudibleBanners(silentCombat, ownHold)
+
+    -- Unlocking and handing off to a new group sends Hold once without duplicating personal Hold.
+    local handoffWorld = parkOwnHold(nil, "drink", true)
+    handoffWorld.locked = false
+    handoffWorld.roster.party2 = { "Ode" }
+    handoffWorld:event("GROUP_ROSTER_UPDATE")
+    expect(handoffWorld.chat, "PARTY " .. client.hold)
+    client.expectAudibleBanners(handoffWorld, ownHold)
+    handoffWorld:nextFrame()
+    handoffWorld:buffs()
+    expect(handoffWorld.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+    client.expectAudibleBanners(handoffWorld, ownHold, ownDone)
+
+    -- Returning to a party that already heard Hold after parking pendingOwnHold suppresses a duplicate Hold.
+    local toldWorld = new()
+    toldWorld:event("GROUP_JOINED", 1, "Party-A")
+    local drink = toldWorld:drink(81, 30)
+    toldWorld:buffs(drink)
+    toldWorld:nextFrame()
+    expect(toldWorld.chat, "PARTY " .. client.hold)
+    toldWorld.locked = true
+    toldWorld:event("GROUP_LEFT", 1, "Party-A")
+    toldWorld.group = "RAID"
+    toldWorld:event("GROUP_JOINED", 1, "Party-B")
+    toldWorld:buffs(drink)
+    toldWorld.group = "PARTY"
+    toldWorld:event("GROUP_LEFT", 1, "Party-B")
+    toldWorld:event("GROUP_JOINED", 1, "Party-A")
+    toldWorld:event("GROUP_ROSTER_UPDATE")
+    toldWorld.locked = false
+    toldWorld.roster.party2 = { "Ode" }
+    toldWorld:event("GROUP_ROSTER_UPDATE")
+    expect(toldWorld.chat, "PARTY " .. client.hold)
+    client.expectAudibleBanners(toldWorld, ownHold)
+    toldWorld:nextFrame()
+    toldWorld:buffs()
+    expect(toldWorld.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+    client.expectAudibleBanners(toldWorld, ownHold, ownDone)
+end)
+
+report("Roster security scenarios", 155)

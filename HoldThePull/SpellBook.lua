@@ -58,7 +58,6 @@ local function scan()
     local checkedCosts
     spells, checkedCosts = readBook()
     watchedName, watchedID, sortedChoices = nil, nil, nil
-    if not deferred then addon.settings.refreshSpells() end
 
     if next(spells) then
         loginRetries = 0
@@ -70,6 +69,7 @@ local function scan()
             if not next(spells) then scan() end
         end)
     end
+    if not deferred then addon.settings.refreshSpells() end
 end
 
 local function textUpdated(id)
@@ -110,14 +110,18 @@ end
 local function lowMana()
     local maximum = UnitPowerMax("player", Enum.PowerType.Mana)
     if not addon.isPositiveInteger(maximum) then return false end
-    local best, low
+    local best, bestCost, bestID, low
     for id, spell in pairs(spells) do
-        local distance = math.abs(spell.cost - maximum * 0.30)
+        local cost = spell.cost
         -- Full Mana Forever uses 10% to 36% when looking for a spell near 30%.
-        if spell.cost >= maximum * 0.10 and spell.cost <= maximum * 0.36 and (not best or distance < best) then
-            local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, id)
-            if ok and not isSecret(usable) and not isSecret(insufficient) and (usable or insufficient) then
-                best, low = distance, insufficient
+        if cost >= maximum * 0.10 and cost <= maximum * 0.36 then
+            local distance = math.abs(cost - maximum * 0.30)
+            if not best or distance < best
+                or (distance == best and (cost < bestCost or (cost == bestCost and id < bestID))) then
+                local ok, usable, insufficient = pcall(C_Spell.IsSpellUsable, id)
+                if ok and not isSecret(usable) and not isSecret(insufficient) and (usable or insufficient) then
+                    best, bestCost, bestID, low = distance, cost, id, insufficient
+                end
             end
         end
     end

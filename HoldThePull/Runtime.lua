@@ -35,7 +35,7 @@ local drinkSpellObservations, drinkSpellZone
 local drinkDeadlines = {}
 local unresolvedDrink = {}
 local unidentifiedIDs = { [false] = true }
-local wakeAt
+local wakeAt, queuedWake, deferringWake
 local suspendedFinishes, savedHomeFinishes = {}, {}
 local departedBreak
 -- Groups that already heard Hold during this meal, by "chat" or "banner".
@@ -56,7 +56,7 @@ local function refreshRoster(channel, snapshot)
 end
 
 
-local function waitUntil(at)
+local function scheduleWake(at)
     if wakeAt and wakeAt <= at then return end
     wakeAt = at
     C_Timer.After(math.max(0, at - GetTime()), function()
@@ -64,6 +64,15 @@ local function waitUntil(at)
         wakeAt = nil
         refresh("TIMER")
     end)
+end
+
+local function waitUntil(at)
+    if wakeAt and wakeAt <= at then return end
+    if deferringWake then
+        if not queuedWake or at < queuedWake then queuedWake = at end
+        return
+    end
+    scheduleWake(at)
 end
 
 
@@ -645,10 +654,11 @@ local function checkEnd(owner, event, now, combat)
     local newIdentity, refreshed, finishUncertain = observeMealChanges(tracked)
     if owner.signalEnd and (observation.drink or observation.food) and (newIdentity or refreshed) then
         owner.phase, owner.samples = "holding", {}
-        owner.signalEnd, owner.rearm, owner.mealEnded = nil, nil, nil
+        owner.signalEnd, owner.rearm, owner.mealEnded, owner.endConfirmed = nil, nil, nil, nil
     end
     if (owner.signalEnd or moved or observation.live)
-        and (observation.missingIdentity or (not observation.complete and not observation.removed)) then
+        and (observation.missingIdentity
+            or (not observation.complete and not (observation.removed and observation.reachedEnd))) then
         -- A partial scan can hide a second drink, including on the first scan after reload.
         tracked.anonymous = true
     end
@@ -729,22 +739,30 @@ local function resumedMeal(tracked)
 end
 
 -- Returns whether the break ended and which finish banner to show. Death ends it without one.
-local function watchedHoldFinish(owner, event, combat, changingRoute)
+local function watchedHoldFinish(owner, event, now, combat, changingRoute)
     if event == "PLAYER_REGEN_DISABLED" then return true, "Interrupted" end
     if event == "PLAYER_DEAD" then return true end
     local tracked = owner.ownMeal
     if unsafe(combat) then
-        local dead = owner.blockedHold and UnitIsDead("player")
+        local dead = (owner.blockedHold or owner.ownFinish) and UnitIsDead("player")
         return not isSecret(dead) and dead == true and auras.observeEnd(tracked, observation, event == "UNIT_AURA")
     end
     local moved = event == "PLAYER_STARTED_MOVING"
-    if moved and owner.blockedHold then return true, "Done" end
+    if moved and (owner.blockedHold or owner.ownFinish) then return true, "Done" end
     -- observeEnd updates the tracked IDs to the current meal.
     local replaced = changingRoute and mealReplaced(tracked)
     local ended, readable = auras.observeEnd(tracked, observation, event == "UNIT_AURA")
-    if readable and (ended or replaced or auras.mealExpired(tracked, observation)
-        or (moved and observation.live and auras.allVisible(tracked.ids, observation.ids))) then
-        return true, "Done"
+    if readable then
+        observeMealExpiry(owner, tracked)
+        if ended or replaced or auras.mealExpired(tracked, observation, owner.expiry and now >= owner.expiry)
+            or (moved and observation.live and auras.allVisible(tracked.ids, observation.ids)) then
+            return true, "Done"
+        end
+        if owner.expiry and now < owner.expiry then
+            waitUntil(owner.expiry)
+        elseif owner.expiry and tracked.pendingUpdates and now < owner.expiry + sampleProofHorizon then
+            waitUntil(now + sampleRetryInterval)
+        end
     end
 end
 
@@ -865,7 +883,7 @@ local function observeDeferred(pending, event, now, combat)
     end
     if not delivery.interrupted and pending.auraCleared and (observation.drink or observation.food) then
         delivery.tracked = { ids = {} }
-        pending.signalEnd, pending.auraCleared, pending.mealEnded = nil, nil, nil
+        pending.signalEnd, pending.auraCleared, pending.mealEnded, pending.endConfirmed = nil, nil, nil, nil
         pending.expiry, pending.sawLiveMeal = nil, nil
     end
     local interruptChat = checkEnd(pending, event, now, combat)
@@ -877,7 +895,7 @@ end
 
 local function observe(event, update, roster)
     local prefix
-    if event == "UNIT_AURA" and not state and not next(suspendedFinishes)
+    if event == "UNIT_AURA" and not state and not pendingOwnHold and not next(suspendedFinishes)
         and not next(seen) and not drinkSpellObservations and not next(drinkDeadlines) then
         -- Hold waits for the fight to end, and PLAYER_REGEN_ENABLED scans the buffs then.
         if inCombat then return end
@@ -895,7 +913,7 @@ local function observe(event, update, roster)
     local boundary = boundaries[event]
     local enabled = addon.character.enabled
     local currentDelivery = state and state.delivery
-    if pendingOwnHold and (event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_DEAD" or not enabled) then
+    if pendingOwnHold and (event == "PLAYER_DEAD" or not enabled) then
         retireOwnMeal(pendingOwnHold)
         pendingOwnHold = nil
     end
@@ -903,7 +921,7 @@ local function observe(event, update, roster)
         or (currentDelivery and (currentDelivery.markerRoute or currentDelivery.route) == "INSTANCE_CHAT")) then
         channels.observeInstanceRoster(currentDelivery, channels.instanceMembership(), suspendedFinishes)
     end
-    if not state and not scan then return end
+    if not state and not scan and not (pendingOwnHold and boundary) then return end
     if not state and event == "SETTINGS" and not next(suspendedFinishes) then return end
     if state and state.phase == "finished" and not state.delivery and not state.rearm
         and not scan and not boundaries[event] then return end
@@ -912,7 +930,7 @@ local function observe(event, update, roster)
     local rosterChanged
     if rosterCheck then rosterChanged = refreshRoster(channel, roster) end
     local unchangedRoster = event == "GROUP_ROSTER_UPDATE" and not rosterChanged
-    if unchangedRoster and not state and not next(suspendedFinishes) then return end
+    if unchangedRoster and not state and not next(suspendedFinishes) and not pendingOwnHold then return end
     local now, combat = GetTime(), playerCombat()
     local zone, zoneReadable = channels.zone()
     local zoneEnabled = channels.breaksEnabled(zone) or channels.bannersEnabled(zone)
@@ -993,12 +1011,12 @@ local function observe(event, update, roster)
             local announced = currentDelivery and (not currentDelivery.bannerOnly or currentDelivery.marker)
             local ended, kind
             if owner.phase == "watching" then
-                ended, kind = watchedHoldFinish(owner, event, combat, owner == prior)
+                ended, kind = watchedHoldFinish(owner, event, now, combat, owner == prior)
             end
             if ended or owner.endConfirmed or event == "PLAYER_DEAD" or channel == "LOCAL"
                 or (not enabled and not announced) then
                 retireOwnMeal(owner)
-                if kind and owner.blockedHold and channel and channel ~= "LOCAL"
+                if kind and (owner.blockedHold or owner.ownFinish) and channel and channel ~= "LOCAL"
                     and addon.banner.enabled("own", kind, zone) then
                     addon.banner.show(kind, "player")
                 end
@@ -1018,7 +1036,7 @@ local function observe(event, update, roster)
         if not zoneReadable then return end
         if state.zone == zone and matchesWatcherMeal(watchWindow, observation.mealIDs) then
             if not channel or channel == "LOCAL" then return end
-            state.blockedHold = nil
+            state.blockedHold, state.ownFinish = nil, nil
         elseif not unclear then
             comms.dropHold(state)
             local previous = next(seen) and state
@@ -1142,7 +1160,9 @@ local function observe(event, update, roster)
     end
     if unchangedRoster and not (state and state.phase == "holding") then
         -- A route change can precede its first roster update. Keep only the local warning alive.
-        if previousWatcher and previousWatcher.ownHolds then pendingOwnHold = previousWatcher end
+        if previousWatcher and (previousWatcher.ownHolds or previousWatcher.ownMeal) then
+            pendingOwnHold = previousWatcher
+        end
         return
     end
     if not zoneEnabled then return end
@@ -1162,11 +1182,12 @@ local function observe(event, update, roster)
         resumeSamples(state, now, true)
     end
     recovery(state, now)
-    if prior and (prior.ownShown or prior.delivery or prior.instanceHold) then
+    if prior and (prior.ownShown or prior.ownMeal or prior.delivery or prior.instanceHold) then
         -- Only the group announcement needs the new route.
         state.ownHolds = prior.ownHolds
         state.ownMeal = prior.ownMeal or (prior.ownHolds and prior.delivery and prior.delivery.tracked)
         state.ownShown = prior.ownShown
+        state.ownFinish = prior.ownFinish
         if state.ownMeal and not state.expiry then state.expiry = prior.expiry end
         state.instanceHold = prior.delivery and prior.delivery.markerRoute and prior.delivery or prior.instanceHold
         pendingOwnHold = nil
@@ -1180,8 +1201,9 @@ local function observe(event, update, roster)
             state.holdUntil = nil
             return
         end
+        if state.ownHolds or state.ownMeal then pendingOwnHold = state end
         state = nil
-        if not next(suspendedFinishes) then wakeAt = nil end
+        if not next(suspendedFinishes) and not pendingOwnHold then wakeAt, queuedWake = nil, nil end
         return
     end
 
@@ -1218,7 +1240,7 @@ local function commitHold(candidate, delivery, zone, now)
     rosterRoute, rosterMembers = channel, channels.observeRoster(channel, nil, nil, roster)
     state = candidate
     state.entryDrink = nil
-    state.ownMeal = nil
+    state.ownMeal, state.ownFinish = nil, nil
     state.watchWindow = nil
     state.phase, state.delivery, state.zone = "holding", delivery, zone
     delivery.tracked = { ids = {} }
@@ -1255,7 +1277,7 @@ announce = function(candidate, channel, zone, now)
     end
     if told then
         -- We know how this party heard Hold but no longer have its marker.
-        candidate.blockedHold = nil
+        candidate.blockedHold, candidate.ownFinish = nil, nil
         local delivery = { route = channel, home = not mixed and home or nil, bannerOnly = told == "banner" or nil }
         -- This may be the unnamed party again. A roster update can still settle it.
         if mixed then channels.restoreUnidentifiedDelivery(delivery, nil, { [home] = true }) end
@@ -1264,20 +1286,21 @@ announce = function(candidate, channel, zone, now)
     end
     local delivery, result, blocked = comms.hold(channel, candidate.markerAttempted or candidate.instanceHold)
     if delivery and (not delivery.bannerOnly or delivery.marker) then
-        candidate.blockedHold = nil
+        candidate.blockedHold, candidate.ownFinish = nil, nil
     elseif blocked then
-        candidate.blockedHold = blocked
+        candidate.blockedHold, candidate.ownFinish = blocked, true
     end
-    if (not delivery or delivery.retryOnly) and (candidate.ownHolds or blocked) and not candidate.ownMeal then
-        -- A chat lock can delay Hold, but your own finish still follows the meal.
-        candidate.ownMeal = { ids = {} }
-        auras.observeEnd(candidate.ownMeal, observation, false)
+    if (not delivery or delivery.retryOnly) and (candidate.ownHolds or blocked) then
+        local spellsReadable
+        if not candidate.ownMeal then
+            -- A chat lock can delay Hold, but your own finish still follows the meal.
+            candidate.ownMeal = { ids = {} }
+            _, spellsReadable = auras.observeEnd(candidate.ownMeal, observation, false)
+        end
+        if spellsReadable then observeMealExpiry(candidate, candidate.ownMeal) end
+        if candidate.expiry and now < candidate.expiry then waitUntil(candidate.expiry) end
     end
     if not delivery then
-        if blocked then
-            observeMealExpiry(candidate, candidate.ownMeal)
-            if candidate.expiry then waitUntil(candidate.expiry) end
-        end
         if result ~= nil then candidate.markerAttempted = true end
         return
     end
@@ -1414,7 +1437,13 @@ refresh = function(event, update, roster)
     end
     local previous = state
     local delivery = previous and previous.delivery
-    observe(event, update, roster)
+    local wasDeferring, previousWake = deferringWake, queuedWake
+    deferringWake, queuedWake = true, nil
+    local ok, err = pcall(observe, event, update, roster)
+    local pending = queuedWake
+    deferringWake, queuedWake = wasDeferring, previousWake
+    if not ok then error(err, 0) end
+    if pending and (state or pendingOwnHold or next(suspendedFinishes)) then waitUntil(pending) end
     if previous and not state then comms.dropHold(previous) end
     if delivery and not (state and state.phase == "holding" and state.delivery == delivery) then
         comms.dropRetry(delivery)
@@ -1628,7 +1657,9 @@ local function restoreWatchWindow(savedWindow)
         deadline = now
     end
     local owner = watcher(zone, route)
-    if savedFlag(savedWindow.blockedHold) then owner.blockedHold = { text = route, banner = route } end
+    if savedFlag(savedWindow.blockedHold) then
+        owner.blockedHold, owner.ownFinish = { text = route, banner = route }, true
+    end
     owner.ownShown = savedFlag(savedWindow.ownShown)
     if comms.validId(savedWindow.marker) then
         local instance = channels.validHomeID(savedWindow.markerInstance) and savedWindow.markerInstance
@@ -1872,7 +1903,7 @@ end
 local function profileChanged(resetMana)
     comms.profileChanged(resetMana)
     suspendedFinishes, savedHomeFinishes = {}, {}
-    saved, wakeAt, HoldThePullDB.resumeBreak = nil, nil, nil
+    saved, wakeAt, queuedWake, HoldThePullDB.resumeBreak = nil, nil, nil, nil
     toldHomes = {}
 
     local tracked = state and (state.delivery and state.delivery.tracked or state.interruptedMeal or state.ownMeal)
@@ -1923,7 +1954,7 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
         local owner = pendingOwnHold or state
         if owner and owner.ownHolds and (not addon.profile.ownHold or not channels.bannersEnabled(owner.zone)) then
             hideOwnHolds(owner)
-            pendingOwnHold = nil
+            if not (owner.ownFinish and channels.bannersEnabled(owner.zone)) then pendingOwnHold = nil end
         end
         if setting == "ready" and not addon.profile.ready then
             for _, pending in pairs(suspendedFinishes) do pending.delivery.bannerOnly = true end
