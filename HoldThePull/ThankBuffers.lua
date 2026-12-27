@@ -575,27 +575,22 @@ function rescan(deadline, full)
     end
     if complete then
         known, startedAt, deliveryLookup = snapshot, startedAt or now, nil
-        drain(nil, deadline)
-        if not stale then
-            retryUntil = nil
-            for id, buff in pairs(snapshot) do
-                buff.recheckDeadline = nil
-                if buff.fromLookup and not isQueued(buff, id) then buff.fromLookup = nil end
-            end
-            if not pendingCaster then
-                retryTimer = nil
-            else
-                retry(deadline, false)
-            end
+        for _, buff in pairs(snapshot) do
+            buff.fromLookup, buff.recheckDeadline = nil, nil
         end
+        if not deadline then retryUntil = nil end
+        if not pendingCaster then
+            retryTimer = nil
+        else
+            retry(deadline, false)
+        end
+        drain(nil, deadline)
+        if not stale then retryUntil = nil end
     else
         for id, buff in pairs(snapshot) do known[id] = buff end
         if full and now == startedAt then startedAt = nil end
         retry(deadline, true)
         drain(nil, deadline)
-        if not stale then
-            for _, buff in pairs(snapshot) do buff.recheckDeadline = nil end
-        end
     end
 end
 

@@ -3167,4 +3167,125 @@ test("a temporarily hidden late buff keeps retrying during a normal delivery tim
     end
 end)
 
-report("Thank Buffers security scenarios", 131)
+test("an expired lookup deadline still thanks an active buff on the first complete post-combat scan", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w = world()
+        w:nextFrame()
+        local paz = timedBuff(w, nil, 1243, 20)
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        w.secretInstances[20] = true
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(6)
+        expect(w.emotes)
+
+        combat(w, true)
+        w.secretInstances[20] = nil
+        if outcome == "removed" then w.auras = {} end
+        combat(w, false)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Paz Other")
+        else
+            expect(w.emotes)
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+            applyBuff(w, "focus", 21)
+            expect(w.emotes, "THANK Paz Other")
+        end
+    end
+end)
+
+test("a complete scan preserves a retry timer scheduled by drain after a transient lookup failure", function()
+    for _, failure in ipairs({ "instance lookup", "drain secret" }) do
+        local w = world()
+        w:nextFrame()
+        local paz = timedBuff(w, nil, 1243, 20)
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        local failing = failure == "instance lookup"
+        local byID = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if failing and id == 20 then error("transient lookup failure") end
+            return byID(unit, id)
+        end
+        local armSecret, failSecret = failure == "drain secret", false
+        local isSecretInst = w.api.C_Secrets.ShouldUnitAuraInstanceBeSecret
+        local isSecretAura = w.api.C_Secrets.ShouldAurasBeSecret
+        w.api.C_Secrets.ShouldUnitAuraInstanceBeSecret = function(unit, id)
+            if armSecret and id == 20 then armSecret, failSecret = false, true end
+            return isSecretInst(unit, id)
+        end
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            if failSecret then
+                failSecret = false
+                return true
+            end
+            return isSecretAura()
+        end
+
+        w.casting = nil
+        w:buffs(paz)
+        if failure == "drain secret" then expect(w.emotes) end
+        failing = false
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("repeated partial scans keep recheckDeadline and stop failed lookups at five seconds", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w = world()
+        w:nextFrame()
+        local lin, paz = threeCasters(w)
+        paz.sourceUnit = nil
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        local failing, lateReads, countLate = true, 0, false
+        local byID = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if countLate and id == 20 then lateReads = lateReads + 1 end
+            if failing and id == 20 then error("transient lookup failure") end
+            return byID(unit, id)
+        end
+
+        w.secretIndex = 1
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes)
+
+        w:advance(2)
+        w:buffs(lin, paz)
+        if outcome == "recovers" then
+            w:advance(1)
+            w:buffs(lin, paz)
+            expect(w.emotes)
+            failing = false
+            w:advance(1)
+            expect(w.emotes, "THANK Paz Other")
+        else
+            w:advance(2)
+            w:buffs(lin, paz)
+            w:advance(2)
+            expect(w.emotes)
+            countLate, failing = true, false
+            w:advance(2)
+            w:buffs(lin, paz)
+            expect(w.emotes)
+            assert(lateReads == 0, "partial scans extended failed lookups past 5s (" .. lateReads .. " reads)")
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 134)
