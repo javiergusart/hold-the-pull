@@ -514,8 +514,8 @@ test("combat leaves the aura and its caster unread until the active buff can be 
     end })
     local calls = mockGUIDLookups(w)
     combat(w, true)
-    w.aurasSecret = true
     added(w, hidden)
+    w.aurasSecret = true
     updated(w, 20)
     w:advance(31)
     assert(reads == 0)
@@ -1437,8 +1437,8 @@ test("reload discards malformed, expired, and future cooldowns", function()
         thankBuffers = true,
         thankBufferServerCooldowns = {
             ["tao east"] = 998, ["paz other"] = 699, ["lin moonguard"] = 1001,
-            ["lin"] = 999, ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
-            ["string"] = "999", ["fractional"] = 999.5,
+            ["lin"] = 999, ["nan east"] = 0 / 0, ["infinite east"] = math.huge, ["negative east"] = -1,
+            ["string east"] = "999", ["fractional east"] = 999.5,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
             [string.rep("a", 129)] = 999,
         },
@@ -3199,7 +3199,7 @@ test("an expired lookup deadline still thanks an active buff on the first comple
     end
 end)
 
-test("a complete scan preserves a retry timer scheduled by drain after a transient lookup failure", function()
+test("a retry still thanks after a targeted lookup fails or a restriction interrupts a complete scan", function()
     for _, failure in ipairs({ "instance lookup", "drain secret" }) do
         local w = world()
         w:nextFrame()
@@ -3210,10 +3210,13 @@ test("a complete scan preserves a retry timer scheduled by drain after a transie
         w:advance(0.25)
         expect(w.emotes)
 
-        local failing = failure == "instance lookup"
+        local failing, faults = failure == "instance lookup", 0
         local byID = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
         w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
-            if failing and id == 20 then error("transient lookup failure") end
+            if failing and id == 20 then
+                faults = faults + 1
+                error("transient lookup failure")
+            end
             return byID(unit, id)
         end
         local armSecret, failSecret = failure == "drain secret", false
@@ -3232,8 +3235,9 @@ test("a complete scan preserves a retry timer scheduled by drain after a transie
         end
 
         w.casting = nil
-        w:buffs(paz)
-        if failure == "drain secret" then expect(w.emotes) end
+        if failing then updated(w, 20) else w:buffs(paz) end
+        assert(not failing or faults > 0)
+        expect(w.emotes)
         failing = false
         w:advance(2)
         expect(w.emotes, "THANK Paz Other")

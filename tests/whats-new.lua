@@ -388,6 +388,7 @@ test("Close counts as read before five seconds and keeps the notes closed throug
     local close = w.close
     close:GetScript("OnClick")(close, "LeftButton")
     assertSeen(w, "1.1.0")
+    assert(not w:visible())
     w:event("PLAYER_ENTERING_WORLD", false, false)
     w:advance(10)
     assert(#w.windows == 1 and not w:visible())
@@ -797,7 +798,6 @@ test("a manual request during load and combat survives an automatic opt-out", fu
     w:event("LOADING_SCREEN_ENABLED")
     w:manual()
     w:set("showWhatsNew", false)
-    w:manual()
     w:advance(7)
     assert(not w:visible())
     w:event("LOADING_SCREEN_DISABLED")

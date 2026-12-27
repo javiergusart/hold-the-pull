@@ -1,6 +1,6 @@
 -- Compact party and raid frames shared by the marker scenarios and the marker proof.
 return function(client)
-    local assert, new = client.assert, client.new
+    local new = client.new
 
     local function compactMember(unit, visible)
         local member = { unit = unit, IsVisible = visible, scale = 1, GetBuffAuraSize = function() return 11 end }

@@ -169,7 +169,7 @@ local function deferred()
                 local dropped = gate == "ready" or (gate == "lock" and reason == "early loss")
                 local expected = before + (dropped and 0 or 1)
                 check("W04", label .. " terminal delivery", #w.chat == expected and w.blockedCalls == 0)
-                check("W03", label .. " Done is last", dropped or w.chat[expected] == done)
+                if not dropped then check("W03", label .. " Done is last", w.chat[expected] == done) end
                 cases = cases + 1
             end
         end
@@ -538,7 +538,7 @@ end
 
 local checks = 0
 local expectedChecks = {
-    W01 = 60, W02 = 26, W03 = 78, W04 = 97, W05 = 104, W06 = 144,
+    W01 = 60, W02 = 26, W03 = 68, W04 = 97, W05 = 104, W06 = 144,
     W07 = 8, W08 = 24, W10 = 49, W11 = 31,
 }
 for id, expected in pairs(expectedChecks) do

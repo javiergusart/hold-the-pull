@@ -6,7 +6,7 @@ local selected = arg and arg[1]
 local expectedChecks = {
     S1 = 793, S2 = 5576, S3 = 18,
     E1 = 250,
-    C1 = 160, C2 = 52488, C3 = 24, C4 = 2504, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
+    C1 = 160, C2 = 52488, C3 = 24, C4 = 2632, C5 = 508, C6 = 60, C7 = 24, C8 = 180,
     A1 = 433,
     R1 = 72,
     T1 = 1886,
@@ -247,7 +247,9 @@ prove("S2 chat normalization and size", function(check)
         if #normalized <= 255 then
             check(plain == normalized)
         else
-            check(#plain <= 255 and normalized:sub(1, #plain) == plain)
+            local size = 255
+            while normalized:find("^[\128-\191]", size + 1) do size = size - 1 end
+            check(plain == normalized:sub(1, size), "longest whole-character prefix")
         end
     end)
     for _, character in ipairs({ "\194\162", "\226\130\172", "\240\159\152\128" }) do
@@ -903,6 +905,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         local w, delivered = sender(route, markerOnly)
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
+        check(#delivered == 1 and isHold(route, markerOnly, delivered[1]), "first Hold delivered")
         deferFinish(w)
         w.group = nil
         if soloFirst then w:event("GROUP_ROSTER_UPDATE") end
@@ -910,6 +913,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w.group, w.locked = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
+        check(#delivered == 2 and isHold(route, markerOnly, delivered[2]), "second Hold delivered")
         deferFinish(w)
         local beforeReturn = #delivered
         if reload ~= "none" then

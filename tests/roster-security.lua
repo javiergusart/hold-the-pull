@@ -389,6 +389,13 @@ local function savedHold(channel, home, finished)
     return copySave(peer.api.HoldThePullDB), "F1:" .. id, payload
 end
 
+local function assertOpenHold(db, id)
+    for _, peer in pairs(assert(db.peerHolds).peers) do
+        if peer.id == id then return end
+    end
+    error("missing open Hold " .. id)
+end
+
 test("open Hold survives reload before the original sender finishes", function()
     for _, case in ipairs({ { joins = true }, { joins = false }, { joins = true, interrupted = true } }) do
         local joins = case.joins
@@ -568,6 +575,7 @@ test("receiver reload saves no character names and consumes the open receipt", f
             assert(not value:lower():find("lin", 1, true) and not value:lower():find("mira", 1, true))
         end
     end
+    assertOpenHold(db, finish:sub(4))
     checkNames(db.peerHolds)
     local peer = new(db, function(w) w.reloading = true end)
     peer:event("GROUP_JOINED", 1, "Party-A")
@@ -652,6 +660,7 @@ test("receiver reload restores a late sender's finished Hold alongside another s
     peer:receive(finish, "Lin")
     expect(peer.warnings, pazHold, hold, done)
     peer:event("PLAYER_LOGOUT")
+    assertOpenHold(peer.api.HoldThePullDB, finish:sub(4))
     peer = new(copySave(peer.api.HoldThePullDB), function(w)
         w.reloading, w.serverNow, w.roster.party1 = true, peer.serverNow + 2, { secret }
     end)
@@ -782,6 +791,7 @@ test("receiver reload keeps the current Hold when a recent earlier Hold repeats"
     peer:receive(second, "Lin")
     expect(peer.warnings, hold, done, hold)
     peer:event("PLAYER_LOGOUT")
+    assertOpenHold(peer.api.HoldThePullDB, secondDone:sub(4))
     for _, elapsed in ipairs({ random(7), 10 + random(9) }) do
         local fresh = new(copySave(peer.api.HoldThePullDB), function(w)
             w.reloading, w.serverNow = true, peer.serverNow + elapsed
@@ -804,6 +814,7 @@ test("receiver reload pairs a Finish with a Hold received in combat", function()
     expect(peer.warnings, hold)
     expect(peer.sounds, 8959)
     peer:event("PLAYER_LOGOUT")
+    assertOpenHold(peer.api.HoldThePullDB, id)
     peer = new(copySave(peer.api.HoldThePullDB), function(w) w.reloading = true end)
     peer:event("GROUP_JOINED", 1, "Party-A")
     peer:receive("F1:" .. id, "Lin")
@@ -2590,8 +2601,9 @@ test("a live instance Hold survives a reload unless its sender is known to have 
         end
         w.roster.party2 = { "Paz", "Other" }
         if roster == "left" then
-            w:receive("I1:" .. id, "Paz Other")
-            expect(w.warnings)
+            w:receive(code .. id, "Paz Other")
+            -- Done can show without its Hold. Interrupted needs one.
+            client.expectAudibleBanners(w, code == "F1:" and pazDone or nil)
             return
         end
         w:receive(code .. id, "Paz Other")
@@ -2968,8 +2980,8 @@ test("savePeers filters unmatched pending home receipts against a complete roste
     peer:receive(pPaz, "Paz Other")
     peer:event("PLAYER_LOGOUT")
     local savedDB = copySave(peer.api.HoldThePullDB)
-    local origTime = savedDB.peerHolds.timeAtSave
-    local origServer = savedDB.peerHolds.serverAtSave
+    local origTime = assert(savedDB.peerHolds.timeAtSave)
+    local origServer = assert(savedDB.peerHolds.serverAtSave)
 
     local function countKeys(t)
         local n = 0

@@ -1391,7 +1391,7 @@ for _, kind in ipairs({ "drink", "food" }) do
     for _, deferred in ipairs({ false, true }) do
         for _, reloadAt in ipairs({ false, 0, 4 }) do
             for _, duration in ipairs({ "timed", "unreadable", "extended", "readable again" }) do
-                local name = ("MEAL-SAVED-CLOCK %s %s %s reload %s"):format(kind,
+                local name = ("MEAL-SAVED-REMOVAL %s %s %s ends when readable, reload %s"):format(kind,
                     deferred and "deferred" or "active", duration, tostring(reloadAt))
                 test(name .. " behind a shield", function()
                     checkSavedExpiry(kind, deferred, reloadAt, duration, true, "PARTY")
@@ -1741,7 +1741,7 @@ test("chat locked at combat entry drops Interrupted chat and the shared banner",
         end
         w:buffs(w:drink(81, 30))
         local start = w.markers[1]
-        if banner then assert(start:match("^PARTY D3:%x+:0$")) end
+        if banner then assert(start:match("^PARTY D3:%x+:0$")) else assert(start == nil) end
         w:nextFrame()
         chatChanged(true)
         client.setCombat(w, true)
@@ -2523,7 +2523,9 @@ test("death and regen do not finish an already interrupted break again", functio
     w:event("PLAYER_STARTED_MOVING")
     w:buffs()
     expect(w.chat, hold, "PARTY " .. interrupted)
-    local clear = assert(w.markers[2])
+    local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
+    local clear = w.markers[2]
+    assert(clear == "PARTY I1:" .. id)
     w.dead = true
     w:event("PLAYER_DEAD")
     client.setCombat(w, false)
@@ -2816,7 +2818,7 @@ test("MEAL-COMBAT idle buff updates wait for the fight to end", function()
     expect(w.chat, hold, done)
 end)
 
-test("MEAL-COMBAT reloading during a fight waits for it to end before reading buffs", function()
+test("MEAL-COMBAT after a reload during a fight, later buff updates wait for it to end", function()
     local w = client.new(nil, function(world)
         world.zone, world.reloading, world.combat = "party", true, true
     end)
@@ -3308,6 +3310,7 @@ test("a fight after a hidden drink rearms Out of Mana once", function()
     hiddenMeal(w, w:drink(81, 30))
     client.setCombat(w, true)
     manaError(w)
+    expect(w.chat, outOfMana)
     w.auras, w.secretIndex = {}, nil
     client.setCombat(w, false)
     manaError(w)
@@ -3933,12 +3936,13 @@ function()
     -- Throttled retryOnly personal Hold initializes expiry and clears at the deadline even if the retry fails.
     local retryWorld = party({ breaksEnabled = false, shareHold = true, shareDone = false, shareInterrupted = false,
         ownDone = false, ownInterrupted = false })
-    client.captureSends(retryWorld, {
+    local retryAttempts = client.captureSends(retryWorld, {
         retryWorld.api.Enum.SendAddonMessageResult.AddonMessageThrottle,
         retryWorld.api.Enum.SendAddonMessageResult.GeneralError,
     })
     retryWorld:buffs(retryWorld:drink(81, 3))
     retryWorld:nextFrame()
+    client.assert(#retryAttempts == 2 and retryAttempts[1] == retryAttempts[2])
     client.assert(not retryWorld.banners[1].hidden)
     retryWorld.auras, retryWorld.secretIndex = { shield }, 1
     retryWorld:advance(3)
@@ -4018,9 +4022,11 @@ test("throttled Hold retries keep waitForChat across chat lockdown, including re
 
     -- retryOnly Hold with a non-blocked failure on frame 1 still drops retry cleanly.
     local failedRetry = party(retryOnlySettings)
-    client.captureSends(failedRetry, { throttle, failedRetry.api.Enum.SendAddonMessageResult.GeneralError })
+    local failedAttempts = client.captureSends(failedRetry,
+        { throttle, failedRetry.api.Enum.SendAddonMessageResult.GeneralError })
     failedRetry:buffs(failedRetry:drink(81, 30))
     failedRetry:nextFrame()
+    client.assert(#failedAttempts == 2 and failedAttempts[1] == failedAttempts[2])
     client.assert(failedRetry.api.HoldThePullDB.resumeBreak == nil)
     unlock(failedRetry)
     expect(failedRetry.markers)

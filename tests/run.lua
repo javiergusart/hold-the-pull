@@ -901,7 +901,8 @@ test("unversioned and older accounts start clean, including character and runtim
         assert(db.settingsVersion == 130 and db.profilesVersion == 1 and db.nextProfileID == 2)
         assert(db.profiles[1].name == "Default" and not db.profiles[4] and not next(db.seenVersions))
         assert(not db.whatsNewWindow and not db.minimap.minimapPos)
-        assert(not db.partyChat and not db.thankBufferServerCooldowns and not db.manaSent)
+        assert(db.partyChat == nil and db.midDrinkChannels == nil)
+        assert(not db.thankBufferServerCooldowns and not db.manaSent)
         expect(w.chat)
         expect(w.markers)
     end
@@ -1437,6 +1438,7 @@ test("a full refresh after a failed login update leaves the next spell change qu
         expect(world.errors, "simulated failure")
         world.api.Settings.NotifyUpdate = working
         world.addon.settings.refresh()
+        assert(options.ownMana.notifications == 1)
         world:event("SPELLS_CHANGED")
         for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
             assert(options[key].notifications == 1, key)
@@ -1966,11 +1968,12 @@ test("combat drafts for different chat lines survive logout and save independent
     end
     w:event("PLAYER_LOGOUT")
     local db = w.addon.profile
+    local saved, character = client.copySave(w.api.HoldThePullDB), client.copySave(w.api.HoldThePullCharDB)
     assert(db.message == holdPrefix .. "Draft 1" and db.doneMessage == "Draft 2" and db.interruptedMessage == "Draft 3")
     rows[3].Editor:ClearFocus()
     setCombat(w, false)
     for i, row in ipairs(rows) do assert(row.Editor:GetText() == "Draft " .. i) end
-    local loaded = new(db)
+    local loaded = client.fromSave(saved, nil, nil, character)
     for i, key in ipairs({ "message", "doneMessage", "interruptedMessage" }) do
         assert(loaded.option.settings[key]:GetValue() == (i == 1 and holdPrefix or "") .. "Draft " .. i)
     end
@@ -4038,7 +4041,7 @@ test("a boss fight holds shared banners but Forever's outgoing message warning d
         local w = manaWorld({ breaksEnabled = false, watchedSpell = "Lesser Heal" })
         local function expectShared(...)
             local kinds = {}
-            for index, marker in ipairs(w.markers) do kinds[index] = marker:match("^PARTY (%u%d):%x+") end
+            for index, marker in ipairs(w.markers) do kinds[index] = assert(marker:match("^PARTY (%u%d):%x+")) end
             expect(kinds, ...)
         end
         w.locked = locked
@@ -4306,7 +4309,9 @@ test("your own mana banner shows once while a throttled group banner tries again
         client.expectAudibleBanners(w, "Mira is out of mana.")
         if reloads then
             w:event("PLAYER_LOGOUT")
-            w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true)
+            w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true,
+                client.copySave(w.api.HoldThePullCharDB))
+            assert(w.addon.character.watchedSpell == "Lesser Heal")
         end
         for _ = 1, 3 do w:manaError(insufficientMana) end
         assert(#w.markers == 1 and w.markers[1]:match("^PARTY M1:%x+$"))
@@ -4369,9 +4374,12 @@ test("a second reload before login settles keeps sent mana alerts and finished b
             world:event("PLAYER_ENTERING_WORLD", false, true)
             world:event("PLAYER_LOGOUT")
         end
-        w = new(client.copySave(w.api.HoldThePullDB), function(world) world.combat = newFight end, reloadAgain)
+        w = new(client.copySave(w.api.HoldThePullDB), function(world) world.combat = newFight end, reloadAgain,
+            client.copySave(w.api.HoldThePullCharDB))
         assert(w.api.HoldThePullDB.markerSequence == sequence)
-        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true, nil, newFight)
+        w = manaWorld(client.copySave(w.api.HoldThePullDB), nil, nil, true,
+            client.copySave(w.api.HoldThePullCharDB), newFight)
+        assert(w.addon.character.watchedSpell == "Lesser Heal")
         w:receive(finish, "Lin")
         expect(w.warnings)
         w:manaError(insufficientMana)
@@ -6251,7 +6259,7 @@ test("dropping the old group's throttled Hold keeps the new group's retry", func
     w:event("GROUP_LEFT", 1, "Home-A")
     w:event("GROUP_JOINED", 1, "Home-B")
     w:advance(2)
-    assert(attempts[1] ~= attempts[2])
+    assert(#attempts == 3 and #w.markers == 1 and attempts[1] ~= attempts[2])
     expect(attempts, attempts[1], attempts[2], attempts[2])
     expect(w.markers, attempts[2])
 end)
@@ -9314,6 +9322,7 @@ test("custom minimap drags without isMouseDown still complete cleanly on drag st
                 button:GetScript("OnDragStop")(button)
             else
                 button:GetScript("OnMouseUp")(button)
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), mode)
                 if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
             end
             assert(not button.highlightLocked and not button:GetScript("OnUpdate"), mode)
@@ -9397,6 +9406,7 @@ test("a throwing OnDragStart wrapper after startDrag does not strand movement or
                     button:GetScript("OnDragStop")(button)
                 else
                     button:GetScript("OnMouseUp")(button, "LeftButton")
+                    assert(not button.highlightLocked, placement .. ":" .. releaseMode)
                     if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
                 end
                 assert(not button.highlightLocked and not button:GetScript("OnUpdate"), placement .. ":" .. releaseMode)
@@ -10662,6 +10672,7 @@ function()
     local profileVar = w.option.settings.profileID:GetVariable()
     local openWorldVar = w.option.settings.openWorld:GetVariable()
     local readyNotified, bannerCalls, bufferEvents, markCalls = false, 0, 0, 0
+    local secondFailed = false
     local readyVar = w.option.settings.ready:GetVariable()
     local notice = pausedRow(w)
     w.addon.comms.notifyBannerFailure = function() bannerCalls = bannerCalls + 1 end
@@ -10674,14 +10685,17 @@ function()
     w.addon.profile.ready = false
     w.api.Settings.NotifyUpdate = function(variable)
         if variable == profileVar then error("first failure", 0) end
-        if variable == openWorldVar then error("second failure", 0) end
+        if variable == openWorldVar then
+            secondFailed = true
+            error("second failure", 0)
+        end
         if variable == readyVar then readyNotified = true end
         working(variable)
     end
     local ok, err = pcall(w.addon.settings.refresh)
     w.api.Settings.NotifyUpdate = working
     assert(not ok and err == "first failure")
-    assert(readyNotified and notice.shown)
+    assert(secondFailed and readyNotified and notice.shown)
     assert(bannerCalls == 1 and bufferEvents == 1 and markCalls == 1)
 
     -- Same guarantee for refreshSpells: failing on announceOutOfMana still delivers ownMana, shareMana, watchedSpell.
@@ -10868,6 +10882,8 @@ test("damaged profile metadata or exhausted IDs do not reset profileGeneration b
         { settingsVersion = 130, profilesVersion = false },
     }
     for index, save in ipairs(cases) do
+        local alone = client.fromSave(client.copySave(save)).api.HoldThePullDB
+        assert(alone.profileGeneration ~= "1", "case " .. index .. " reset profileGeneration without a character")
         local w = client.fromSave(save, nil, nil, { profileID = 2, profileGeneration = "1" })
         local db = w.api.HoldThePullDB
         assert(db.profileGeneration ~= "1", "case " .. index .. " reset profileGeneration to 1")
@@ -11171,7 +11187,7 @@ test("pooled action button rows clear stale CENTER anchors in both Preview/Reset
     end
 end)
 
--- 17. Long space runs and long runs of nines process linearly without quadratic backtracking.
+-- 17. 50,000-character runs of spaces and nines each finish within half a second.
 test("profile name trimming and generation increment handle long runs linearly", function()
     local spaces = (" "):rep(50000)
     local w = new()

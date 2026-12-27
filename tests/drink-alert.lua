@@ -441,7 +441,11 @@ test("a complete scan releases a previously hidden watched Drink before a reload
     w:event("UNIT_AURA", "player")
     w.secretIndex = nil
     w:buffs(continuing)
-    w = new(w.api.HoldThePullDB, function(world)
+    w:event("PLAYER_LOGOUT")
+    local saved = copySave(w.api.HoldThePullDB)
+    local drink = saved.resumeBreak.watchWindow.meals.drink
+    assert(drink[82] == 430 and drink[81] == nil)
+    w = new(saved, function(world)
         world.reloading, world.auras = true, { gone, continuing }
     end)
     expect(w.chat, partyHold)
@@ -930,7 +934,7 @@ test("with Done off, a raid finish stays silent after conversion and a replaceme
     for _, kind in ipairs({ "food", "drink" }) do
         local w = new({ ready = false, shareDone = false })
         w:buffs(w:drink(1))
-        local first = w.markers[1]
+        local first = assert(w.markers[1])
         w.group = "RAID"
         w:event("GROUP_ROSTER_UPDATE")
         clearAurasNextFrame(w)
@@ -1399,7 +1403,7 @@ end)
 test("a second meal during lockdown cannot revive the first Done", function()
     local w = new()
     w:buffs(w:drink())
-    local marker = w.markers[1]
+    local marker = assert(w.markers[1])
     w.locked = true
     w:event("PLAYER_STARTED_MOVING")
     clearAurasNextFrame(w)
@@ -2931,7 +2935,7 @@ end
 
 for _, route in ipairs({ "PARTY", "RAID" }) do
     for _, owed in ipairs({ false, true }) do
-        local watcher = owed and " behind an owed Done" or " before the first Hold"
+        local watcher = owed and " after a dropped Done" or " before the first Hold"
         test(route .. watcher .. " announces a Drink after a gap when the zone returns", function()
             local w = pendingDrink(route, owed)
             local drink = w:drink(31, 60)
@@ -3345,7 +3349,7 @@ for _, owed in ipairs({ false, true }) do
 end
 
 for _, owed in ipairs({ false, true }) do
-    local watcher = owed and "behind an owed Done" or "before the first Hold"
+    local watcher = owed and "after a dropped Done" or "before the first Hold"
     for _, outcome in ipairs({ "fresh admission", "other qualified ID" }) do
         test(watcher .. " observes an expired Drink during a partial scan: " .. outcome, function()
             local w, chat = blockedDrinkWatcher("PARTY", owed)
@@ -3952,7 +3956,7 @@ test("a raid member with chat off sends a banner and its matching Done", functio
     expect(w.chat)
 end)
 
-test("a raid roster update sends one Hold and banner when chat unlocks", function()
+test("a buff update sends one raid Hold and banner after chat unlocks", function()
     local w = new(nil, function(world)
         world.group = "RAID"
     end)
@@ -4081,7 +4085,7 @@ for _, id in ipairs({ 2, 3 }) do
         assert(#w.markers == 1 and w.markers[1]:match("^PARTY D3:%x+:0$"))
         w.locked = false
         w:power(45)
-        assert(w.chat[#w.chat] == partyHold)
+        expect(w.chat, partyHold, partyHold)
         assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:0$"))
     end)
 end
@@ -4133,7 +4137,7 @@ for _, scenario in ipairs({
         w.zone, w.locked = "none", false
         w:power(61)
         w:advance(3)
-        assert(w.chat[#w.chat] == partyHold)
+        expect(w.chat, partyHold, partyHold)
         assert(#w.markers == 2 and w.markers[2]:match("^PARTY D3:%x+:0$"))
     end)
 end
