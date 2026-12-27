@@ -88,8 +88,8 @@ local function nextUnusedID(db)
     return id
 end
 
--- IDs can repeat once the counter runs out. Generations never do, so a character whose profile
--- was deleted returns to Default. They count in decimal text, which has no upper limit.
+-- IDs can repeat once the counter runs out. Generations do not while the saved count is intact, so a
+-- character whose profile was deleted returns to Default. They count in decimal text with no upper limit.
 local function validGeneration(generation)
     return type(generation) == "string"
         and (generation:find("^[1-9]%d*$") ~= nil or generation:find("^[1-9]%d*:[1-9]%d*$") ~= nil)
@@ -150,7 +150,7 @@ local function validateProfiles(db)
             profiles[id] = nil
         end
     end
-    -- If the count is lost or stale, stamp a new server-time epoch so deleted generations cannot repeat.
+    -- If the count is lost or stale, start from the server time to avoid repeating deleted generations.
     if not generation or maxGeneration and not laterGeneration(generation, maxGeneration) then
         generation = ("%d:1"):format(GetServerTime())
         if maxGeneration and not laterGeneration(generation, maxGeneration) then

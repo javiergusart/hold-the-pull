@@ -63,10 +63,12 @@ run_suites() {
 }
 
 run_proofs() {
-    for proof in tests/proofs/warning.lua tests/proofs/check.lua tests/proofs/break-machine.lua \
-        tests/proofs/party-marks.lua; do
-        require_nonempty_file "$proof"
-        "$1" "$proof"
+    engine=$1
+    shift
+    [ "$#" -gt 0 ] || set -- warning check break-machine party-marks
+    for proof do
+        require_nonempty_file "tests/proofs/$proof.lua"
+        "$engine" "tests/proofs/$proof.lua"
     done
 }
 
@@ -85,7 +87,10 @@ case "$#:${1-}" in
         require_python_module yaml PyYAML
         # Wait for background output so the failure appears last.
         trap 'status=$?; wait; [ "$status" -eq 0 ] || printf "\nscripts/check.sh: FAILED (exit %s)\n" "$status" >&2' EXIT
-        run_proofs lua5.1 &
+        # The invariant check takes the longest, so it runs beside the other proofs.
+        run_proofs lua5.1 check &
+        invariant_pid=$!
+        run_proofs lua5.1 warning break-machine party-marks &
         proof_pid=$!
         run_suites lua5.1 &
         lua_pid=$!
@@ -106,6 +111,7 @@ case "$#:${1-}" in
         done
         wait "$lua_pid"
         wait "$jit_pid"
+        wait "$invariant_pid"
         wait "$proof_pid"
         wait "$lint_pid"
         lua5.1 scripts/benchmark-events.lua 2

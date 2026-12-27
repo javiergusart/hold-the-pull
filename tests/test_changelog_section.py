@@ -38,10 +38,17 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertEqual(run.stdout, "## v1.0.0 — 5 December 2026\n\nReal body.\n")
 
     def test_heading_only_section_fails(self):
-        run = self.extract("v1.0.0", "## v1.0.0\n")
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("no body", run.stderr)
-        self.assertEqual(run.stdout, "")
+        for heading in ("", "###\n", "###\r\n", " ### Fixes\n", "   ### Fixes\n", "   ######\n"):
+            with self.subTest(heading=heading):
+                run = self.extract("v1.0.0", "## v1.0.0\n" + heading)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn("no body", run.stderr)
+                self.assertEqual(run.stdout, "")
+        for body in ("    ### Code\n", "####### Text\n"):
+            with self.subTest(body=body):
+                run = self.extract("v1.0.0", "## v1.0.0\n" + body)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, "## v1.0.0\n" + body)
 
     def test_missing_version_fails(self):
         run = self.extract("v9.9.9", "## v1.0.0\n\nBody.\n")
@@ -202,7 +209,7 @@ class ChangelogSectionTest(unittest.TestCase):
         return [
             line
             for line in text.splitlines()
-            if re.match(r"^\s*scripts/changelog-section.sh(?:\s|$)", line)
+            if re.match(r"^\s*scripts/changelog-section\.sh(?:\s|$)", line)
         ]
 
     def test_workflow_uses_the_script(self):

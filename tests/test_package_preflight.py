@@ -1,3 +1,4 @@
+from collections import Counter
 import os
 from pathlib import Path
 import random
@@ -212,6 +213,27 @@ class PackagePreflightTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("exceeds the source size", result.stderr)
 
+    def test_altered_archives_are_rejected(self):
+        commit = self.package_fixture("1.2.0", "1.2.0")
+        with zipfile.ZipFile(self.archive) as package:
+            members = [(entry.filename, package.read(entry)) for entry in package.infolist()]
+        toc = "HoldThePull/HoldThePull_Camelot.toc"
+        for name, old, new, error in (
+            ("HoldThePull/Core.lua", b"{}", b"[]", "differs from the source blob for 'Core.lua'"),
+            ("HoldThePull/Media/icon.tga", b"\x01", b"\x03", "differs from the source blob for 'Media/icon.tga'"),
+            (toc, b"Core.lua", b"Cord.lua", "Packaged TOC differs from the source TOC"),
+            ("HoldThePull/Extra.lua", None, b"", "Unexpected ['HoldThePull/Extra.lua']"),
+        ):
+            with self.subTest(name=name):
+                with zipfile.ZipFile(self.archive, "w") as package:
+                    for member, data in members:
+                        package.writestr(member, data.replace(old, new) if member == name else data)
+                    if old is None:
+                        package.writestr(name, new)
+                result = self.preflight(commit, "--verify-version", "1.2.0")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+
     def test_numeric_toc_version_accepts_matching_tags_and_commit_builds(self):
         rng = random.Random(0x1FE2263)
         for prefix_length in (7, rng.randrange(8, 40), 40):
@@ -234,27 +256,32 @@ class PackagePreflightTest(unittest.TestCase):
 
 
 class CheckCommandTest(unittest.TestCase):
-    def run_checks(self, fail_at=""):
+    def run_checks(self, *args, fail_at=""):
         with tempfile.TemporaryDirectory() as directory:
             files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
             for tool in ("lua5.1", "luajit", "python3", "luacheck"):
                 stub = Path(directory) / tool
-                stub.write_text(f'#!/bin/sh\necho "$*"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
+                stub.write_text(f'#!/bin/sh\necho "{tool} $*"\nif [ "{tool} $*" = "$FAIL_AT" ]; then exit 42; fi\n'
                                 f'echo "Total: 0 warnings / 0 errors in {files} files"\n')
                 stub.chmod(0o755)
-            return subprocess.run(["sh", SCRIPTS / "check.sh"], capture_output=True, text=True,
+            return subprocess.run(["sh", SCRIPTS / "check.sh", *args], capture_output=True, text=True,
                                   env={**os.environ, "FAIL_AT": fail_at,
                                        "PATH": directory + os.pathsep + os.environ["PATH"]})
 
     def test_check_propagates_every_kind_of_failure(self):
         self.assertEqual(self.run_checks().returncode, 0)
-        for command in ("lua5.1 tests/proofs/check.lua", "lua5.1 tests/run.lua", "luajit tests/run.lua",
+        for command in ("lua5.1 tests/proofs/check.lua", "lua5.1 tests/proofs/warning.lua",
+                        "lua5.1 tests/run.lua", "luajit tests/run.lua",
                         "luacheck --no-color --formatter default .", "python3 -B docs/art/check_assets.py",
                         "lua5.1 scripts/benchmark-events.lua 2"):
             with self.subTest(command=command):
-                run = self.run_checks(command)
+                run = self.run_checks(fail_at=command)
                 self.assertEqual(run.returncode, 42)
                 self.assertTrue(run.stderr.endswith("FAILED (exit 42)\n"), run.stderr)
+
+    def scheduled(self, run):
+        return Counter(re.findall(r"^(lua5\.1|luajit|python3) (?:-B )?tests/(\S+\.(?:lua|py))$",
+                                  run.stdout, re.MULTILINE))
 
     def test_check_runs_all_suites(self):
         helpers = {
@@ -262,14 +289,20 @@ class CheckCommandTest(unittest.TestCase):
             "minimap-api.lua", "sender-home.lua", "settings-api.lua",
         }
         tests = SCRIPTS.parent / "tests"
-        expected = {
-            path.relative_to(tests).as_posix() for path in tests.rglob("*.lua")
-            if path.is_file() and path.name not in helpers
-        }
-        expected.update(path.name for path in tests.glob("test_*.py"))
-        run = self.run_checks()
-        scheduled = set(re.findall(r"^(?:-B )?tests/(\S+\.(?:lua|py))$", run.stdout, re.MULTILINE))
-        self.assertEqual(scheduled, expected)
+        suites = [path.name for path in tests.glob("*.lua") if path.name not in helpers]
+        proofs = [f"proofs/{path.name}" for path in tests.glob("proofs/*.lua")]
+        python = [("python3", path.name) for path in tests.glob("test_*.py")]
+        for args, expected in (
+            ((), [(engine, name) for engine in ("lua5.1", "luajit") for name in suites]
+                + [("lua5.1", name) for name in proofs] + python),
+            (("--lua", "lua5.1"), [("lua5.1", name) for name in suites + proofs]),
+            (("--lua", "luajit"), [("luajit", name) for name in suites + proofs]),
+            (("--proofs",), [("lua5.1", name) for name in proofs]),
+        ):
+            with self.subTest(args=args):
+                run = self.run_checks(*args)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(self.scheduled(run), Counter(expected))
 
     def test_check_rejects_empty_script_lua(self):
         with tempfile.TemporaryDirectory() as directory:
