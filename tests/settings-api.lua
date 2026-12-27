@@ -169,6 +169,12 @@ local function install(env, world)
             self.evaluateOn = self.evaluateOn or {}
             self.evaluateOn[variable] = true
         end
+        function row:SetSettingIntercept(fn)
+            self.settingIntercept = fn
+        end
+        function row:GetSettingIntercept()
+            return self.settingIntercept
+        end
         return row
     end
 
@@ -453,5 +459,35 @@ local function createButtonRow(env, initializer)
     return row
 end
 
+local function createCheckboxRow(initializer)
+    assert(initializer.kind == "checkbox")
+    local setting = initializer.setting
+    local row = { checked = setting:GetValue(), calls = 0, sounds = 0, intercepted = 0 }
+    function row:SetValue(value)
+        self.checked = value
+        self.calls = self.calls + 1
+    end
+    function row:Click()
+        local value = not self.checked
+        local intercept = initializer:GetSettingIntercept()
+        if intercept then
+            local result = intercept(value)
+            assert(type(result) == "boolean", "SetSettingIntercept must return a non-nil boolean")
+            if result then
+                self.intercepted = self.intercepted + 1
+                return false
+            end
+        end
+        self.sounds = self.sounds + 1
+        setting:SetValue(value)
+        return true
+    end
+    function row:Release()
+        setting.controls[self] = nil
+    end
+    setting.controls[row] = true
+    return row
+end
+
 return { install = install, trackTabs = trackTabs, createMessageRow = createMessageRow, rowName = rowName,
-    findRow = findRow, createButtonRow = createButtonRow }
+    findRow = findRow, createButtonRow = createButtonRow, createCheckboxRow = createCheckboxRow }

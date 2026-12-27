@@ -5,8 +5,10 @@ local activeEditor
 local draftEpoch = 0
 local pendingDrafts = {}
 local staleEditorText = {}
+local dirtyEditor = {}
 
 local function readEditorDraft(row)
+    if not dirtyEditor[row] then return end
     local text = row.Editor:GetText() or ""
     if text ~= staleEditorText[row] then return text end
 end
@@ -132,6 +134,7 @@ function messageControl:Init(initializer)
     local current = strings.cleanMessage(key, self:GetSetting():GetValue())
     self.committedValue = current
     showEditorValue(self, key, pendingDrafts[key] or current)
+    dirtyEditor[self] = nil
     staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
     layoutEditor(self, key == "message")
     self:EvaluateState()
@@ -156,6 +159,7 @@ function messageControl:SetValue()
     local value = strings.cleanMessage(key, self:GetSetting():GetValue())
     if value == self.committedValue and hasDraft(self) then return end
     self.committedValue = value
+    dirtyEditor[self] = nil
     if not inCombat() or activeEditor ~= self then showEditorValue(self, key, value) end
     staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
 end
@@ -167,7 +171,7 @@ end
 function messageControl:OnEditorTextChanged(userInput)
     if not userInput or activeEditor ~= self then return end
     local key = self.data.messageKey
-    staleEditorText[self], pendingDrafts[key] = nil, nil
+    dirtyEditor[self], staleEditorText[self], pendingDrafts[key] = true, nil, nil
     if key == "message" then
         local text = self.Editor:GetText() or ""
         if strings.holdSuffix((text:gsub("^%s+", ""))) then
@@ -182,6 +186,7 @@ function messageControl:OnEditorBlur()
     if activeEditor ~= self then return end
     activeEditor = nil
     local text = readEditorDraft(self)
+    dirtyEditor[self] = nil
     if not text then
         if not inCombat() then self:SetValue() end
         return
@@ -203,7 +208,7 @@ function messageControl:ResetMessage()
     local key = self.data.messageKey
     if not addon.profiles.available(key) then return end
     if activeEditor == self then activeEditor = nil end
-    pendingDrafts[key], staleEditorText[self] = nil, nil
+    pendingDrafts[key], staleEditorText[self], dirtyEditor[self] = nil, nil, nil
     self.Editor:ClearFocus()
     local value, setting = strings.messageDefaults[key], self:GetSetting()
     if value == setting:GetValue() then self:SetValue() else setting:SetValue(value) end
@@ -214,7 +219,7 @@ function messageControl:Release()
     self.Editor:Hide()
     self.Reset:Hide()
     layoutEditor(self, false)
-    staleEditorText[self] = nil
+    staleEditorText[self], dirtyEditor[self] = nil, nil
     SettingsControlMixin.Release(self)
 end
 
@@ -226,7 +231,7 @@ function addon.discardMessageDrafts()
     local editor = activeEditor
     activeEditor = nil
     draftEpoch = draftEpoch + 1
-    pendingDrafts, staleEditorText = {}, {}
+    pendingDrafts, staleEditorText, dirtyEditor = {}, {}, {}
     if editor then editor.Editor:ClearFocus() end
 end
 

@@ -315,7 +315,13 @@ local function registerControl(category, layout, key, default, label, tooltip)
         layout:AddInitializer(initializer)
         return initializer
     end
-    return Settings.CreateCheckboxInitializer(setting, nil, tooltip)
+    local initializer = Settings.CreateCheckboxInitializer(setting, nil, tooltip)
+    if isManaCheckbox[key] and initializer.SetSettingIntercept then
+        initializer:SetSettingIntercept(function(value)
+            return value == true and not profiles.available(key)
+        end)
+    end
+    return initializer
 end
 
 local bannerColumns = {

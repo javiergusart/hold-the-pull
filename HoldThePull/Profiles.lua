@@ -126,14 +126,12 @@ end
 local function validateProfiles(db)
     if type(db.profiles) ~= "table" then db.profiles = {} end
     local profiles, ids = db.profiles, {}
-    local hasNextID = validID(db.nextProfileID)
-    local nextID = hasNextID and db.nextProfileID or 2
+    local nextID = validID(db.nextProfileID) and db.nextProfileID or 2
     local exhausted = db.profileIDsExhausted == true
         or type(db.nextProfileID) == "number" and db.nextProfileID > lastID
         or type(profiles[lastID]) == "table"
-    -- If the count is lost when IDs can repeat, stamp a new server-time epoch so deleted generations cannot repeat.
     local generation = validGeneration(db.profileGeneration) and db.profileGeneration
-        or ((exhausted or not hasNextID) and "%d:1" or "%d"):format(GetServerTime())
+    local maxGeneration
     local damaged = {}
     if type(profiles[1]) ~= "table" then profiles[1] = {} end
     profiles[1].name = L.defaultProfile
@@ -145,12 +143,19 @@ local function validateProfiles(db)
                 profile.generation = nil
             elseif not validGeneration(profile.generation) then
                 if profile.generation ~= nil then damaged[id] = profile end
-            elseif not laterGeneration(generation, profile.generation) then
-                generation = generationAfter(profile.generation)
+            elseif not maxGeneration or laterGeneration(profile.generation, maxGeneration) then
+                maxGeneration = profile.generation
             end
             profile.values = validateValues(profile.values)
         else
             profiles[id] = nil
+        end
+    end
+    -- If the count is lost or stale, stamp a new server-time epoch so deleted generations cannot repeat.
+    if not generation or maxGeneration and not laterGeneration(generation, maxGeneration) then
+        generation = ("%d:1"):format(GetServerTime())
+        if maxGeneration and not laterGeneration(generation, maxGeneration) then
+            generation = generationAfter(maxGeneration)
         end
     end
     for _, profile in pairs(damaged) do
@@ -215,6 +220,8 @@ local function load()
     if db.profilesVersion ~= 1 and not hasSavedProfile(db.profiles) then
         local hadProfiles = db.profiles ~= nil or db.profilesVersion ~= nil
             or db.nextProfileID ~= nil or db.profileGeneration ~= nil or db.profileIDsExhausted ~= nil
+            or type(HoldThePullCharDB) == "table"
+                and (HoldThePullCharDB.profileID ~= nil or HoldThePullCharDB.profileGeneration ~= nil)
         local values = {}
         for key in pairs(defaults) do values[key] = db[key] end
         db.profiles = { [1] = { values = values } }
