@@ -8979,6 +8979,81 @@ function()
     end)
 end)
 
+test("reload startup bounds alternating conflicting routes to at most one confirmation timer", function()
+    local before = new(nil, function(world) world.group = "RAID" end)
+    before:buffs(before:drink(1, 30))
+    before:nextFrame()
+    before:event("PLAYER_LOGOUT")
+    local savedDB = client.copySave(before.api.HoldThePullDB)
+    assert(savedDB.resumeBreak and savedDB.resumeBreak.route == "RAID")
+
+    -- Alternating PARTY <-> INSTANCE_CHAT on timer rechecks schedules at most one confirmation timer.
+    local scheduled = 0
+    new(client.copySave(savedDB), function(world) world.group = "RAID" end, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            scheduled = scheduled + 1
+            return after(delay, fn)
+        end
+        world.group = "PARTY"
+        world:nextFrame()
+        assert(scheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world.group = "INSTANCE_CHAT"
+        world:nextFrame()
+        assert(scheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+        world.group = "PARTY"
+        world:nextFrame()
+        assert(scheduled == 1)
+    end)
+
+    -- Conflicting initial worldRoute with alternating PARTY <-> INSTANCE_CHAT schedules at most one timer.
+    local initialConflictScheduled = 0
+    new(client.copySave(savedDB), function(world) world.group = "PARTY" end, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            initialConflictScheduled = initialConflictScheduled + 1
+            return after(delay, fn)
+        end
+        world.group = "INSTANCE_CHAT"
+        world:nextFrame()
+        assert(initialConflictScheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world.group = "PARTY"
+        world:nextFrame()
+        assert(initialConflictScheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+    end)
+
+    -- Event recheck with a conflicting route while retry is pending completes on that timer even if route flips.
+    local dedupScheduled = 0
+    new(client.copySave(savedDB), function(world) world.group = "RAID" end, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            dedupScheduled = dedupScheduled + 1
+            return after(delay, fn)
+        end
+        world.group = "PARTY"
+        world:event("PLAYER_REGEN_ENABLED")
+        assert(dedupScheduled == 0)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world.group = "INSTANCE_CHAT"
+        world:nextFrame()
+        assert(dedupScheduled == 0)
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+    end)
+end)
+
 test("GROUP_LEFT matches LE_PARTY_CATEGORY_HOME explicitly and clears zombie pendingMana on instance leave",
 function()
     -- Non-HOME non-INSTANCE category does not cancel HOME pendingMana; explicit HOME category does.
@@ -9076,4 +9151,4 @@ function()
     assert(loginLogout.api.HoldThePullDB.blockedMana == nil)
 end)
 
-report("Settings and messaging scenarios", 442)
+report("Settings and messaging scenarios", 443)

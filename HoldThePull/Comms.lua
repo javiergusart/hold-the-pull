@@ -878,7 +878,11 @@ local function receive(tag, payload, channel, sender)
     local enabled = recipientBannersEnabled()
     if enabled == nil then
         entry.showAfterCombat = true
-        rememberBreak(route, canonical, id)
+        entry.clearOnly, entry.banner = nil, nil
+        if route ~= channel then
+            holds[channel][canonical], holds[route][canonical] = entry, nil
+        end
+        rememberBreak(channel, canonical, id)
         return
     end
     local recent = finishPeerHold(route, canonical, channel)
@@ -932,8 +936,13 @@ local function refreshRecipients()
                 local recent = finishPeerHold(channel, sender, active)
                 if fullName and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
             elseif converted then
-                -- Keep the receipt for a matching finish even when the player muted Hold.
-                entry.clearOnly = true
+                if entry.showAfterCombat then
+                    entry.clearOnly = nil
+                    holds[route][sender], entries[sender] = entry, nil
+                else
+                    -- Keep the receipt for a matching finish even when the player muted Hold.
+                    entry.clearOnly = true
+                end
             elseif entry.clearOnly and route == channel then
                 entry.clearOnly = nil
             end
@@ -1177,12 +1186,19 @@ local function savePeers(route)
         return record.home == home or record.home == known or (instance and not record.home)
     end
     local entries, history, peers = holds[route], channelHistory(route), {}
+    local otherEntries = not instance and known and holds[otherHomeRoute[route]]
+    local function savedEntry(sender)
+        local entry = entries[sender]
+        if entry then return not entry.clearOnly and belongs(entry) and entry or nil end
+        local converted = otherEntries and otherEntries[sender]
+        if converted and converted.showAfterCombat and converted.home == known then return converted end
+    end
     local now = GetTime()
     -- Unmatched deadlines already use the last save's server clock, so keep counting on it.
     local serverNow = pending and peerServerTime(saved, now) or GetServerTime()
     local viewer = members and members.viewer or (recipient and recipient:lower())
     local function receiptKey(sender)
-        local entry = entries[sender]
+        local entry = instance and entries[sender] or savedEntry(sender)
         if instance then return entry and entry.key or breakKey(route, sender) end
         if entry and entry.key and entry.home == home then return entry.key end
         return viewer and peerKey(home, viewer, sender)
@@ -1203,10 +1219,15 @@ local function savePeers(route)
     if not complete then
         for sender in pairs(entries) do senders[sender] = true end
         for sender in pairs(history) do senders[sender] = true end
+        if otherEntries then
+            for sender, entry in pairs(otherEntries) do
+                if entry.showAfterCombat and entry.home == known then senders[sender] = true end
+            end
+        end
     end
     for sender in pairs(senders) do
-        local entry = entries[sender]
-        local id = entry and not entry.clearOnly and belongs(entry) and entry.id or nil
+        local entry = savedEntry(sender)
+        local id = entry and entry.id or nil
         local recent = savePeerHistory(history[sender], route, now, serverNow, belongs)
         if id or recent then
             local key = receiptKey(sender)

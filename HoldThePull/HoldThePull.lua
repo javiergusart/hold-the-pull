@@ -67,9 +67,9 @@ local function enterWorld(recheck, deferMarks)
         if not startup.sawRoster or route ~= startup.roster or route ~= startup.worldRoute then
             local savedRoute = runtime.savedRoute()
             local conflict = route and savedRoute and savedRoute ~= route and route ~= startup.roster
-                and route ~= startup.laterRoute
+                and not startup.laterRechecked
             if not recheck or not route or conflict then
-                if recheck then startup.laterRoute = route end
+                if recheck and conflict then startup.laterRechecked = true end
                 if (not recheck or conflict) and not startup.retry then
                     startup.retry = true
                     C_Timer.After(0, function()

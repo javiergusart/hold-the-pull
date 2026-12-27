@@ -2825,7 +2825,7 @@ test("queued showAfterCombat Done resolves across same-home party and raid conve
     ready:receive("F1:" .. id, "Lin", "RAID")
     client.expectAudibleBanners(ready, hold, done)
 
-    -- Unreadable zone during conversion keeps showAfterCombat queued alongside clearOnly, then shows on RAID.
+    -- Unreadable zone during conversion keeps showAfterCombat queued on RAID, then shows when readable.
     local deferred = new()
     deferred:event("GROUP_JOINED", 1, "Home-A")
     deferred:receive(payload, "Lin")
@@ -2851,6 +2851,112 @@ test("queued showAfterCombat Done resolves across same-home party and raid conve
     disabled.zone = "party"
     disabled:event("PLAYER_REGEN_ENABLED")
     client.expectAudibleBanners(disabled, hold)
+end)
+
+test("converted pending showAfterCombat Done persists across reload under the active route", function()
+    for _, routes in ipairs({ { "PARTY", "RAID" }, { "RAID", "PARTY" } }) do
+        local fromRoute, toRoute = routes[1], routes[2]
+        local _, payload, id = startTaggedBreak(fromRoute, "Home-A")
+
+        -- Convert while zone is unreadable, then reload before zone becomes readable.
+        local peer = new(nil, function(w) w.group = fromRoute end)
+        peer:event("GROUP_JOINED", 1, "Home-A")
+        peer:receive(payload, "Lin")
+        peer.zone = secret
+        peer:receive("F1:" .. id, "Lin")
+        peer.group = toRoute
+        peer:event("GROUP_ROSTER_UPDATE")
+        peer:event("PLAYER_LOGOUT")
+        local db = copySave(peer.api.HoldThePullDB)
+        assert(db.peerHolds and db.peerHolds.route == toRoute, fromRoute .. "->" .. toRoute)
+
+        -- Reloading into the active route delivers Done once zone becomes readable, without duplicating replays.
+        local reloaded = new(copySave(db), function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, peer.serverNow, secret
+        end)
+        reloaded:event("GROUP_ROSTER_UPDATE")
+        expect(reloaded.warnings)
+        reloaded.zone = "none"
+        reloaded:event("PLAYER_REGEN_ENABLED")
+        client.expectAudibleBanners(reloaded, done)
+        reloaded:receive("F1:" .. id, "Lin", toRoute)
+        client.expectAudibleBanners(reloaded, done)
+
+        -- Mismatched home group after reload still retires the converted pending Done.
+        local mismatched = new(copySave(db), function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, peer.serverNow, secret
+        end)
+        mismatched:event("GROUP_JOINED", 1, "Home-B")
+        mismatched.zone = "none"
+        mismatched:event("PLAYER_REGEN_ENABLED")
+        expect(mismatched.warnings)
+
+        -- Proven departure on the active route after reload still retires the converted pending Done.
+        local departed = new(copySave(db), function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, peer.serverNow, secret
+        end)
+        local linSlot = toRoute == "RAID" and "raid2" or "party1"
+        departed.roster[linSlot] = { "Ode" }
+        departed:event("GROUP_ROSTER_UPDATE")
+        departed.roster[linSlot] = { "Lin" }
+        departed.zone = "none"
+        departed:event("PLAYER_REGEN_ENABLED")
+        expect(departed.warnings)
+
+        -- F1 on the converted route while zone is unreadable persists on immediate logout without a roster update.
+        local lateFinish = new(nil, function(w) w.group = fromRoute end)
+        lateFinish:event("GROUP_JOINED", 1, "Home-A")
+        lateFinish:receive(payload, "Lin")
+        lateFinish.group = toRoute
+        lateFinish:event("GROUP_ROSTER_UPDATE")
+        lateFinish.zone = secret
+        lateFinish:receive("F1:" .. id, "Lin", toRoute)
+        lateFinish:event("PLAYER_LOGOUT")
+        local lateDB = copySave(lateFinish.api.HoldThePullDB)
+        assert(lateDB.peerHolds and lateDB.peerHolds.route == toRoute)
+        local afterLate = new(lateDB, function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, lateFinish.serverNow, secret
+        end)
+        afterLate.zone = "none"
+        afterLate:event("PLAYER_REGEN_ENABLED")
+        client.expectAudibleBanners(afterLate, done)
+
+        -- Unannounced conversion before logout still persists the same-home pending Done under the active route.
+        local unannounced = new(nil, function(w) w.group = fromRoute end)
+        unannounced:event("GROUP_JOINED", 1, "Home-A")
+        unannounced:receive(payload, "Lin")
+        unannounced.zone = secret
+        unannounced:receive("F1:" .. id, "Lin")
+        unannounced.group = toRoute
+        unannounced:event("PLAYER_LOGOUT")
+        local unannouncedDB = copySave(unannounced.api.HoldThePullDB)
+        assert(unannouncedDB.peerHolds and unannouncedDB.peerHolds.route == toRoute)
+        local afterUnannounced = new(unannouncedDB, function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, unannounced.serverNow, secret
+        end)
+        afterUnannounced.zone = "none"
+        afterUnannounced:event("PLAYER_REGEN_ENABLED")
+        client.expectAudibleBanners(afterUnannounced, done)
+
+        -- Unreadable route at logout after conversion falls back to activeHomeRoute on the converted route.
+        local unreadable = new(nil, function(w) w.group = fromRoute end)
+        unreadable:event("GROUP_JOINED", 1, "Home-A")
+        unreadable:receive(payload, "Lin")
+        unreadable.zone = secret
+        unreadable:receive("F1:" .. id, "Lin")
+        unreadable.group = toRoute
+        unreadable:event("GROUP_ROSTER_UPDATE")
+        unreadable.api.IsInRaid = function() return secret end
+        unreadable:event("PLAYER_LOGOUT")
+        local unreadableDB = copySave(unreadable.api.HoldThePullDB)
+        assert(unreadableDB.peerHolds and unreadableDB.peerHolds.route == toRoute)
+        local afterUnreadable = new(unreadableDB, function(w)
+            w.reloading, w.group, w.serverNow, w.zone = true, toRoute, unreadable.serverNow, secret
+        end)
+        afterUnreadable.zone = "none"
+        afterUnreadable:event("PLAYER_REGEN_ENABLED")
+        client.expectAudibleBanners(afterUnreadable, done)
+    end
 end)
 
 test("savePeers filters unmatched pending home receipts against a complete roster on logout", function()
@@ -3106,4 +3212,4 @@ function()
     client.expectAudibleBanners(w, hold)
 end)
 
-report("Roster security scenarios", 161)
+report("Roster security scenarios", 162)
