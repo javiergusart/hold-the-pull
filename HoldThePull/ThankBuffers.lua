@@ -284,6 +284,23 @@ local function hasNormalQueued()
     return false
 end
 
+local function hasLookupQueued()
+    for _, entry in ipairs(queue) do
+        for id in pairs(entry.ids) do
+            local buff = known[id]
+            if buff and buff.fromLookup then return true end
+        end
+    end
+    return false
+end
+
+local function clearLookupState(entry)
+    for id in pairs(entry.ids) do
+        local buff = known[id]
+        if buff then buff.fromLookup, buff.recheckDeadline = nil, nil end
+    end
+end
+
 local function scheduleLookupRetry(now)
     local hasPending = false
     for _, entry in ipairs(queue) do
@@ -298,41 +315,70 @@ local function scheduleLookupRetry(now)
     if hasPending then retry(true, false) end
 end
 
-local function buffStatus(entry, now, lookedUp)
+local function buffStatus(entry, now, lookup)
     local status = "missing"
     for id in pairs(entry.ids) do
         local buff = known[id]
         if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then
-            if buff.lastSeen == scan and (not lookedUp or buff.lookupConfirmed == lookedUp) then
-                return "active"
+            if buff.lastSeen == scan then
+                if not stale and not buff.fromLookup then return "active" end
+                if lookup and buff.lookupConfirmed == lookup then
+                    status = "activeLookup"
+                elseif not stale and not lookup and queuedForLookup(buff, id, now) then
+                    status = "needsLookup"
+                elseif status == "missing" then
+                    status = "unseen"
+                end
+            elseif status == "missing" then
+                status = "unseen"
             end
-            status = "unseen"
         end
     end
     return status
 end
 
 local function runDelivery()
-    if deliveryLookup and not hasNormalQueued() then lookupCasters(GetTime()) else drain() end
+    if deliveryLookup then lookupCasters(GetTime()) else drain() end
+end
+
+local function scheduleDelivery(delay, isLookup)
+    local function resume()
+        if deliveryTimer ~= resume then return end
+        deliveryTimer = nil
+        pcall(runDelivery)
+    end
+    deliveryTimer, deliveryLookup = resume, isLookup
+    if not pcall(C_Timer.After, delay, resume) then
+        deliveryTimer = nil
+    end
 end
 
 -- A late caster lookup never starts a rescan. When one is due, it sends only the thanks it just rechecked.
-function drain(lookup)
+function drain(lookup, retryDeadline)
     if not queue[1] or fighting or addon.access.inCombat() or not available() then return end
     if not canRead() then
         stale = true
         local now = GetTime()
-        local lookupOnly = (deliveryTimer and deliveryLookup or not deliveryTimer and (lookup or deliveryLookup))
-            and not hasNormalQueued()
+        local lookupOnly = lookup ~= nil or (deliveryLookup and not hasNormalQueued())
         if lookupOnly then
             if not deliveryTimer then deliveryLookup = true end
             scheduleLookupRetry(now)
         else
-            retry(retryUntil and now < retryUntil and retryUntil or nil, true)
+            retry(retryDeadline or (retryUntil and now < retryUntil and retryUntil or nil), true)
         end
         return
     end
     if deliveryTimer then return end
+    if lookup then
+        for _, entry in ipairs(queue) do
+            for id in pairs(entry.ids) do
+                local buff = known[id]
+                if buff and buff.lookupConfirmed == lookup then
+                    buff.recheckDeadline = nil
+                end
+            end
+        end
+    end
     if isCasting() then
         if lookup then deliveryLookup = true end
         return
@@ -344,37 +390,35 @@ function drain(lookup)
     if stale and not lookup then return rescan(retryUntil and now < retryUntil and retryUntil or nil) end
     local index = 1
     while queue[index] do
-        if now < nextAttempt then
-            local function resume()
-                if deliveryTimer ~= resume then return end
-                deliveryTimer = nil
-                pcall(runDelivery)
-            end
-            deliveryTimer, deliveryLookup = resume, lookup ~= nil
-            if not pcall(C_Timer.After, nextAttempt - now, resume) then
-                deliveryTimer = nil
-            end
-            return
-        end
         local entry = queue[index]
-        local status = buffStatus(entry, now, stale and (lookup or true))
+        local status = buffStatus(entry, now, lookup)
         if status == "unseen" then
             index = index + 1
+        elseif status == "missing" then
+            table.remove(queue, index)
+            queued[entry.key] = nil
+            clearLookupState(entry)
+        elseif status == "needsLookup" then
+            if now < nextAttempt then
+                scheduleDelivery(nextAttempt - now, not hasNormalQueued())
+                return
+            end
+            return lookupCasters(now)
+        elseif now < nextAttempt then
+            scheduleDelivery(nextAttempt - now, status == "activeLookup")
+            return
         else
             table.remove(queue, index)
             queued[entry.key] = nil
-            for id in pairs(entry.ids) do
-                local buff = known[id]
-                if buff then buff.fromLookup, buff.recheckDeadline = nil, nil end
-            end
+            clearLookupState(entry)
             local name = fullCasterName(entry.name)
-            if name and status == "active" and ready(entry.key, now) then
+            if name and ready(entry.key, now) then
                 nextAttempt = now + 1
                 thank(entry.key, name, now)
             end
         end
     end
-    if not queue[1] or hasNormalQueued() then deliveryLookup = nil end
+    if not queue[1] or not hasLookupQueued() then deliveryLookup = nil end
 end
 
 local function enqueue(name, id, now)
@@ -433,7 +477,7 @@ local function inspect(aura, id, snapshot, now, recheck, full)
             or (not renewed and (not startedAt or (full and now == startedAt)))
         buff = { spell = spell, existing = existing and now }
     end
-    buff.expires, buff.lastSeen, buff.recheckDeadline, snapshot[id] = expires, scan, nil, buff
+    buff.expires, buff.lastSeen, snapshot[id] = expires, scan, buff
     if buff.existing then return true end
     if not fresh then
         if buff.resolved then
@@ -519,6 +563,7 @@ function rescan(deadline, full)
                 local seen, pending
                 if instanceReadable(id) then
                     seen, pending = inspect(aura, id, snapshot, now, not deadline, full)
+                    if seen and snapshot[id] then snapshot[id].fromLookup = nil end
                 end
                 complete = complete and seen
                 pendingCaster = pendingCaster or pending
@@ -526,18 +571,26 @@ function rescan(deadline, full)
         end
     end
     if complete then
-        known, startedAt, retryUntil, deliveryLookup = snapshot, startedAt or now, nil, nil
-        if not pendingCaster then
-            retryTimer = nil
-        else
-            retry(deadline, false)
+        known, startedAt, deliveryLookup = snapshot, startedAt or now, nil
+        drain(nil, deadline)
+        if not stale then
+            retryUntil = nil
+            for _, buff in pairs(snapshot) do buff.recheckDeadline = nil end
+            if not pendingCaster then
+                retryTimer = nil
+            else
+                retry(deadline, false)
+            end
         end
     else
         for id, buff in pairs(snapshot) do known[id] = buff end
         if full and now == startedAt then startedAt = nil end
         retry(deadline, true)
+        drain(nil, deadline)
+        if not stale then
+            for _, buff in pairs(snapshot) do buff.recheckDeadline = nil end
+        end
     end
-    drain()
 end
 
 local function inspectChange(aura, id, now)
@@ -600,9 +653,14 @@ end
 
 local function onAura(info, inCombat)
     if inCombat or fighting or not available() then return end
-    if not canRead() or not startedAt or isSecret(info) or type(info) ~= "table" then return rescan() end
-    local full = info.isFullUpdate
-    if isSecret(full) or full then return rescan(nil, true) end
+    local full
+    if not isSecret(info) and type(info) == "table" then
+        local value, hidden = readAuraField(info, "isFullUpdate")
+        full = hidden or value and true
+    end
+    if full or not canRead() or not startedAt or isSecret(info) or type(info) ~= "table" then
+        return rescan(nil, full)
+    end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs
     if isSecret(added) or isSecret(updated) or isSecret(removed)
         or not ((added and #added > 0) or (updated and #updated > 0) or (removed and #removed > 0)) then
