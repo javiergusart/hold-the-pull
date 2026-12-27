@@ -45,9 +45,24 @@ local function setCombat(w, active)
     w:event(active and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
 end
 
+local hooked = setmetatable({}, { __mode = "k" })
 local function secureHook(frame, name, callback)
-    assert(not frame[name], "duplicate hook for " .. name)
-    frame[name] = callback
+    local seen = hooked[frame]
+    if not seen then
+        seen = {}
+        hooked[frame] = seen
+    end
+    assert(not seen[name], "duplicate hook for " .. name)
+    seen[name] = true
+    local original = frame[name]
+    if original then
+        frame[name] = function(...)
+            original(...)
+            callback(...)
+        end
+    else
+        frame[name] = callback
+    end
 end
 
 -- Blizzard's raid warning frame breaks after an addon adds text to it. No scenario may use it.

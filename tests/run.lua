@@ -8832,15 +8832,30 @@ function()
         world:advance(6)
         assert(scheduled == 3)
 
+        -- Enter the world before checking combat deferral on PLAYER_REGEN_ENABLED.
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+        local notified, refreshes = {}, 0
+        world.api.Settings.NotifyUpdate = function(variable)
+            notifies = notifies + 1
+            notified[#notified + 1] = variable
+            return working(variable)
+        end
+        local refreshSpells = world.addon.settings.refreshSpells
+        world.addon.settings.refreshSpells = function(...)
+            refreshes = refreshes + 1
+            return refreshSpells(...)
+        end
+
         -- Combat deferral still refreshes once costs arrive and combat ends.
         empty[1].cost = 30
         world.combat = true
-        world:event("SPELLS_CHANGED")
         local beforeLeave = notifies
+        world:event("SPELLS_CHANGED")
+        assert(world.addon.spellBook.id("Lesser Heal") == 2050 and refreshes == 0 and notifies == beforeLeave)
         world.combat = false
         world:event("PLAYER_REGEN_ENABLED")
-        assert(world.addon.spellBook.id("Lesser Heal") == 2050 and notifies >= beforeLeave)
-        world:event("PLAYER_ENTERING_WORLD", true, false)
+        assert(world.addon.spellBook.id("Lesser Heal") == 2050 and refreshes == 1 and notifies == beforeLeave + 1)
+        expect(notified, "HoldThePullWatchedSpell")
     end)
 end)
 
@@ -9151,4 +9166,531 @@ function()
     assert(loginLogout.api.HoldThePullDB.blockedMana == nil)
 end)
 
-report("Settings and messaging scenarios", 443)
+test("external hide writes on the LibDBIcon proxy cannot shadow the saved minimap preference", function()
+    local w = new({ minimap = { hide = true } })
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    assert(not button:IsShown() and button.db.hide == true)
+
+    button.db.hide = true
+    w:set("minimap", true)
+    assert(button:IsShown() and button.db.hide == false and w.api.HoldThePullDB.minimap.hide == false)
+    icons:Refresh("HoldThePull")
+    assert(button:IsShown() and button.db.hide == false)
+
+    button.db.hide = true
+    icons:Refresh("HoldThePull")
+    assert(button:IsShown() and w.api.HoldThePullDB.minimap.hide == false)
+
+    w:set("minimap", false)
+    button.db.hide = false
+    icons:Refresh("HoldThePull")
+    assert(not button:IsShown() and button.db.hide == true and w.api.HoldThePullDB.minimap.hide == true)
+end)
+
+test("custom minimap drags without isMouseDown still complete cleanly on drag stop or mouse up", function()
+    for _, mode in ipairs({ "stop", "clearUpdate", "lock" }) do
+        for _, fight in ipairs({ false, true }) do
+            local stops, moves = 0, 0
+            local w = startWithIcons(function(icons)
+                whenCreated(icons, function(button)
+                    button:SetScript("OnDragStart", function(frame)
+                        frame:LockHighlight()
+                        frame:SetScript("OnUpdate", function() moves = moves + 1 end)
+                    end)
+                    button:SetScript("OnDragStop", function(frame)
+                        stops = stops + 1
+                        frame:SetScript("OnUpdate", nil)
+                    end)
+                end)
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            button:GetScript("OnDragStart")(button)
+            assert(button.isMouseDown == false and button.highlightLocked and button:GetScript("OnUpdate"))
+            button:GetScript("OnUpdate")(button)
+            assert(moves == 1)
+
+            if mode == "clearUpdate" then button:SetScript("OnUpdate", nil) end
+            if mode == "lock" then icons:Lock("HoldThePull") end
+            if fight then setCombat(w, true) end
+            if mode == "stop" then
+                button:GetScript("OnDragStop")(button)
+                button:GetScript("OnDragStop")(button)
+            else
+                button:GetScript("OnMouseUp")(button)
+                if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
+            end
+            assert(not button.highlightLocked and not button:GetScript("OnUpdate"), mode)
+            if fight then
+                assert(stops == 0, mode)
+                setCombat(w, false)
+            end
+            assert(stops == 1 and not button.highlightLocked and not button:GetScript("OnUpdate"), mode)
+        end
+    end
+end)
+
+test("a throwing OnDragStart wrapper after startDrag does not strand movement or highlight on mouse up", function()
+    for _, case in ipairs({ "inner", "innerLock", "outer", "outerLock", "custom" }) do
+        for _, fight in ipairs({ false, true }) do
+            local w = startWithIcons(function(icons)
+                if case == "outer" or case == "outerLock" then return end
+                whenCreated(icons, function(button)
+                    local original = button:GetScript("OnDragStart")
+                    button:SetScript("OnDragStart", function(frame, ...)
+                        if case == "custom" then
+                            frame:LockHighlight()
+                            frame:SetScript("OnUpdate", function() end)
+                        else
+                            original(frame, ...)
+                        end
+                        error("drag start failed", 0)
+                    end)
+                end)
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            if case == "outer" or case == "outerLock" then
+                local ours = button:GetScript("OnDragStart")
+                button:SetScript("OnDragStart", function(frame, ...)
+                    ours(frame, ...)
+                    error("outer drag start failed", 0)
+                end)
+            end
+            if case ~= "custom" then button:GetScript("OnMouseDown")(button) end
+            assert(not pcall(button:GetScript("OnDragStart"), button), case)
+            assert(button.highlightLocked and button:GetScript("OnUpdate"), case)
+            if case == "innerLock" or case == "outerLock" then icons:Lock("HoldThePull") end
+            if fight then setCombat(w, true) end
+            button:GetScript("OnMouseUp")(button, "LeftButton")
+            if case == "outer" then
+                assert(button.highlightLocked and button:GetScript("OnUpdate"), case)
+                button:GetScript("OnDragStop")(button)
+            end
+            assert(not button.highlightLocked and not button:GetScript("OnUpdate"), case)
+            if fight then setCombat(w, false) end
+            assert(not button.isMouseDown and not button.highlightLocked and not button:GetScript("OnUpdate"), case)
+        end
+    end
+
+    -- A healthy drag lets OnDragStop handle release even if OnMouseUp fires first.
+    local stopArgs = {}
+    local w = startWithIcons(function(icons)
+        whenCreated(icons, function(button)
+            local stop = button:GetScript("OnDragStop")
+            button:SetScript("OnDragStop", function(frame, arg)
+                stopArgs[#stopArgs + 1] = tostring(arg)
+                stop(frame, arg)
+            end)
+        end)
+    end)
+    local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+    button:GetScript("OnMouseDown")(button, "LeftButton")
+    button:GetScript("OnDragStart")(button, "LeftButton")
+    button:GetScript("OnMouseUp")(button, "LeftButton")
+    assert(#stopArgs == 0 and button:GetScript("OnUpdate") and button.highlightLocked)
+    button:GetScript("OnDragStop")(button, "done")
+    expect(stopArgs, "done")
+    assert(not button:GetScript("OnUpdate") and not button.highlightLocked and not button.isMouseDown)
+end)
+
+test("foreign OnLeave and drag wrappers installed before ADDON_LOADED survive a LibDBIcon upgrade", function()
+    for _, upgradeInCombat in ipairs({ false, true }) do
+        for depth = 1, 2 do
+            local w = new()
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            local tipShow = function(tip) tip:AddLine("Sibling") end
+            icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+            local sibling = icons:GetMinimapButton("Sibling")
+            local left, starts, stops = {}, 0, 0
+
+            if upgradeInCombat then setCombat(w, true) end
+            loadIcons(w, 1000)
+            for level = 1, depth do
+                local origLeave = button:GetScript("OnLeave")
+                button:SetScript("OnLeave", function(frame, ...)
+                    left[level] = (left[level] or 0) + 1
+                    origLeave(frame, ...)
+                end)
+            end
+            local origStart, origStop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+            button:SetScript("OnDragStart", function(frame, ...)
+                starts = starts + 1
+                origStart(frame, ...)
+            end)
+            button:SetScript("OnDragStop", function(frame, ...)
+                stops = stops + 1
+                origStop(frame, ...)
+            end)
+            w:event("ADDON_LOADED", "LaterAddon")
+            local fades = fadingSibling(icons)
+            if upgradeInCombat then
+                button:GetScript("OnDragStart")(button)
+                assert(not button:GetScript("OnUpdate"))
+                setCombat(w, false)
+            end
+
+            -- Foreign OnLeave cleanup runs once while suppressing LibDBIcon fade over sibling or another tooltip.
+            button:GetScript("OnEnter")(button)
+            setCombat(w, true)
+            button:GetScript("OnLeave")(button)
+            fades.mouseOver = true
+            setCombat(w, false)
+            for level = 1, depth do assert(left[level] == 1) end
+            assert(fades.plays == 0)
+            fades.mouseOver = false
+
+            local other = {}
+            button:GetScript("OnEnter")(button)
+            icons.tooltip:SetOwner(other, "ANCHOR_LEFT")
+            icons.tooltip:Show()
+            button:GetScript("OnLeave")(button)
+            for level = 1, depth do assert(left[level] == 2) end
+            assert(icons.tooltip:IsOwned(other) and icons.tooltip:IsShown() and fades.plays == 0)
+            icons.tooltip:Hide()
+
+            button:GetScript("OnEnter")(button)
+            button:GetScript("OnLeave")(button)
+            for level = 1, depth do assert(left[level] == 3) end
+            assert(fades.plays == 1)
+
+            -- Dragging invokes foreign wrappers, keeps sibling hover working in combat, and preserves hover fade.
+            button:GetScript("OnMouseDown")(button)
+            button:GetScript("OnDragStart")(button)
+            assert(starts == 1 and button:GetScript("OnUpdate"))
+            fades.mouseOver = true
+            setCombat(w, true)
+            button:GetScript("OnDragStop")(button)
+            sibling:GetScript("OnEnter")(sibling)
+            assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), "upgraded drag blocked sibling hover")
+            sibling:GetScript("OnLeave")(sibling)
+            local beforeRelease = fades.plays
+            setCombat(w, false)
+            assert(stops == 1 and not button.isMouseDown and fades.plays == beforeRelease)
+            fades.mouseOver = false
+            button:GetScript("OnMouseDown")(button)
+            button:GetScript("OnDragStart")(button)
+            button:GetScript("OnDragStop")(button)
+            assert(starts == 2 and stops == 2 and fades.plays == beforeRelease + 1)
+        end
+    end
+end)
+
+test("starting our minimap drag does not fire a synthetic OnEnter or hide another owner's tooltip", function()
+    local enters, leaves = 0, 0
+    local w = startWithIcons(function(icons)
+        whenCreated(icons, function(button)
+            local origEnter, origLeave = button:GetScript("OnEnter"), button:GetScript("OnLeave")
+            button:SetScript("OnEnter", function(frame, ...)
+                enters = enters + 1
+                origEnter(frame, ...)
+            end)
+            button:SetScript("OnLeave", function(frame, ...)
+                leaves = leaves + 1
+                origLeave(frame, ...)
+            end)
+        end)
+    end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button, fades = icons:GetMinimapButton("HoldThePull"), fadingSibling(icons)
+    local other = {}
+    icons.tooltip:SetOwner(other, "ANCHOR_LEFT")
+    icons.tooltip:Show()
+
+    button:GetScript("OnDragStart")(button)
+    assert(enters == 0 and leaves == 0)
+    assert(icons.tooltip:IsOwned(other) and icons.tooltip:IsShown())
+    assert(fades.stops == 1 and fades.alpha == 1)
+    button:GetScript("OnDragStop")(button)
+    assert(enters == 0 and leaves == 0 and icons.tooltip:IsOwned(other) and icons.tooltip:IsShown())
+
+    button:GetScript("OnEnter")(button)
+    assert(enters == 1 and icons.tooltip:IsOwned(button) and icons.tooltip:IsShown())
+    button:GetScript("OnDragStart")(button)
+    assert(enters == 1 and not icons.tooltip:IsShown())
+    button:GetScript("OnDragStop")(button)
+end)
+
+test("a replacement raw LibDBIcon drag start after a swallowed stop does not inherit leaked ownDrag", function()
+    for _, mode in ipairs({ "direct", "wrapped", "outerSwallow" }) do
+        local swallowStop = true
+        local w = startWithIcons(function(icons)
+            local tipShow = function(tip) tip:AddLine("Sibling") end
+            icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+            if mode == "outerSwallow" then return end
+            whenCreated(icons, function(button)
+                local stop = button:GetScript("OnDragStop")
+                button:SetScript("OnDragStop", function(frame)
+                    if swallowStop then frame.isMouseDown = false else stop(frame) end
+                end)
+            end)
+        end)
+        local icons = w.api.LibStub("LibDBIcon-1.0")
+        local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+        local rawStart = sibling:GetScript("OnDragStart")
+        if mode == "outerSwallow" then
+            local ours = button:GetScript("OnDragStop")
+            button:SetScript("OnDragStop", function(frame)
+                if swallowStop then
+                    frame:SetScript("OnUpdate", nil)
+                    frame.isMouseDown = false
+                else
+                    ours(frame)
+                end
+            end)
+        end
+
+        button:GetScript("OnDragStart")(button)
+        button:GetScript("OnDragStop")(button)
+        swallowStop = false
+        if mode == "direct" then
+            button:SetScript("OnDragStart", rawStart)
+        else
+            button:SetScript("OnDragStart", function(frame) rawStart(frame) end)
+        end
+        button:GetScript("OnDragStart")(button)
+        button:GetScript("OnDragStop")(button)
+        assert(not button:GetScript("OnUpdate") and not button.isMouseDown, mode)
+        sibling:GetScript("OnEnter")(sibling)
+        assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), mode)
+    end
+end)
+
+test("skipping LibDBIcon OnLeave for another tooltip owner still runs dataObject.OnLeave once", function()
+    for _, mode in ipairs({ "plain", "wrapped", "upgraded" }) do
+        for _, fight in ipairs({ false, true }) do
+            local foreignLeaves, dataLeaves = 0, {}
+            local w = startWithIcons(function(icons)
+                if mode ~= "wrapped" then return end
+                whenCreated(icons, function(button)
+                    local leave = button:GetScript("OnLeave")
+                    button:SetScript("OnLeave", function(frame, ...)
+                        foreignLeaves = foreignLeaves + 1
+                        leave(frame, ...)
+                    end)
+                end)
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            if mode == "upgraded" then
+                loadIcons(w, 1000)
+                local leave = button:GetScript("OnLeave")
+                button:SetScript("OnLeave", function(frame, ...)
+                    foreignLeaves = foreignLeaves + 1
+                    leave(frame, ...)
+                end)
+                w:event("ADDON_LOADED", "LaterAddon")
+            end
+            local fades = fadingSibling(icons)
+            button.dataObject.OnLeave = function(frame) dataLeaves[#dataLeaves + 1] = frame end
+
+            local other = {}
+            button:GetScript("OnEnter")(button)
+            if fight then
+                setCombat(w, true)
+                button:GetScript("OnLeave")(button)
+            end
+            icons.tooltip:SetOwner(other, "ANCHOR_LEFT")
+            icons.tooltip:Show()
+            if fight then setCombat(w, false) else button:GetScript("OnLeave")(button) end
+            assert(#dataLeaves == 1 and dataLeaves[1] == button, mode)
+            assert(foreignLeaves == (mode == "plain" and 0 or 1), mode)
+            assert(icons.tooltip:IsOwned(other) and icons.tooltip:IsShown() and fades.plays == 0, mode)
+
+            icons.tooltip:Hide()
+            button:GetScript("OnEnter")(button)
+            button:GetScript("OnLeave")(button)
+            assert(#dataLeaves == 2 and fades.plays == 1, mode)
+        end
+    end
+end)
+
+test("dragging the minimap button ignores nil center, invalid scale, or non-finite coordinates", function()
+    local w = new({ minimap = { minimapPos = 225 } })
+    local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+    local map = w.api.Minimap
+    local defaultCenter, defaultCursor = map.GetCenter, w.api.GetCursorPosition
+
+    button:GetScript("OnDragStart")(button)
+    local update = assert(button:GetScript("OnUpdate"))
+
+    local badCases = {
+        { center = function() return nil, nil end, scale = 1 },
+        { center = function() return 100, nil end, scale = 1 },
+        { center = defaultCenter, scale = 0 },
+        { center = defaultCenter, scale = -1 },
+        { center = defaultCenter, scale = 0 / 0 },
+        { center = defaultCenter, scale = math.huge },
+        { center = defaultCenter, scale = 1, cursor = function() return nil, 200 end },
+        { center = defaultCenter, scale = 1e-308, cursor = function() return 1e308, 1e308 end },
+    }
+    for index, case in ipairs(badCases) do
+        map.GetCenter = case.center
+        map.scale = case.scale
+        w.api.GetCursorPosition = case.cursor or defaultCursor
+        update(button)
+        assert(w.api.HoldThePullDB.minimap.minimapPos == 225 and button.db.minimapPos == 225, index)
+    end
+
+    map.GetCenter, map.scale, w.api.GetCursorPosition = defaultCenter, 1, defaultCursor
+    update(button)
+    assert(w.api.HoldThePullDB.minimap.minimapPos == 90 and button.db.minimapPos == 90)
+    button:GetScript("OnDragStop")(button)
+end)
+
+test("mouse-up never resurrects an intentionally cleared foreign OnUpdate or raw LibDBIcon movement", function()
+    for _, fight in ipairs({ false, true }) do
+        local function foreign() end
+        local w = startWithIcons(function(icons)
+            whenCreated(icons, function(button)
+                local up = button:GetScript("OnMouseUp")
+                button:SetScript("OnMouseUp", function(frame, ...)
+                    up(frame, ...)
+                    frame:SetScript("OnUpdate", nil)
+                end)
+            end)
+        end)
+        local icons = w.api.LibStub("LibDBIcon-1.0")
+        icons:Register("Sibling", { icon = "sibling" }, {})
+        local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+
+        -- Intentionally cleared foreign OnUpdate stays nil on immediate and deferred mouse-up.
+        button:SetScript("OnUpdate", foreign)
+        button:GetScript("OnMouseDown")(button)
+        if fight then setCombat(w, true) end
+        button:GetScript("OnMouseUp")(button)
+        if fight then setCombat(w, false) end
+        assert(not button:GetScript("OnUpdate") and not button.isMouseDown)
+
+        -- Raw LibDBIcon movement cleared during immediate or deferred mouse-up stays nil.
+        sibling:GetScript("OnDragStart")(button)
+        assert(button:GetScript("OnUpdate"))
+        if fight then setCombat(w, true) end
+        button:GetScript("OnMouseUp")(button)
+        if fight then setCombat(w, false) end
+        assert(not button:GetScript("OnUpdate") and not button.isMouseDown)
+    end
+
+    -- Foreign OnDragStop intentionally clearing its own OnUpdate stays cleared; untouched foreign OnUpdate survives.
+    for _, clearOrder in ipairs({ "before", "after", "keep" }) do
+        for _, fight in ipairs({ false, true }) do
+            local function foreign() end
+            local w = startWithIcons(function(icons)
+                whenCreated(icons, function(button)
+                    local stop = button:GetScript("OnDragStop")
+                    button:SetScript("OnDragStop", function(frame, ...)
+                        if clearOrder == "before" then frame:SetScript("OnUpdate", nil) end
+                        stop(frame, ...)
+                        if clearOrder == "after" then frame:SetScript("OnUpdate", nil) end
+                    end)
+                end)
+            end)
+            local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+            button:SetScript("OnUpdate", foreign)
+            button:GetScript("OnMouseDown")(button)
+            if fight then setCombat(w, true) end
+            button:GetScript("OnDragStop")(button)
+            if fight then setCombat(w, false) end
+            if clearOrder == "keep" then
+                assert(button:GetScript("OnUpdate") == foreign)
+            else
+                assert(not button:GetScript("OnUpdate"), clearOrder)
+            end
+        end
+    end
+end)
+
+test("party and raid marks ignore secret or non-string role readings without breaking other members", function()
+    local w = markedParty()
+    local party = w.api.CompactPartyFrame
+    w.roles.player, w.roles.party1, w.roles.party2 = 123, secret, "HEALER"
+    party:RefreshMembers()
+    assert(not w:marker(1) and not w:marker(2) and w:marker(3) == 4)
+
+    local raidWorld = new({ tankHealerMarks = true })
+    local hiddenRole, tank = compactRaidMember("raid2"), compactRaidMember("raid3")
+    raidFrame(raidWorld, { raid2 = secret, raid3 = "TANK" }, { hiddenRole, tank })
+    assert(not raidWorld:marker(hiddenRole) and raidWorld:marker(tank) == 6)
+end)
+
+test("Edit Mode party preview preserves /htp marks hides and raid preview hides raid markers across toggles",
+function()
+    local w, icons = markedParty()
+    local party = w.api.CompactPartyFrame
+    local slash = w.api.SlashCmdList.HTP
+
+    -- Preserve individual hide and left-click hide across /htp marks during Edit Mode party preview.
+    assert(icons.party1:Click("RightButton"))
+    w.menu["Hide this marker"]()
+    assert(icons.party2:Click("LeftButton"))
+    w.partyPreview = true
+    party:RefreshMembers()
+    assert(not w:marker(1) and not w:marker(2) and not w:marker(3))
+    slash("marks")
+    expect(w.printed)
+    w.partyPreview = false
+    party:RefreshMembers()
+    assert(w:marker(1) == 4 and not w:marker(2) and not w:marker(3))
+
+    -- Preserve /htp marks hideAll across another /htp marks during Edit Mode party preview.
+    slash("marks")
+    assert(not w:marker(1) and not w:marker(2) and not w:marker(3))
+    w.partyPreview = true
+    party:RefreshMembers()
+    slash("marks")
+    expect(w.printed)
+    w.partyPreview = false
+    party:RefreshMembers()
+    assert(not w:marker(1) and not w:marker(2) and not w:marker(3))
+    slash("marks")
+    assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4)
+
+    -- Nil-safe when EditModeManagerFrame or ArePartyFramesForcedShown is absent.
+    w.api.EditModeManagerFrame = nil
+    party:RefreshMembers()
+    assert(w:marker(1) == 4 and w:marker(2) == 6 and w:marker(3) == 4)
+
+    -- Raid markers stay nil-safe without EditModeManagerFrame, and hide during Edit Mode raid preview.
+    local raidWorld = new({ tankHealerMarks = true })
+    local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
+    local editModeActive, raidPreview = false, true
+    local accountSettings = {
+        SetRaidFramesShown = function(_, shown, isUserInput)
+            if isUserInput then raidPreview = shown end
+        end,
+        RefreshRaidFrames = function() end,
+        ResetRaidFrames = function() end,
+    }
+    raidWorld.api.EditModeManagerFrame = {
+        AreRaidFramesForcedShown = function() return editModeActive and raidPreview end,
+        AccountSettings = accountSettings,
+    }
+    raidFrame(raidWorld, { raid2 = "TANK", raid3 = "HEALER" }, { tank, healer })
+    assert(raidWorld:marker(tank) == 6 and tank.button.shown and tank.button:Click("RightButton"))
+    raidWorld.menu["Hide this marker"]()
+    assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
+
+    editModeActive = true
+    raidWorld.api.EventRegistry:TriggerEvent("EditMode.Enter")
+    assert(not raidWorld:marker(healer) and not healer.button.shown and not healer.button:Click("RightButton"))
+
+    accountSettings:SetRaidFramesShown(false, true)
+    assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
+
+    accountSettings:SetRaidFramesShown(true, true)
+    assert(not raidWorld:marker(healer) and not healer.button.shown and not healer.button:Click("RightButton"))
+
+    editModeActive = false
+    raidWorld.api.EventRegistry:TriggerEvent("EditMode.Exit")
+    assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
+    assert(healer.button:Click("RightButton"))
+
+    -- Nil-safe when AreRaidFramesForcedShown is absent on EditModeManagerFrame.
+    raidWorld.api.EditModeManagerFrame = {}
+    raidWorld.api.CompactRaidFrameContainer:RefreshSize()
+    assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
+end)
+
+report("Settings and messaging scenarios", 454)

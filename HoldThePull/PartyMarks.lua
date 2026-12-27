@@ -17,7 +17,9 @@ local function markerFor(unit, raid)
     elseif unit ~= "player" and not unit:match("^party[1-4]$") then
         return
     end
-    local key = markerKeys[UnitGroupRolesAssigned(unit)]
+    local role = UnitGroupRolesAssigned(unit)
+    if addon.isSecret(role) or type(role) ~= "string" then return end
+    local key = markerKeys[role]
     return key and addon.profile[key]
 end
 
@@ -211,6 +213,18 @@ local function hookPartyParent()
     if frame then hookFrame(partyParentHooks, frame, "OnShow", frame.HookScript, syncParty) end
 end
 
+local function partyFramesForcedShown()
+    local editMode = _G.EditModeManagerFrame
+    return editMode and type(editMode.ArePartyFramesForcedShown) == "function"
+        and editMode:ArePartyFramesForcedShown() and true or false
+end
+
+local function raidFramesForcedShown()
+    local editMode = _G.EditModeManagerFrame
+    return editMode and type(editMode.AreRaidFramesForcedShown) == "function"
+        and editMode:AreRaidFramesForcedShown() and true or false
+end
+
 local partyIconsActive, partyButtonsActive
 function syncParty()
     hookPartyParent()
@@ -228,7 +242,7 @@ function syncParty()
         return
     end
     partyIconsActive, partyButtonsActive = true, true
-    local active = markersEnabled() and party:IsVisible() and not EditModeManagerFrame:ArePartyFramesForcedShown()
+    local active = markersEnabled() and party:IsVisible() and not partyFramesForcedShown()
     for member, row in pairs(partyMarkers) do
         syncMember(member, row, active, combat, false)
     end
@@ -256,6 +270,29 @@ end
 
 local raidIconsActive, raidButtonsActive
 local syncRaid
+local editModeRaidMethods = { "SetRaidFramesShown", "RefreshRaidFrames", "ResetRaidFrames" }
+local editModeEventsRegistered, editModeAccount
+local editModeHooks = {}
+
+local function hookEditMode()
+    if not editModeEventsRegistered then
+        local registry = _G.EventRegistry
+        if registry and type(registry.RegisterCallback) == "function" then
+            registry:RegisterCallback("EditMode.Enter", syncRaid)
+            registry:RegisterCallback("EditMode.Exit", syncRaid)
+            editModeEventsRegistered = true
+        end
+    end
+    local editMode = _G.EditModeManagerFrame
+    local account = editMode and editMode.AccountSettings
+    if type(account) ~= "table" then return end
+    if account ~= editModeAccount then editModeAccount, editModeHooks = account, {} end
+    for _, method in ipairs(editModeRaidMethods) do
+        if type(account[method]) == "function" then
+            hookFrame(editModeHooks, account, method, hooksecurefunc, syncRaid)
+        end
+    end
+end
 
 local function setupRaid(frame)
     if not raidLayer then raidLayer, raidClicks = createLayers() end
@@ -280,10 +317,11 @@ function syncRaid()
         setupRaid(raid)
         if not raidReady then return end
     end
+    if not combat then hookEditMode() end
     raidIconsActive, raidButtonsActive = true, true
     raidLayer:SetShown(true)
     for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
-    local active = raid:IsVisible()
+    local active = raid:IsVisible() and not raidFramesForcedShown()
     if active then raid:ApplyToFrames("normal", prepareRaidIcon) end
     for member, row in pairs(raidMarkers) do
         syncMember(member, row, active and visibleRaidRows[member.unit] == member, combat, true)
@@ -318,6 +356,7 @@ local function toggle()
     if not markersEnabled() then return addon.strings.localMessage(L.marksZoneDisabled) end
     local frame = party or CompactPartyFrame
     if not frame or not frame:IsVisible() then return addon.strings.localMessage(L.marksCompactPartyOnly) end
+    if partyFramesForcedShown() then return end
     for _, row in pairs(partyMarkers) do
         if row.button and row.button:IsShown() then return hideAllIcons() end
     end

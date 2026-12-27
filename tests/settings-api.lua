@@ -11,11 +11,17 @@ local function install(env, world)
     local category
     env.StaticPopupDialogs, env.CANCEL = {}, "Cancel"
     local events, variables = {}, {}
-    env.EventRegistry = { RegisterCallback = function(_, event, callback, owner)
-        events[event] = function(...) callback(owner, ...) end
-    end }
+    env.EventRegistry = {
+        RegisterCallback = function(_, event, callback, owner)
+            events[event] = events[event] or {}
+            events[event][#events[event] + 1] = function(...) callback(owner, ...) end
+        end,
+        TriggerEvent = function(_, event, ...)
+            for _, callback in ipairs(events[event] or {}) do callback(...) end
+        end,
+    }
     function world.defaults(_, page)
-        if page then events["Settings.CategoryDefaulted"](page) else events["Settings.Defaulted"]() end
+        env.EventRegistry:TriggerEvent(page and "Settings.CategoryDefaulted" or "Settings.Defaulted", page)
     end
 
     env.GameTooltip = {
