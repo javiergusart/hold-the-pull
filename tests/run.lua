@@ -9264,35 +9264,81 @@ test("a throwing OnDragStart wrapper after startDrag does not strand movement or
             if case == "innerLock" or case == "outerLock" then icons:Lock("HoldThePull") end
             if fight then setCombat(w, true) end
             button:GetScript("OnMouseUp")(button, "LeftButton")
-            if case == "outer" then
-                assert(button.highlightLocked and button:GetScript("OnUpdate"), case)
-                button:GetScript("OnDragStop")(button)
-            end
             assert(not button.highlightLocked and not button:GetScript("OnUpdate"), case)
             if fight then setCombat(w, false) end
             assert(not button.isMouseDown and not button.highlightLocked and not button:GetScript("OnUpdate"), case)
         end
     end
 
-    -- A healthy drag lets OnDragStop handle release even if OnMouseUp fires first.
-    local stopArgs = {}
-    local w = startWithIcons(function(icons)
-        whenCreated(icons, function(button)
-            local stop = button:GetScript("OnDragStop")
-            button:SetScript("OnDragStop", function(frame, arg)
-                stopArgs[#stopArgs + 1] = tostring(arg)
-                stop(frame, arg)
+    -- A custom start locking highlight and throwing before OnUpdate still cleans up when isMouseDown is false.
+    for _, placement in ipairs({ "inner", "outer" }) do
+        for _, releaseMode in ipairs({ "mouseUp", "dragStop", "lock" }) do
+            for _, fight in ipairs({ false, true }) do
+                local stops = 0
+                local w = startWithIcons(function(icons)
+                    whenCreated(icons, function(button)
+                        if placement == "inner" then
+                            button:SetScript("OnDragStart", function(frame)
+                                frame:LockHighlight()
+                                error("aborted before movement", 0)
+                            end)
+                        end
+                        button:SetScript("OnDragStop", function() stops = stops + 1 end)
+                    end)
+                end)
+                local icons = w.api.LibStub("LibDBIcon-1.0")
+                local button = icons:GetMinimapButton("HoldThePull")
+                if placement == "outer" then
+                    button:SetScript("OnDragStart", function(frame)
+                        frame:LockHighlight()
+                        error("outer aborted before movement", 0)
+                    end)
+                end
+                assert(not pcall(button:GetScript("OnDragStart"), button), placement .. ":" .. releaseMode)
+                assert(button.isMouseDown == false and button.highlightLocked and not button:GetScript("OnUpdate"))
+                if releaseMode == "lock" then icons:Lock("HoldThePull") end
+                if fight then setCombat(w, true) end
+                if releaseMode == "dragStop" then
+                    button:GetScript("OnDragStop")(button)
+                else
+                    button:GetScript("OnMouseUp")(button, "LeftButton")
+                    if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
+                end
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), placement .. ":" .. releaseMode)
+                if fight then
+                    assert(stops == 0)
+                    setCombat(w, false)
+                end
+                assert(stops == 1 and not button.highlightLocked, placement .. ":" .. releaseMode)
+            end
+        end
+    end
+
+    -- A healthy drag (including an outer wrapper) lets OnDragStop handle release even if OnMouseUp fires first.
+    for _, outer in ipairs({ false, true }) do
+        local stopArgs = {}
+        local w = startWithIcons(function(icons)
+            whenCreated(icons, function(button)
+                local stop = button:GetScript("OnDragStop")
+                button:SetScript("OnDragStop", function(frame, arg)
+                    stopArgs[#stopArgs + 1] = tostring(arg)
+                    stop(frame, arg)
+                end)
             end)
         end)
-    end)
-    local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
-    button:GetScript("OnMouseDown")(button, "LeftButton")
-    button:GetScript("OnDragStart")(button, "LeftButton")
-    button:GetScript("OnMouseUp")(button, "LeftButton")
-    assert(#stopArgs == 0 and button:GetScript("OnUpdate") and button.highlightLocked)
-    button:GetScript("OnDragStop")(button, "done")
-    expect(stopArgs, "done")
-    assert(not button:GetScript("OnUpdate") and not button.highlightLocked and not button.isMouseDown)
+        local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        if outer then
+            local ours = button:GetScript("OnDragStart")
+            button:SetScript("OnDragStart", function(frame, ...) ours(frame, ...) end)
+        end
+        button:GetScript("OnMouseDown")(button, "LeftButton")
+        button:GetScript("OnDragStart")(button, "LeftButton")
+        button:GetScript("OnMouseUp")(button, "LeftButton")
+        assert(#stopArgs == 0 and button:GetScript("OnUpdate") and button.highlightLocked)
+        button:GetScript("OnDragStop")(button, "done")
+        expect(stopArgs, "done")
+        assert(not button:GetScript("OnUpdate") and not button.highlightLocked and not button.isMouseDown)
+    end
 end)
 
 test("foreign OnLeave and drag wrappers installed before ADDON_LOADED survive a LibDBIcon upgrade", function()
@@ -9415,46 +9461,51 @@ end)
 
 test("a replacement raw LibDBIcon drag start after a swallowed stop does not inherit leaked ownDrag", function()
     for _, mode in ipairs({ "direct", "wrapped", "outerSwallow" }) do
-        local swallowStop = true
-        local w = startWithIcons(function(icons)
-            local tipShow = function(tip) tip:AddLine("Sibling") end
-            icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
-            if mode == "outerSwallow" then return end
-            whenCreated(icons, function(button)
-                local stop = button:GetScript("OnDragStop")
-                button:SetScript("OnDragStop", function(frame)
-                    if swallowStop then frame.isMouseDown = false else stop(frame) end
+        for _, fight in ipairs({ false, true }) do
+            local swallowStop = true
+            local w = startWithIcons(function(icons)
+                local tipShow = function(tip) tip:AddLine("Sibling") end
+                icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+                if mode == "outerSwallow" then return end
+                whenCreated(icons, function(button)
+                    local stop = button:GetScript("OnDragStop")
+                    button:SetScript("OnDragStop", function(frame)
+                        if swallowStop then frame.isMouseDown = false else stop(frame) end
+                    end)
                 end)
             end)
-        end)
-        local icons = w.api.LibStub("LibDBIcon-1.0")
-        local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
-        local rawStart = sibling:GetScript("OnDragStart")
-        if mode == "outerSwallow" then
-            local ours = button:GetScript("OnDragStop")
-            button:SetScript("OnDragStop", function(frame)
-                if swallowStop then
-                    frame:SetScript("OnUpdate", nil)
-                    frame.isMouseDown = false
-                else
-                    ours(frame)
-                end
-            end)
-        end
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+            local rawStart = sibling:GetScript("OnDragStart")
+            if mode == "outerSwallow" then
+                local ours = button:GetScript("OnDragStop")
+                button:SetScript("OnDragStop", function(frame)
+                    if swallowStop then
+                        frame.isMouseDown = false
+                    else
+                        ours(frame)
+                    end
+                end)
+            end
 
-        button:GetScript("OnDragStart")(button)
-        button:GetScript("OnDragStop")(button)
-        swallowStop = false
-        if mode == "direct" then
-            button:SetScript("OnDragStart", rawStart)
-        else
-            button:SetScript("OnDragStart", function(frame) rawStart(frame) end)
+            button:GetScript("OnDragStart")(button)
+            button:GetScript("OnDragStop")(button)
+            if mode == "outerSwallow" then assert(button:GetScript("OnUpdate"), mode) end
+            swallowStop = false
+            if mode == "direct" then
+                button:SetScript("OnDragStart", rawStart)
+            else
+                button:SetScript("OnDragStart", function(frame) rawStart(frame) end)
+            end
+            button:GetScript("OnDragStart")(button)
+            if fight then setCombat(w, true) end
+            button:GetScript("OnDragStop")(button)
+            assert(not button:GetScript("OnUpdate") and not button.highlightLocked, mode)
+            if fight then setCombat(w, false) end
+            assert(not button:GetScript("OnUpdate") and not button.isMouseDown, mode)
+            sibling:GetScript("OnEnter")(sibling)
+            assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), mode)
         end
-        button:GetScript("OnDragStart")(button)
-        button:GetScript("OnDragStop")(button)
-        assert(not button:GetScript("OnUpdate") and not button.isMouseDown, mode)
-        sibling:GetScript("OnEnter")(sibling)
-        assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), mode)
     end
 end)
 
@@ -9603,16 +9654,30 @@ test("mouse-up never resurrects an intentionally cleared foreign OnUpdate or raw
 end)
 
 test("party and raid marks ignore secret or non-string role readings without breaking other members", function()
-    local w = markedParty()
+    local hideRole = true
+    local w = new(nil, function(world)
+        world.api.issecretvalue = function(value) return value == secret or (hideRole and value == "TANK") end
+    end)
+    installPartyFrames(w)
+    w:set("tankHealerMarks", true)
     local party = w.api.CompactPartyFrame
-    w.roles.player, w.roles.party1, w.roles.party2 = 123, secret, "HEALER"
+    w.roles.player, w.roles.party1, w.roles.party2 = 123, "TANK", "HEALER"
     party:RefreshMembers()
     assert(not w:marker(1) and not w:marker(2) and w:marker(3) == 4)
+    hideRole = false
+    party:RefreshMembers()
+    assert(not w:marker(1) and w:marker(2) == 6 and w:marker(3) == 4)
 
-    local raidWorld = new({ tankHealerMarks = true })
+    local hideRaidRole = true
+    local raidWorld = new({ tankHealerMarks = true }, function(world)
+        world.api.issecretvalue = function(value) return value == secret or (hideRaidRole and value == "HEALER") end
+    end)
     local hiddenRole, tank = compactRaidMember("raid2"), compactRaidMember("raid3")
-    raidFrame(raidWorld, { raid2 = secret, raid3 = "TANK" }, { hiddenRole, tank })
+    raidFrame(raidWorld, { raid2 = "HEALER", raid3 = "TANK" }, { hiddenRole, tank })
     assert(not raidWorld:marker(hiddenRole) and raidWorld:marker(tank) == 6)
+    hideRaidRole = false
+    raidWorld.api.CompactRaidFrameContainer:RefreshSize()
+    assert(raidWorld:marker(hiddenRole) == 4 and raidWorld:marker(tank) == 6)
 end)
 
 test("Edit Mode party preview preserves /htp marks hides and raid preview hides raid markers across toggles",
@@ -9655,16 +9720,22 @@ function()
     -- Raid markers stay nil-safe without EditModeManagerFrame, and hide during Edit Mode raid preview.
     local raidWorld = new({ tankHealerMarks = true })
     local tank, healer = compactRaidMember("raid2"), compactRaidMember("raid3")
-    local editModeActive, raidPreview = false, true
+    local editModeActive, raidPreview, forcedChecks = false, true, 0
     local accountSettings = {
-        SetRaidFramesShown = function(_, shown, isUserInput)
-            if isUserInput then raidPreview = shown end
+        SetRaidFramesShown = function(self, shown, isUserInput)
+            if isUserInput then
+                raidPreview = shown
+                self:RefreshRaidFrames()
+            end
         end,
         RefreshRaidFrames = function() end,
-        ResetRaidFrames = function() end,
+        ResetRaidFrames = function() raidPreview = false end,
     }
     raidWorld.api.EditModeManagerFrame = {
-        AreRaidFramesForcedShown = function() return editModeActive and raidPreview end,
+        AreRaidFramesForcedShown = function()
+            forcedChecks = forcedChecks + 1
+            return editModeActive and raidPreview
+        end,
         AccountSettings = accountSettings,
     }
     raidFrame(raidWorld, { raid2 = "TANK", raid3 = "HEALER" }, { tank, healer })
@@ -9676,11 +9747,28 @@ function()
     raidWorld.api.EventRegistry:TriggerEvent("EditMode.Enter")
     assert(not raidWorld:marker(healer) and not healer.button.shown and not healer.button:Click("RightButton"))
 
+    forcedChecks = 0
     accountSettings:SetRaidFramesShown(false, true)
+    assert(forcedChecks == 1)
     assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
 
+    forcedChecks = 0
+    accountSettings:SetRaidFramesShown(true, false)
+    assert(forcedChecks == 0)
+
+    forcedChecks = 0
     accountSettings:SetRaidFramesShown(true, true)
+    assert(forcedChecks == 1)
     assert(not raidWorld:marker(healer) and not healer.button.shown and not healer.button:Click("RightButton"))
+
+    forcedChecks = 0
+    accountSettings:ResetRaidFrames()
+    assert(forcedChecks == 1)
+    assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
+
+    raidPreview = true
+    accountSettings:RefreshRaidFrames()
+    assert(not raidWorld:marker(healer) and not healer.button.shown)
 
     editModeActive = false
     raidWorld.api.EventRegistry:TriggerEvent("EditMode.Exit")
@@ -9693,4 +9781,270 @@ function()
     assert(not raidWorld:marker(tank) and raidWorld:marker(healer) == 4 and healer.button.shown)
 end)
 
-report("Settings and messaging scenarios", 454)
+test("foreign OnUpdate survives stop when installed after mouse down, during a raw LibDBIcon drag, or in combat",
+function()
+    local function foreign() end
+
+    -- Installed after OnMouseDown returns, stopped immediately or after combat.
+    for _, fight in ipairs({ false, true }) do
+        local w = new()
+        local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        button:GetScript("OnMouseDown")(button)
+        button:SetScript("OnUpdate", foreign)
+        if fight then setCombat(w, true) end
+        button:GetScript("OnDragStop")(button)
+        if fight then setCombat(w, false) end
+        assert(button:GetScript("OnUpdate") == foreign and not button.isMouseDown)
+    end
+
+    -- Installed during a raw LibDBIcon drag (direct or wrapped), stopped immediately or after combat.
+    for _, mode in ipairs({ "direct", "wrapped" }) do
+        for _, fight in ipairs({ false, true }) do
+            local w = startWithIcons(function(icons)
+                local tipShow = function(tip) tip:AddLine("Sibling") end
+                icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+                if mode == "wrapped" then
+                    local rawStart = icons:GetMinimapButton("Sibling"):GetScript("OnDragStart")
+                    whenCreated(icons, function(button)
+                        button:SetScript("OnDragStart", function(frame) rawStart(frame) end)
+                    end)
+                end
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+            if mode == "direct" then
+                sibling:GetScript("OnDragStart")(button)
+            else
+                button:GetScript("OnDragStart")(button)
+            end
+            button:SetScript("OnUpdate", foreign)
+            if fight then setCombat(w, true) end
+            button:GetScript("OnDragStop")(button)
+            assert(button:GetScript("OnUpdate") == foreign and not button.highlightLocked, mode)
+            if fight then setCombat(w, false) end
+            assert(button:GetScript("OnUpdate") == foreign and not button.isMouseDown, mode)
+            sibling:GetScript("OnEnter")(sibling)
+            assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), mode)
+        end
+    end
+
+    -- Installed during combat before or after stop was deferred, before combat ends.
+    for _, kind in ipairs({ "mouseDown", "rawDrag" }) do
+        for _, when in ipairs({ "beforeStop", "afterStop" }) do
+            local w = startWithIcons(function(icons)
+                local tipShow = function(tip) tip:AddLine("Sibling") end
+                icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+            if kind == "rawDrag" then
+                sibling:GetScript("OnDragStart")(button)
+            else
+                button:GetScript("OnMouseDown")(button)
+            end
+            setCombat(w, true)
+            if when == "beforeStop" then button:SetScript("OnUpdate", foreign) end
+            button:GetScript("OnDragStop")(button)
+            if when == "afterStop" then button:SetScript("OnUpdate", foreign) end
+            setCombat(w, false)
+            assert(button:GetScript("OnUpdate") == foreign and not button.isMouseDown, kind .. ":" .. when)
+            sibling:GetScript("OnEnter")(sibling)
+            assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), kind .. ":" .. when)
+        end
+    end
+end)
+
+test("cached LibDBIcon Unlock and Refresh still clean up movement and highlight on drag release", function()
+    for _, method in ipairs({ "Unlock", "Refresh" }) do
+        for _, order in ipairs({ "upFirst", "stopFirst" }) do
+            for _, fight in ipairs({ false, true }) do
+                local cached
+                local w = startWithIcons(function(icons)
+                    cached = icons[method]
+                    local tipShow = function(tip) tip:AddLine("Sibling") end
+                    icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+                end)
+                local icons = w.api.LibStub("LibDBIcon-1.0")
+                local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+                if method == "Unlock" then icons:Lock("HoldThePull") end
+                cached(icons, "HoldThePull")
+
+                setCombat(w, true)
+                button:GetScript("OnDragStart")(button)
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), method)
+                setCombat(w, false)
+
+                button:GetScript("OnMouseDown")(button)
+                button:GetScript("OnDragStart")(button)
+                assert(button.highlightLocked and button:GetScript("OnUpdate"), method)
+                if fight then setCombat(w, true) end
+                if order == "upFirst" then
+                    button:GetScript("OnMouseUp")(button)
+                    button:GetScript("OnDragStop")(button)
+                else
+                    button:GetScript("OnDragStop")(button)
+                    button:GetScript("OnMouseUp")(button)
+                end
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), method .. ":" .. order)
+                if fight then
+                    sibling:GetScript("OnEnter")(sibling)
+                    assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), method)
+                    setCombat(w, false)
+                end
+                assert(not button.isMouseDown and not button.highlightLocked and not button:GetScript("OnUpdate"))
+            end
+        end
+    end
+
+    -- A cached Unlock from an older LibDBIcon version still keeps drag guards after an upgrade.
+    local oldUnlock
+    local w = startWithIcons(function(icons) oldUnlock = icons.Unlock end)
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    loadIcons(w, 1000)
+    w:event("ADDON_LOADED", "LaterAddon")
+    icons:Lock("HoldThePull")
+    oldUnlock(icons, "HoldThePull")
+    button:GetScript("OnMouseDown")(button)
+    button:GetScript("OnDragStart")(button)
+    assert(button.highlightLocked and button:GetScript("OnUpdate"))
+    button:GetScript("OnMouseUp")(button)
+    button:GetScript("OnDragStop")(button)
+    assert(not button.highlightLocked and not button:GetScript("OnUpdate") and not button.isMouseDown)
+end)
+
+test("raw LibDBIcon drag start inside wrapped OnMouseDown does not resurrect movement on stop", function()
+    for _, placement in ipairs({ "inner", "outer" }) do
+        for _, fight in ipairs({ false, true }) do
+            local w = startWithIcons(function(icons)
+                local tipShow = function(tip) tip:AddLine("Sibling") end
+                icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+                if placement == "inner" then
+                    local rawStart = icons:GetMinimapButton("Sibling"):GetScript("OnDragStart")
+                    whenCreated(icons, function(button)
+                        local down = button:GetScript("OnMouseDown")
+                        button:SetScript("OnMouseDown", function(frame, ...)
+                            down(frame, ...)
+                            rawStart(frame)
+                        end)
+                    end)
+                end
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+            if placement == "outer" then
+                local down, rawStart = button:GetScript("OnMouseDown"), sibling:GetScript("OnDragStart")
+                button:SetScript("OnMouseDown", function(frame, ...)
+                    down(frame, ...)
+                    rawStart(frame)
+                end)
+            end
+
+            button:GetScript("OnMouseDown")(button)
+            assert(button:GetScript("OnUpdate") and button.highlightLocked, placement)
+            if fight then setCombat(w, true) end
+            button:GetScript("OnDragStop")(button)
+            assert(not button:GetScript("OnUpdate") and not button.highlightLocked, placement)
+            if fight then setCombat(w, false) end
+            assert(not button:GetScript("OnUpdate") and not button.isMouseDown
+                and not button.highlightLocked, placement)
+            sibling:GetScript("OnEnter")(sibling)
+            assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), placement)
+        end
+    end
+end)
+
+test("wrapped custom OnDragStop still runs when isMouseDown is false including after combat", function()
+    for _, mode in ipairs({ "stop", "clearUpdate", "lock" }) do
+        for _, fight in ipairs({ false, true }) do
+            local stops, wrapperStops, seenArg = 0, 0, nil
+            local w = startWithIcons(function(icons)
+                whenCreated(icons, function(button)
+                    button:SetScript("OnDragStart", function(frame)
+                        frame:LockHighlight()
+                        frame:SetScript("OnUpdate", function() end)
+                    end)
+                    button:SetScript("OnDragStop", function(frame, arg)
+                        stops = stops + 1
+                        seenArg = arg
+                        frame:SetScript("OnUpdate", nil)
+                    end)
+                end)
+            end)
+            local icons = w.api.LibStub("LibDBIcon-1.0")
+            local button = icons:GetMinimapButton("HoldThePull")
+            local innerStop = button:GetScript("OnDragStop")
+            button:SetScript("OnDragStop", function(frame, ...)
+                wrapperStops = wrapperStops + 1
+                innerStop(frame, ...)
+            end)
+            w.addon.minimap.refresh()
+
+            button:GetScript("OnDragStart")(button)
+            assert(button.isMouseDown == false and button.highlightLocked and button:GetScript("OnUpdate"))
+            if mode == "clearUpdate" then button:SetScript("OnUpdate", nil) end
+            if mode == "lock" then icons:Lock("HoldThePull") end
+            if fight then setCombat(w, true) end
+            if mode == "stop" then
+                button:GetScript("OnDragStop")(button, "released")
+                button:GetScript("OnDragStop")(button, "duplicate")
+            else
+                button:GetScript("OnMouseUp")(button, "released")
+                if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button, "duplicate") end
+            end
+            assert(not button.highlightLocked and not button:GetScript("OnUpdate"), mode)
+            if fight then
+                assert(stops == 0 and wrapperStops == 0, mode)
+                setCombat(w, false)
+            end
+            assert(stops == 1 and wrapperStops == 1 and seenArg == "released", mode)
+            if button:GetScript("OnDragStop") then
+                button:GetScript("OnDragStop")(button, "spurious")
+                assert(stops == 1 and wrapperStops == 1, mode)
+            end
+        end
+    end
+end)
+
+test("test EventRegistry replaces callbacks for the same explicit owner and keeps nil owners independent", function()
+    local w = new()
+    local registry = w.api.EventRegistry
+    local seen = {}
+    local owner = {}
+
+    registry:RegisterCallback("Test.Replace", function(self, arg)
+        assert(self == owner)
+        seen[#seen + 1] = "first:" .. arg
+    end, owner)
+    registry:RegisterCallback("Test.Replace", function(self, arg)
+        assert(self == owner)
+        seen[#seen + 1] = "second:" .. arg
+    end, owner)
+    registry:RegisterCallback("Test.Replace", function(self, arg)
+        assert(self == false)
+        seen[#seen + 1] = "false1:" .. arg
+    end, false)
+    registry:RegisterCallback("Test.Replace", function(self, arg)
+        assert(self == false)
+        seen[#seen + 1] = "false2:" .. arg
+    end, false)
+    registry:RegisterCallback("Test.Other", function(self, arg)
+        assert(self == owner)
+        seen[#seen + 1] = "other:" .. arg
+    end, owner)
+    registry:TriggerEvent("Test.Replace", "a")
+    registry:TriggerEvent("Test.Other", "b")
+    expect(seen, "second:a", "false2:a", "other:b")
+
+    local nilSeen = {}
+    local firstToken = registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n1:" .. arg end)
+    registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n2:" .. arg end)
+    registry:TriggerEvent("Test.Nil", "x")
+    expect(nilSeen, "n1:x", "n2:x")
+
+    registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n3:" .. arg end, firstToken)
+    registry:TriggerEvent("Test.Nil", "y")
+    expect(nilSeen, "n1:x", "n2:x", "n3:y", "n2:y")
+end)
+
+report("Settings and messaging scenarios", 459)

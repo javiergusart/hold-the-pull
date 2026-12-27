@@ -270,7 +270,7 @@ end
 
 local raidIconsActive, raidButtonsActive
 local syncRaid
-local editModeRaidMethods = { "SetRaidFramesShown", "RefreshRaidFrames", "ResetRaidFrames" }
+local editModeRaidMethods = { "RefreshRaidFrames", "ResetRaidFrames" }
 local editModeEventsRegistered, editModeAccount
 local editModeHooks = {}
 

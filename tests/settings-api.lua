@@ -13,11 +13,28 @@ local function install(env, world)
     local events, variables = {}, {}
     env.EventRegistry = {
         RegisterCallback = function(_, event, callback, owner)
-            events[event] = events[event] or {}
-            events[event][#events[event] + 1] = function(...) callback(owner, ...) end
+            local list = events[event]
+            if not list then
+                list = {}
+                events[event] = list
+            end
+            if owner == nil then
+                owner = {}
+            else
+                for _, registered in ipairs(list) do
+                    if registered.owner == owner then
+                        registered.callback = callback
+                        return owner
+                    end
+                end
+            end
+            list[#list + 1] = { owner = owner, callback = callback }
+            return owner
         end,
         TriggerEvent = function(_, event, ...)
-            for _, callback in ipairs(events[event] or {}) do callback(...) end
+            for _, registered in ipairs(events[event] or {}) do
+                registered.callback(registered.owner, ...)
+            end
         end,
     }
     function world.defaults(_, page)
