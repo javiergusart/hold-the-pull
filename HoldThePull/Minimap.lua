@@ -9,30 +9,13 @@ local compartmentRegistered, guardedVersion, wrappedVersion, loadedVersion, seen
 local libraryStart, libraryStop, libraryLeave
 local libraryStarts = setmetatable({}, { __mode = "k" })
 local libraryStops = setmetatable({}, { __mode = "k" })
-local libraryUpdates = setmetatable({}, { __mode = "k" })
-local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, dragAborted, ownDrag, stoppingOwnDrag
-local settlingStop, inDragStart, foreignUpdate
+local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, dragAborted, ownDrag
+local activeStop, inDragStart, foreignUpdate, rawDragStep
 local hookedButton, rawSetScript, upgradeSeen
 local wrappers, dragStop = {}
-local probeStop = {}
 
-local function noop() end
-
-local function probeLibraryUpdate(start)
-    if type(start) ~= "function" then return end
-    local update
-    local probe = {
-        LockHighlight = noop,
-        icon = { UpdateCoord = noop },
-        SetScript = function(_, script, handler)
-            if script == "OnUpdate" and type(handler) == "function" then
-                update = handler
-                error(probeStop, 0)
-            end
-        end,
-    }
-    pcall(start, probe)
-    if update then libraryUpdates[update] = true end
+local function finishCall(ok, ...)
+    return ok, select("#", ...), { ... }
 end
 
 local function click(_, button)
@@ -92,7 +75,14 @@ local function moveButton(frame)
     HoldThePullDB.minimap.minimapPos = position
     icon:SetButtonToPosition(frame, position)
 end
-local dragUpdate = moveButton
+local dragUpdate
+
+local function guardUpdate(handler)
+    if handler == moveButton or (dragUpdate and handler == dragUpdate) then return handler end
+    return function(self, ...)
+        if not access.inCombat() then return handler(self, ...) end
+    end
+end
 
 -- LibDBIcon's own drag blocks hover on every other button until it ends, so a fight could leave them stuck.
 local function startDrag(frame)
@@ -107,6 +97,7 @@ local function startDrag(frame)
     frame:LockHighlight()
     frame.isMouseDown = true
     frame.icon:UpdateCoord()
+    rawDragStep = nil
     dragUpdate, dragging, ownDrag, foreignUpdate = moveButton, true, true, nil
     setScript(frame, "OnUpdate", dragUpdate)
 end
@@ -120,12 +111,21 @@ end
 
 -- LibDBIcon's own stop fades every button even while the mouse is still on one. Leaving that one fades them later.
 local function stopDrag(frame)
-    ownDrag, stoppingOwnDrag, hovered = nil, nil, frame:IsMouseOver()
+    ownDrag, hovered = nil, frame:IsMouseOver()
     frame.isMouseDown = false
     frame.icon:UpdateCoord()
     if overMinimapButton() then return end
     for _, button in next, icon.objects do
         if button.showOnMouseover then button.fadeOut:Play() end
+    end
+end
+
+local function clearMouseDown(frame)
+    if frame.isMouseDown then
+        frame.isMouseDown = false
+        if frame.icon and type(frame.icon.UpdateCoord) == "function" then
+            frame.icon:UpdateCoord()
+        end
     end
 end
 
@@ -194,7 +194,7 @@ local function guardHover(button)
     wrap(button, "OnEnter", function(enter)
         return function(frame, ...)
             pendingLeave, settlingLeave = nil, nil
-            if access.inCombat() or frame:GetScript("OnUpdate") == dragUpdate then return end
+            if access.inCombat() or (dragUpdate and frame:GetScript("OnUpdate") == dragUpdate) then return end
             hovered = true
             enter(frame, ...)
         end
@@ -202,51 +202,42 @@ local function guardHover(button)
     wrap(button, "OnLeave", createLeaveWrapper)
 end
 
-local function release(frame, handler, owned, fromStop, ...)
+local function release(frame, handler, owned, fromStop, stopWrapper, ...)
     if pendingRelease then return end
     local args, count = { ... }, select("#", ...)
     local function settle()
-        local prevOwn, prevStop = stoppingOwnDrag, settlingStop
-        if owned then stoppingOwnDrag = true end
-        if fromStop then settlingStop = true end
+        local prevStop = activeStop
+        if fromStop then
+            local seen = {}
+            if stopWrapper then seen[stopWrapper] = true end
+            activeStop = { owned = owned, seen = seen }
+        end
         local ok, problem = pcall(handler, frame, unpack(args, 1, count))
-        stoppingOwnDrag, settlingStop = prevOwn, prevStop
+        activeStop = prevStop
+        if fromStop and not dragging then clearMouseDown(frame) end
         if not ok then error(problem, 0) end
     end
     if access.inCombat() then pendingRelease = settle else settle() end
 end
 
-local function endDrag(frame, stop, ...)
+local function endDrag(frame, stop, stopWrapper, ...)
     local owned = ownDrag
     dragging, dragAborted, ownDrag = nil, nil, nil
     local update = frame:GetScript("OnUpdate")
-    if update == dragUpdate or libraryUpdates[update] then setScript(frame, "OnUpdate", nil) end
+    if dragUpdate and update == dragUpdate then
+        setScript(frame, "OnUpdate", nil)
+    end
+    dragUpdate = nil
     frame:UnlockHighlight()
     if libraryStops[stop] then
         if owned then
             stop = stopDrag
         else
             local rawStop = stop
-            stop = function(target, ...) runLibraryStop(target, rawStop, ...) end
+            stop = function(target, ...) runLibraryStop(target, libraryStop or rawStop, ...) end
         end
     end
-    release(frame, stop, owned, true, ...)
-end
-
-local function makeDragStartShim(start)
-    return function(frame, ...)
-        if libraryStart then startDrag(frame) else start(frame, ...) end
-    end
-end
-
-local function makeDragStopShim(stop)
-    return function(frame, ...)
-        if stoppingOwnDrag or ownDrag then
-            stopDrag(frame)
-        else
-            runLibraryStop(frame, libraryStop or stop, ...)
-        end
-    end
+    release(frame, stop, owned, true, stopWrapper, ...)
 end
 
 local function createDragStartWrapper(start)
@@ -256,59 +247,68 @@ local function createDragStartWrapper(start)
             return start(frame, ...)
         end
         if pendingRelease or access.inCombat() or frame:GetScript("OnUpdate") then return end
-        if libraryStart and libraryStarts[start] then start = startDrag end
+        local run = libraryStart and libraryStarts[start] and startDrag or start
         -- Only startDrag marks the drag as ours, even from inside another addon's wrapper.
         ownDrag, dragAborted = nil, nil
         inDragStart = true
-        local ok, problem = pcall(start, frame, ...)
-        inDragStart = nil
+        local ok, count, results = finishCall(pcall(run, frame, ...))
+        inDragStart, rawDragStep = nil, nil
         hovered = nil
         local move = frame:GetScript("OnUpdate")
         dragging = move ~= nil or ownDrag == true or not ok
         dragAborted = not ok or nil
         if move and move ~= dragUpdate then
-            dragUpdate = function(self, ...)
-                if not access.inCombat() then move(self, ...) end
-            end
+            dragUpdate = guardUpdate(move)
             setScript(frame, "OnUpdate", dragUpdate)
         end
-        if not ok then error(problem, 0) end
+        if not ok then error(results[1], 0) end
+        return unpack(results, 1, count)
     end
 end
 
 local function createDragStopWrapper(stop)
-    dragStop = stop
-    return function(frame, ...)
-        if settlingStop then
-            if libraryStops[stop] then
-                if stoppingOwnDrag then return stopDrag(frame) end
-                return runLibraryStop(frame, libraryStop or stop, ...)
-            end
-            return stop(frame, ...)
+    local wrapper
+    wrapper = function(frame, ...)
+        if dragging then
+            return endDrag(frame, stop, wrapper, ...)
         end
-        if dragging or frame.isMouseDown or libraryUpdates[frame:GetScript("OnUpdate")] then
-            endDrag(frame, stop, ...)
+        if activeStop then
+            if activeStop.seen[wrapper] then return end
+            activeStop.seen[wrapper] = true
+            local ok, count, results
+            if libraryStops[stop] then
+                if activeStop.owned then
+                    ok, count, results = finishCall(pcall(stopDrag, frame))
+                else
+                    ok, count, results = finishCall(pcall(runLibraryStop, frame, libraryStop or stop, ...))
+                end
+            else
+                ok, count, results = finishCall(pcall(stop, frame, ...))
+            end
+            activeStop.seen[wrapper] = nil
+            if not ok then error(results[1], 0) end
+            return unpack(results, 1, count)
+        end
+        if frame.isMouseDown or (dragUpdate and frame:GetScript("OnUpdate") == dragUpdate) then
+            return endDrag(frame, stop, wrapper, ...)
         end
     end
+    dragStop = wrapper
+    return wrapper
 end
 
-local function trackDragStartAbort(start)
+local function trackOuterDragStart(start)
     return function(frame, ...)
         if inDragStart then return start(frame, ...) end
-        local before = frame:GetScript("OnUpdate")
-        local ok, problem = pcall(start, frame, ...)
+        local ok, count, results = finishCall(pcall(start, frame, ...))
         if not ok then
             dragging, dragAborted = true, true
-            local after = frame:GetScript("OnUpdate")
-            if after and after ~= before and after ~= dragUpdate and not libraryUpdates[after] then
-                dragUpdate = function(self, ...)
-                    if not access.inCombat() then after(self, ...) end
-                end
-                foreignUpdate = nil
-                setScript(frame, "OnUpdate", dragUpdate)
-            end
-            error(problem, 0)
+            error(results[1], 0)
         end
+        if dragUpdate and frame:GetScript("OnUpdate") == dragUpdate then
+            dragging = true
+        end
+        return unpack(results, 1, count)
     end
 end
 
@@ -321,6 +321,7 @@ local function guardButton(button)
     wrap(button, "OnMouseDown", function(down)
         return function(frame, ...)
             if pendingRelease or access.inCombat() then return end
+            rawDragStep = nil
             -- A drag can end without our stop script, and the next click is not part of it.
             if not frame.isMouseDown then dragging, dragAborted, ownDrag = nil, nil, nil end
             down(frame, ...)
@@ -331,10 +332,10 @@ local function guardButton(button)
             if dragging then
                 if dragAborted or not frame:GetScript("OnUpdate") or not frame:GetScript("OnDragStop") then
                     -- Another addon can clear the drag's OnUpdate, and locking the button removes OnDragStop.
-                    endDrag(frame, dragStop or up, ...)
+                    endDrag(frame, frame:GetScript("OnDragStop") or dragStop or up, nil, ...)
                 end
             elseif frame.isMouseDown then
-                release(frame, up, false, false, ...)
+                release(frame, up, false, false, nil, ...)
             end
         end
     end)
@@ -354,9 +355,8 @@ local function guardDrag(button)
     if not start or not stop then return end
     if libraryStart and (start ~= libraryStart or stop ~= libraryStop) then return end
     libraryStarts[start], libraryStops[stop] = true, true
-    probeLibraryUpdate(start)
-    wrappers.OnDragStart = createDragStartWrapper(makeDragStartShim(start))
-    wrappers.OnDragStop = createDragStopWrapper(makeDragStopShim(stop))
+    wrappers.OnDragStart = createDragStartWrapper(start)
+    wrappers.OnDragStop = createDragStopWrapper(stop)
     setScript(button, "OnDragStart", wrappers.OnDragStart)
     setScript(button, "OnDragStop", wrappers.OnDragStop)
 end
@@ -367,6 +367,30 @@ function hookButton(button)
     local original = button.SetScript
     if type(original) ~= "function" then return end
     hookedButton, rawSetScript = button, original
+    local lockHighlight = button.LockHighlight
+    if type(lockHighlight) == "function" then
+        button.LockHighlight = function(self, ...)
+            if self == button then rawDragStep = 1 end
+            return lockHighlight(self, ...)
+        end
+    end
+    local unlockHighlight = button.UnlockHighlight
+    if type(unlockHighlight) == "function" then
+        button.UnlockHighlight = function(self, ...)
+            if self == button then rawDragStep = nil end
+            return unlockHighlight(self, ...)
+        end
+    end
+    local buttonIcon = button.icon
+    local updateCoord = buttonIcon and buttonIcon.UpdateCoord
+    if type(updateCoord) == "function" then
+        buttonIcon.UpdateCoord = function(self, ...)
+            if self == buttonIcon and rawDragStep == 1 and button.isMouseDown then
+                rawDragStep = 2
+            end
+            return updateCoord(self, ...)
+        end
+    end
     button.SetScript = function(self, script, handler)
         if self ~= button then return original(self, script, handler) end
         local _, version = LibStub("LibDBIcon-1.0")
@@ -375,13 +399,15 @@ function hookButton(button)
             guardLibrary()
         end
         if script == "OnUpdate" then
+            local step = rawDragStep
+            rawDragStep = nil
             if handler == nil then
+                foreignUpdate, dragUpdate = nil, nil
+            elseif type(handler) == "function" and (step == 2 or inDragStart) then
                 foreignUpdate = nil
-            elseif libraryUpdates[handler] then
-                foreignUpdate = nil
-                ownDrag = nil
-            elseif inDragStart then
-                foreignUpdate = nil
+                if step == 2 then ownDrag = nil end
+                dragUpdate = guardUpdate(handler)
+                return original(self, script, dragUpdate)
             else
                 foreignUpdate = handler
             end
@@ -393,21 +419,21 @@ function hookButton(button)
                     or not libraryStart and upgradeSeen and not upgradeSeen.OnDragStart then
                     if upgradeSeen then upgradeSeen.OnDragStart = true end
                     libraryStarts[handler] = true
-                    if not libraryStart then probeLibraryUpdate(handler) end
-                    local wrapped = createDragStartWrapper(makeDragStartShim(handler))
+                    local wrapped = createDragStartWrapper(handler)
                     wrappers.OnDragStart = wrapped
                     return original(self, script, wrapped)
                 end
-                return original(self, script, trackDragStartAbort(handler))
+                return original(self, script, trackOuterDragStart(handler))
             elseif script == "OnDragStop" then
                 if libraryStops[handler]
                     or not libraryStop and upgradeSeen and not upgradeSeen.OnDragStop then
                     if upgradeSeen then upgradeSeen.OnDragStop = true end
                     libraryStops[handler] = true
-                    local wrapped = createDragStopWrapper(makeDragStopShim(handler))
+                    local wrapped = createDragStopWrapper(handler)
                     wrappers.OnDragStop = wrapped
                     return original(self, script, wrapped)
                 end
+                dragStop = handler
             elseif script == "OnEnter" then
                 if upgradeSeen then
                     upgradeSeen.OnDragStart = true
@@ -443,10 +469,10 @@ local function guardCallbacks()
             -- Another addon can register our launcher before NewDataObject has returned it.
             local ours = launcher or creating and broker:GetDataObjectByName(addonName)
             if name == addonName and ours and button.dataObject == ours then
+                hookButton(button)
                 guardDrag(button)
                 libraryLeave = button:GetScript("OnLeave")
                 guardHover(button)
-                hookButton(button)
             end
         end
         return fire(self, event, ...)
@@ -464,14 +490,17 @@ function guardLibrary()
     -- LibDBIcon keeps its drag scripts private, so unlock a stand-in button to collect them.
     local standIn, start, stop = {}, nil, nil
     icon.objects[standIn] = { SetScript = function(_, script, handler)
-        if script == "OnDragStart" then start = handler elseif script == "OnDragStop" then stop = handler end
+        if script == "OnDragStart" and not start then
+            start = handler
+        elseif script == "OnDragStop" and not stop then
+            stop = handler
+        end
     end }
     local ok = pcall(icon.Unlock, icon, standIn)
     icon.objects[standIn] = nil
     if ok and type(start) == "function" and type(stop) == "function" then
         libraryStart, libraryStop, guardedVersion = start, stop, version
         libraryStarts[start], libraryStops[stop] = true, true
-        probeLibraryUpdate(start)
     end
     if version == wrappedVersion then return end
     -- A newer LibDBIcon also puts its own OnLeave back, so read that again.

@@ -9490,14 +9490,26 @@ test("a replacement raw LibDBIcon drag start after a swallowed stop does not inh
 
             button:GetScript("OnDragStart")(button)
             button:GetScript("OnDragStop")(button)
-            if mode == "outerSwallow" then assert(button:GetScript("OnUpdate"), mode) end
+            local beforeRestart = button:GetScript("OnUpdate")
+            if mode == "outerSwallow" then assert(beforeRestart, mode) end
             swallowStop = false
+            local rawStarts = 0
             if mode == "direct" then
                 button:SetScript("OnDragStart", rawStart)
             else
-                button:SetScript("OnDragStart", function(frame) rawStart(frame) end)
+                button:SetScript("OnDragStart", function(frame)
+                    rawStarts = rawStarts + 1
+                    rawStart(frame)
+                end)
             end
             button:GetScript("OnDragStart")(button)
+            assert(button.isMouseDown and button.highlightLocked and button:GetScript("OnUpdate"), mode)
+            if mode ~= "direct" then
+                assert(rawStarts == 1, mode)
+                if mode == "outerSwallow" then assert(button:GetScript("OnUpdate") ~= beforeRestart, mode) end
+                sibling:GetScript("OnEnter")(sibling)
+                assert(not icons.tooltip:IsShown(), mode)
+            end
             if fight then setCombat(w, true) end
             button:GetScript("OnDragStop")(button)
             assert(not button:GetScript("OnUpdate") and not button.highlightLocked, mode)
@@ -9866,17 +9878,18 @@ test("cached LibDBIcon Unlock and Refresh still clean up movement and highlight 
                 end)
                 local icons = w.api.LibStub("LibDBIcon-1.0")
                 local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+                local fadePlays = 0
+                sibling.showOnMouseover = true
+                sibling.SetAlpha = function() end
+                sibling.fadeOut = { Stop = function() end, Play = function() fadePlays = fadePlays + 1 end }
                 if method == "Unlock" then icons:Lock("HoldThePull") end
                 cached(icons, "HoldThePull")
-
-                setCombat(w, true)
-                button:GetScript("OnDragStart")(button)
-                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), method)
-                setCombat(w, false)
 
                 button:GetScript("OnMouseDown")(button)
                 button:GetScript("OnDragStart")(button)
                 assert(button.highlightLocked and button:GetScript("OnUpdate"), method)
+                sibling.mouseOver = true
+                local writes = button.icon.texCoordWrites
                 if fight then setCombat(w, true) end
                 if order == "upFirst" then
                     button:GetScript("OnMouseUp")(button)
@@ -9887,11 +9900,20 @@ test("cached LibDBIcon Unlock and Refresh still clean up movement and highlight 
                 end
                 assert(not button.highlightLocked and not button:GetScript("OnUpdate"), method .. ":" .. order)
                 if fight then
+                    assert(button.isMouseDown and button.icon.texCoordWrites == writes, method .. ":" .. order)
                     sibling:GetScript("OnEnter")(sibling)
                     assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), method)
                     setCombat(w, false)
                 end
                 assert(not button.isMouseDown and not button.highlightLocked and not button:GetScript("OnUpdate"))
+                assert(button.icon.texCoordWrites == writes + 1 and fadePlays == 0, method .. ":" .. order)
+
+                if method == "Unlock" then icons:Lock("HoldThePull") end
+                cached(icons, "HoldThePull")
+                setCombat(w, true)
+                button:GetScript("OnDragStart")(button)
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), method)
+                setCombat(w, false)
             end
         end
     end
@@ -9911,6 +9933,47 @@ test("cached LibDBIcon Unlock and Refresh still clean up movement and highlight 
     button:GetScript("OnMouseUp")(button)
     button:GetScript("OnDragStop")(button)
     assert(not button.highlightLocked and not button:GetScript("OnUpdate") and not button.isMouseDown)
+
+    -- Cached Unlock or Refresh from an earlier version before upgrade and before Hold the Pull initialized
+    -- still cleans up movement on stop-first release across all 8 cached x current x combat combinations.
+    for _, cachedMethod in ipairs({ "Unlock", "Refresh" }) do
+        for _, currentMethod in ipairs({ "Unlock", "Refresh" }) do
+            for _, fight in ipairs({ false, true }) do
+                local cached
+                local pre = new({ minimap = { minimapPos = 225 } }, nil, function(world, loaded)
+                    local lib = world.api.LibStub("LibDBIcon-1.0")
+                    cached = lib[cachedMethod]
+                    local createFrame = world.api.CreateFrame
+                    world.api.CreateFrame = dofile("tests/minimap-api.lua")({})
+                    loadIcons(world, 1000)
+                    world.api.CreateFrame = createFrame
+                    loaded()
+                    world:event("PLAYER_LOGIN")
+                    world:event("PLAYER_ENTERING_WORLD", true, false)
+                end)
+                local lib = pre.api.LibStub("LibDBIcon-1.0")
+                local btn = lib:GetMinimapButton("HoldThePull")
+                local label = cachedMethod .. ":" .. currentMethod .. ":" .. tostring(fight)
+                if cachedMethod == "Unlock" then lib:Lock("HoldThePull") end
+                cached(lib, "HoldThePull")
+                btn:GetScript("OnMouseDown")(btn)
+                btn:GetScript("OnDragStart")(btn)
+                assert(btn.highlightLocked and btn:GetScript("OnUpdate"), label)
+                lib[currentMethod](lib, "HoldThePull")
+                local writes = btn.icon.texCoordWrites
+                if fight then setCombat(pre, true) end
+                btn:GetScript("OnDragStop")(btn)
+                btn:GetScript("OnMouseUp")(btn)
+                assert(not btn.highlightLocked and not btn:GetScript("OnUpdate"), label)
+                if fight then
+                    assert(btn.isMouseDown and btn.icon.texCoordWrites == writes, label)
+                    setCombat(pre, false)
+                end
+                assert(not btn.isMouseDown and not btn.highlightLocked and not btn:GetScript("OnUpdate"), label)
+                assert(pre.api.HoldThePullDB.minimap.minimapPos == 225 and btn.db.minimapPos == 225, label)
+            end
+        end
+    end
 end)
 
 test("raw LibDBIcon drag start inside wrapped OnMouseDown does not resurrect movement on stop", function()
@@ -10038,13 +10101,278 @@ test("test EventRegistry replaces callbacks for the same explicit owner and keep
 
     local nilSeen = {}
     local firstToken = registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n1:" .. arg end)
-    registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n2:" .. arg end)
+    local secondToken = registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n2:" .. arg end)
+    assert(type(firstToken) == "number" and type(secondToken) == "number" and secondToken == firstToken + 1)
     registry:TriggerEvent("Test.Nil", "x")
     expect(nilSeen, "n1:x", "n2:x")
 
-    registry:RegisterCallback("Test.Nil", function(_, arg) nilSeen[#nilSeen + 1] = "n3:" .. arg end, firstToken)
+    -- Numeric owners (including generated tokens) are rejected just like Forever's CallbackRegistryMixin.
+    local ok, err = pcall(registry.RegisterCallback, registry, "Test.Nil", function() end, firstToken)
+    assert(not ok and tostring(err):find("reserved internally", 1, true))
+    ok, err = pcall(registry.RegisterCallback, registry, "Test.Nil", function() end, 42)
+    assert(not ok and tostring(err):find("reserved internally", 1, true))
     registry:TriggerEvent("Test.Nil", "y")
-    expect(nilSeen, "n1:x", "n2:x", "n3:y", "n2:y")
+    expect(nilSeen, "n1:x", "n2:x", "n1:y", "n2:y")
+
+    -- Distinct owner tables with an __eq metamethod stay independent by raw table identity.
+    local eqMeta = { __eq = function() return true end }
+    local ownerA, ownerB = setmetatable({}, eqMeta), setmetatable({}, eqMeta)
+    assert(ownerA == ownerB and not rawequal(ownerA, ownerB))
+    local eqSeen = {}
+    registry:RegisterCallback("Test.Eq", function(self, arg)
+        assert(rawequal(self, ownerA))
+        eqSeen[#eqSeen + 1] = "a1:" .. arg
+    end, ownerA)
+    registry:RegisterCallback("Test.Eq", function(self, arg)
+        assert(rawequal(self, ownerB))
+        eqSeen[#eqSeen + 1] = "b:" .. arg
+    end, ownerB)
+    registry:TriggerEvent("Test.Eq", "1")
+    expect(eqSeen, "a1:1", "b:1")
+    registry:RegisterCallback("Test.Eq", function(self, arg)
+        assert(rawequal(self, ownerA))
+        eqSeen[#eqSeen + 1] = "a2:" .. arg
+    end, ownerA)
+    registry:TriggerEvent("Test.Eq", "2")
+    expect(eqSeen, "a1:1", "b:1", "a2:2", "b:2")
 end)
 
-report("Settings and messaging scenarios", 459)
+test("minimap initialization never invokes re-hooked Unlock OnDragStart handlers or touches siblings", function()
+    for _, callOrig in ipairs({ false, true }) do
+        local invoked = 0
+        local w = startWithIcons(function(icons)
+            local tipShow = function(tip) tip:AddLine("Sibling") end
+            icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+            local sibling = icons:GetMinimapButton("Sibling")
+            local rawStart, rawStop = sibling:GetScript("OnDragStart"), sibling:GetScript("OnDragStop")
+            local origUnlock = icons.Unlock
+            icons.Unlock = function(self, name)
+                if callOrig then origUnlock(self, name) end
+                local target = self.objects[name]
+                if target then
+                    target:SetScript("OnDragStart", function(_, ...)
+                        invoked = invoked + 1
+                        return rawStart(sibling, ...)
+                    end)
+                    if not callOrig then target:SetScript("OnDragStop", rawStop) end
+                end
+            end
+        end)
+        local icons = w.api.LibStub("LibDBIcon-1.0")
+        local sibling = icons:GetMinimapButton("Sibling")
+        assert(invoked == 0, tostring(callOrig))
+        assert(not sibling.highlightLocked and not sibling:GetScript("OnUpdate") and not sibling.isMouseDown)
+        sibling:GetScript("OnEnter")(sibling)
+        assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown(), tostring(callOrig))
+    end
+end)
+
+test("re-hooked OnDragStart using frame methods does not resurrect raw movement or corrupt saved angle", function()
+    for _, fight in ipairs({ false, true }) do
+        local w = new({ minimap = { minimapPos = 225 } }, nil, function(world, loaded)
+            local icons = world.api.LibStub("LibDBIcon-1.0")
+            local tipShow = function(tip) tip:AddLine("Sibling") end
+            icons:Register("Sibling", { icon = "sibling", OnTooltipShow = tipShow }, {})
+            local sibling = icons:GetMinimapButton("Sibling")
+            local rawStart, rawStop = sibling:GetScript("OnDragStart"), sibling:GetScript("OnDragStop")
+            icons.Unlock = function(self, name)
+                local target = self.objects[name]
+                if target then
+                    target:SetScript("OnDragStart", function(frame, ...)
+                        local x, y = frame:GetCenter()
+                        assert(x and y)
+                        return rawStart(frame, ...)
+                    end)
+                    target:SetScript("OnDragStop", rawStop)
+                end
+            end
+            loaded()
+            world:event("PLAYER_LOGIN")
+            world:event("PLAYER_ENTERING_WORLD", true, false)
+        end)
+        local icons = w.api.LibStub("LibDBIcon-1.0")
+        local button, sibling = icons:GetMinimapButton("HoldThePull"), icons:GetMinimapButton("Sibling")
+        local down, rawStart = button:GetScript("OnMouseDown"), sibling:GetScript("OnDragStart")
+        button:SetScript("OnMouseDown", function(frame, ...)
+            down(frame, ...)
+            rawStart(frame)
+        end)
+
+        button:GetScript("OnMouseDown")(button)
+        assert(button:GetScript("OnUpdate") and button.highlightLocked)
+        if fight then setCombat(w, true) end
+        button:GetScript("OnDragStop")(button)
+        assert(not button:GetScript("OnUpdate") and not button.highlightLocked)
+        if fight then setCombat(w, false) end
+        local leftover = button:GetScript("OnUpdate")
+        if leftover then leftover(button) end
+        assert(not leftover and not button.isMouseDown and not button.highlightLocked)
+        assert(w.api.HoldThePullDB.minimap.minimapPos == 225 and button.db.minimapPos == 225)
+        sibling:GetScript("OnEnter")(sibling)
+        assert(icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown())
+    end
+end)
+
+test("aborted drag release clears isMouseDown after OnMouseDown so a later stop does not run twice", function()
+    for _, placement in ipairs({ "inner", "outer" }) do
+        for _, releaseMode in ipairs({ "mouseUp", "lock" }) do
+            for _, fight in ipairs({ false, true }) do
+                local stops = 0
+                local w = startWithIcons(function(icons)
+                    whenCreated(icons, function(button)
+                        if placement == "inner" then
+                            button:SetScript("OnDragStart", function(frame)
+                                frame:LockHighlight()
+                                error("inner aborted after mouse down", 0)
+                            end)
+                        end
+                        button:SetScript("OnDragStop", function() stops = stops + 1 end)
+                    end)
+                end)
+                local icons = w.api.LibStub("LibDBIcon-1.0")
+                local button = icons:GetMinimapButton("HoldThePull")
+                if placement == "outer" then
+                    button:SetScript("OnDragStart", function(frame)
+                        frame:LockHighlight()
+                        error("outer aborted after mouse down", 0)
+                    end)
+                end
+                local label = placement .. ":" .. releaseMode .. ":" .. tostring(fight)
+                button:GetScript("OnMouseDown")(button, "LeftButton")
+                assert(button.isMouseDown, label)
+                assert(not pcall(button:GetScript("OnDragStart"), button), label)
+                assert(button.highlightLocked, label)
+                if releaseMode == "lock" then icons:Lock("HoldThePull") end
+                if fight then setCombat(w, true) end
+                button:GetScript("OnMouseUp")(button, "LeftButton")
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), label)
+                if not fight then assert(not button.isMouseDown, label) end
+                if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
+                if fight then
+                    assert(stops == 0, label)
+                    setCombat(w, false)
+                end
+                assert(not button.isMouseDown and not button.highlightLocked, label)
+                if button:GetScript("OnDragStop") then button:GetScript("OnDragStop")(button) end
+                assert(stops == 1, label)
+            end
+        end
+    end
+end)
+
+test("nested start and stop inside a custom OnDragStop wrapper clear movement and highlight cleanly", function()
+    for _, kind in ipairs({ "library", "custom" }) do
+        for _, order in ipairs({ "before", "after" }) do
+            for _, fight in ipairs({ false, true }) do
+                local stops, nestedRuns = 0, 0
+                local w = startWithIcons(function(icons)
+                    whenCreated(icons, function(button)
+                        if kind == "custom" then
+                            button:SetScript("OnDragStart", function(frame)
+                                frame:LockHighlight()
+                                frame:SetScript("OnUpdate", function() end)
+                            end)
+                            button:SetScript("OnDragStop", function()
+                                stops = stops + 1
+                            end)
+                        end
+                        local origStop = button:GetScript("OnDragStop")
+                        local doNested = true
+                        button:SetScript("OnDragStop", function(frame, ...)
+                            if order == "before" and doNested then
+                                doNested = false
+                                nestedRuns = nestedRuns + 1
+                                frame:GetScript("OnDragStart")(frame)
+                                frame:GetScript("OnDragStop")(frame)
+                            end
+                            origStop(frame, ...)
+                            if kind == "library" then stops = stops + 1 end
+                            if order == "after" and doNested then
+                                doNested = false
+                                nestedRuns = nestedRuns + 1
+                                frame:GetScript("OnDragStart")(frame)
+                                frame:GetScript("OnDragStop")(frame)
+                            end
+                        end)
+                    end)
+                end)
+                local icons = w.api.LibStub("LibDBIcon-1.0")
+                local button = icons:GetMinimapButton("HoldThePull")
+                local label = kind .. ":" .. order .. ":" .. tostring(fight)
+                if kind == "library" then button:GetScript("OnMouseDown")(button) end
+                button:GetScript("OnDragStart")(button)
+                assert(button.highlightLocked and button:GetScript("OnUpdate"), label)
+                if fight then setCombat(w, true) end
+                button:GetScript("OnDragStop")(button)
+                assert(not button.highlightLocked and not button:GetScript("OnUpdate"), label)
+                if fight then setCombat(w, false) end
+                assert(nestedRuns == 1 and stops == 2, label)
+                assert(not button:GetScript("OnUpdate") and not button.highlightLocked
+                    and not button.isMouseDown, label)
+                button:GetScript("OnDragStop")(button)
+                assert(stops == 2, label)
+            end
+        end
+    end
+end)
+
+test("custom OnDragStart preserves return values and throwing outer start keeps foreign OnUpdate", function()
+    -- Both inner and outer custom OnDragStart preserve all return values including nils.
+    for _, placement in ipairs({ "inner", "outer", "outerRefreshed" }) do
+        local w = startWithIcons(function(icons)
+            if placement ~= "inner" then return end
+            whenCreated(icons, function(button)
+                local orig = button:GetScript("OnDragStart")
+                button:SetScript("OnDragStart", function(frame, ...)
+                    orig(frame, ...)
+                    return "ok", nil, 42, nil
+                end)
+            end)
+        end)
+        local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+        if placement ~= "inner" then
+            local orig = button:GetScript("OnDragStart")
+            button:SetScript("OnDragStart", function(frame, ...)
+                orig(frame, ...)
+                return "ok", nil, 42, nil
+            end)
+            if placement == "outerRefreshed" then w.addon.minimap.refresh() end
+        end
+        local function capture(...) return select("#", ...), { ... } end
+        local count, values = capture(button:GetScript("OnDragStart")(button))
+        assert(count == 4 and values[1] == "ok" and values[2] == nil and values[3] == 42 and values[4] == nil,
+            placement)
+        button:GetScript("OnDragStop")(button)
+    end
+
+    -- A throwing outer OnDragStart that installs a foreign OnUpdate keeps that foreign OnUpdate on mouse up.
+    for _, withOurs in ipairs({ false, true }) do
+        for _, fight in ipairs({ false, true }) do
+            local function foreign() end
+            local w = new()
+            local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+            local ours = button:GetScript("OnDragStart")
+            button:SetScript("OnDragStart", function(frame, ...)
+                if withOurs then
+                    ours(frame, ...)
+                else
+                    frame:LockHighlight()
+                end
+                frame:SetScript("OnUpdate", foreign)
+                error("outer start failed after foreign OnUpdate", 0)
+            end)
+            local label = tostring(withOurs) .. ":" .. tostring(fight)
+            button:GetScript("OnMouseDown")(button, "LeftButton")
+            assert(not pcall(button:GetScript("OnDragStart"), button), label)
+            assert(button:GetScript("OnUpdate") == foreign and button.highlightLocked, label)
+            if fight then setCombat(w, true) end
+            button:GetScript("OnMouseUp")(button, "LeftButton")
+            assert(button:GetScript("OnUpdate") == foreign and not button.highlightLocked, label)
+            if fight then setCombat(w, false) end
+            assert(button:GetScript("OnUpdate") == foreign and not button.highlightLocked
+                and not button.isMouseDown, label)
+        end
+    end
+end)
+
+report("Settings and messaging scenarios", 464)

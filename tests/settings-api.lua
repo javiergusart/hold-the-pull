@@ -10,29 +10,34 @@ local function install(env, world)
     for id, name in ipairs(markers) do env["RAID_TARGET_" .. id] = name end
     local category
     env.StaticPopupDialogs, env.CANCEL = {}, "Cancel"
-    local events, variables = {}, {}
+    local events, variables, nextOwnerID = {}, {}, 0
     env.EventRegistry = {
         RegisterCallback = function(_, event, callback, owner)
-            local list = events[event]
-            if not list then
-                list = {}
-                events[event] = list
-            end
             if owner == nil then
-                owner = {}
-            else
-                for _, registered in ipairs(list) do
-                    if registered.owner == owner then
-                        registered.callback = callback
-                        return owner
-                    end
-                end
+                nextOwnerID = nextOwnerID + 1
+                owner = nextOwnerID
+            elseif type(owner) == "number" then
+                error("CallbackRegistryMixin:RegisterCallback 'owner' as number is reserved internally.")
             end
-            list[#list + 1] = { owner = owner, callback = callback }
+            local bucket = events[event]
+            if not bucket then
+                bucket = { list = {}, byOwner = {} }
+                events[event] = bucket
+            end
+            local registered = bucket.byOwner[owner]
+            if registered then
+                registered.callback = callback
+                return owner
+            end
+            registered = { owner = owner, callback = callback }
+            bucket.byOwner[owner] = registered
+            bucket.list[#bucket.list + 1] = registered
             return owner
         end,
         TriggerEvent = function(_, event, ...)
-            for _, registered in ipairs(events[event] or {}) do
+            local bucket = events[event]
+            if not bucket then return end
+            for _, registered in ipairs(bucket.list) do
                 registered.callback(registered.owner, ...)
             end
         end,
