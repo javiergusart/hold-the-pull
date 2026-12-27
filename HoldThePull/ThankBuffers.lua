@@ -319,13 +319,13 @@ local function scheduleLookupRetry(now)
     if hasPending then retry(true, false) end
 end
 
-local function buffStatus(entry, now, lookup)
+local function buffStatus(entry, now, lookup, confirmed)
     local status = "missing"
     for id in pairs(entry.ids) do
         local buff = known[id]
         if buff and buff.name == entry.name and (buff.expires == 0 or buff.expires > now) then
             if buff.lastSeen == scan then
-                if not stale and not buff.fromLookup then return "active" end
+                if not stale and (confirmed or not buff.fromLookup) then return "active" end
                 if lookup and buff.lookupConfirmed == lookup then
                     status = "activeLookup"
                 elseif not stale and not lookup and queuedForLookup(buff, id, now) then
@@ -358,7 +358,7 @@ local function scheduleDelivery(delay, isLookup)
 end
 
 -- A late caster lookup never starts a rescan. When one is due, it sends only the thanks it just rechecked.
-function drain(lookup, retryDeadline)
+function drain(lookup, retryDeadline, confirmed)
     if not queue[1] or fighting or addon.access.inCombat() or not available() then return end
     if not canRead() then
         stale = true
@@ -395,7 +395,7 @@ function drain(lookup, retryDeadline)
     local index = 1
     while queue[index] do
         local entry = queue[index]
-        local status = buffStatus(entry, now, lookup)
+        local status = buffStatus(entry, now, lookup, confirmed)
         if status == "unseen" then
             index = index + 1
         elseif status == "missing" then
@@ -575,8 +575,9 @@ function rescan(deadline, full)
     end
     if complete then
         known, startedAt, deliveryLookup = snapshot, startedAt or now, nil
-        for _, buff in pairs(snapshot) do
-            buff.fromLookup, buff.recheckDeadline = nil, nil
+        for id, buff in pairs(snapshot) do
+            buff.recheckDeadline = nil
+            if buff.fromLookup and not isQueued(buff, id) then buff.fromLookup = nil end
         end
         if not deadline then retryUntil = nil end
         if not pendingCaster then
@@ -584,7 +585,7 @@ function rescan(deadline, full)
         else
             retry(deadline, false)
         end
-        drain(nil, deadline)
+        drain(nil, deadline, true)
         if not stale then retryUntil = nil end
     else
         for id, buff in pairs(snapshot) do known[id] = buff end

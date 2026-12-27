@@ -3288,4 +3288,143 @@ test("repeated partial scans keep recheckDeadline and stop failed lookups at fiv
     end
 end)
 
-report("Thank Buffers security scenarios", 134)
+test("a complete scan while casting still rechecks a lookup buff at cast stop", function()
+    for _, activity in ipairs({ "casting", "channeling" }) do
+        local stopEvent = activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP"
+        for _, expired in ipairs({ false, true }) do
+            for _, outcome in ipairs({ "hidden recovers", "hidden expires", "removed", "active" }) do
+                local w = world()
+                w:nextFrame()
+                local paz = timedBuff(w, nil, 1243, 20)
+                w[activity] = "Heal"
+                added(w, paz)
+                paz.sourceUnit = "focus"
+                w:advance(0.25)
+                expect(w.emotes)
+
+                if expired then
+                    w.secretInstances[20] = true
+                    w[activity] = nil
+                    w:event(stopEvent, "player")
+                    w:advance(6)
+                    expect(w.emotes)
+                    combat(w, true)
+                    w.secretInstances[20], w[activity] = nil, "Heal"
+                    combat(w, false)
+                else
+                    w:buffs(paz)
+                end
+                expect(w.emotes)
+
+                if outcome == "hidden recovers" or outcome == "hidden expires" then
+                    w.secretInstances[20] = true
+                elseif outcome == "removed" then
+                    w.auras = {}
+                end
+
+                w[activity] = nil
+                w:event(stopEvent, "player")
+                if outcome == "active" then
+                    expect(w.emotes, "THANK Paz Other")
+                else
+                    expect(w.emotes)
+                    assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                    if outcome == "hidden recovers" then
+                        w:advance(1)
+                        expect(w.emotes)
+                        w.secretInstances[20] = nil
+                        w:advance(1)
+                        expect(w.emotes, "THANK Paz Other")
+                    elseif outcome == "hidden expires" then
+                        w:advance(6)
+                        expect(w.emotes)
+                        w.secretInstances[20] = nil
+                        w:advance(1)
+                        expect(w.emotes)
+                        assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                    else
+                        w:advance(6)
+                        expect(w.emotes)
+                        assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                        applyBuff(w, "focus", 21)
+                        expect(w.emotes, "THANK Paz Other")
+                    end
+                end
+            end
+        end
+    end
+end)
+
+test("a complete scan blocked by delivery pacing still rechecks a lookup buff when delivery fires", function()
+    for _, mode in ipairs({ "delivery timer", "pacing gap", "second lookup" }) do
+        for _, outcome in ipairs({ "hidden recovers", "removed", "active" }) do
+            local w = world()
+            w:nextFrame()
+            local lin, paz, tao = threeCasters(w)
+            local targetID, targetUnit, targetKey, targetEmote, base, remaining
+            if mode == "delivery timer" then
+                tao.sourceUnit = nil
+                added(w, lin, paz, tao)
+                expect(w.emotes, "THANK Lin Vale")
+                tao.sourceUnit = "party1"
+                w:advance(0.25)
+                w:buffs(lin, paz, tao)
+                expect(w.emotes, "THANK Lin Vale")
+                targetID, targetUnit, targetKey, targetEmote = 30, "party1", "tao east", "THANK Tao East"
+                base, remaining = { "THANK Lin Vale", "THANK Paz Other" }, { lin, paz }
+            elseif mode == "pacing gap" then
+                added(w, lin)
+                expect(w.emotes, "THANK Lin Vale")
+                paz.sourceUnit, w.casting, w.auras = nil, "Heal", { lin, paz }
+                w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+                paz.sourceUnit = "focus"
+                w:advance(0.25)
+                w.casting = nil
+                w:buffs(lin, paz)
+                expect(w.emotes, "THANK Lin Vale")
+                targetID, targetUnit, targetKey, targetEmote = 20, "focus", "paz other", "THANK Paz Other"
+                base, remaining = { "THANK Lin Vale" }, { lin }
+            else
+                paz.sourceUnit, tao.sourceUnit, w.casting = nil, nil, "Heal"
+                added(w, paz, tao)
+                paz.sourceUnit, tao.sourceUnit = "focus", "party1"
+                w:advance(0.25)
+                expect(w.emotes)
+                w.casting = nil
+                w:buffs(paz, tao)
+                expect(w.emotes, "THANK Paz Other")
+                targetID, targetUnit, targetKey, targetEmote = 30, "party1", "tao east", "THANK Tao East"
+                base, remaining = { "THANK Paz Other" }, { paz }
+            end
+
+            if outcome == "hidden recovers" then
+                w.secretInstances[targetID] = true
+            elseif outcome == "removed" then
+                w.auras = remaining
+            end
+
+            if outcome == "active" then
+                w:advance(3)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            elseif outcome == "hidden recovers" then
+                w:advance(2.5)
+                expect(w.emotes, unpack(base))
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns[targetKey] == nil)
+                w.secretInstances[targetID] = nil
+                w:advance(1)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            else
+                w:advance(7)
+                expect(w.emotes, unpack(base))
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns[targetKey] == nil)
+                applyBuff(w, targetUnit, targetID + 1)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            end
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 136)
