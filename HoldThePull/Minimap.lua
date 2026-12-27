@@ -10,7 +10,7 @@ local libraryStart, libraryStop, libraryLeave
 local libraryStarts = setmetatable({}, { __mode = "k" })
 local libraryStops = setmetatable({}, { __mode = "k" })
 local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, dragAborted, ownDrag
-local activeStop, inDragStart, foreignUpdate, rawDragStep
+local activeStop, inDragStart, foreignUpdate
 local hookedButton, rawSetScript, upgradeSeen
 local wrappers, dragStop = {}
 
@@ -97,7 +97,6 @@ local function startDrag(frame)
     frame:LockHighlight()
     frame.isMouseDown = true
     frame.icon:UpdateCoord()
-    rawDragStep = nil
     dragUpdate, dragging, ownDrag, foreignUpdate = moveButton, true, true, nil
     setScript(frame, "OnUpdate", dragUpdate)
 end
@@ -252,7 +251,7 @@ local function createDragStartWrapper(start)
         ownDrag, dragAborted = nil, nil
         inDragStart = true
         local ok, count, results = finishCall(pcall(run, frame, ...))
-        inDragStart, rawDragStep = nil, nil
+        inDragStart = nil
         hovered = nil
         local move = frame:GetScript("OnUpdate")
         dragging = move ~= nil or ownDrag == true or not ok
@@ -297,21 +296,6 @@ local function createDragStopWrapper(stop)
     return wrapper
 end
 
-local function trackOuterDragStart(start)
-    return function(frame, ...)
-        if inDragStart then return start(frame, ...) end
-        local ok, count, results = finishCall(pcall(start, frame, ...))
-        if not ok then
-            dragging, dragAborted = true, true
-            error(results[1], 0)
-        end
-        if dragUpdate and frame:GetScript("OnUpdate") == dragUpdate then
-            dragging = true
-        end
-        return unpack(results, 1, count)
-    end
-end
-
 local guardLibrary, hookButton
 
 local function guardButton(button)
@@ -321,7 +305,6 @@ local function guardButton(button)
     wrap(button, "OnMouseDown", function(down)
         return function(frame, ...)
             if pendingRelease or access.inCombat() then return end
-            rawDragStep = nil
             -- A drag can end without our stop script, and the next click is not part of it.
             if not frame.isMouseDown then dragging, dragAborted, ownDrag = nil, nil, nil end
             down(frame, ...)
@@ -367,30 +350,6 @@ function hookButton(button)
     local original = button.SetScript
     if type(original) ~= "function" then return end
     hookedButton, rawSetScript = button, original
-    local lockHighlight = button.LockHighlight
-    if type(lockHighlight) == "function" then
-        button.LockHighlight = function(self, ...)
-            if self == button then rawDragStep = 1 end
-            return lockHighlight(self, ...)
-        end
-    end
-    local unlockHighlight = button.UnlockHighlight
-    if type(unlockHighlight) == "function" then
-        button.UnlockHighlight = function(self, ...)
-            if self == button then rawDragStep = nil end
-            return unlockHighlight(self, ...)
-        end
-    end
-    local buttonIcon = button.icon
-    local updateCoord = buttonIcon and buttonIcon.UpdateCoord
-    if type(updateCoord) == "function" then
-        buttonIcon.UpdateCoord = function(self, ...)
-            if self == buttonIcon and rawDragStep == 1 and button.isMouseDown then
-                rawDragStep = 2
-            end
-            return updateCoord(self, ...)
-        end
-    end
     button.SetScript = function(self, script, handler)
         if self ~= button then return original(self, script, handler) end
         local _, version = LibStub("LibDBIcon-1.0")
@@ -399,41 +358,43 @@ function hookButton(button)
             guardLibrary()
         end
         if script == "OnUpdate" then
-            local step = rawDragStep
-            rawDragStep = nil
             if handler == nil then
                 foreignUpdate, dragUpdate = nil, nil
-            elseif type(handler) == "function" and (step == 2 or inDragStart) then
+            elseif type(handler) == "function" and inDragStart then
                 foreignUpdate = nil
-                if step == 2 then ownDrag = nil end
                 dragUpdate = guardUpdate(handler)
                 return original(self, script, dragUpdate)
             else
-                foreignUpdate = handler
+                foreignUpdate, dragUpdate = handler, nil
             end
             return original(self, script, handler)
         end
         if type(handler) == "function" then
             if script == "OnDragStart" then
+                if handler == wrappers.OnDragStart then
+                    return original(self, script, handler)
+                end
                 if libraryStarts[handler]
                     or not libraryStart and upgradeSeen and not upgradeSeen.OnDragStart then
                     if upgradeSeen then upgradeSeen.OnDragStart = true end
                     libraryStarts[handler] = true
-                    local wrapped = createDragStartWrapper(handler)
-                    wrappers.OnDragStart = wrapped
-                    return original(self, script, wrapped)
                 end
-                return original(self, script, trackOuterDragStart(handler))
+                local wrapped = createDragStartWrapper(handler)
+                wrappers.OnDragStart = wrapped
+                return original(self, script, wrapped)
             elseif script == "OnDragStop" then
+                if handler == wrappers.OnDragStop then
+                    dragStop = handler
+                    return original(self, script, handler)
+                end
                 if libraryStops[handler]
                     or not libraryStop and upgradeSeen and not upgradeSeen.OnDragStop then
                     if upgradeSeen then upgradeSeen.OnDragStop = true end
                     libraryStops[handler] = true
-                    local wrapped = createDragStopWrapper(handler)
-                    wrappers.OnDragStop = wrapped
-                    return original(self, script, wrapped)
                 end
-                dragStop = handler
+                local wrapped = createDragStopWrapper(handler)
+                wrappers.OnDragStop = wrapped
+                return original(self, script, wrapped)
             elseif script == "OnEnter" then
                 if upgradeSeen then
                     upgradeSeen.OnDragStart = true
