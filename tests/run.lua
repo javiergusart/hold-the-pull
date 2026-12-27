@@ -1357,7 +1357,8 @@ test("a settings update that failed is sent again on the next refresh", function
         loaded()
         local working, mana = world.api.Settings.NotifyUpdate, world.option.settings.ownMana
         world.api.Settings.NotifyUpdate = failing
-        pcall(world.event, world, "PLAYER_LOGIN")
+        world:event("PLAYER_LOGIN")
+        expect(world.errors, "simulated failure")
         world.api.Settings.NotifyUpdate = working
         assert(not mana.notifications)
         world.addon.settings.refreshSpells()
@@ -1403,11 +1404,13 @@ test("each mana checkbox is updated once at login after a failure or a listener'
             loaded()
             local options, working = world.option.settings, world.api.Settings.NotifyUpdate
             if case == "failure" then
+                client.recordErrors(world)
                 world.api.Settings.NotifyUpdate = function(variable)
                     if variable == options.ownMana:GetVariable() then failing() end
                     working(variable)
                 end
-                assert(not pcall(world.event, world, "PLAYER_LOGIN"))
+                world:event("PLAYER_LOGIN")
+                expect(world.errors, "simulated failure")
                 world.api.Settings.NotifyUpdate = working
             end
             for _, key in ipairs(keys) do
@@ -1423,13 +1426,15 @@ end)
 
 test("a full refresh after a failed login update leaves the next spell change quiet", function()
     new(nil, nil, function(world, loaded)
+        client.recordErrors(world)
         loaded()
         local options, working = world.option.settings, world.api.Settings.NotifyUpdate
         world.api.Settings.NotifyUpdate = function(variable)
             if variable == options.ownMana:GetVariable() then failing() end
             working(variable)
         end
-        assert(not pcall(world.event, world, "PLAYER_LOGIN"))
+        world:event("PLAYER_LOGIN")
+        expect(world.errors, "simulated failure")
         world.api.Settings.NotifyUpdate = working
         world.addon.settings.refresh()
         world:event("SPELLS_CHANGED")
@@ -5710,6 +5715,32 @@ test("group banner registration failures give one private notice only to players
     expect(start("InvalidPrefix", choices(true, false), true).printed)
 end)
 
+test("an error in power.login does not abort PLAYER_LOGIN before the prefix-failure notice", function()
+    for _, breakStep in ipairs({ "notify", "login" }) do
+        local w = new(nil, function(world)
+            local results = world.api.Enum.RegisterAddonMessagePrefixResult
+            results.MaxPrefixes = 3
+            world.prefixResult = results.MaxPrefixes
+        end, function(world, loaded)
+            client.recordErrors(world)
+            loaded()
+            local working = world.api.Settings.NotifyUpdate
+            if breakStep == "notify" then
+                world.api.Settings.NotifyUpdate = failing
+            else
+                world.addon.power.login = failing
+            end
+            world:event("PLAYER_LOGIN")
+            world.api.Settings.NotifyUpdate = working
+            world:event("PLAYER_ENTERING_WORLD", true, false)
+        end)
+        expect(w.errors, "simulated failure")
+        expect(w.printed, bannerFailureNotice)
+        w:buffs(w:drink())
+        expect(w.chat, "PARTY " .. hold)
+    end
+end)
+
 test("disabling Banners leaves Breaks chat independent of incoming and outgoing banners", function()
     local w = new({ bannersEnabled = false })
     w:receive("D3:a1", "Lin")
@@ -8654,6 +8685,25 @@ test("banners use their own color when the raid warning color is missing or hidd
     expect(w.banners[1].color, 0.25, 0.5, 0.75)
 end)
 
+test("a missing or throwing ChatTypeInfo falls back to private chat and releases its banner slot", function()
+    local fallbackLine = "|cffFFD100HoldThePull:|r |cffFF9C85Hold the pull, Lin is eating/drinking.|r"
+    local throwing = setmetatable({}, { __index = function() error("color unavailable", 0) end })
+    for _, broken in ipairs({ false, throwing }) do
+        local w = new(nil, function(world)
+            world.api.ChatTypeInfo = broken or nil
+        end)
+        w:receive("D3:a1", "Lin")
+        expect(w.warnings)
+        expect(w.printed, fallbackLine)
+        expect(w.sounds, 8959)
+        assert(not w.bannerFrame.OnUpdate)
+
+        w.api.ChatTypeInfo = {}
+        for number = 1, 4 do w:receive("M1:b" .. number, "Lin") end
+        assert(#client.visibleBanners(w) == 4 and #w.printed == 1)
+    end
+end)
+
 test("a banner says Player when your name is missing or hidden", function()
     for _, name in ipairs({ false, secret }) do
         local w = new(nil, function(world) world.roster.player = name and { name } or nil end)
@@ -8787,11 +8837,12 @@ function()
     new(nil, function(world)
         client.setSpellBook(world, items)
     end, function(world, loaded)
+        client.recordErrors(world)
         loaded()
         local working = world.api.Settings.NotifyUpdate
         world.api.Settings.NotifyUpdate = failing
-        local ok, problem = pcall(world.event, world, "PLAYER_LOGIN")
-        assert(not ok and problem == "simulated failure")
+        world:event("PLAYER_LOGIN")
+        expect(world.errors, "simulated failure")
         world.api.Settings.NotifyUpdate = working
         items[1].cost = 30
         world:advance(2)
@@ -8804,6 +8855,7 @@ function()
     new(nil, function(world)
         client.setSpellBook(world, empty)
     end, function(world, loaded)
+        client.recordErrors(world)
         loaded()
         local scheduled = 0
         local after = world.api.C_Timer.After
@@ -8816,7 +8868,8 @@ function()
             notifies = notifies + 1
             failing(variable)
         end
-        assert(not pcall(world.event, world, "PLAYER_LOGIN"))
+        world:event("PLAYER_LOGIN")
+        expect(world.errors, "simulated failure")
         assert(scheduled == 1)
         -- Pending timer guard stops a second concurrent retry from being scheduled.
         assert(not pcall(world.event, world, "SPELLS_CHANGED"))
@@ -9168,6 +9221,44 @@ function()
     end)
     expect(loginLogout.printed)
     assert(loginLogout.api.HoldThePullDB.blockedMana == nil)
+end)
+
+test("logout during reload startup preserves blockedHold without printing and reports it once startup finishes",
+function()
+    local blockedHoldNotice = noticePrefix .. "Your Hold the pull alert was blocked and didn't go out.|r"
+    local w = new({ meals = false })
+    client.lockDuringSend(w)
+    w:buffs(w:drink())
+    expect(w.chat)
+    expect(w.markers)
+    w:event("PLAYER_LOGOUT")
+    expect(w.printed)
+    assert(w.api.HoldThePullDB.resumeBreak and w.api.HoldThePullDB.resumeBreak.blockedHold == true)
+
+    local midReload = client.fromSave(client.copySave(w.api.HoldThePullDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        world:event("PLAYER_LOGOUT")
+    end, client.copySave(w.api.HoldThePullCharDB))
+    expect(midReload.printed)
+    assert(midReload.api.HoldThePullDB.resumeBreak and midReload.api.HoldThePullDB.resumeBreak.blockedHold == true)
+
+    local settled = client.fromSave(client.copySave(midReload.api.HoldThePullDB), function(world)
+        world.reloading = true
+    end, nil, client.copySave(midReload.api.HoldThePullCharDB))
+    expect(settled.printed, blockedHoldNotice)
+    assert(not (settled.api.HoldThePullDB.resumeBreak and settled.api.HoldThePullDB.resumeBreak.blockedHold))
+    expect(reload(settled).printed)
+
+    local loginLogout = client.fromSave(client.copySave(w.api.HoldThePullDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+        world:event("PLAYER_LOGOUT")
+    end, client.copySave(w.api.HoldThePullCharDB))
+    expect(loginLogout.printed)
+    assert(loginLogout.api.HoldThePullDB.resumeBreak == nil)
 end)
 
 test("external hide writes on the LibDBIcon proxy cannot shadow the saved minimap preference", function()
@@ -11374,4 +11465,26 @@ test("failed message notification during profile switch never lets focus and blu
     assert(direct.addon.profile.doneMessage == "Updated Raid." and row.Editor:GetText() == "Updated Raid.")
 end)
 
-report("Settings and messaging scenarios", 488)
+test("equal-deadline C_Timer.After callbacks run in deterministic FIFO registration order", function()
+    local w = new()
+    local order = {}
+    for i = 1, 6 do
+        w.api.C_Timer.After(1, function() order[#order + 1] = i end)
+    end
+    w.api.C_Timer.After(0.5, function()
+        order[#order + 1] = 0
+        w.api.C_Timer.After(0.5, function() order[#order + 1] = 7 end)
+    end)
+    w.api.C_Timer.After(2, function() order[#order + 1] = 8 end)
+    w:advance(2)
+    expect(order, 0, 1, 2, 3, 4, 5, 6, 7, 8)
+
+    local frameOrder = {}
+    for i = 1, 5 do
+        w.api.C_Timer.After(0, function() frameOrder[#frameOrder + 1] = i end)
+    end
+    w:nextFrame()
+    expect(frameOrder, 1, 2, 3, 4, 5)
+end)
+
+report("Settings and messaging scenarios", 492)

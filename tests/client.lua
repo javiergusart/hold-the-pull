@@ -167,6 +167,10 @@ local function setSpellBook(world, items)
     end
 end
 
+local function compareTimers(a, b)
+    return a.at < b.at or (a.at == b.at and a.seq < b.seq)
+end
+
 local function client(db, change, startup, character)
     local w = {
         group = "PARTY", zone = "none", mana = 25, manaMax = 100,
@@ -179,7 +183,7 @@ local function client(db, change, startup, character)
             raid1 = { "Mira" }, raid2 = { "Lin" }, raid3 = { "Paz", "Other" } },
         guids = {},
     }
-    local frame, timers = { events = {} }, {}
+    local frame, timers, timerSeq = { events = {} }, {}, 0
     function frame:RegisterEvent(event) self.events[event] = true end
     function frame:RegisterUnitEvent(event, unit) self.events[event] = unit end
     function frame:IsEventRegistered(event) return self.events[event] ~= nil end
@@ -212,7 +216,7 @@ local function client(db, change, startup, character)
     function w:advance(seconds)
         local untilTime = self.now + seconds
         while #timers > 0 do
-            table.sort(timers, function(a, b) return a.at < b.at end)
+            table.sort(timers, compareTimers)
             if timers[1].at > untilTime then break end
             local timer = table.remove(timers, 1)
             self.serverNow = self.serverNow + (timer.at - self.now)
@@ -374,7 +378,8 @@ local function client(db, change, startup, character)
         },
         C_EventUtils = { IsEventValid = function() return true end },
         C_Timer = { After = function(delay, fn)
-            timers[#timers + 1] = { at = w.now + (delay == 0 and frameTime or delay), fn = fn }
+            timerSeq = timerSeq + 1
+            timers[#timers + 1] = { at = w.now + (delay == 0 and frameTime or delay), seq = timerSeq, fn = fn }
         end },
         C_RestrictedActions = { GetAddOnRestrictionState = function() return 0 end },
         C_ChatInfo = {

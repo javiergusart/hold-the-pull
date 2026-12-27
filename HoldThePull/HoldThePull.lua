@@ -23,12 +23,12 @@ local startup = { homes = {}, instances = {} }
 local function dispatch(event, arg1, arg2, ...)
     if event == "PLAYER_ROLES_ASSIGNED" then return end
     if event == "PLAYER_LOGIN" then
-        addon.power.login(frame)
+        protect(addon.power.login, frame)
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
         if startup and startup.world then
             comms.restoreEntry(startup, true)
-            runtime.restoreEntry(startup)
+            runtime.restoreEntry(startup, true)
             startup = nil
         end
         runtime.save()

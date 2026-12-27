@@ -19,12 +19,14 @@ if [ ! -f "$file" ]; then
 fi
 
 awk -v ver="$ver" '
-    function is_target(line, ver,    prefix, rest) {
-        prefix = "## " ver
-        if (index(line, prefix) != 1) {
+    function is_target(line, ver,    rest) {
+        if (!sub(/^##[ \t]+/, "", line)) {
             return 0
         }
-        rest = substr(line, length(prefix) + 1)
+        if (index(line, ver) != 1) {
+            return 0
+        }
+        rest = substr(line, length(ver) + 1)
         return (rest == "" || substr(rest, 1, 1) ~ /[[:space:]]/)
     }
 
@@ -34,7 +36,7 @@ awk -v ver="$ver" '
         return line ~ /^(---+|[*][*][*]+|___+)$/
     }
 
-    fence == "" && /^## / {
+    fence == "" && /^##([ \t]|\r?$)/ {
         keep = is_target($0, ver)
         if (keep) sections++
     }

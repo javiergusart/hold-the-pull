@@ -56,6 +56,37 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertIn("Duplicate CHANGELOG section for v1.0.0", run.stderr)
         self.assertEqual(run.stdout, "")
 
+    def test_tabs_and_extra_spaces_in_release_headings_are_handled_uniformly(self):
+        for newline in ("\n", "\r\n"):
+            with self.subTest(newline=newline):
+                notes = "## 1.3.0\n\nNotes for 1.3.0.\n\n"
+                tabbed = (notes + "##\t1.2.0\n\nNotes for 1.2.0.\n").replace("\n", newline)
+                run = self.extract("1.3.0", tabbed)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, notes)
+
+                tab_target = "##\t1.2.0\n\nNotes for 1.2.0.\n"
+                run_tab = self.extract("1.2.0", tabbed)
+                self.assertEqual(run_tab.returncode, 0, run_tab.stderr)
+                self.assertEqual(run_tab.stdout, tab_target)
+
+                bare = (notes + "##\nUnlabelled section.\n").replace("\n", newline)
+                run_bare = self.extract("1.3.0", bare)
+                self.assertEqual(run_bare.returncode, 0, run_bare.stderr)
+                self.assertEqual(run_bare.stdout, notes)
+
+                for duplicate_heading in ("##  1.3.0", "##\t1.3.0", "## \t 1.3.0 — 27 December 2026"):
+                    dup_text = (f"## 1.3.0\nFirst.\n\n{duplicate_heading}\nSecond.\n").replace("\n", newline)
+                    dup = self.extract("1.3.0", dup_text)
+                    self.assertNotEqual(dup.returncode, 0, duplicate_heading)
+                    self.assertIn("Duplicate CHANGELOG section for 1.3.0", dup.stderr)
+                    self.assertEqual(dup.stdout, "")
+
+        subheadings = "## 1.3.0\n\n### 1.3.0\nSubheading note.\n\n##1.2.0\nStill inside.\n\n"
+        run_sub = self.extract("1.3.0", subheadings + "##\t1.2.0\nOutside.\n")
+        self.assertEqual(run_sub.returncode, 0, run_sub.stderr)
+        self.assertEqual(run_sub.stdout, subheadings)
+
     def test_prefix_collision_is_guarded(self):
         text = "## v1.0.0\n\nFirst.\n\n## v1.0.01\n\nSecond.\n"
         first = self.extract("v1.0.0", text)
@@ -148,12 +179,17 @@ class ChangelogSectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             (folder / "awk").symlink_to(shutil.which("mawk"))
+            env = {**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]}
             changelog = folder / "CHANGELOG.md"
-            changelog.write_text(expected + "## v1\n- Earlier.\n")
-            result = subprocess.run(["sh", SCRIPT, "v2", changelog], capture_output=True, text=True,
-                                    env={**os.environ, "PATH": directory + os.pathsep + os.environ["PATH"]})
+            changelog.write_text(expected + "##\tv1\n- Earlier.\n")
+            result = subprocess.run(["sh", SCRIPT, "v2", changelog], capture_output=True, text=True, env=env)
+            duplicate = folder / "DUPLICATE.md"
+            duplicate.write_text("## v2\nFirst.\n\n##  v2\nSecond.\n")
+            dup_result = subprocess.run(["sh", SCRIPT, "v2", duplicate], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected)
+        self.assertNotEqual(dup_result.returncode, 0)
+        self.assertIn("Duplicate CHANGELOG section for v2", dup_result.stderr)
 
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)

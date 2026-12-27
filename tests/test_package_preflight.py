@@ -3,6 +3,7 @@ from pathlib import Path
 import random
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -269,6 +270,47 @@ class CheckCommandTest(unittest.TestCase):
         run = self.run_checks()
         scheduled = set(re.findall(r"^(?:-B )?tests/(\S+\.(?:lua|py))$", run.stdout, re.MULTILINE))
         self.assertEqual(scheduled, expected)
+
+    def test_check_rejects_empty_script_lua(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = root / "repo"
+            scripts_dir = repo / "scripts"
+            scripts_dir.mkdir(parents=True)
+            for name in ("HoldThePull", "tests", "docs"):
+                (repo / name).symlink_to(SCRIPTS.parent / name)
+            (scripts_dir / "check.sh").symlink_to(SCRIPTS / "check.sh")
+            (scripts_dir / "benchmark-events.lua").write_text("")
+            tools = root / "bin"
+            tools.mkdir()
+            files = re.search(r"expected_files=(\d+)", (SCRIPTS / "check.sh").read_text())[1]
+            for tool in ("lua5.1", "luajit", "python3", "luacheck"):
+                stub = tools / tool
+                stub.write_text(f'#!/bin/sh\necho "Total: 0 warnings / 0 errors in {files} files"\n')
+                stub.chmod(0o755)
+            run = subprocess.run(
+                ["sh", scripts_dir / "check.sh"],
+                capture_output=True,
+                text=True,
+                env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
+            )
+            self.assertNotEqual(run.returncode, 0)
+            self.assertIn("missing or empty input scripts/benchmark-events.lua", run.stderr)
+
+    @unittest.skipUnless(shutil.which("lua5.1"), "lua5.1 is not installed")
+    def test_biscuit_benchmark_does_not_retain_fixture_logs(self):
+        run = subprocess.run(
+            ["lua5.1", SCRIPTS / "benchmark-events.lua", "200", "aura-biscuit"],
+            capture_output=True,
+            text=True,
+            cwd=SCRIPTS.parent,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        rows = [line.split("\t") for line in run.stdout.splitlines() if line.startswith("aura-biscuit\t")]
+        self.assertEqual(len(rows), 1, run.stdout)
+        retained_per_event = float(rows[0][5])
+        self.assertEqual(rows[0][6], "464 Hold/Done lines total")
+        self.assertLess(retained_per_event, 10.0)
 
 
 if __name__ == "__main__":

@@ -70,7 +70,8 @@ local function fade()
     end
 end
 
-local function display(slot, message, color)
+local function display(slot, message)
+    local color = warningColor()
     slot.text:SetText(message)
     slot.text:SetTextColor(color.r, color.g, color.b)
     slot.text:SetAlpha(0)
@@ -83,7 +84,7 @@ local function showLine(message)
     for _, slot in ipairs(slots) do
         if not slot.shownAt then
             slot.shownAt = GetTime()
-            if pcall(display, slot, message, warningColor()) then
+            if pcall(display, slot, message) then
                 return { slot = slot, generation = slot.generation }
             end
             release(slot)

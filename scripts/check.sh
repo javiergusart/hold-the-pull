@@ -36,7 +36,7 @@ require_nonempty_file() {
 }
 
 run_lint() {
-    for file in HoldThePull/*.lua tests/*.lua tests/proofs/*.lua; do
+    for file in HoldThePull/*.lua scripts/*.lua tests/*.lua tests/proofs/*.lua; do
         require_nonempty_file "$file"
     done
 

@@ -127,18 +127,31 @@ bench("aura-biscuit", function()
     }
     local empty, added = {}, { addedAuras = biscuit }
     local removed = { removedAuraInstanceIDs = { 101, 102 } }
-    local messages = 0
+    local startMessage = w.addon.strings.warningMessage("Mira", "Hold")
+    local finishMessage = w.addon.strings.warningMessage("Mira", "Done")
+    local messages, banners, sounds = 0, 0, 0
     function w.api.C_ChatInfo.SendChatMessage(message, channel)
         assert(channel == "PARTY" and message == (messages % 2 == 0 and client.hold or client.done))
         messages = messages + 1
     end
+    -- Check banners and sounds without storing them, so fixture logs don't count as addon memory.
+    w.banners = setmetatable({}, { __newindex = function() end })
+    w.warnings = setmetatable({}, { __newindex = function(_, _, message)
+        assert(message == (banners % 2 == 0 and startMessage or finishMessage))
+        banners = banners + 1
+    end })
+    setmetatable(w.sounds, { __newindex = function(_, _, sound)
+        assert(sound == w.api.SOUNDKIT.RAID_WARNING)
+        sounds = sounds + 1
+    end })
     return function(i)
         w:advance(12)
         local eating = i % 2 == 1
         w.auras = eating and biscuit or empty
         w:event("UNIT_AURA", "player", eating and added or removed)
     end, function(n)
-        assert(messages == n and w.blockedCalls == 0)
+        assert(messages == n and banners == n and sounds == n and w.blockedCalls == 0
+            and #w.banners == 0 and #w.warnings == 0 and #w.sounds == 0)
         return messages .. " Hold/Done lines total"
     end
 end)

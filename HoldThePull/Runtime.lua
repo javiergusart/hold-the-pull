@@ -24,7 +24,7 @@ local groupEvents = { GROUP_JOINED = true, GROUP_FORMED = true, GROUP_LEFT = tru
 local scanEvents = { UNIT_AURA = true, PLAYER_ENTERING_WORLD = true, LOADING_SCREEN_DISABLED = true,
     PLAYER_REGEN_ENABLED = true, [restriction] = true, TIMER = true, SETTINGS = true, RESUMED = true }
 
-local state, saved, leaving, loading, inCombat
+local state, saved, savedBlockedHold, leaving, loading, inCombat
 -- Set once a combat event confirms inCombat. Until then it holds the reading taken at load.
 local combatChanged
 local seen, unclear, observation = {}, false
@@ -1684,7 +1684,7 @@ local function restoreWatchWindow(savedWindow)
     return owner
 end
 
-local function restore(reloading)
+local function restore(reloading, saving)
     local groups = savedGroups
     savedGroups = nil
     if not isSecret(reloading) and reloading == true then
@@ -1706,7 +1706,13 @@ local function restore(reloading)
     saved = nil
     HoldThePullDB.resumeBreak = nil
     if isSecret(reloading) or reloading ~= true then return end
-    if savedFlag(resume.blockedHold) then addon.strings.blockedMessage("Hold") end
+    if savedFlag(resume.blockedHold) then
+        if saving then
+            savedBlockedHold = true
+        else
+            addon.strings.blockedMessage("Hold")
+        end
+    end
     local remaining = 40
     local deferred = resume.deferredFinishes
     if type(deferred) == "table" then
@@ -1829,7 +1835,7 @@ local function observeHome(event, unit, detail, observed)
     return changed
 end
 
-local function restoreEntry(entry)
+local function restoreEntry(entry, saving)
     -- A reload during a fight misses its PLAYER_REGEN_DISABLED.
     -- InCombatLockdown can still be false here in Forever 1.60.1 while UnitAffectingCombat is already true.
     inCombat = InCombatLockdown and readableBoolean(InCombatLockdown()) or playerCombat() == true
@@ -1837,7 +1843,7 @@ local function restoreEntry(entry)
     HoldThePullDB.hiddenDrink, HoldThePullDB.inCombat = nil, nil
     if inCombat and sameFight ~= true then comms.rearmMana() end
     if readableBoolean(entry.reload) and not inCombat and positiveInteger(drink) then hiddenDrink = drink end
-    restore(entry.reload)
+    restore(entry.reload, saving)
     for _, home in ipairs(entry.homes) do
         observeHome(home.event, home.category, home.id, home)
     end
@@ -1910,7 +1916,7 @@ end
 local function profileChanged(resetMana)
     comms.profileChanged(resetMana)
     suspendedFinishes, savedHomeFinishes = {}, {}
-    saved, wakeAt, queuedWake, HoldThePullDB.resumeBreak = nil, nil, nil, nil
+    saved, savedBlockedHold, wakeAt, queuedWake, HoldThePullDB.resumeBreak = nil, nil, nil, nil, nil
     toldHomes = {}
 
     local tracked = state and (state.delivery and state.delivery.tracked or state.interruptedMeal or state.ownMeal)
@@ -1949,11 +1955,14 @@ addon.runtime = { initialize = initialize, registerEvents = registerEvents, onEv
                     instance.marker, instance.markerInstance, instance.markerRoster
             end
         end
+        local blockedHold = savedBlockedHold
+        savedBlockedHold = nil
         -- An unsent banner retry is lost on reload. A watching meal can still announce.
         if state and comms.holdBlocked(state) then
             if window then window.blockedHold = true
             elseif state.delivery then HoldThePullDB.resumeBreak.blockedHold = true end
         end
+        if blockedHold and HoldThePullDB.resumeBreak then HoldThePullDB.resumeBreak.blockedHold = true end
     end,
     restoreEntry = restoreEntry,
     savedRoute = function() return saved and saved.route end,
