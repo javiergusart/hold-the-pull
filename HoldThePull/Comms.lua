@@ -120,7 +120,7 @@ local function chatAllowed()
     if read and not isSecret(state) then return state == 0, state == 1 or state == 2 end
 end
 
-local manaSent, ownManaShown, pendingMana
+local manaSent, ownManaShown, pendingMana, savedBlockedMana
 
 local function manaTextEnabled(channel, zone)
     return addon.profile.announceOutOfMana and group.breaksEnabled(zone) and group.chatRoute(channel)
@@ -157,6 +157,7 @@ end
 
 local function profileChanged(resetMana)
     pendingRetry = nil
+    savedBlockedMana = nil
     HoldThePullDB.blockedMana = nil
     if resetMana then
         HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = nil, nil
@@ -196,7 +197,10 @@ end
 
 local function peerRoster(route)
     local viewer = group.unitFullName("player")
-    if viewer then return group.observeRoster(route, nil, viewer) end
+    if viewer then
+        recipient = recipient or viewer
+        return group.observeRoster(route, nil, viewer)
+    end
 end
 
 local function rosterFingerprint(route)
@@ -401,7 +405,7 @@ local function retryHold(owner, delivery, active)
     local sent, _
     if allowed then sent, _, blocked = sendMarker(retry.route, retry.payload) end
     if blocked and delivery.bannerOnly then owner.blockedHold = { banner = retry.route } end
-    if allowed and sent == nil then
+    if (allowed and sent == nil) or (not allowed and blocked) then
         pendingRetry, delivery.waitForChat = retry, true
     elseif sent then
         owner.blockedHold = nil
@@ -920,17 +924,18 @@ local function refreshRecipients()
                 or (instanceChannel and instance == false and not instanceJoinPending)
                 or (entry.home and audience and entry.home ~= audience) then
                 if departed and not markerOrigin(entry.id) then rememberBreak(channel, sender, entry.id) end
-                if departed or (converted and holds[route]) then addon.banner.hide(entry.banner) end
+                if departed or instanceChannel or (converted and holds[route]) then addon.banner.hide(entry.banner) end
                 entries[sender] = nil
+            elseif entry.showAfterCombat and enabled and member and maybeSameGroup(entry.home, channel) then
+                local active = converted and route or channel
+                local fullName, unit = group.rosterMember(sender, active)
+                local recent = finishPeerHold(channel, sender, active)
+                if fullName and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
             elseif converted then
                 -- Keep the receipt for a matching finish even when the player muted Hold.
-                entry.clearOnly, entry.showAfterCombat = true, nil
+                entry.clearOnly = true
             elseif entry.clearOnly and route == channel then
                 entry.clearOnly = nil
-            elseif entry.showAfterCombat and enabled and member and (not entry.home or entry.home == audience) then
-                local fullName, unit = group.rosterMember(sender, channel)
-                local recent = finishPeerHold(channel, sender)
-                if fullName and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
             end
         end
     end
@@ -1030,7 +1035,7 @@ local function readSaved(saved, scope)
     end
 end
 
-local function restoreEntry(entry)
+local function restoreEntry(entry, saving)
     local reload = not isSecret(entry.reload) and entry.reload == true
     local last = HoldThePullDB.markerSequence
     HoldThePullDB.markerSequence = nil
@@ -1041,7 +1046,13 @@ local function restoreEntry(entry)
     if reload then manaSent, ownManaShown = sent == true or nil, shown == true or nil end
     local mana = HoldThePullDB.blockedMana
     HoldThePullDB.blockedMana = nil
-    if reload and mana == true then strings.blockedMessage("Mana") end
+    if reload and mana == true then
+        if saving then
+            savedBlockedMana = true
+        else
+            strings.blockedMessage("Mana")
+        end
+    end
     local saved = HoldThePullDB.peerHolds
     local savedInstanceHolds = HoldThePullDB.instancePeerHolds
     HoldThePullDB.peerHolds, HoldThePullDB.instancePeerHolds = nil, nil
@@ -1144,13 +1155,24 @@ local function savePeers(route)
     local pending = saved and saved.peers
     -- Another instance's join drops these receipts, so new ones can join them before any name matches.
     local home = known or (saved and (saved.matched or (instance and pending)) and saved.home) or nil
-    if pending and not home and not instance then return saved end
-    local members = (home or instance) and peerRoster(route)
-    if not members and not instance then
-        if not pending then return end
-        saved.home = home -- Keep pending party or raid receipts while the roster is unreadable.
-        return saved
+    if pending and not home and not instance then
+        local members = peerRoster(route)
+        if not (members and members.complete) then return saved end
+        local visibleKeys, peers = {}, {}
+        for _, sender in ipairs(members) do
+            if members.visible[sender] then visibleKeys[peerKey(saved.home, members.viewer, sender)] = true end
+        end
+        for key, entry in pairs(pending) do
+            if visibleKeys[key] then peers[key] = entry end
+        end
+        if next(peers) then
+            return { home = saved.home, route = route, peers = peers,
+                timeAtSave = saved.timeAtSave, serverAtSave = saved.serverAtSave }
+        end
+        return
     end
+    if not home and not instance then return end
+    local members = peerRoster(route)
     local function belongs(record)
         return record.home == home or record.home == known or (instance and not record.home)
     end
@@ -1158,28 +1180,39 @@ local function savePeers(route)
     local now = GetTime()
     -- Unmatched deadlines already use the last save's server clock, so keep counting on it.
     local serverNow = pending and peerServerTime(saved, now) or GetServerTime()
+    local viewer = members and members.viewer or (recipient and recipient:lower())
     local function receiptKey(sender)
         local entry = entries[sender]
-        return instance and (entry and entry.key or breakKey(route, sender)) or peerKey(home, members.viewer, sender)
+        if instance then return entry and entry.key or breakKey(route, sender) end
+        if entry and entry.key and entry.home == home then return entry.key end
+        return viewer and peerKey(home, viewer, sender)
     end
     local complete = members and members.complete
     local senders, visibleKeys = {}, {}
     for _, sender in ipairs(members or {}) do
-        if members.visible[sender] then senders[sender], visibleKeys[receiptKey(sender)] = true, true end
+        if members.visible[sender] then
+            senders[sender] = true
+            local key = receiptKey(sender)
+            if key then visibleKeys[key] = true end
+        end
     end
     -- Only a fully readable roster proves that a sender left.
     for key, entry in pairs(pending or {}) do
         if not complete or visibleKeys[key] then peers[key] = entry end
     end
-    if instance and not complete then
+    if not complete then
         for sender in pairs(entries) do senders[sender] = true end
+        for sender in pairs(history) do senders[sender] = true end
     end
     for sender in pairs(senders) do
         local entry = entries[sender]
         local id = entry and not entry.clearOnly and belongs(entry) and entry.id or nil
         local recent = savePeerHistory(history[sender], route, now, serverNow, belongs)
         if id or recent then
-            peers[receiptKey(sender)] = { id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
+            local key = receiptKey(sender)
+            if key then
+                peers[key] = { id = id, showAfterCombat = id and entry.showAfterCombat, recent = recent }
+            end
         end
     end
     if next(peers) then
@@ -1187,18 +1220,49 @@ local function savePeers(route)
     end
 end
 
+local function activeHomeRoute()
+    if savedPeers and (savedPeers.peers or savedPeers.matched) and savedPeers.route then
+        return savedPeers.route
+    end
+    for _, candidate in ipairs({ "PARTY", "RAID" }) do
+        for _, entry in pairs(holds[candidate]) do
+            if not entry.clearOnly and maybeSameGroup(entry.home, candidate) then return candidate end
+        end
+    end
+    local now, bestRoute, bestExpires = GetTime()
+    local function consider(record)
+        if record and otherHomeRoute[record.route] and stillRecent(record, now, record.route)
+            and maybeSameGroup(record.home, record.route)
+            and (not bestExpires or record.expires > bestExpires) then
+            bestRoute, bestExpires = record.route, record.expires
+        end
+    end
+    for _, recent in pairs(recentPeerHolds) do
+        if now < recent.expires then
+            consider(recent.ready)
+            for _, record in pairs(recent.ids) do consider(record) end
+        end
+    end
+    return bestRoute
+end
+
 local function save(enteringWorld)
     HoldThePullDB.markerSequence = sequence > 0 and sequence or nil
     HoldThePullDB.manaSent, HoldThePullDB.ownManaShown = manaSent, ownManaShown
-    HoldThePullDB.blockedMana = blockedMana()
+    HoldThePullDB.blockedMana = blockedMana() or savedBlockedMana
+    savedBlockedMana = nil
     HoldThePullDB.peerHolds, HoldThePullDB.instancePeerHolds, HoldThePullDB.peerBreaks = nil, nil, nil
     if enteringWorld then return end
+    local instance = group.instanceMembership()
+    if instance == false and not instanceJoinPending then observeInstance(nil, nil, false) end
     if next(latestBreaks) then HoldThePullDB.peerBreaks = latestBreaks end
     if recipientBannersEnabled() == false then return end
     -- Another reload can come before the group is readable. Keep the Holds not matched yet.
-    local route = group.homeRosterRoute() or (savedPeers and savedPeers.peers and savedPeers.route)
+    local route = group.homeRosterRoute() or activeHomeRoute()
     if holds[route] then HoldThePullDB.peerHolds = savePeers(route) end
-    HoldThePullDB.instancePeerHolds = savePeers("INSTANCE_CHAT")
+    if instance ~= false or instanceJoinPending then
+        HoldThePullDB.instancePeerHolds = savePeers("INSTANCE_CHAT")
+    end
 end
 
 local function onEvent(event, ...)
@@ -1210,18 +1274,25 @@ local function onEvent(event, ...)
         return false
     elseif event == "GROUP_JOINED" or event == "GROUP_FORMED" or event == "GROUP_LEFT" then
         local category, id = ...
-        if event == "GROUP_LEFT" and pendingMana and not isSecret(category) then
-            if (pendingMana.channel == "INSTANCE_CHAT") == (category == LE_PARTY_CATEGORY_INSTANCE) then
+        if event == "GROUP_LEFT" and pendingMana and not isSecret(category) and category ~= nil then
+            local leftInstance = category == LE_PARTY_CATEGORY_INSTANCE
+            local leftHome = category == _G.LE_PARTY_CATEGORY_HOME
+            if (pendingMana.channel == "INSTANCE_CHAT" and leftInstance)
+                or (pendingMana.channel ~= "INSTANCE_CHAT" and leftHome) then
                 cancelPendingMana(true)
-            elseif pendingMana.route == "INSTANCE_CHAT" then
-                if not pendingMana.text and blockedMana() then strings.blockedMessage("Mana") end
-                pendingMana.route = nil
+            elseif leftInstance and pendingMana.route == "INSTANCE_CHAT" then
+                if pendingMana.text then
+                    pendingMana.route = nil
+                else
+                    cancelPendingMana(true)
+                end
             end
         end
         if not isSecret(category) and category == LE_PARTY_CATEGORY_INSTANCE then
             observeInstance(event, id, group.instanceMembership())
         else
             observeHome(event, ...)
+            observeInstance(nil, nil, group.instanceMembership())
         end
         if pendingRetry and event == "GROUP_LEFT" and not isSecret(category)
             and ((pendingRetry.route == "INSTANCE_CHAT" and category == LE_PARTY_CATEGORY_INSTANCE)

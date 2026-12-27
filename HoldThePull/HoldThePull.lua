@@ -27,7 +27,7 @@ local function dispatch(event, arg1, arg2, ...)
     elseif event == "PLAYER_LOGOUT" then
         settings.save()
         if startup and startup.world then
-            comms.restoreEntry(startup)
+            comms.restoreEntry(startup, true)
             runtime.restoreEntry(startup)
             startup = nil
         end
@@ -66,10 +66,11 @@ local function enterWorld(recheck, deferMarks)
         local route = addon.channels.route()
         if not startup.sawRoster or route ~= startup.roster or route ~= startup.worldRoute then
             local savedRoute = runtime.savedRoute()
-            if not recheck or not route or (savedRoute and savedRoute ~= route and route ~= startup.roster
-                and route ~= startup.laterRoute) then
+            local conflict = route and savedRoute and savedRoute ~= route and route ~= startup.roster
+                and route ~= startup.laterRoute
+            if not recheck or not route or conflict then
                 if recheck then startup.laterRoute = route end
-                if not recheck and not startup.retry then
+                if (not recheck or conflict) and not startup.retry then
                     startup.retry = true
                     C_Timer.After(0, function()
                         if startup then startup.retry = nil end

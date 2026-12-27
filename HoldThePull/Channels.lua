@@ -81,13 +81,15 @@ local function validHomeID(id)
 end
 
 local function updateInstanceDelivery(delivery, joined)
-    if delivery and delivery.markerRoster and (not delivery.markerInstance or delivery.markerInstance ~= joined) then
+    if not delivery then return end
+    if delivery.markerRoster and (not delivery.markerInstance or delivery.markerInstance ~= joined) then
         delivery.markerRoster = nil
     end
-    if delivery and delivery.route == "INSTANCE_CHAT" then
+    if delivery.route == "INSTANCE_CHAT" then
         delivery.away = not joined or joined ~= delivery.instance or nil
         return true
     end
+    if delivery.markerRoute == "INSTANCE_CHAT" and delivery.marker then return true end
 end
 
 local function updateInstanceDeliveries(delivery, deferred, joined)

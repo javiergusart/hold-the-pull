@@ -3985,4 +3985,100 @@ function()
     expect(updated.warnings, "Hold the pull, Mira is eating/drinking.", doneBanner)
 end)
 
-report("Break finish scenarios", 315)
+test("throttled Hold retries keep waitForChat across chat lockdown, including retryOnly deliveries", function()
+    local retryOnlySettings = { breaksEnabled = false, ownHold = false, ownDone = false, ownInterrupted = false,
+        shareHold = true, shareDone = false, shareInterrupted = false }
+
+    -- retryOnly Hold throttled on frame 0, chat locked on frame 1 retry: commits and sends marker on unlock.
+    local lockedRetry = party(retryOnlySettings)
+    local throttle = lockedRetry.api.Enum.SendAddonMessageResult.AddonMessageThrottle
+    local attempts = client.captureSends(lockedRetry, { throttle })
+    lockedRetry:buffs(lockedRetry:drink(81, 30))
+    client.assert(#attempts == 1 and #lockedRetry.markers == 0)
+    lockedRetry.locked = true
+    lockedRetry:nextFrame()
+    client.assert(#lockedRetry.markers == 0 and lockedRetry.api.HoldThePullDB.resumeBreak ~= nil)
+    unlock(lockedRetry)
+    client.assert(#attempts == 2 and #lockedRetry.markers == 1)
+    lockedRetry:nextFrame()
+    lockedRetry:buffs()
+    expect(lockedRetry.printed)
+
+    -- retryOnly Hold throttled then locked on retry, meal ends before unlock: reports blocked and drops retry.
+    local endedLocked = party(retryOnlySettings)
+    client.captureSends(endedLocked, { throttle })
+    endedLocked:buffs(endedLocked:drink(81, 30))
+    endedLocked.locked = true
+    endedLocked:nextFrame()
+    endedLocked:nextFrame()
+    endedLocked:buffs()
+    expect(endedLocked.printed, blockedNotice("Hold the pull alert"))
+    unlock(endedLocked)
+    expect(endedLocked.markers)
+
+    -- retryOnly Hold with a non-blocked failure on frame 1 still drops retry cleanly.
+    local failedRetry = party(retryOnlySettings)
+    client.captureSends(failedRetry, { throttle, failedRetry.api.Enum.SendAddonMessageResult.GeneralError })
+    failedRetry:buffs(failedRetry:drink(81, 30))
+    failedRetry:nextFrame()
+    client.assert(failedRetry.api.HoldThePullDB.resumeBreak == nil)
+    unlock(failedRetry)
+    expect(failedRetry.markers)
+
+    -- Standard Hold (text + banner) throttled on frame 0, locked on frame 1 retry: still retries marker on unlock.
+    local standard = party()
+    local stdAttempts = client.captureSends(standard, { throttle })
+    standard:buffs(standard:drink(81, 30))
+    expect(standard.chat, hold)
+    client.assert(#stdAttempts == 1 and #standard.markers == 0)
+    standard.locked = true
+    standard:nextFrame()
+    client.assert(#standard.markers == 0)
+    unlock(standard)
+    client.assert(#stdAttempts == 2 and #standard.markers == 1)
+end)
+
+test("instance GROUP_JOINED wakes a separate INSTANCE_CHAT finish without altering home delivery.away", function()
+    local function overlapWorld(savedDB, reloading, keepDrink)
+        local function setup(world)
+            world.zone, world.mana = "party", 25
+            world.reloading = reloading
+            world.homeNames = { "Lin", "Paz Other" }
+            if keepDrink then world.auras = { world:drink(81, 30) } end
+            local inGroup = world.api.IsInGroup
+            world.api.IsInGroup = function(category)
+                if category == 2 then return true end
+                return inGroup(category)
+            end
+        end
+        if savedDB then return client.fromSave(client.copySave(savedDB), setup) end
+        return client.new(nil, setup)
+    end
+
+    -- Matching INSTANCE GROUP_JOINED wakes finishSeparateBanner immediately with no other events.
+    local w = overlapWorld()
+    w.roster.party1 = { client.secret }
+    w:event("GROUP_JOINED", 1, "Home-A")
+    w:event("GROUP_JOINED", 2, "Inst-1")
+    w:buffs(w:drink(81, 30))
+    w:nextFrame()
+    expect(w.chat, hold)
+    client.assert(#w.markers == 1 and w.markers[1]:match("^INSTANCE_CHAT D3:"))
+    w:event("PLAYER_LOGOUT")
+
+    local reloaded = overlapWorld(w.api.HoldThePullDB, true, true)
+    reloaded:buffs()
+    expect(reloaded.chat, done)
+    expect(reloaded.markers)
+    reloaded:event("GROUP_JOINED", 2, "Inst-1")
+    client.assert(#reloaded.markers == 1 and reloaded.markers[1]:match("^INSTANCE_CHAT F1:"))
+
+    -- Different INSTANCE GROUP_JOINED retires the stale separate marker without corrupting home delivery.away.
+    local otherInstance = overlapWorld(w.api.HoldThePullDB, true, true)
+    otherInstance:event("GROUP_JOINED", 2, "Inst-2")
+    otherInstance:buffs()
+    expect(otherInstance.chat, done)
+    expect(otherInstance.markers)
+end)
+
+report("Break finish scenarios", 317)

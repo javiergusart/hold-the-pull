@@ -2765,4 +2765,345 @@ function()
     client.expectAudibleBanners(toldWorld, ownHold, ownDone)
 end)
 
-report("Roster security scenarios", 155)
+test("queued showAfterCombat Done shows after reload without GROUP_JOINED while keeping mismatch and departure guards",
+function()
+    local _, payload, id = startTaggedBreak("PARTY", "Home-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Home-A")
+    peer:receive(payload, "Lin")
+    peer.zone = secret
+    peer:receive("F1:" .. id, "Lin")
+    client.expectAudibleBanners(peer, hold)
+    peer:event("PLAYER_LOGOUT")
+    local db = copySave(peer.api.HoldThePullDB)
+
+    -- Without GROUP_JOINED after reload, maybeSameGroup lets the queued Done fire once zone is readable.
+    local reloaded = new(copySave(db), function(w)
+        w.reloading, w.serverNow, w.zone = true, peer.serverNow, secret
+    end)
+    reloaded:event("GROUP_ROSTER_UPDATE")
+    expect(reloaded.warnings)
+    reloaded.zone = "none"
+    reloaded:event("PLAYER_REGEN_ENABLED")
+    client.expectAudibleBanners(reloaded, done)
+
+    -- A known group mismatch still retires the queued Done.
+    local mismatched = new(copySave(db), function(w)
+        w.reloading, w.serverNow, w.zone = true, peer.serverNow, secret
+    end)
+    mismatched:event("GROUP_JOINED", 1, "Home-B")
+    mismatched.zone = "none"
+    mismatched:event("PLAYER_REGEN_ENABLED")
+    expect(mismatched.warnings)
+
+    -- A proven departure in a complete roster still retires the queued Done.
+    local departed = new(copySave(db), function(w)
+        w.reloading, w.serverNow, w.zone = true, peer.serverNow, secret
+    end)
+    departed.roster.party1 = { "Ode" }
+    departed:event("GROUP_ROSTER_UPDATE")
+    departed.roster.party1 = { "Lin" }
+    departed.zone = "none"
+    departed:event("PLAYER_REGEN_ENABLED")
+    expect(departed.warnings)
+end)
+
+test("queued showAfterCombat Done resolves across same-home party and raid conversion", function()
+    local _, payload, id = startTaggedBreak("PARTY", "Home-A")
+
+    -- Ready when converting PARTY -> RAID: shows Done via active RAID route and records RAID history.
+    local ready = new()
+    ready:event("GROUP_JOINED", 1, "Home-A")
+    ready:receive(payload, "Lin")
+    ready.zone = secret
+    ready:receive("F1:" .. id, "Lin")
+    client.expectAudibleBanners(ready, hold)
+    ready.zone = "none"
+    ready.group = "RAID"
+    ready:event("GROUP_ROSTER_UPDATE")
+    client.expectAudibleBanners(ready, hold, done)
+    ready:receive("F1:" .. id, "Lin", "RAID")
+    client.expectAudibleBanners(ready, hold, done)
+
+    -- Unreadable zone during conversion keeps showAfterCombat queued alongside clearOnly, then shows on RAID.
+    local deferred = new()
+    deferred:event("GROUP_JOINED", 1, "Home-A")
+    deferred:receive(payload, "Lin")
+    deferred.zone = secret
+    deferred:receive("F1:" .. id, "Lin")
+    deferred.group = "RAID"
+    deferred:event("GROUP_ROSTER_UPDATE")
+    client.expectAudibleBanners(deferred, hold)
+    deferred.zone = "none"
+    deferred:event("PLAYER_REGEN_ENABLED")
+    client.expectAudibleBanners(deferred, hold, done)
+
+    -- Disabled zone during conversion retires showAfterCombat before conversion handling.
+    local disabled = new({ bannerOpenWorld = false })
+    disabled.zone = "party"
+    disabled:event("GROUP_JOINED", 1, "Home-A")
+    disabled:receive(payload, "Lin")
+    disabled.zone = secret
+    disabled:receive("F1:" .. id, "Lin")
+    disabled.zone = "none"
+    disabled.group = "RAID"
+    disabled:event("GROUP_ROSTER_UPDATE")
+    disabled.zone = "party"
+    disabled:event("PLAYER_REGEN_ENABLED")
+    client.expectAudibleBanners(disabled, hold)
+end)
+
+test("savePeers filters unmatched pending home receipts against a complete roster on logout", function()
+    local _, pLin, idLin = startTaggedBreak("PARTY", "Home-A")
+    local _, pPaz, idPaz = startTaggedBreak("PARTY", "Home-A")
+    local peer = new()
+    peer:event("GROUP_JOINED", 1, "Home-A")
+    peer:receive(pLin, "Lin")
+    peer:receive(pPaz, "Paz Other")
+    peer:event("PLAYER_LOGOUT")
+    local savedDB = copySave(peer.api.HoldThePullDB)
+    local origTime = savedDB.peerHolds.timeAtSave
+    local origServer = savedDB.peerHolds.serverAtSave
+
+    local function countKeys(t)
+        local n = 0
+        for _ in pairs(t) do n = n + 1 end
+        return n
+    end
+
+    local function reloadUnmatched(mutate)
+        local w = new(copySave(savedDB), function(world)
+            world.reloading, world.serverNow, world.now = true, peer.serverNow + 2, peer.now + 2
+            local read = world.api.GetUnitName
+            world.api.GetUnitName = function() return secret end
+            world.restoreName = function() world.api.GetUnitName = read end
+        end)
+        w.restoreName()
+        if mutate then mutate(w) end
+        w:event("PLAYER_LOGOUT")
+        return w
+    end
+
+    -- Complete roster with Lin gone keeps only Paz, preserves timestamps, and does not set matched.
+    local filtered = reloadUnmatched(function(w)
+        w.roster.party1 = { "Paz", "Other" }
+        w.roster.party2 = nil
+        w.api.GetNumGroupMembers = function() return 2 end
+    end)
+    local kept = assert(filtered.api.HoldThePullDB.peerHolds)
+    assert(countKeys(kept.peers) == 1)
+    assert(kept.timeAtSave == origTime and kept.serverAtSave == origServer)
+    assert(kept.matched == nil)
+    local check = new(copySave(filtered.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.now = true, filtered.serverNow, filtered.now
+    end)
+    check:receive("I1:" .. idLin, "Lin")
+    expect(check.warnings)
+    check:receive("I1:" .. idPaz, "Paz Other")
+    client.expectAudibleBanners(check, pazInterrupted)
+
+    -- Complete roster with no matching pending peers returns nil.
+    local empty = reloadUnmatched(function(w)
+        w.roster.party1 = { "Ode" }
+        w.roster.party2 = nil
+        w.api.GetNumGroupMembers = function() return 2 end
+    end)
+    assert(empty.api.HoldThePullDB.peerHolds == nil)
+
+    -- Incomplete or unreadable roster leaves unresolved saved receipts unchanged.
+    for _, mode in ipairs({ "incomplete", "unreadable" }) do
+        local unchanged = reloadUnmatched(function(w)
+            if mode == "incomplete" then
+                w.roster.party1 = { secret }
+            else
+                w.api.GetUnitName = function() return secret end
+            end
+        end)
+        local preserved = assert(unchanged.api.HoldThePullDB.peerHolds)
+        assert(countKeys(preserved.peers) == 2)
+        assert(preserved.timeAtSave == origTime and preserved.serverAtSave == origServer)
+        assert(preserved.matched == nil)
+    end
+end)
+
+test("logout cleans up confirmed instance departure before peerBreaks while keeping unknown or pending instance peers",
+function()
+    local function instanceBreak(id)
+        local sender = new(nil, function(w) w.group, w.zone = "INSTANCE_CHAT", "party" end)
+        sender:event("GROUP_JOINED", 2, id)
+        sender:buffs(sender:drink())
+        local payload = assert(sender.markers[1]:match("^INSTANCE_CHAT (D3:%x+:%d+)$"))
+        return payload, assert(payload:match("^D3:(%x+):"))
+    end
+
+    -- Confirmed departure on logout clears instancePeerHolds and closes open instance peerBreaks.
+    local p1, id1 = instanceBreak("Inst-1")
+    local departed = new(nil, function(w) w.group, w.zone = "INSTANCE_CHAT", "party" end)
+    departed:event("GROUP_JOINED", 2, "Inst-1")
+    departed:receive(p1, "Lin", "INSTANCE_CHAT")
+    client.expectAudibleBanners(departed, hold)
+    departed.group = nil
+    departed:event("PLAYER_LOGOUT")
+    assert(departed.api.HoldThePullDB.instancePeerHolds == nil)
+    local afterDepart = new(copySave(departed.api.HoldThePullDB), function(w)
+        w.reloading, w.group, w.zone, w.serverNow = true, "INSTANCE_CHAT", "party", departed.serverNow
+    end)
+    afterDepart:receive("F1:" .. id1, "Lin", "INSTANCE_CHAT")
+    expect(afterDepart.warnings)
+
+    -- Unknown instance membership preserves instance peers across reload.
+    local unknown = new(nil, function(w) w.group, w.zone = "INSTANCE_CHAT", "party" end)
+    unknown:event("GROUP_JOINED", 2, "Inst-1")
+    unknown:receive(p1, "Lin", "INSTANCE_CHAT")
+    unknown.api.IsInGroup = function() return secret end
+    unknown:event("PLAYER_LOGOUT")
+    assert(unknown.api.HoldThePullDB.instancePeerHolds ~= nil)
+    local afterUnknown = new(copySave(unknown.api.HoldThePullDB), function(w)
+        w.reloading, w.group, w.zone, w.serverNow = true, "INSTANCE_CHAT", "party", unknown.serverNow
+    end)
+    afterUnknown:receive("I1:" .. id1, "Lin", "INSTANCE_CHAT")
+    client.expectAudibleBanners(afterUnknown, linInterrupted)
+
+    -- Pending instance join preserves instance peers even while IsInGroup(2) is still false.
+    local p2, id2 = instanceBreak("Inst-2")
+    local pending = new(nil, function(w) w.group, w.zone = "INSTANCE_CHAT", "party" end)
+    pending:receive(p2, "Lin", "INSTANCE_CHAT")
+    pending.group = nil
+    pending:event("GROUP_JOINED", 2, "Inst-2")
+    pending:event("PLAYER_LOGOUT")
+    assert(pending.api.HoldThePullDB.instancePeerHolds ~= nil)
+    local afterPending = new(copySave(pending.api.HoldThePullDB), function(w)
+        w.reloading, w.group, w.zone, w.serverNow = true, "INSTANCE_CHAT", "party", pending.serverNow
+    end)
+    afterPending:receive("I1:" .. id2, "Lin", "INSTANCE_CHAT")
+    client.expectAudibleBanners(afterPending, linInterrupted)
+end)
+
+test("logout preserves live home holds, unexpired history, and fallback home route when roster is unreadable",
+function()
+    local _, pLin, idLin = startTaggedBreak("PARTY", "Home-A")
+
+    -- Incomplete roster preserves live PARTY Hold and unexpired history.
+    local incomplete = new()
+    incomplete:event("GROUP_JOINED", 1, "Home-A")
+    incomplete:receive(pLin, "Lin")
+    incomplete:receive("M1:a1", "Paz Other")
+    incomplete.roster.party1, incomplete.roster.party2 = { secret }, { secret }
+    incomplete:event("PLAYER_LOGOUT")
+    assert(incomplete.api.HoldThePullDB.peerHolds ~= nil)
+    local afterIncomplete = new(copySave(incomplete.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.now = true, incomplete.serverNow, incomplete.now
+    end)
+    afterIncomplete:receive("I1:" .. idLin, "Lin")
+    afterIncomplete:receive("M1:a1", "Paz Other")
+    client.expectAudibleBanners(afterIncomplete, linInterrupted)
+
+    -- Unreadable homeRosterRoute with no savedPeers falls back to live holds.PARTY and cached viewer.
+    local noRouteHold = new()
+    noRouteHold:event("GROUP_JOINED", 1, "Home-A")
+    noRouteHold:receive(pLin, "Lin")
+    noRouteHold.api.IsInGroup = function() return secret end
+    noRouteHold.api.GetUnitName = function() return secret end
+    noRouteHold:event("PLAYER_LOGOUT")
+    assert(noRouteHold.api.HoldThePullDB.peerHolds and noRouteHold.api.HoldThePullDB.peerHolds.route == "PARTY")
+    local afterNoRoute = new(copySave(noRouteHold.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.now = true, noRouteHold.serverNow, noRouteHold.now
+    end)
+    afterNoRoute:receive("I1:" .. idLin, "Lin")
+    client.expectAudibleBanners(afterNoRoute, linInterrupted)
+
+    -- Unreadable homeRosterRoute with empty holds and no savedPeers falls back to unexpired RAID channelHistory.
+    local raidHist = new(nil, function(w) w.group = "RAID" end)
+    raidHist:event("GROUP_JOINED", 1, "Raid-A")
+    raidHist:receive("M1:b2", "Lin", "RAID")
+    raidHist.api.IsInGroup = function() return secret end
+    raidHist:event("PLAYER_LOGOUT")
+    assert(raidHist.api.HoldThePullDB.peerHolds and raidHist.api.HoldThePullDB.peerHolds.route == "RAID")
+    local afterRaidHist = new(copySave(raidHist.api.HoldThePullDB), function(w)
+        w.reloading, w.group, w.serverNow, w.now = true, "RAID", raidHist.serverNow, raidHist.now
+    end)
+    afterRaidHist:receive("M1:b2", "Lin", "RAID")
+    expect(afterRaidHist.warnings)
+
+    -- Unreadable viewer with uncached recipient skips nil keys cleanly without crashing.
+    local nilKey = new()
+    nilKey:event("GROUP_JOINED", 1, "Home-A")
+    nilKey:receive("M1:c3", "Lin")
+    nilKey.api.IsInGroup = function() return secret end
+    nilKey.api.GetUnitName = function() return secret end
+    nilKey:event("PLAYER_LOGOUT")
+    assert(nilKey.api.HoldThePullDB.peerHolds == nil)
+
+    -- Unreadable roster on logout preserves a matched live Hold (via entry.key) alongside an unmatched pending receipt.
+    local _, pPaz, idPaz = startTaggedBreak("PARTY", "Home-A")
+    local both = new()
+    both:event("GROUP_JOINED", 1, "Home-A")
+    both:receive(pLin, "Lin")
+    both:receive(pPaz, "Paz Other")
+    both:event("PLAYER_LOGOUT")
+    local partialReload = new(copySave(both.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.now = true, both.serverNow, both.now
+        w.roster.party2 = { secret }
+    end)
+    partialReload.api.IsInGroup = function() return secret end
+    partialReload.api.GetUnitName = function() return secret end
+    partialReload:event("PLAYER_LOGOUT")
+    local afterBoth = new(copySave(partialReload.api.HoldThePullDB), function(w)
+        w.reloading, w.serverNow, w.now = true, partialReload.serverNow, partialReload.now
+    end)
+    afterBoth:receive("I1:" .. idLin, "Lin")
+    afterBoth:receive("I1:" .. idPaz, "Paz Other")
+    client.expectAudibleBanners(afterBoth, linInterrupted, pazInterrupted)
+end)
+
+test("HOME group events clear stale instance holds and refreshRecipients hides removed instance banners as fallback",
+function()
+    local sender = new(nil, function(w) w.group, w.zone = "INSTANCE_CHAT", "party" end)
+    sender:event("GROUP_JOINED", 2, "Inst-1")
+    sender:buffs(sender:drink())
+    local payload = assert(sender.markers[1]:match("^INSTANCE_CHAT (D3:%x+:%d+)$"))
+    local id = assert(payload:match("^D3:(%x+):"))
+
+    for _, homeEvent in ipairs({ "GROUP_JOINED", "GROUP_FORMED", "GROUP_LEFT" }) do
+        local inInstance = true
+        local w = new(nil, function(world)
+            world.zone = "party"
+            world.homeNames = { "Lin", "Paz Other" }
+            local inGroup = world.api.IsInGroup
+            world.api.IsInGroup = function(category)
+                if category == 2 then return inInstance end
+                return inGroup(category)
+            end
+        end)
+        w:event("GROUP_JOINED", 2, "Inst-1")
+        w:receive(payload, "Lin", "INSTANCE_CHAT")
+        assert(not w.banners[1].hidden, homeEvent)
+        inInstance = false
+        w:event(homeEvent, 1, "Home-A")
+        assert(w.banners[1].hidden, homeEvent)
+        inInstance = true
+        w:receive("F1:" .. id, "Lin", "INSTANCE_CHAT")
+        client.expectAudibleBanners(w, hold)
+    end
+
+    -- Fallback hide inside refreshRecipients when instanceMembership flips false after observeInstance.
+    local w = new(nil, function(world) world.group, world.zone = "INSTANCE_CHAT", "party" end)
+    w:receive(payload, "Lin", "INSTANCE_CHAT")
+    assert(not w.banners[1].hidden)
+    local calls = 0
+    local inGroup = w.api.IsInGroup
+    w.api.IsInGroup = function(category)
+        if category == 2 then
+            calls = calls + 1
+            return calls == 1
+        end
+        return inGroup(category)
+    end
+    w:event("GROUP_ROSTER_UPDATE")
+    assert(w.banners[1].hidden)
+    w.api.IsInGroup = inGroup
+    w:receive("I1:" .. id, "Lin", "INSTANCE_CHAT")
+    client.expectAudibleBanners(w, hold)
+end)
+
+report("Roster security scenarios", 161)

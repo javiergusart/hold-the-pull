@@ -1323,11 +1323,18 @@ announce = function(candidate, channel, zone, now)
                 and channels.bannersEnabled(zone) and observation.live
             if comms.retryHold(candidate, delivery, active) then
                 if delivery.retryOnly then
+                    delivery.retryOnly = nil
                     commitHold(candidate, delivery, zone, GetTime())
                 end
                 save()
             elseif delivery.retryOnly then
-                comms.dropRetry(delivery)
+                if delivery.waitForChat then
+                    delivery.retryOnly = nil
+                    commitHold(candidate, delivery, zone, GetTime())
+                    save()
+                else
+                    comms.dropRetry(delivery)
+                end
             end
         end)
     end

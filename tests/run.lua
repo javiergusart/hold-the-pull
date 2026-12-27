@@ -8908,4 +8908,172 @@ test("lowMana breaks equal-distance ties deterministically by lower cost then lo
     end
 end)
 
-report("Settings and messaging scenarios", 439)
+test("reload startup schedules one bounded confirmation timer for a conflicting laterRoute without looping on nil",
+function()
+    local before = new()
+    before:buffs(before:drink(1, 30))
+    before:nextFrame()
+    before:event("PLAYER_LOGOUT")
+    local savedDB = client.copySave(before.api.HoldThePullDB)
+    assert(savedDB.resumeBreak and savedDB.resumeBreak.route == "PARTY")
+
+    -- Conflicting non-nil laterRoute schedules one confirmation timer and completes on the next frame.
+    local scheduled = 0
+    new(client.copySave(savedDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            scheduled = scheduled + 1
+            return after(delay, fn)
+        end
+        world.group = nil
+        world:nextFrame()
+        assert(scheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world:nextFrame()
+        assert(scheduled == 1)
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+    end)
+
+    -- Deduplicated: an event recheck while retry is already pending does not schedule a duplicate timer.
+    local dedupScheduled = 0
+    new(client.copySave(savedDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            dedupScheduled = dedupScheduled + 1
+            return after(delay, fn)
+        end
+        world.group = nil
+        world:event("PLAYER_REGEN_ENABLED")
+        assert(dedupScheduled == 0)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world:nextFrame()
+        assert(dedupScheduled == 0)
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+    end)
+
+    -- Bounded: nil route on recheck schedules zero follow-up timers and does not loop.
+    local nilScheduled = 0
+    new(client.copySave(savedDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        local after = world.api.C_Timer.After
+        world.api.C_Timer.After = function(delay, fn)
+            nilScheduled = nilScheduled + 1
+            return after(delay, fn)
+        end
+        local inGroup = world.api.IsInGroup
+        world.api.IsInGroup = function() return secret end
+        world:advance(5)
+        assert(nilScheduled == 0)
+        assert(world.api.HoldThePullDB.resumeBreak ~= nil)
+        world.api.IsInGroup = inGroup
+        world:event("GROUP_ROSTER_UPDATE")
+        assert(world.api.HoldThePullDB.resumeBreak == nil)
+    end)
+end)
+
+test("GROUP_LEFT matches LE_PARTY_CATEGORY_HOME explicitly and clears zombie pendingMana on instance leave",
+function()
+    -- Non-HOME non-INSTANCE category does not cancel HOME pendingMana; explicit HOME category does.
+    local w = manaWorld({ announceOutOfMana = true, ownMana = false, shareMana = false })
+    w.locked = true
+    w:manaError(insufficientMana)
+    w:event("GROUP_LEFT", 99, "Other")
+    expect(w.printed)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, "PARTY " .. outOfMana)
+
+    local homeLeft = manaWorld({ announceOutOfMana = true, ownMana = false, shareMana = false })
+    homeLeft.locked = true
+    homeLeft:manaError(insufficientMana)
+    homeLeft:event("GROUP_LEFT", 1, "Home-A")
+    expect(homeLeft.printed, blockedManaNotice)
+    homeLeft.locked = false
+    homeLeft:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(homeLeft.chat)
+
+    -- Instance leave with pendingMana.text == false clears pendingMana completely so manaPress is not blocked.
+    local inInstance = true
+    local zombie = manaWorld({ announceOutOfMana = false, ownMana = false, shareMana = true,
+        watchedSpell = "Lesser Heal" })
+    zombie.zone = "party"
+    zombie.homeNames = { "Lin", "Paz Other" }
+    local inGroup = zombie.api.IsInGroup
+    zombie.api.IsInGroup = function(category)
+        if category == 2 then return inInstance end
+        return inGroup(category)
+    end
+    zombie.locked = true
+    zombie:manaError(insufficientMana)
+    inInstance, zombie.zone = false, "none"
+    zombie:event("GROUP_LEFT", 2, "Inst-1")
+    expect(zombie.printed, blockedManaNotice)
+    zombie.locked = false
+    zombie:manaError(insufficientMana)
+    assert(#zombie.markers == 1 and zombie.markers[1]:match("^PARTY M1:"))
+
+    -- Instance leave with pendingMana.text == true keeps home chat pending without printing early.
+    local keepText = manaWorld({ announceOutOfMana = true, ownMana = false, shareMana = true,
+        watchedSpell = "Lesser Heal" })
+    local keepInstance = true
+    keepText.zone = "party"
+    keepText.homeNames = { "Lin", "Paz Other" }
+    local keepInGroup = keepText.api.IsInGroup
+    keepText.api.IsInGroup = function(category)
+        if category == 2 then return keepInstance end
+        return keepInGroup(category)
+    end
+    keepText.locked = true
+    keepText:manaError(insufficientMana)
+    keepInstance, keepText.zone = false, "none"
+    keepText:event("GROUP_LEFT", 2, "Inst-1")
+    expect(keepText.printed)
+    keepText.locked = false
+    keepText:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(keepText.chat, "PARTY " .. outOfMana)
+    expect(keepText.markers)
+    expect(keepText.printed)
+end)
+
+test("logout during reload startup preserves blockedMana without printing and reports it once startup finishes",
+function()
+    local w = manaWorld({ announceOutOfMana = true, ownMana = false, shareMana = false })
+    w.locked = true
+    w:manaError(insufficientMana)
+    w:event("PLAYER_LOGOUT")
+    expect(w.printed)
+    assert(w.api.HoldThePullDB.blockedMana == true)
+
+    local midReload = new(client.copySave(w.api.HoldThePullDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        world:event("PLAYER_LOGOUT")
+    end)
+    expect(midReload.printed)
+    assert(midReload.api.HoldThePullDB.blockedMana == true)
+
+    local settled = manaWorld(client.copySave(midReload.api.HoldThePullDB), nil, nil, true)
+    expect(settled.printed, blockedManaNotice)
+    assert(settled.api.HoldThePullDB.blockedMana == nil)
+    expect(reload(settled).printed)
+
+    local loginLogout = new(client.copySave(w.api.HoldThePullDB), nil, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+        world:event("PLAYER_LOGOUT")
+    end)
+    expect(loginLogout.printed)
+    assert(loginLogout.api.HoldThePullDB.blockedMana == nil)
+end)
+
+report("Settings and messaging scenarios", 442)
