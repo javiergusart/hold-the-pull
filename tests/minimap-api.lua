@@ -1,51 +1,52 @@
 return function(env)
     local noop = function() end
     local listeners = {}
+    local widgetMethods = {}
+    local widgetMeta = { __index = widgetMethods }
     local function widget(parent)
-        local frame = { parent = parent, shown = true, scripts = {}, scale = 1 }
-        function frame:GetParent() return self.parent end
-        function frame:GetScript(name) return self.scripts[name] end
-        function frame:SetScript(name, fn) self.scripts[name] = fn end
-        function frame:HookScript(name, fn)
-            local previous = self.scripts[name]
-            self.scripts[name] = function(...)
-                if previous then previous(...) end
-                fn(...)
-            end
-        end
-        function frame:RegisterEvent(event)
-            listeners[event] = listeners[event] or {}
-            listeners[event][self] = true
-        end
-        function frame:SetPoint(...) self.point = { ... } end
-        function frame:SetSize(width, height) self.width, self.height = width, height end
-        function frame:GetWidth() return self.width end
-        function frame:GetHeight() return self.height end
-        function frame:Show() self.shown = true end
-        function frame:Hide() self.shown = false end
-        function frame:IsShown() return self.shown end
-        function frame:IsMouseOver() return self.mouseOver == true end
-        function frame:CreateTexture() return widget(self) end
-        function frame:CreateAnimationGroup() return widget(self) end
-        function frame:CreateAnimation() return widget(self) end
-        function frame:SetTexCoord(...)
-            self.texCoord = { ... }
-            self.texCoordWrites = (self.texCoordWrites or 0) + 1
-        end
-        function frame:LockHighlight() self.highlightLocked = true end
-        function frame:UnlockHighlight() self.highlightLocked = false end
-        function frame.GetCenter() return 100, 100 end
-        function frame:GetEffectiveScale() return self.scale end
-        function frame.GetVertexColor() return 1, 1, 1 end
-        local ignoredMethods = {
-            "SetFrameStrata", "SetFixedFrameStrata", "SetFrameLevel", "SetFixedFrameLevel",
-            "RegisterForClicks", "RegisterForDrag", "SetHighlightTexture", "ClearAllPoints",
-            "SetTexture", "SetVertexColor", "SetOrder", "SetDuration", "SetFromAlpha",
-            "SetToAlpha", "SetStartDelay", "SetToFinalAlpha",
-        }
-        for _, method in ipairs(ignoredMethods) do frame[method] = noop end
-        return frame
+        return setmetatable({ parent = parent, shown = true, scripts = {}, scale = 1 }, widgetMeta)
     end
+    function widgetMethods:GetParent() return self.parent end
+    function widgetMethods:GetScript(name) return self.scripts[name] end
+    function widgetMethods:SetScript(name, fn) self.scripts[name] = fn end
+    function widgetMethods:HookScript(name, fn)
+        local previous = self.scripts[name]
+        self.scripts[name] = function(...)
+            if previous then previous(...) end
+            fn(...)
+        end
+    end
+    function widgetMethods:RegisterEvent(event)
+        listeners[event] = listeners[event] or {}
+        listeners[event][self] = true
+    end
+    function widgetMethods:SetPoint(...) self.point = { ... } end
+    function widgetMethods:SetSize(width, height) self.width, self.height = width, height end
+    function widgetMethods:GetWidth() return self.width end
+    function widgetMethods:GetHeight() return self.height end
+    function widgetMethods:Show() self.shown = true end
+    function widgetMethods:Hide() self.shown = false end
+    function widgetMethods:IsShown() return self.shown end
+    function widgetMethods:IsMouseOver() return self.mouseOver == true end
+    function widgetMethods:CreateTexture() return widget(self) end
+    function widgetMethods:CreateAnimationGroup() return widget(self) end
+    function widgetMethods:CreateAnimation() return widget(self) end
+    function widgetMethods:SetTexCoord(...)
+        self.texCoord = { ... }
+        self.texCoordWrites = (self.texCoordWrites or 0) + 1
+    end
+    function widgetMethods:LockHighlight() self.highlightLocked = true end
+    function widgetMethods:UnlockHighlight() self.highlightLocked = false end
+    function widgetMethods.GetCenter() return 100, 100 end
+    function widgetMethods:GetEffectiveScale() return self.scale end
+    function widgetMethods.GetVertexColor() return 1, 1, 1 end
+    local ignoredMethods = {
+        "SetFrameStrata", "SetFixedFrameStrata", "SetFrameLevel", "SetFixedFrameLevel",
+        "RegisterForClicks", "RegisterForDrag", "SetHighlightTexture", "ClearAllPoints",
+        "SetTexture", "SetVertexColor", "SetOrder", "SetDuration", "SetFromAlpha",
+        "SetToAlpha", "SetStartDelay", "SetToFinalAlpha",
+    }
+    for _, method in ipairs(ignoredMethods) do widgetMethods[method] = noop end
     env.securecallfunction = function(fn, ...) return fn(...) end
     if not env.UIParent then
         env.UIParent = widget()

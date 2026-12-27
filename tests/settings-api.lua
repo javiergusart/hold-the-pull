@@ -120,33 +120,37 @@ local function install(env, world)
         end,
     }
 
+    local settingMethods = {}
+    local settingMeta = { __index = settingMethods }
+    function settingMethods:GetVariable() return self.variable end
+    function settingMethods:GetName() return self.label end
+    function settingMethods:SetValue(value)
+        assert(type(value) == self.varType)
+        if self.locked then return end
+        if value ~= self:GetValue() then
+            self.locked = true
+            self.set(value)
+            self.locked = false
+        end
+        self:Emit(value)
+    end
+    function settingMethods:Notify() self:Emit(self:GetValue()) end
+    -- Forever sends the requested value after a write, even when the setter rejected it.
+    function settingMethods:Emit(value)
+        self.notifications = (self.notifications or 0) + 1
+        if self.changed then self.changed(self, value) end
+        for owner, callback in pairs(self.callbacks) do callback(owner, self, value) end
+        for control in pairs(self.controls) do control:SetValue(value) end
+    end
+    function settingMethods:SetValueChangedCallback(fn) self.changed = fn end
+
     local function makeSetting(page, variable, key, varType, label, default, get, set)
-        local setting = { category = page, label = label, GetValue = get, controls = {} }
+        local setting = setmetatable({ category = page, variable = variable, varType = varType, label = label,
+            GetValue = get, set = set, controls = {} }, settingMeta)
         setting.default, setting.callbacks = default, {}
         assert(default == nil and type(get()) == varType)
         assert(not variables[variable], "Setting variable '" .. variable .. "' was previously registered.")
         variables[variable] = setting
-        function setting.GetVariable() return variable end
-        function setting.GetName() return label end
-        function setting:SetValue(value)
-            assert(type(value) == varType)
-            if self.locked then return end
-            if value ~= self:GetValue() then
-                self.locked = true
-                set(value)
-                self.locked = false
-            end
-            self:Emit(value)
-        end
-        function setting:Notify() self:Emit(self:GetValue()) end
-        -- Forever sends the requested value after a write, even when the setter rejected it.
-        function setting:Emit(value)
-            self.notifications = (self.notifications or 0) + 1
-            if self.changed then self.changed(self, value) end
-            for owner, callback in pairs(self.callbacks) do callback(owner, self, value) end
-            for control in pairs(self.controls) do control:SetValue(value) end
-        end
-        function setting:SetValueChangedCallback(fn) self.changed = fn end
         world.option.settings[key] = setting
         return setting
     end
