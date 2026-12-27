@@ -28,7 +28,6 @@ local state, saved, savedBlockedHold, leaving, loading, inCombat
 -- Set once a combat event confirms inCombat. Until then it holds the reading taken at load.
 local combatChanged
 local seen, unclear, observation = {}, false
-local partialDrinkIDs
 -- A Drink named in the added buffs while its slot is hidden.
 local hiddenDrink
 local drinkSpellObservations, drinkSpellZone
@@ -56,23 +55,18 @@ local function refreshRoster(channel, snapshot)
 end
 
 
-local function scheduleWake(at)
-    if wakeAt and wakeAt <= at then return end
-    wakeAt = at
-    C_Timer.After(math.max(0, at - GetTime()), function()
-        if wakeAt ~= at then return end
-        wakeAt = nil
-        refresh("TIMER")
-    end)
-end
-
 local function waitUntil(at)
     if wakeAt and wakeAt <= at then return end
     if deferringWake then
         if not queuedWake or at < queuedWake then queuedWake = at end
         return
     end
-    scheduleWake(at)
+    wakeAt = at
+    C_Timer.After(math.max(0, at - GetTime()), function()
+        if wakeAt ~= at then return end
+        wakeAt = nil
+        refresh("TIMER")
+    end)
 end
 
 
@@ -279,11 +273,11 @@ end
 
 local function includeDrinks(record, ids, identifiedOnly, byID)
     record = record or { ids = {}, count = 0 }
-    if not ids or (ids[false] and not identifiedOnly) then record.ids = nil end
+    if not ids or (ids[false] and not identifiedOnly) then record.ids, record.byID = nil, nil end
     if record.ids then
         for id in pairs(ids) do
             if id and not rememberDrink(record, id) then
-                record.ids = nil
+                record.ids, record.byID = nil, nil
                 break
             end
             local spell = byID and byID[id]
@@ -309,7 +303,7 @@ end
 
 local function retainDrinkIDs(record, aura, pending, histories)
     if not (record and record.ids) then
-        if partialDrinkIDs then return record end
+        if unclear then return record end
         local visible = aura and aura.ids
         if not record or not visible or not next(visible) then return end
         -- These are the only possible survivors of the unidentified Drink.
@@ -343,7 +337,7 @@ local function updateDrinkDeadlines(visible, expired, now)
             count = count + 1
         end
     end
-    if partialDrinkIDs then
+    if unclear then
         for id, expiry in pairs(drinkDeadlines) do
             if count == maxDrinkIDs then break end
             if not deadlines[id] and not expired[id] and expiry > now then
@@ -358,9 +352,9 @@ end
 local function removeQualifiedDrink(owner, pending, id)
     local entry = owner.entryDrink
     local sample = owner.samples and owner.samples.drink
-    if entry and entry.histories then entry.histories[id] = nil end
-    if sample and sample.histories then sample.histories[id] = nil end
-    if pending then pending[id] = nil end
+    if entry and entry.histories and entry.histories[id] ~= nil then entry.histories[id] = nil end
+    if sample and sample.histories and sample.histories[id] ~= nil then sample.histories[id] = nil end
+    if pending and pending[id] ~= nil then pending[id] = nil end
     owner.entryDrink = forgetDrink(entry, id)
     owner.qualifiedDrink = forgetDrink(owner.qualifiedDrink, id)
 end
@@ -390,21 +384,20 @@ local function scanAuras(now, update, prefix)
             if owner then removeQualifiedDrink(owner, pending, id) end
         end
         for id in pairs(occupiedIDs) do
-            drinkDeadlines[id] = nil
+            if unclear or drinkDeadlines[id] ~= nil then drinkDeadlines[id] = nil end
             if owner then removeQualifiedDrink(owner, pending, id) end
         end
     end
     auras.addDrinkSlots(seen, observedSlots)
     local eligibleIDs = seen.drink and seen.drink.ids
-    partialDrinkIDs = unclear
     updateDrinkDeadlines(eligibleIDs, expiredDrinks, now)
-    if pending and pending[false] and owner.phase == "holding" and not partialDrinkIDs
+    if pending and pending[false] and owner.phase == "holding" and not unclear
         and seen.drink and seen.drink.size == 1 then
         -- Bind the pending sample to the only Drink in this complete scan.
         local id = next(eligibleIDs)
         pending[id], pending[false] = pending[id] or pending[false], nil
     end
-    if not partialDrinkIDs and pending then
+    if not unclear and pending then
         for id in pairs(pending) do
             if not eligibleIDs or (id and not eligibleIDs[id]) then pending[id] = nil end
         end
@@ -460,10 +453,10 @@ end
 local function sampledDrinkIDs(owner, previous, visible)
     local proof = owner.entryDrink or owner.qualifiedDrink
     if not proof.ids then return visible end
-    if not partialDrinkIDs and auras.allVisible(visible, proof.ids) then return visible end
+    if not unclear and auras.allVisible(visible, proof.ids) then return visible end
     local ids = {}
     for id in pairs(proof.ids) do
-        if visible[id] or (partialDrinkIDs and previous and previous[id]) then ids[id] = true end
+        if visible[id] or (unclear and previous and previous[id]) then ids[id] = true end
     end
     return ids
 end
@@ -518,7 +511,7 @@ local function recovery(breakState, now)
             samples[kind] = nil
         end
     end
-    local ambiguous = partialDrinkIDs and breakState.qualifiedDrink and
+    local ambiguous = unclear and breakState.qualifiedDrink and
         (not samples.drink or samples.drink == unresolvedDrink)
     if next(samples) and not ambiguous and not continuing then
         if breakState.phase == "watching" then comms.dropHold(breakState) end
@@ -1085,7 +1078,7 @@ local function observe(event, update, roster)
         rememberMembers(channel)
     end
     local zoneBlocked = (zoneReadable or not (resuming or checkingSamples)) and not zoneEnabled
-    local cleared = scanned and not partialDrinkIDs and not next(seen)
+    local cleared = scanned and not unclear and not next(seen)
     local pauseBlocks = not enabled
         and not (home and toldHomes[home] == "chat" and channels.senderHome(channel) == home)
     local interrupted = boundary or pauseBlocks or unsafe(combat) or zoneBlocked or channel == "LOCAL"
@@ -1321,20 +1314,15 @@ announce = function(candidate, channel, zone, now)
                     or candidate.mealEnded or delivery.interrupted or unsafe(playerCombat()))
                 and addon.character.enabled and currentZone == zone
                 and channels.bannersEnabled(zone) and observation.live
-            if comms.retryHold(candidate, delivery, active) then
+            local sent = comms.retryHold(candidate, delivery, active)
+            if sent or (delivery.retryOnly and delivery.waitForChat) then
                 if delivery.retryOnly then
                     delivery.retryOnly = nil
                     commitHold(candidate, delivery, zone, GetTime())
                 end
                 save()
             elseif delivery.retryOnly then
-                if delivery.waitForChat then
-                    delivery.retryOnly = nil
-                    commitHold(candidate, delivery, zone, GetTime())
-                    save()
-                else
-                    comms.dropRetry(delivery)
-                end
+                comms.dropRetry(delivery)
             end
         end)
     end

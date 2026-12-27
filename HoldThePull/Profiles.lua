@@ -129,7 +129,6 @@ local function validateProfiles(db)
     local nextID = validID(db.nextProfileID) and db.nextProfileID or 2
     local exhausted = db.profileIDsExhausted == true
         or type(db.nextProfileID) == "number" and db.nextProfileID > lastID
-        or type(profiles[lastID]) == "table"
     local generation = validGeneration(db.profileGeneration) and db.profileGeneration
     local maxGeneration
     local damaged = {}

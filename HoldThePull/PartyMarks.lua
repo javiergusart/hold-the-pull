@@ -213,16 +213,9 @@ local function hookPartyParent()
     if frame then hookFrame(partyParentHooks, frame, "OnShow", frame.HookScript, syncParty) end
 end
 
-local function partyFramesForcedShown()
+local function framesForcedShown(method)
     local editMode = _G.EditModeManagerFrame
-    return editMode and type(editMode.ArePartyFramesForcedShown) == "function"
-        and editMode:ArePartyFramesForcedShown() and true or false
-end
-
-local function raidFramesForcedShown()
-    local editMode = _G.EditModeManagerFrame
-    return editMode and type(editMode.AreRaidFramesForcedShown) == "function"
-        and editMode:AreRaidFramesForcedShown() and true or false
+    return editMode and type(editMode[method]) == "function" and editMode[method](editMode) and true or false
 end
 
 local partyIconsActive, partyButtonsActive
@@ -242,7 +235,7 @@ function syncParty()
         return
     end
     partyIconsActive, partyButtonsActive = true, true
-    local active = markersEnabled() and party:IsVisible() and not partyFramesForcedShown()
+    local active = markersEnabled() and party:IsVisible() and not framesForcedShown("ArePartyFramesForcedShown")
     for member, row in pairs(partyMarkers) do
         syncMember(member, row, active, combat, false)
     end
@@ -321,7 +314,7 @@ function syncRaid()
     raidIconsActive, raidButtonsActive = true, true
     raidLayer:SetShown(true)
     for unit in pairs(visibleRaidRows) do visibleRaidRows[unit] = nil end
-    local active = raid:IsVisible() and not raidFramesForcedShown()
+    local active = raid:IsVisible() and not framesForcedShown("AreRaidFramesForcedShown")
     if active then raid:ApplyToFrames("normal", prepareRaidIcon) end
     for member, row in pairs(raidMarkers) do
         syncMember(member, row, active and visibleRaidRows[member.unit] == member, combat, true)
@@ -356,7 +349,7 @@ local function toggle()
     if not markersEnabled() then return addon.strings.localMessage(L.marksZoneDisabled) end
     local frame = party or CompactPartyFrame
     if not frame or not frame:IsVisible() then return addon.strings.localMessage(L.marksCompactPartyOnly) end
-    if partyFramesForcedShown() then return end
+    if framesForcedShown("ArePartyFramesForcedShown") then return end
     for _, row in pairs(partyMarkers) do
         if row.button and row.button:IsShown() then return hideAllIcons() end
     end

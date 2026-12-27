@@ -312,7 +312,9 @@ local function observeEnd(tracked, observation, auraUpdate, expiryClockOffset)
     local complete = observation.complete and not observation.missingIdentity
     local readable = true
     if observation.otherBuffs and tracked.signalExpires then
-        for id in pairs(observation.otherBuffs) do tracked.signalExpires[id] = nil end
+        for id in pairs(observation.otherBuffs) do
+            if tracked.signalExpires[id] ~= nil then tracked.signalExpires[id] = nil end
+        end
     end
     for _, spell in pairs(ids) do
         if not spellReadable(spell) then readable = false end

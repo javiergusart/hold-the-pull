@@ -84,7 +84,7 @@ local function refreshProfileList()
     notify("profileID")
 end
 
-local function notifySpells()
+local function refreshSpells()
     -- Notifying an unchanged checkbox plays its click sound.
     local canWatch, failed, firstError = addon.power.canWatch(), false, nil
     local function deliver(key)
@@ -99,10 +99,6 @@ local function notifySpells()
     end
     deliver("watchedSpell")
     if failed then error(firstError, 0) end
-end
-
-local function refreshSpells()
-    notifySpells()
 end
 
 local function notifySettings(tab)
@@ -725,7 +721,7 @@ local function profileButtons()
 end
 
 local function register()
-    if addon.settings.category or registrationAttempted then return end
+    if registrationAttempted then return end
     if access.inCombat() then return end
     registrationAttempted = true
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)

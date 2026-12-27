@@ -93,7 +93,6 @@ local function enterWorld(recheck, event)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
     if entry.combatEnded and event ~= "PLAYER_REGEN_ENABLED" and addon.access.inCombat() == false then
-        entry.combatEnded = nil
         finishCombatWork()
     end
     if not event then refreshMarks("PLAYER_ENTERING_WORLD") end

@@ -936,9 +936,10 @@ local function refreshRecipients()
                 entries[sender] = nil
             elseif entry.showAfterCombat and enabled and member and maybeSameGroup(entry.home, channel) then
                 local active = converted and route or channel
-                local fullName, unit = group.rosterMember(sender, active)
+                local fullName, unit
+                if addon.profile.groupDone then fullName, unit = group.rosterMember(sender, active) end
                 local recent = finishPeerHold(channel, sender, active)
-                if fullName and addon.profile.groupDone then showFromPeer(recent, "Done", unit, fullName) end
+                if fullName then showFromPeer(recent, "Done", unit, fullName) end
             elseif converted then
                 if entry.showAfterCombat then
                     entry.clearOnly = nil

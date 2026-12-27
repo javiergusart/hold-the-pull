@@ -2153,6 +2153,22 @@ test("pending Drink evidence keeps 255 identities and stays unknown on overflow"
     end
 end)
 
+test("an unidentified Drink clears the known spells along with the known IDs", function()
+    local includeDrinks = new().addon.runtime.onEvent
+    for _, wanted in ipairs({ "refresh", "observe", "recovery", "trackDrink", "includeDrinks" }) do
+        local index, name, value = 0
+        repeat
+            index = index + 1
+            name, value = debug.getupvalue(includeDrinks, index)
+        until name == wanted or not name
+        includeDrinks = assert(value, "missing " .. wanted)
+    end
+    local record = includeDrinks(nil, { [11] = true }, true, { [11] = 430 })
+    assert(record.ids[11] and record.byID[11] == 430)
+    record = includeDrinks(record, { [false] = true })
+    assert(record.ids == nil and record.byID == nil)
+end)
+
 test("movement discards a pending Drink before its refreshed ID becomes readable", function()
     local w = new()
     w.locked = true
@@ -4423,4 +4439,4 @@ test("both finish sends report a confirmed lockdown as dropped and an unreadable
     assert(#w.markers == 1 and w.blockedCalls == 0)
 end)
 
-report("Drink and food scenarios", 435)
+report("Drink and food scenarios", 436)

@@ -455,7 +455,7 @@ local function inspect(aura, id, snapshot, now, recheck, full)
     local helpful, hiddenHelpful = readAuraField(aura, "isHelpful")
     if hiddenSpell or hiddenHelpful then return false end
     if not helpful or not readableID(spell) or ignoredBuffs[spell] then
-        known[id] = nil
+        if known[id] ~= nil then known[id] = nil end
         return true
     end
     local expires = readAuraField(aura, "expirationTime")
@@ -463,11 +463,11 @@ local function inspect(aura, id, snapshot, now, recheck, full)
     if type(expires) ~= "number" or type(duration) ~= "number" then return false end
     if duration == 0 and expires == 0 then
         if not deliberateAreaCasts[spell] then
-            known[id] = nil
+            if known[id] ~= nil then known[id] = nil end
             return true
         end
     elseif duration <= 0 or expires <= now or (duration < 30 and not deliberateAreaCasts[spell]) then
-        known[id] = nil
+        if known[id] ~= nil then known[id] = nil end
         return true
     end
     local source = readAuraField(aura, "sourceUnit")
@@ -670,7 +670,11 @@ local function onAura(info, inCombat)
     local now = GetTime()
     if removed then
         for _, id in ipairs(removed) do
-            if readableID(id) then known[id] = nil else stale, deliveryLookup = true, nil end
+            if not readableID(id) then
+                stale, deliveryLookup = true, nil
+            elseif known[id] ~= nil then
+                known[id] = nil
+            end
         end
     end
     if added then

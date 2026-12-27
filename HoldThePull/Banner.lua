@@ -18,11 +18,6 @@ local function warningColor()
     return RAID_WARNING_COLOR
 end
 
--- Blizzard's native warning handler calls PlaySound with SOUNDKIT.RAID_WARNING (8959).
-local function playWarningSound()
-    PlaySound(SOUNDKIT.RAID_WARNING)
-end
-
 -- Blizzard's RaidWarningFrame breaks after an addon adds text to it, so banners use a frame of their own.
 local frame = CreateFrame("Frame", nil, UIParent)
 frame:SetFrameStrata("HIGH")
@@ -114,7 +109,8 @@ local function showWarning(kind, unit, fullName, dismissible)
     local handle = showLine(message)
     if isPreview then preview = handle end
     if not handle then localMessage(message) end
-    if addon.profile[soundKeys[kind]] then playWarningSound() end
+    -- Blizzard's native warning handler calls PlaySound with SOUNDKIT.RAID_WARNING (8959).
+    if addon.profile[soundKeys[kind]] then PlaySound(SOUNDKIT.RAID_WARNING) end
     if dismissible then return handle end
 end
 
