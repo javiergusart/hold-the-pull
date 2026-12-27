@@ -4024,7 +4024,6 @@ test("out of mana respects a saved opt-out until the player turns it on", functi
 end)
 
 local function setChatRestriction(w, state)
-    w.api.Enum.AddOnRestrictionType = { Chat = 5 }
     w.api.C_RestrictedActions = {
         GetAddOnRestrictionState = function(kind)
             assert(kind == w.api.Enum.AddOnRestrictionType.Chat)
@@ -5294,7 +5293,6 @@ test("a blocked instance Done banner never goes out later", function()
         w:nextFrame()
         local rejected = {}
         if path == "lockdown result" then
-            w.api.Enum.SendAddonMessageResult.AddOnMessageLockdown = 11
             w.markerFailure = function(payload)
                 rejected[#rejected + 1] = payload
                 return 11
@@ -9863,7 +9861,6 @@ function()
     accountSettings:SetRaidFramesShown(true, false)
     assert(forcedChecks == 0)
 
-    forcedChecks = 0
     accountSettings:SetRaidFramesShown(true, true)
     assert(forcedChecks == 1)
     assert(not raidWorld:marker(healer) and not healer.button.shown and not healer.button:Click("RightButton"))
@@ -10699,8 +10696,7 @@ function()
     assert(bannerCalls == 1 and bufferEvents == 1 and markCalls == 1)
 
     -- Same guarantee for refreshSpells: failing on announceOutOfMana still delivers ownMana, shareMana, watchedSpell.
-    local priest = new(nil, nil, function(world, loaded)
-        world.api.UnitClass = function() return "Priest", "PRIEST" end
+    local priest = new(nil, nil, function(_, loaded)
         loaded()
     end)
     local manaWorking = priest.api.Settings.NotifyUpdate
@@ -10969,8 +10965,7 @@ test("settings refresh does not suppress unrelated nested setting writes", funct
     assert(markCalls >= 2)
 
     -- Same during refreshSpells: a nested write to markRaids is applied immediately.
-    local spellWorld = new(nil, nil, function(world, loaded)
-        world.api.UnitClass = function() return "Priest", "PRIEST" end
+    local spellWorld = new(nil, nil, function(_, loaded)
         loaded()
     end)
     local spellMarks, spellFired = 0, false

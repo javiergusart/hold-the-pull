@@ -1734,7 +1734,6 @@ end)
 test("chat locked at combat entry drops Interrupted chat and the shared banner", function()
     for _, banner in ipairs({ false, true }) do
         local w = party({ shareHold = banner, shareDone = banner, shareInterrupted = banner })
-        w.api.Enum.AddOnRestrictionType = { Chat = 5 }
         local function chatChanged(locked)
             w.locked = locked
             w:event("ADDON_RESTRICTION_STATE_CHANGED", w.api.Enum.AddOnRestrictionType.Chat)

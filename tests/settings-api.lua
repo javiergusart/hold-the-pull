@@ -218,7 +218,6 @@ local function install(env, world)
     end
 
     env.Settings = {
-        VarType = { Boolean = "boolean", String = "string", Number = "number" },
         RegisterVerticalLayoutCategory = function(name)
             world.option = { settings = {}, rows = {}, pages = {}, id = 41 }
             category = createPage(name)

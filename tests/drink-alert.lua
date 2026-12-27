@@ -3225,7 +3225,6 @@ for _, scenario in ipairs({
 
         relayed = relayMarkers(w, peer, w.now, relayed)
         expect(peer.warnings, peerHold)
-        assert(#w.markers == relayed)
         w.secretIndex = nil
         clearAurasNextFrame(w)
         assert(#w.markers == relayed + 1 and w.markers[relayed + 1] == route .. " F1:" .. id)

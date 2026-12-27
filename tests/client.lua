@@ -328,7 +328,6 @@ local function client(db, change, startup, character)
             assert(unit == "player")
             return w.dead == true or w.ghost == true
         end,
-        UnitPower = function(unit, kind) assert(unit == "player" and kind == 0) return w.mana end,
         UnitPowerMax = function(unit, kind) assert(unit == "player" and kind == 0) return w.manaMax end,
         C_UnitAuras = {
             GetAuraDataByAuraInstanceID = function(unit, id)

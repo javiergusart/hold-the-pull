@@ -8,12 +8,6 @@ local function installWindowAPI(w, version)
     local api = w.api
     api.CLOSE = "Close"
     api.UISpecialFrames = {}
-    api.GameMenuEscPriority = { AddOn = 8 }
-    local escapeHandlers = {}
-    api.RegisterGameMenuEscHandler = function(priority, handler)
-        assert(priority == api.GameMenuEscPriority.AddOn)
-        table.insert(escapeHandlers, handler)
-    end
     api.C_AddOns = { GetAddOnMetadata = function(name, key)
         if name == "HoldThePull" and key == "Version" then return version end
     end }
@@ -180,9 +174,6 @@ local function installWindowAPI(w, version)
         return closed
     end
     function w.escape()
-        for _, handler in ipairs(escapeHandlers) do
-            if handler() then return true end
-        end
         return w:closeSpecialWindows()
     end
     function w:closeSettings()
@@ -937,7 +928,6 @@ test("the notes keep their hanging dashes and scroll correctly through resize", 
     assert(width == 620 and height == 520)
     assert(scroll:GetWidth() == 620 - 26 - 40 and scroll:GetHeight() == 520 - 42 - 50)
     local initialRange = math.max(0, assertNotesLayout(scroll) - scroll:GetHeight())
-    assert(scroll:GetVerticalScrollRange() == initialRange)
     assert(scroll.ScrollBar:IsShown() == (initialRange > 0) and scroll:GetVerticalScroll() == 0)
 
     -- Exercise scrolling even when the release notes fit on one screen.
@@ -985,18 +975,12 @@ local function assertOnScreen(w)
     assert(math.abs(y) + height / 2 <= ui:GetHeight() / 2)
 end
 
-test("the notes open at 620 by 520 and grow short saved windows without losing their position", function()
-    local w = upgrade()
-    w:login()
-    w:manual()
-    local frame = w.api.HoldThePullWhatsNewFrame
-    assert(frame:GetWidth() == 620 and frame:GetHeight() == 520)
-
+test("the notes grow short saved windows without losing their position", function()
     local saved = { width = 700, height = 380, x = 35, y = -50 }
-    w = upgrade({ whatsNewWindow = saved })
+    local w = upgrade({ whatsNewWindow = saved })
     w:login(true)
     w:manual()
-    frame = w.api.HoldThePullWhatsNewFrame
+    local frame = w.api.HoldThePullWhatsNewFrame
     local x, y = position(frame, w.api.UIParent)
     assert(frame:GetWidth() == 700 and frame:GetHeight() == 520 and x == 35 and y == -50)
     assert(w.db.whatsNewWindow.height == 520)

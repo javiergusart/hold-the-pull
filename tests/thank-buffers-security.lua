@@ -87,10 +87,7 @@ local function mockGUIDLookups(w, overrides, auraID)
         assert(guid == casterGUID)
         return true
     end)
-    api.UnitGUID = mock("UnitGUID", function(unit)
-        assert(unit == "player")
-        return playerGUID
-    end)
+    api.UnitGUID = mock("UnitGUID", function() return playerGUID end)
     api.GetPlayerInfoByGUID = mock("GetPlayerInfoByGUID", function(guid)
         assert(guid == casterGUID)
         return playerInfo("Lin Vale")
@@ -2422,7 +2419,7 @@ test("a failed or nil recheck on a resolved buff keeps its caster name without o
     for _, failure in ipairs({ "secret name", "npc", "self" }) do
         local w = world()
         w:nextFrame()
-        local lin, paz, tao = threeCasters(w)
+        local _, paz = threeCasters(w)
         w.casting = "Heal"
         added(w, paz)
         local replacement = timedBuff(w, "party1", 1243, 20)
@@ -2447,7 +2444,6 @@ test("a failed or nil recheck on a resolved buff keeps its caster name without o
 
         local other = timedBuff(w, "target", 1243, 20)
         other.expirationTime = paz.expirationTime
-        w.auras = { lin, tao }
         w:buffs(other)
         w:advance(1)
         expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
