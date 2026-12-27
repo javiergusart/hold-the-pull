@@ -13,6 +13,8 @@ local pendingRelease, pendingLeave, hovered, settlingLeave, dragging, dragAborte
 local activeStop, inDragStart, foreignUpdate
 local hookedButton, rawSetScript, upgradeSeen
 local wrappers, dragStop = {}
+local dragStartWrappers = setmetatable({}, { __mode = "k" })
+local dragStopWrappers = setmetatable({}, { __mode = "k" })
 
 local function finishCall(ok, ...)
     return ok, select("#", ...), { ... }
@@ -240,7 +242,8 @@ local function endDrag(frame, stop, stopWrapper, ...)
 end
 
 local function createDragStartWrapper(start)
-    return function(frame, ...)
+    if dragStartWrappers[start] then return start end
+    local function wrapper(frame, ...)
         if inDragStart then
             if libraryStart and libraryStarts[start] then return startDrag(frame) end
             return start(frame, ...)
@@ -263,9 +266,15 @@ local function createDragStartWrapper(start)
         if not ok then error(results[1], 0) end
         return unpack(results, 1, count)
     end
+    dragStartWrappers[wrapper] = true
+    return wrapper
 end
 
 local function createDragStopWrapper(stop)
+    if dragStopWrappers[stop] then
+        dragStop = stop
+        return stop
+    end
     local wrapper
     wrapper = function(frame, ...)
         if dragging then
@@ -292,6 +301,7 @@ local function createDragStopWrapper(stop)
             return endDrag(frame, stop, wrapper, ...)
         end
     end
+    dragStopWrappers[wrapper] = true
     dragStop = wrapper
     return wrapper
 end
@@ -371,7 +381,8 @@ function hookButton(button)
         end
         if type(handler) == "function" then
             if script == "OnDragStart" then
-                if handler == wrappers.OnDragStart then
+                if dragStartWrappers[handler] then
+                    wrappers.OnDragStart = handler
                     return original(self, script, handler)
                 end
                 if libraryStarts[handler]
@@ -383,7 +394,8 @@ function hookButton(button)
                 wrappers.OnDragStart = wrapped
                 return original(self, script, wrapped)
             elseif script == "OnDragStop" then
-                if handler == wrappers.OnDragStop then
+                if dragStopWrappers[handler] then
+                    wrappers.OnDragStop = handler
                     dragStop = handler
                     return original(self, script, handler)
                 end

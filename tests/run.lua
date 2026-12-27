@@ -10414,4 +10414,67 @@ test("outer OnDragStart highlight and coord updates do not remove a subsequent f
     end
 end)
 
-report("Settings and messaging scenarios", 465)
+test("restoring cached OnDragStart and OnDragStop wrappers across Refresh cycles does not stack wrappers", function()
+    local w = new()
+    local icons = w.api.LibStub("LibDBIcon-1.0")
+    local button = icons:GetMinimapButton("HoldThePull")
+    local origStart, origStop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+
+    for _ = 1, 256 do
+        local cachedStart, cachedStop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+        icons:Refresh("HoldThePull")
+        button:SetScript("OnDragStart", cachedStart)
+        button:SetScript("OnDragStop", cachedStop)
+        assert(button:GetScript("OnDragStart") == origStart and button:GetScript("OnDragStop") == origStop)
+    end
+    w.addon.minimap.refresh()
+    assert(button:GetScript("OnDragStart") == origStart and button:GetScript("OnDragStop") == origStop)
+
+    button:GetScript("OnDragStart")(button)
+    assert(button.highlightLocked and button:GetScript("OnUpdate"))
+    button:GetScript("OnUpdate")(button)
+    button:GetScript("OnDragStop")(button)
+    assert(not button.highlightLocked and not button:GetScript("OnUpdate") and not button.isMouseDown)
+
+    local starts, stops = 0, 0
+    button:SetScript("OnDragStart", function(frame)
+        starts = starts + 1
+        frame:LockHighlight()
+        frame:SetScript("OnUpdate", function() end)
+    end)
+    button:SetScript("OnDragStop", function(frame)
+        stops = stops + 1
+        frame:SetScript("OnUpdate", nil)
+    end)
+    local customStart, customStop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+
+    for _ = 1, 256 do
+        local cachedStart, cachedStop = button:GetScript("OnDragStart"), button:GetScript("OnDragStop")
+        icons:Refresh("HoldThePull")
+        button:SetScript("OnDragStart", cachedStart)
+        button:SetScript("OnDragStop", cachedStop)
+        assert(button:GetScript("OnDragStart") == customStart and button:GetScript("OnDragStop") == customStop)
+    end
+    w.addon.minimap.refresh()
+    assert(button:GetScript("OnDragStart") == customStart and button:GetScript("OnDragStop") == customStop)
+
+    button:GetScript("OnDragStart")(button)
+    assert(starts == 1 and button.highlightLocked and button:GetScript("OnUpdate"))
+    button:GetScript("OnDragStop")(button)
+    assert(stops == 1 and not button.highlightLocked and not button:GetScript("OnUpdate"))
+
+    -- Restoring a recognized OnDragStop wrapper also restores the lock-mid-drag fallback.
+    button:GetScript("OnDragStart")(button)
+    assert(starts == 2 and button.highlightLocked and button:GetScript("OnUpdate"))
+    icons:Lock("HoldThePull")
+    button:GetScript("OnMouseUp")(button)
+    assert(stops == 2 and not button.highlightLocked and not button:GetScript("OnUpdate"))
+
+    -- Restoring an even older cached wrapper also passes through without re-wrapping.
+    icons:Unlock("HoldThePull")
+    button:SetScript("OnDragStart", origStart)
+    button:SetScript("OnDragStop", origStop)
+    assert(button:GetScript("OnDragStart") == origStart and button:GetScript("OnDragStop") == origStop)
+end)
+
+report("Settings and messaging scenarios", 466)
