@@ -384,7 +384,7 @@ local function scanAuras(now, update, prefix)
             if owner then removeQualifiedDrink(owner, pending, id) end
         end
         for id in pairs(occupiedIDs) do
-            if unclear or drinkDeadlines[id] ~= nil then drinkDeadlines[id] = nil end
+            if drinkDeadlines[id] ~= nil then drinkDeadlines[id] = nil end
             if owner then removeQualifiedDrink(owner, pending, id) end
         end
     end
