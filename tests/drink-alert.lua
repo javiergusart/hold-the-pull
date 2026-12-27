@@ -4316,4 +4316,111 @@ test("enabling raid chat during lockdown sends Hold when chat unlocks", function
     expectPairedMarkers(w)
 end)
 
-report("Drink and food scenarios", 431)
+local blockedDone = "|cffFFD100HoldThePull:|r |cffFF9C85Your Done alert was blocked and didn't go out.|r"
+
+-- Home chat and a separate dungeon group's banner finish together.
+local function separateBannerBreak(breaksEnabled)
+    local w = new({ breaksEnabled = breaksEnabled }, function(world)
+        world.zone = "party"
+        world.api.IsInGroup = function() return true end
+    end)
+    w:event("GROUP_JOINED", 1, "Home")
+    w:event("GROUP_JOINED", 2, "Instance")
+    w:buffs(w:drink())
+    w:nextFrame()
+    local start = assert(w.markers[1])
+    return w, start, "INSTANCE_CHAT F1:" .. assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
+end
+
+-- Changes the chat restriction on one read, then reports whether the finish got that far.
+local function restrictOnRead(w, number, value)
+    local read, reads = w.api.C_ChatInfo.InChatMessagingLockdown, 0
+    w.api.C_ChatInfo.InChatMessagingLockdown = function()
+        reads = reads + 1
+        if reads == number then w.locked = value end
+        return read()
+    end
+    return function() return reads >= number end
+end
+
+test("a lockdown that starts anywhere in a finish drops it with at most one notice", function()
+    for _, breaksEnabled in ipairs({ true, false }) do
+        local number, reached = 0
+        repeat
+            number = number + 1
+            local w = separateBannerBreak(breaksEnabled)
+            reached = restrictOnRead(w, number, true)
+            w:buffs()
+            local chat, markers = #w.chat, #w.markers
+            w:event("PLAYER_STARTED_MOVING")
+            w:advance(2)
+            assert(#w.printed <= 1, "duplicate notice at read " .. number)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            w:advance(2)
+            assert(#w.chat == chat and #w.markers == markers, "late finish after read " .. number)
+            assert(#w.printed <= 1 and w.blockedCalls == 0)
+        until not reached()
+        assert(number > 3, "the finish must read the restriction more than once")
+    end
+end)
+
+test("a restriction that turns unreadable anywhere in a finish still sends it once", function()
+    for _, breaksEnabled in ipairs({ true, false }) do
+        local number, reached = 0
+        repeat
+            number = number + 1
+            local w, start, finish = separateBannerBreak(breaksEnabled)
+            reached = restrictOnRead(w, number, secret)
+            w:buffs()
+            w:advance(2)
+            w.locked = false
+            w:event("ADDON_RESTRICTION_STATE_CHANGED")
+            expect(w.chat, breaksEnabled and partyHold or nil, breaksEnabled and partyDone or nil)
+            expect(w.markers, start, finish)
+            expect(w.printed)
+        until not reached()
+        assert(number > 3, "the finish must read the restriction more than once")
+    end
+end)
+
+test("a lock during the separate banner drops Done with one notice", function()
+    local w, start = separateBannerBreak(true)
+    client.lockDuringSend(w)
+    w:buffs()
+    expect(w.printed, blockedDone)
+    w:event("PLAYER_STARTED_MOVING")
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.printed, blockedDone)
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(2)
+    expect(w.chat, partyHold)
+    expect(w.markers, start)
+    expect(w.printed, blockedDone)
+end)
+
+test("both finish sends report a confirmed lockdown as dropped and an unreadable one as waiting", function()
+    local w = separateBannerBreak(true)
+    local comms = w.addon.comms
+    local finishes = {
+        function()
+            return comms.finishSeparateBanner({ route = "PARTY", markerRoute = "INSTANCE_CHAT", marker = "ab" })
+        end,
+        function() return comms.done({ route = "PARTY" }, "PARTY") end,
+    }
+    for _, finish in ipairs(finishes) do
+        w.locked = true
+        local sent, result, blocked = finish()
+        assert(sent == false and result == false and blocked == true)
+        for _, unreadable in ipairs({ secret, "unknown" }) do
+            w.locked = unreadable
+            sent, result, blocked = finish()
+            assert(sent == nil and result == nil and not blocked)
+        end
+    end
+    expect(w.chat, partyHold)
+    assert(#w.markers == 1 and w.blockedCalls == 0)
+end)
+
+report("Drink and food scenarios", 435)

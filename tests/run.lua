@@ -11487,4 +11487,121 @@ test("equal-deadline C_Timer.After callbacks run in deterministic FIFO registrat
     expect(frameOrder, 1, 2, 3, 4, 5)
 end)
 
-report("Settings and messaging scenarios", 492)
+local function minimapShown(w)
+    local button = w.api.LibStub("LibDBIcon-1.0"):GetMinimapButton("HoldThePull")
+    return button ~= nil and button:IsShown() == true
+end
+
+-- Combat ends after the addon loads but before startup settles.
+local function fightEndsWaiting(world, loaded, reloading)
+    world.combat = true
+    loaded()
+    world:event("PLAYER_LOGIN")
+    if reloading then
+        world.readGroup = world.api.IsInGroup
+        world.api.IsInGroup = function() return secret end
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+    end
+    setCombat(world, false)
+    assert(not world.addon.settings.category and not minimapShown(world))
+end
+
+test("combat ending before the world loads finishes the setup it delayed", function()
+    new(nil, nil, function(world, loaded)
+        world.auras = { world:drink() }
+        fightEndsWaiting(world, loaded)
+        expect(world.chat)
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+        assert(world.addon.settings.category and minimapShown(world))
+        expect(world.chat, "PARTY " .. hold)
+        world:nextFrame()
+        world:buffs()
+        expect(world.chat, "PARTY " .. hold, "PARTY " .. done)
+    end)
+end)
+
+test("combat ending while a reload waits for its group finishes the setup it delayed", function()
+    for _, settledBy in ipairs({ "timer", "CHAT_MSG_ADDON" }) do
+        new(nil, nil, function(world, loaded)
+            fightEndsWaiting(world, loaded, true)
+            world.api.IsInGroup = world.readGroup
+            if settledBy == "timer" then
+                world:nextFrame()
+            else
+                world:receive("D3:ab:0", "Lin")
+                expect(world.warnings, "Hold the pull, Lin is eating/drinking.")
+            end
+            assert(world.addon.settings.category and minimapShown(world), settledBy)
+        end)
+    end
+end)
+
+test("combat ending during a conflicting reload route finishes setup on the confirmation timer", function()
+    local before = new()
+    before:buffs(before:drink(1, 30))
+    before:nextFrame()
+    before:event("PLAYER_LOGOUT")
+    new(client.copySave(before.api.HoldThePullDB), function(world) world.combat = true end, function(world, loaded)
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", false, true)
+        world.group = nil
+        setCombat(world, false)
+        assert(world.api.HoldThePullDB.resumeBreak and not world.addon.settings.category)
+        world:nextFrame()
+        assert(not world.api.HoldThePullDB.resumeBreak)
+        assert(world.addon.settings.category and minimapShown(world))
+        expect(world.chat)
+    end)
+end)
+
+test("a new fight before startup settles keeps setup waiting for that fight to end", function()
+    for _, reloading in ipairs({ false, true }) do
+        new(nil, nil, function(world, loaded)
+            fightEndsWaiting(world, loaded, reloading)
+            setCombat(world, true)
+            if reloading then
+                world.api.IsInGroup = world.readGroup
+                world:nextFrame()
+            else
+                world:event("PLAYER_ENTERING_WORLD", true, false)
+            end
+            assert(not world.addon.settings.category and not minimapShown(world))
+            setCombat(world, false)
+            assert(world.addon.settings.category and minimapShown(world))
+        end)
+    end
+end)
+
+test("combat cleanup runs once when combat ends during startup and never without a fight", function()
+    for _, path in ipairs({ "no fight", "before the world", "settles the reload", "settles after an earlier fight" }) do
+        new(nil, nil, function(world, loaded)
+            local calls = {}
+            countCalls(calls, world.addon.minimap, "afterCombat")
+            if path == "no fight" then
+                loaded()
+                world:event("PLAYER_LOGIN")
+                world:event("PLAYER_ENTERING_WORLD", true, false)
+            elseif path == "before the world" then
+                fightEndsWaiting(world, loaded)
+                world:event("PLAYER_ENTERING_WORLD", true, false)
+            elseif path == "settles the reload" then
+                world.combat = true
+                loaded()
+                world:event("PLAYER_LOGIN")
+                world:event("PLAYER_ENTERING_WORLD", false, true)
+                setCombat(world, false)
+            else
+                fightEndsWaiting(world, loaded, true)
+                setCombat(world, true)
+                world.api.IsInGroup = world.readGroup
+                setCombat(world, false)
+            end
+            world:nextFrame()
+            expect({ calls.afterCombat }, path == "no fight" and 0 or 1)
+            assert(world.addon.settings.category and minimapShown(world), path)
+        end)
+    end
+end)
+
+report("Settings and messaging scenarios", 497)

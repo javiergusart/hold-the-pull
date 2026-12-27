@@ -472,7 +472,9 @@ end
 
 local function finishSeparateBanner(delivery, recheck)
     if not sharesFinish(delivery) then return false, false end
-    if not chatAllowed() then return end
+    local allowed, blocked = chatAllowed()
+    if blocked then return false, false, true end
+    if not allowed then return end
     local route = pairedMarkerRoute(delivery)
     if route then
         local payload = (delivery.interrupted and "I1:" or "F1:") .. delivery.marker
@@ -483,7 +485,9 @@ end
 
 local function done(delivery, channel, recheck, interruptChat)
     if (channel == "INSTANCE_CHAT") ~= (delivery.route == "INSTANCE_CHAT") then return end
-    if not chatAllowed() then return end
+    local allowed, blocked = chatAllowed()
+    if blocked then return false, false, true end
+    if not allowed then return end
     local sendText, text = finishText(delivery, channel, interruptChat)
     if sendText then
         if recheck and not recheck() then return false, "stale" end

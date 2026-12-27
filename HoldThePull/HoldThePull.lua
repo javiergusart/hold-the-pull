@@ -20,6 +20,16 @@ end
 
 local frame = CreateFrame("Frame")
 local startup = { homes = {}, instances = {} }
+
+-- An error in one of these can't stop break alerts or leave the addon thinking you're still fighting.
+local function finishCombatWork()
+    protect(settings.register)
+    protect(addon.spellBook.afterCombat)
+    protect(addon.applyPendingMessage)
+    protect(addon.minimap.afterCombat)
+    protect(addon.access.afterCombat)
+end
+
 local function dispatch(event, arg1, arg2, ...)
     if event == "PLAYER_ROLES_ASSIGNED" then return end
     if event == "PLAYER_LOGIN" then
@@ -37,12 +47,7 @@ local function dispatch(event, arg1, arg2, ...)
     elseif event == "PLAYER_REGEN_DISABLED" then
         addon.banner.hidePreview()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        -- An error in one of these can't stop break alerts or leave the addon thinking you're still fighting.
-        protect(settings.register)
-        protect(addon.spellBook.afterCombat)
-        protect(addon.applyPendingMessage)
-        protect(addon.minimap.afterCombat)
-        protect(addon.access.afterCombat)
+        finishCombatWork()
     end
     local handled, roster = comms.onEvent(event, arg1, arg2, ...)
     if not handled then runtime.onEvent(event, arg1, arg2, roster) end
@@ -59,7 +64,8 @@ local function refreshMarks(event, entered)
     end
 end
 
-local function enterWorld(recheck, deferMarks)
+-- Pass the event that settles startup. The caller still dispatches it and refreshes the markers.
+local function enterWorld(recheck, event)
     if not startup or not startup.loaded or not startup.world then return end
     if not addon.isSecret(startup.reload) and startup.reload == true then
         -- Recheck incomplete or conflicting group readings before resuming a reload.
@@ -86,7 +92,11 @@ local function enterWorld(recheck, deferMarks)
     comms.restoreEntry(entry)
     runtime.restoreEntry(entry)
     dispatch("PLAYER_ENTERING_WORLD", entry.initial, entry.reload)
-    if not deferMarks then refreshMarks("PLAYER_ENTERING_WORLD") end
+    if entry.combatEnded and event ~= "PLAYER_REGEN_ENABLED" and addon.access.inCombat() == false then
+        entry.combatEnded = nil
+        finishCombatWork()
+    end
+    if not event then refreshMarks("PLAYER_ENTERING_WORLD") end
 end
 
 for _, event in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD",
@@ -146,9 +156,10 @@ frame:SetScript("OnEvent", function(_, event, arg1, ...)
             end
             return
         end
+        if event == "PLAYER_REGEN_ENABLED" then startup.combatEnded = true end
         if not startup.loaded then return end
         if event ~= "PLAYER_LOGIN" and event ~= "PLAYER_LOGOUT" then
-            enterWorld(true, true)
+            enterWorld(true, event)
             if startup then return end
             entered = true
         end
