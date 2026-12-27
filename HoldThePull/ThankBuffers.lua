@@ -264,10 +264,14 @@ local function isCasting()
     return not okChannel or isSecret(channeling) or channeling ~= nil
 end
 
+local function isQueued(buff, id)
+    local entry = buff.name and queued[buff.name:lower()]
+    return entry ~= nil and entry.ids[id] == true
+end
+
 local function queuedForLookup(buff, id, now)
-    if deliveryTimer or not buff.fromLookup or not buff.name then return false end
-    local entry = queued[buff.name:lower()]
-    return entry and entry.ids[id] and (not buff.recheckDeadline or now <= buff.recheckDeadline)
+    return buff.fromLookup == true and isQueued(buff, id)
+        and (not buff.recheckDeadline or now <= buff.recheckDeadline)
 end
 
 local function hasNormalQueued()
@@ -368,7 +372,6 @@ function drain(lookup, retryDeadline)
         end
         return
     end
-    if deliveryTimer then return end
     if lookup then
         for _, entry in ipairs(queue) do
             for id in pairs(entry.ids) do
@@ -379,6 +382,7 @@ function drain(lookup, retryDeadline)
             end
         end
     end
+    if deliveryTimer then return end
     if isCasting() then
         if lookup then deliveryLookup = true end
         return
@@ -563,7 +567,6 @@ function rescan(deadline, full)
                 local seen, pending
                 if instanceReadable(id) then
                     seen, pending = inspect(aura, id, snapshot, now, not deadline, full)
-                    if seen and snapshot[id] then snapshot[id].fromLookup = nil end
                 end
                 complete = complete and seen
                 pendingCaster = pendingCaster or pending
@@ -575,7 +578,10 @@ function rescan(deadline, full)
         drain(nil, deadline)
         if not stale then
             retryUntil = nil
-            for _, buff in pairs(snapshot) do buff.recheckDeadline = nil end
+            for id, buff in pairs(snapshot) do
+                buff.recheckDeadline = nil
+                if buff.fromLookup and not isQueued(buff, id) then buff.fromLookup = nil end
+            end
             if not pendingCaster then
                 retryTimer = nil
             else
@@ -642,8 +648,7 @@ function lookupCasters(now)
                 pending = true
             elseif buff.name and not buff.deadline and buff.lastSeen == scan then
                 buff.lookupConfirmed = lookupScan
-                local entry = queued[buff.name:lower()]
-                if entry and entry.ids[id] then buff.fromLookup = true end
+                if isQueued(buff, id) then buff.fromLookup = true end
             end
         end
     end

@@ -3109,4 +3109,62 @@ test("a failing ShouldAurasBeSecret on the initial same-frame full update keeps 
     end
 end)
 
-report("Thank Buffers security scenarios", 129)
+test("a partial rescan before delivery still requires a fresh lookup read for a late caster", function()
+    for _, outcome in ipairs({ "removed", "active" }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        tao.sourceUnit = nil
+        added(w, lin, paz, tao)
+        expect(w.emotes, "THANK Lin Vale")
+
+        tao.sourceUnit = "party1"
+        w:advance(0.25)
+        expect(w.emotes, "THANK Lin Vale")
+
+        w.auras = { lin, tao }
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 20 } })
+        w.secretIndex = 1
+        w:buffs(lin, tao)
+        w:advance(0.55)
+        if outcome == "removed" then w.auras = { lin } end
+        w:advance(2)
+
+        local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
+        if outcome == "removed" then
+            expect(w.emotes, "THANK Lin Vale")
+            assert(saved["tao east"] == nil)
+        else
+            expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+            assert(saved["tao east"] ~= nil)
+        end
+    end
+end)
+
+test("a temporarily hidden late buff keeps retrying during a normal delivery timer", function()
+    for _, delay in ipairs({ 0.1, 0.35 }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        paz.sourceUnit = nil
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        w.secretInstances[20] = true
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes)
+
+        w.auras = { paz, lin, tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { lin, tao } })
+        expect(w.emotes, "THANK Lin Vale")
+
+        w:advance(delay)
+        w.secretInstances[20] = nil
+        w:advance(3)
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
+    end
+end)
+
+report("Thank Buffers security scenarios", 131)
