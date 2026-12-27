@@ -1443,8 +1443,9 @@ end)
 test("a settings refresh started inside another keeps the outer one quiet when it fails", function()
     local w = new()
     local working, updates = w.api.Settings.NotifyUpdate, 0
-    local variable = w.option.settings.watchedSpell:GetVariable()
+    local variable = w.option.settings.markRaids:GetVariable()
     w.addon.partyMarks.update = function() updates = updates + 1 end
+    w.addon.profile.markRaids = false
     local nested
     w.api.Settings.NotifyUpdate = function(name)
         if name == variable and not nested then
@@ -1452,8 +1453,10 @@ test("a settings refresh started inside another keeps the outer one quiet when i
             w.api.Settings.NotifyUpdate = function() error("simulated failure", 0) end
             assert(not pcall(w.addon.settings.refreshSpells))
             w.api.Settings.NotifyUpdate = working
-            w:set("markRaids", false)
-            assert(updates == 0, "a change made by the refresh was applied early")
+            w.addon.profile.markRaids = true
+            working(name)
+            assert(updates == 0, "the outer refresh notification was applied early")
+            return
         end
         working(name)
     end
@@ -10477,4 +10480,626 @@ test("restoring cached OnDragStart and OnDragStop wrappers across Refresh cycles
     assert(button:GetScript("OnDragStart") == origStart and button:GetScript("OnDragStop") == origStop)
 end)
 
-report("Settings and messaging scenarios", 466)
+-- 1. Unavailable mana checkboxes revert displayed state on the next frame without extra sounds.
+test("unavailable mana checkboxes revert displayed state without duplicate reverts or dropdown notifications",
+function()
+    for _, class in ipairs({ "Warrior", "Rogue" }) do
+        local w = new(nil, function(world)
+            world.api.UnitClass = function() return class, class:upper() end
+        end)
+        for _, key in ipairs({ "announceOutOfMana", "ownMana", "shareMana" }) do
+            local setting, saved = w.option.settings[key], w.addon.profile[key]
+            local checkbox = { checked = false, calls = 0 }
+            function checkbox:SetValue(value)
+                self.checked = value
+                self.calls = self.calls + 1
+            end
+            setting.controls[checkbox] = true
+            local before = setting.notifications or 0
+            setting:SetValue(true)
+            assert(setting:GetValue() == false and w.addon.profile[key] == saved)
+            assert(setting.notifications == before + 1 and checkbox.checked == true)
+            w:nextFrame()
+            assert(checkbox.checked == false and checkbox.calls == 2 and setting.notifications == before + 2, key)
+            -- Repeated rejected writes in the same frame coalesce into a single deferred revert.
+            setting:SetValue(true)
+            setting:SetValue(true)
+            w:nextFrame()
+            assert(checkbox.checked == false and setting.notifications == before + 5, key)
+            -- A live write back to false cancels the pending deferred revert (no extra checkbox sound).
+            local mid = setting.notifications
+            setting:SetValue(true)
+            setting:SetValue(false)
+            w:nextFrame()
+            assert(checkbox.checked == false and setting.notifications == mid + 2, key)
+        end
+        -- Unavailable watchedSpell relies on native dropdown getter rereads and schedules no deferred revert.
+        local watched = w.option.settings.watchedSpell
+        local before = watched.notifications or 0
+        watched:SetValue("Flash Heal")
+        w:nextFrame()
+        assert(watched:GetValue() == "" and watched.notifications == before + 1, class)
+    end
+end)
+
+-- 2. Fallible runtime cleanup runs before profile mutations, saves, deletions, and focused draft discards.
+test("runtime cleanup failure leaves profiles, counters, saved messages, and focused drafts untouched", function()
+    local w = new()
+    local p, db = w.addon.profiles, w.api.HoldThePullDB
+    assert(p.create(1, "Raid") and w.addon.character.profileID == 2)
+    w:set("doneMessage", "Saved Raid.")
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
+    local editor = row.Editor
+    editor:SetFocus()
+    editor:TypeText("Unsaved draft")
+    local origChanged = w.addon.runtime.profileChanged
+    w.addon.runtime.profileChanged = function() error("runtime failed", 0) end
+
+    local nextID, generation = db.nextProfileID, db.profileGeneration
+    assert(not pcall(p.switch, 1))
+    assert(w.addon.character.profileID == 2 and db.profiles[2].values.doneMessage == "Saved Raid.")
+    assert(editor.focused and editor:GetText() == "Unsaved draft")
+
+    assert(not pcall(p.create, 2, "Orphan"))
+    assert(not db.profiles[3] and db.nextProfileID == nextID and db.profileGeneration == generation)
+    assert(w.addon.character.profileID == 2 and db.profiles[2].values.doneMessage == "Saved Raid.")
+    assert(editor.focused and editor:GetText() == "Unsaved draft")
+
+    assert(not pcall(p.delete, 2))
+    assert(db.profiles[2] and w.addon.character.profileID == 2)
+    assert(editor.focused and editor:GetText() == "Unsaved draft")
+
+    assert(not pcall(p.reset, 2))
+    assert(db.profiles[2].values.doneMessage == "Saved Raid.")
+    assert(editor.focused and editor:GetText() == "Unsaved draft")
+
+    assert(not pcall(p.reset, 2, "breaks"))
+    assert(db.profiles[2].values.doneMessage == "Saved Raid.")
+    assert(editor.focused and editor:GetText() == "Unsaved draft")
+
+    w.addon.runtime.profileChanged = origChanged
+    assert(p.switch(1) and w.addon.character.profileID == 1)
+    assert(db.profiles[2].values.doneMessage == "Unsaved draft" and not editor.focused)
+end)
+
+-- 3. Notification failures still complete independent deliveries and runtime sync before propagating the first error.
+test("notification failures finish independent deliveries, markers, and buffer sync before throwing first error",
+function()
+    local w = new()
+    local working = w.api.Settings.NotifyUpdate
+    local profileVar = w.option.settings.profileID:GetVariable()
+    local openWorldVar = w.option.settings.openWorld:GetVariable()
+    local readyNotified, bannerCalls, bufferEvents, markCalls = false, 0, 0, 0
+    local readyVar = w.option.settings.ready:GetVariable()
+    local notice = pausedRow(w)
+    w.addon.comms.notifyBannerFailure = function() bannerCalls = bannerCalls + 1 end
+    w.addon.thankBuffers.onEvent = function(event)
+        if event == "SETTINGS" then bufferEvents = bufferEvents + 1 end
+    end
+    w.addon.partyMarks.update = function() markCalls = markCalls + 1 end
+    w.addon.character.enabled = false
+    w.addon.profile.openWorld = false
+    w.addon.profile.ready = false
+    w.api.Settings.NotifyUpdate = function(variable)
+        if variable == profileVar then error("first failure", 0) end
+        if variable == openWorldVar then error("second failure", 0) end
+        if variable == readyVar then readyNotified = true end
+        working(variable)
+    end
+    local ok, err = pcall(w.addon.settings.refresh)
+    w.api.Settings.NotifyUpdate = working
+    assert(not ok and err == "first failure")
+    assert(readyNotified and notice.shown)
+    assert(bannerCalls == 1 and bufferEvents == 1 and markCalls == 1)
+
+    -- Same guarantee for refreshSpells: failing on announceOutOfMana still delivers ownMana, shareMana, watchedSpell.
+    local priest = new(nil, nil, function(world, loaded)
+        world.api.UnitClass = function() return "Priest", "PRIEST" end
+        loaded()
+    end)
+    local manaWorking = priest.api.Settings.NotifyUpdate
+    local seen = {}
+    local oomVar = priest.option.settings.announceOutOfMana:GetVariable()
+    priest.api.Settings.NotifyUpdate = function(variable)
+        if variable == oomVar then error("mana failure", 0) end
+        seen[variable] = true
+        manaWorking(variable)
+    end
+    local okSpells, spellErr = pcall(priest.addon.settings.refreshSpells)
+    priest.api.Settings.NotifyUpdate = manaWorking
+    assert(not okSpells and spellErr == "mana failure")
+    for _, key in ipairs({ "ownMana", "shareMana", "watchedSpell" }) do
+        assert(seen[priest.option.settings[key]:GetVariable()], key)
+    end
+end)
+
+-- 4. A successful live change clears any queued failed notification so unchanged refreshes send no extra update.
+test("a live setting change clears a prior failed notification retry", function()
+    local w = new()
+    local working = w.api.Settings.NotifyUpdate
+    local openWorld = w.option.settings.openWorld
+    w.addon.profile.openWorld = false
+    w.api.Settings.NotifyUpdate = function(variable)
+        if variable == openWorld:GetVariable() then error("simulated failure", 0) end
+        working(variable)
+    end
+    assert(not pcall(w.addon.settings.refresh))
+    w.api.Settings.NotifyUpdate = working
+    w:set("openWorld", true)
+    local afterLive = openWorld.notifications
+    w.addon.settings.refresh()
+    assert(openWorld.notifications == afterLive)
+
+    local ownMana = w.option.settings.ownMana
+    w.addon.profile.ownMana = false
+    w.api.Settings.NotifyUpdate = function(variable)
+        if variable == ownMana:GetVariable() then error("simulated failure", 0) end
+        working(variable)
+    end
+    assert(not pcall(w.addon.settings.refresh))
+    w.api.Settings.NotifyUpdate = working
+    w:set("ownMana", true)
+    local afterManaLive = ownMana.notifications
+    w.addon.settings.refreshSpells()
+    w.addon.settings.refresh()
+    assert(ownMana.notifications == afterManaLive)
+end)
+
+-- 5. Marker deferral restores on failure/nesting and profile suppression scopes to the selected profile target.
+test("marker deferral restores on failure and profile suppression emits nested create or switch targets", function()
+    local w = new()
+    local markCalls = 0
+    local origRuntime = w.addon.runtime.update
+    w.addon.partyMarks.update = function() markCalls = markCalls + 1 end
+    w.addon.runtime.update = function(key)
+        if key == "enabled" then error("runtime boom", 0) end
+        origRuntime(key)
+    end
+    assert(not pcall(w.addon.settings.set, "enabled", false, true))
+    assert(markCalls == 0)
+    w.addon.runtime.update = origRuntime
+    w.addon.settings.set("enabled", true)
+    assert(markCalls == 1)
+
+    -- Nested set without deferMarks runs its own marker update and restores outer deferMarks afterwards.
+    local nestedCalls = 0
+    w.api.Settings.SetOnValueChangedCallback(w.option.settings.openWorld:GetVariable(), function()
+        if nestedCalls == 0 then
+            nestedCalls = 1
+            w.addon.settings.set("enabled", false)
+        end
+    end, {})
+    w.addon.settings.set("openWorld", false, true)
+    assert(nestedCalls == 1 and markCalls == 2)
+
+    -- Scoped profile suppression: nested create/switch during profileID selection emits the active profile.
+    local p, options = w.addon.profiles, w.option.settings
+    assert(p.create(1, "Raid"))
+    w:set("ready", false)
+    assert(p.switch(1))
+    local emitted, stage = {}, "create"
+    w.api.Settings.SetOnValueChangedCallback(options.profileID:GetVariable(), function(_, _, value)
+        emitted[#emitted + 1] = value
+    end, {})
+    w.api.Settings.SetOnValueChangedCallback(options.ready:GetVariable(), function()
+        if stage == "create" then
+            stage = "done-create"
+            assert(p.create(2, "Nested"))
+        elseif stage == "switch" then
+            stage = "done-switch"
+            assert(p.switch(1))
+        end
+    end, {})
+    w:set("profileID", 2)
+    assert(w.addon.character.profileID == 3 and options.profileID:GetValue() == 3)
+    local sawThree = false
+    for _, v in ipairs(emitted) do if v == 3 then sawThree = true end end
+    assert(sawThree, "nested create did not emit active profile 3")
+
+    assert(p.switch(1))
+    emitted, stage = {}, "switch"
+    w:set("profileID", 2)
+    assert(w.addon.character.profileID == 1 and options.profileID:GetValue() == 1)
+    local sawOne = false
+    for _, v in ipairs(emitted) do if v == 1 then sawOne = true end end
+    assert(sawOne, "nested switch did not emit active profile 1")
+end)
+
+-- 6. Profile button callbacks use a stable owner so double InitFrame followed by Resetter leaks zero callbacks.
+test("profile buttons do not leak a profileID callback when initialized twice before reset", function()
+    local w = new()
+    local panels = settings.trackTabs(w.api)
+    local row = settings.findRow(w.option, "New")
+    row:InitFrame({})
+    row:InitFrame({})
+    assert(#panels == 1)
+    row:Resetter()
+    assert(not next(w.option.settings.profileID.callbacks))
+end)
+
+-- 7. Partial registration failure does not replay full registration on combat exit; combat-deferred retry still works.
+test("partial registration failure does not replay after combat while combat-deferred registration still retries",
+function()
+    local categoryCalls = 0
+    local failed = new(nil, nil, function(world, loaded)
+        client.recordErrors(world)
+        local origCategory = world.api.Settings.RegisterVerticalLayoutCategory
+        world.api.Settings.RegisterVerticalLayoutCategory = function(name)
+            categoryCalls = categoryCalls + 1
+            return origCategory(name)
+        end
+        world.api.Settings.RegisterAddOnCategory = function() error("partial register failure", 0) end
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    expect(failed.errors, "partial register failure")
+    assert(not failed.addon.settings.category and categoryCalls == 1)
+    setCombat(failed, true)
+    setCombat(failed, false)
+    setCombat(failed, true)
+    setCombat(failed, false)
+    expect(failed.errors, "partial register failure")
+    assert(categoryCalls == 1)
+
+    local deferred = new(nil, nil, function(world, loaded)
+        client.recordErrors(world)
+        world.combat = true
+        loaded()
+        world:event("PLAYER_LOGIN")
+        world:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    expect(deferred.errors)
+    assert(not deferred.addon.settings.category)
+    setCombat(deferred, false)
+    expect(deferred.errors)
+    assert(deferred.addon.settings.category)
+    deferred.api.SlashCmdList.HTP("")
+    expect(deferred.openedCategories, deferred.option.id)
+end)
+
+-- 8. Damaged profile metadata or profileIDsExhausted prevents resetting profileGeneration to "1".
+test("damaged profile metadata or exhausted IDs do not reset profileGeneration back to one", function()
+    local cases = {
+        { settingsVersion = 130, profileIDsExhausted = true },
+        { settingsVersion = 130, profiles = {} },
+        { settingsVersion = 130, profiles = "damaged" },
+        { settingsVersion = 130, profiles = false },
+        { settingsVersion = 130, profilesVersion = false },
+    }
+    for index, save in ipairs(cases) do
+        local w = client.fromSave(save, nil, nil, { profileID = 2, profileGeneration = "1" })
+        local db = w.api.HoldThePullDB
+        assert(db.profileGeneration ~= "1", "case " .. index .. " reset profileGeneration to 1")
+        assert(w.addon.character.profileID == 1)
+        assert(w.addon.profiles.create(1, "New"))
+        assert(db.profiles[2].generation ~= "1", "case " .. index .. " reused generation 1")
+        local alt = client.fromSave(client.copySave(db), nil, nil, { profileID = 2, profileGeneration = "1" })
+        assert(alt.addon.character.profileID == 1, "case " .. index .. " revived deleted generation 1")
+    end
+    local fresh = client.fromSave({ settingsVersion = 130, ready = false })
+    assert(fresh.api.HoldThePullDB.profileGeneration == "1")
+end)
+
+-- 9. Invisible Unicode interlinear annotation controls U+FFF9-U+FFFB are rejected while U+FFFC stays allowed.
+test("profile names reject Unicode interlinear annotation controls U+FFF9 through U+FFFB while allowing U+FFFC",
+function()
+    local w = new()
+    local p = w.addon.profiles
+    for _, hidden in ipairs({ "\239\191\185", "\239\191\186", "\239\191\187" }) do
+        assert(not p.create(1, hidden) and not p.create(1, "Raid" .. hidden .. "One"))
+    end
+    assert(p.create(1, "Obj\239\191\188One"))
+    assert(w.api.HoldThePullDB.profiles[2].name == "Obj\239\191\188One")
+    for _, hidden in ipairs({ "\239\191\185", "\239\191\186", "\239\191\187" }) do
+        assert(not p.rename(2, "Bad" .. hidden .. "Name"))
+    end
+    local repaired = client.fromSave({
+        settingsVersion = 130,
+        profilesVersion = 1,
+        nextProfileID = 3,
+        profileGeneration = "5",
+        profiles = {
+            [1] = { name = "Default", values = {} },
+            [2] = { name = "Bad\239\191\185Name", generation = "2", values = {} },
+        },
+    })
+    assert(repaired.api.HoldThePullDB.profiles[2].name == "Profile 1")
+end)
+
+-- 10. Clicking the already-selected Settings tab in combat is a quiet no-op.
+test("clicking the already-selected Settings tab in combat prints no warning", function()
+    local w = new()
+    local pages, panels = w.option.pages, settings.trackTabs(w.api)
+    setCombat(w, true)
+    for index, page in ipairs(pages) do
+        local row = {}
+        page.layout[1]:InitFrame(row)
+        panels[index].tabs[index]:Click()
+        page.layout[1]:Resetter(row)
+    end
+    expect(w.printed)
+    expect(w.openedCategories)
+    local row = {}
+    pages[1].layout[1]:InitFrame(row)
+    panels[1].tabs[2]:Click()
+    pages[1].layout[1]:Resetter(row)
+    expect(w.printed, retryNotice)
+    expect(w.openedCategories)
+end)
+
+-- 11. Settings refreshes do not suppress unrelated nested setting writes.
+test("settings refresh does not suppress unrelated nested setting writes", function()
+    local w = new()
+    local markCalls, runtimeEnabled = 0, 0
+    local origRuntime = w.addon.runtime.update
+    w.addon.partyMarks.update = function() markCalls = markCalls + 1 end
+    w.addon.runtime.update = function(key)
+        if key == "enabled" then runtimeEnabled = runtimeEnabled + 1 end
+        origRuntime(key)
+    end
+    local notice = pausedRow(w)
+    local fired = false
+    w.api.Settings.SetOnValueChangedCallback(w.option.settings.openWorld:GetVariable(), function()
+        if not fired then
+            fired = true
+            w:set("minimap", false)
+            w:set("enabled", false)
+        end
+    end, {})
+    w.addon.profile.openWorld = false
+    w.addon.settings.refresh()
+    assert(fired and w.api.HoldThePullDB.minimap.hide and runtimeEnabled == 1 and notice.shown)
+    assert(markCalls >= 2)
+
+    -- Same during refreshSpells: a nested write to markRaids is applied immediately.
+    local spellWorld = new(nil, nil, function(world, loaded)
+        world.api.UnitClass = function() return "Priest", "PRIEST" end
+        loaded()
+    end)
+    local spellMarks, spellFired = 0, false
+    spellWorld.addon.partyMarks.update = function() spellMarks = spellMarks + 1 end
+    spellWorld.api.Settings.SetOnValueChangedCallback(spellWorld.option.settings.watchedSpell:GetVariable(), function()
+        if not spellFired then
+            spellFired = true
+            spellWorld:set("markRaids", false)
+        end
+    end, {})
+    spellWorld.addon.settings.refreshSpells()
+    assert(spellFired and spellMarks == 1 and not spellWorld.addon.profile.markRaids)
+end)
+
+-- 12. Combat-draft flush stops if a listener switches profiles or resets the active profile.
+test("combat-draft flush stops on profile switch or reset without overwriting destination or restoring drafts",
+function()
+    local w = new({ message = "P1 hold.", doneMessage = "P1 done." })
+    local p = w.addon.profiles
+    assert(p.create(1, "Raid"))
+    w:set("message", "Raid hold.")
+    w:set("doneMessage", "Raid done.")
+    assert(p.switch(1))
+    local breakRow = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+    local doneRow = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
+    setCombat(w, true)
+    breakRow.Editor:SetFocus()
+    breakRow.Editor:TypeText("Draft hold.")
+    breakRow.Editor:ClearFocus()
+    doneRow.Editor:SetFocus()
+    doneRow.Editor:TypeText("Draft done.")
+    doneRow.Editor:ClearFocus()
+    local switched = false
+    local function switchOnce()
+        if not switched then
+            switched = true
+            assert(p.switch(2))
+        end
+    end
+    w.api.Settings.SetOnValueChangedCallback(w.option.settings.message:GetVariable(), switchOnce, {})
+    w.api.Settings.SetOnValueChangedCallback(w.option.settings.doneMessage:GetVariable(), switchOnce, {})
+    setCombat(w, false)
+    assert(switched and w.addon.character.profileID == 2)
+    assert(w.addon.profile.message == holdPrefix .. "Raid hold." and w.addon.profile.doneMessage == "Raid done.")
+    assert(breakRow.Editor:GetText() == "Raid hold." and doneRow.Editor:GetText() == "Raid done.")
+
+    -- Reset during combat-draft flush must not restore discarded drafts over defaults.
+    for _, tab in ipairs({ "breaks", nil }) do
+        local rw = new({ message = "Custom hold.", doneMessage = "Custom done." })
+        local rBreak = settings.createMessageRow(rw.api, settings.findRow(rw.option, "Break Chat Line"))
+        local rDone = settings.createMessageRow(rw.api, settings.findRow(rw.option, "Done Chat Line"))
+        setCombat(rw, true)
+        rBreak.Editor:SetFocus()
+        rBreak.Editor:TypeText("Draft hold.")
+        rBreak.Editor:ClearFocus()
+        rDone.Editor:SetFocus()
+        rDone.Editor:TypeText("Draft done.")
+        rDone.Editor:ClearFocus()
+        local resetDone = false
+        local function resetOnce()
+            if not resetDone then
+                resetDone = true
+                assert(rw.addon.profiles.reset(1, tab))
+            end
+        end
+        rw.api.Settings.SetOnValueChangedCallback(rw.option.settings.message:GetVariable(), resetOnce, {})
+        rw.api.Settings.SetOnValueChangedCallback(rw.option.settings.doneMessage:GetVariable(), resetOnce, {})
+        setCombat(rw, false)
+        assert(resetDone and rw.addon.profile.message == hold and rw.addon.profile.doneMessage == done)
+        assert(rBreak.Editor:GetText() == "eating/drinking." and rDone.Editor:GetText() == done)
+    end
+end)
+
+-- 13. Stale editor notification after a callback profile switch never overwrites the destination profile.
+test("stale editor notification after a callback switches profiles never overwrites destination profile", function()
+    local w = new({ doneMessage = "P1 done." })
+    local p = w.addon.profiles
+    assert(p.create(1, "Raid"))
+    w:set("doneMessage", "Raid done.")
+    assert(p.switch(1))
+    local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
+    local switched = false
+    w.api.Settings.SetOnValueChangedCallback(w.option.settings.doneMessage:GetVariable(), function()
+        if not switched then
+            switched = true
+            assert(p.switch(2))
+        end
+    end, {})
+    row.Editor:SetFocus()
+    row.Editor:TypeText("From P1.")
+    row.Editor:ClearFocus()
+    assert(switched and w.addon.character.profileID == 2)
+    assert(row.Editor:GetText() == "Raid done." and w.addon.profile.doneMessage == "Raid done.")
+    row.Editor:SetFocus()
+    row.Editor:ClearFocus()
+    assert(w.addon.profile.doneMessage == "Raid done." and row.Editor:GetText() == "Raid done.")
+end)
+
+-- 14. Generation recovery with exhausted IDs and intact profiles does not reuse deleted generations.
+test("generation recovery with exhausted IDs never reuses deleted profile identities", function()
+    local serverTime = 1000000
+    local function timeSetup(world)
+        world.api.GetServerTime = function() return serverTime end
+    end
+    local nines = ("9"):rep(20)
+    local deletedGen = "1" .. ("0"):rep(20)
+    local w = client.fromSave({
+        settingsVersion = 130,
+        profilesVersion = 1,
+        profileIDsExhausted = true,
+        nextProfileID = 3,
+        profiles = {
+            [1] = { name = "Default", values = {} },
+            [2] = { name = "Keep", generation = nines, values = {} },
+        },
+    }, timeSetup)
+    assert(w.addon.profiles.create(1, "Replacement") and w.addon.character.profileID == 3)
+    local db = w.api.HoldThePullDB
+    assert(db.profiles[3].generation ~= deletedGen)
+    local altA = client.fromSave(client.copySave(db), timeSetup, nil, {
+        profileID = 3, profileGeneration = deletedGen,
+    })
+    assert(altA.addon.character.profileID == 1)
+
+    -- Repeated loss across increasing timestamps with an intact profile still avoids the deleted generation.
+    local savedGen = db.profiles[3].generation
+    assert(w.addon.profiles.delete(3))
+    local damagedAgain = client.copySave(db)
+    damagedAgain.profileGeneration = nil
+    serverTime = 1000001
+    local w2 = client.fromSave(damagedAgain, timeSetup)
+    assert(w2.addon.profiles.create(1, "Third") and w2.addon.character.profileID == 3)
+    assert(w2.api.HoldThePullDB.profiles[3].generation ~= savedGen)
+    local altB = client.fromSave(client.copySave(w2.api.HoldThePullDB), timeSetup, nil, {
+        profileID = 3, profileGeneration = savedGen,
+    })
+    assert(altB.addon.character.profileID == 1)
+
+    -- Exhausted via intact lastID slot with bare timestamp surviving also avoids bare next timestamp.
+    local last = 9007199254740991
+    serverTime = 1000002
+    local w3 = client.fromSave({
+        settingsVersion = 130,
+        profilesVersion = 1,
+        nextProfileID = 2,
+        profiles = {
+            [1] = { name = "Default", values = {} },
+            [last] = { name = "Max", generation = "1000001", values = {} },
+        },
+    }, timeSetup)
+    assert(w3.addon.profiles.create(1, "Reused") and w3.addon.character.profileID == 2)
+    assert(w3.api.HoldThePullDB.profiles[2].generation ~= "1000002")
+    local altC = client.fromSave(client.copySave(w3.api.HoldThePullDB), timeSetup, nil, {
+        profileID = 2, profileGeneration = "1000002",
+    })
+    assert(altC.addon.character.profileID == 1)
+end)
+
+-- 15. Deliberately retyping the original text after an external combat update commits instead of discarding as stale.
+test("deliberately retyping original text after an external combat update commits instead of being discarded",
+function()
+    for _, enterInCombat in ipairs({ true, false }) do
+        local w = new({ doneMessage = "Wait here." })
+        local setting = w.option.settings.doneMessage
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Done Chat Line"))
+        local editor = row.Editor
+        editor:SetFocus()
+        setCombat(w, true)
+        setting:SetValue("Hold a moment.")
+        assert(editor:GetText() == "Wait here.")
+        editor:TypeText("Wait here")
+        editor:TypeText("Wait here.")
+        if enterInCombat then
+            editor:OnEnterPressed()
+            setCombat(w, false)
+        else
+            setCombat(w, false)
+            assert(editor:GetText() == "Wait here.")
+            editor:OnEnterPressed()
+        end
+        assert(setting:GetValue() == "Wait here." and editor:GetText() == "Wait here.")
+    end
+
+    -- Contrast: blurring without editing still discards the untouched stale text.
+    local untouched = new({ doneMessage = "Wait here." })
+    local row = settings.createMessageRow(untouched.api, settings.findRow(untouched.option, "Done Chat Line"))
+    row.Editor:SetFocus()
+    setCombat(untouched, true)
+    untouched.option.settings.doneMessage:SetValue("Hold a moment.")
+    row.Editor:ClearFocus()
+    setCombat(untouched, false)
+    assert(untouched.option.settings.doneMessage:GetValue() == "Hold a moment.")
+    assert(row.Editor:GetText() == "Hold a moment.")
+end)
+
+-- 16. Action button rows clear incoming pooled anchors (including CENTER) in both Preview/Reset and Restore branches.
+test("pooled action button rows clear stale CENTER anchors in both Preview/Reset and Restore layouts", function()
+    local w = new()
+    local preview = settings.findRow(w.option, "Preview Banner")
+    local resetRow = settings.findRow(w.option, resetLabel)
+    local restore = settings.findRow(w.option, restoreLabel)
+    local row = settings.createButtonRow(w.api, preview)
+
+    for _, item in ipairs({ preview, resetRow, restore }) do
+        row.Button:SetPoint("CENTER", row, "CENTER", 0, 0)
+        item:InitFrame(row)
+        assert(row.Button.CENTER == nil, item:GetName() .. " kept stale CENTER anchor")
+        assert(row.Button.LEFT and row.Button.LEFT[1] == (item == restore and row.Text or row))
+        row:Release()
+    end
+end)
+
+-- 17. Long space runs and long runs of nines process linearly without quadratic backtracking.
+test("profile name trimming and generation increment handle long runs linearly", function()
+    local spaces = (" "):rep(50000)
+    local w = new()
+    local start = os.clock()
+    assert(w.addon.profiles.create(1, spaces .. "Raid" .. spaces))
+    assert(w.api.HoldThePullDB.profiles[2].name == "Raid")
+    assert(w.addon.profiles.create(2, "A" .. spaces .. "B"))
+    assert(w.api.HoldThePullDB.profiles[3].name == "A B")
+    assert(os.clock() - start < 0.5)
+
+    local ninesOne = ("9"):rep(50000) .. "1"
+    local allNines = ("9"):rep(50000)
+    local stamped = "1000000:" .. ninesOne
+    for _, case in ipairs({
+        { gen = ninesOne, expected = ("9"):rep(50000) .. "2" },
+        { gen = allNines, expected = "1" .. ("0"):rep(50000) },
+        { gen = stamped, expected = "1000000:" .. ("9"):rep(50000) .. "2" },
+    }) do
+        local t0 = os.clock()
+        local loaded = client.fromSave({
+            settingsVersion = 130,
+            profilesVersion = 1,
+            nextProfileID = 3,
+            profileGeneration = case.gen,
+            profiles = {
+                [1] = { name = "Default", values = {} },
+                [2] = { name = "Existing", generation = case.gen, values = {} },
+            },
+        })
+        assert(loaded.api.HoldThePullDB.profileGeneration == case.expected)
+        assert(os.clock() - t0 < 0.5)
+    end
+end)
+
+report("Settings and messaging scenarios", 483)

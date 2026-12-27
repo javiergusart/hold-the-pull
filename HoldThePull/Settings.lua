@@ -2,9 +2,9 @@ local _, addon = ...
 local strings, access = addon.strings, addon.access
 local L = strings.enUS
 
-local registered, previous, retry = {}, {}, {}
+local registered, previous, retry, pendingRevert, revertScheduled, liveWrite = {}, {}, {}, {}, {}, {}
 local profiles = addon.profiles
-local refreshing, deferMarkerUpdate, selectingProfile
+local refreshingKey, deferMarkerUpdate, selectingProfile, registrationAttempted
 local pausedNotice
 local markerSettings = profiles.markerSettings
 
@@ -46,75 +46,108 @@ local function changed(key, deferMarks)
     end
 end
 
+local manaCheckboxes = { "announceOutOfMana", "ownMana", "shareMana" }
+local isManaCheckbox = { announceOutOfMana = true, ownMana = true, shareMana = true }
 local sentCanWatch = {}
-local function notify(key)
+local function tryNotify(key)
     local setting = registered[key]
-    if not setting then return end
-    previous[key], retry[key] = setting:GetValue(), nil
-    if key == "announceOutOfMana" or key == "ownMana" or key == "shareMana" then
-        sentCanWatch[key] = addon.power.canWatch()
-    end
+    if not setting then return true end
+    previous[key], retry[key], pendingRevert[key] = setting:GetValue(), nil, nil
+    if isManaCheckbox[key] then sentCanWatch[key] = addon.power.canWatch() end
+    local before = refreshingKey
+    refreshingKey = key
     local ok, problem = pcall(Settings.NotifyUpdate, setting:GetVariable())
-    retry[key] = not ok or nil
+    refreshingKey = before
+    if not ok then retry[key] = true end
+    return ok, problem
+end
+
+local function notify(key)
+    local ok, problem = tryNotify(key)
     if not ok then error(problem, 0) end
+end
+
+local function deferRevert(key)
+    pendingRevert[key] = true
+    if revertScheduled[key] then return end
+    revertScheduled[key] = true
+    C_Timer.After(0, function()
+        revertScheduled[key] = nil
+        if pendingRevert[key] and not profiles.available(key) then
+            pendingRevert[key] = nil
+            addon.protect(notify, key)
+        end
+    end)
 end
 
 local function refreshProfileList()
     notify("profileID")
 end
 
-local function whileRefreshing(update, ...)
-    local before = refreshing
-    refreshing = true
-    local ok, problem = pcall(update, ...)
-    refreshing = before
-    if not ok then error(problem, 0) end
-end
-
-local manaCheckboxes = { "announceOutOfMana", "ownMana", "shareMana" }
 local function notifySpells()
     -- Notifying an unchanged checkbox plays its click sound.
-    local canWatch = addon.power.canWatch()
+    local canWatch, failed, firstError = addon.power.canWatch(), false, nil
+    local function deliver(key)
+        local ok, problem = tryNotify(key)
+        if not ok and not failed then failed, firstError = true, problem end
+    end
     for _, key in ipairs(manaCheckboxes) do
         if retry[key] or sentCanWatch[key] ~= canWatch then
             sentCanWatch[key] = canWatch
-            notify(key)
+            deliver(key)
         end
     end
-    notify("watchedSpell")
+    deliver("watchedSpell")
+    if failed then error(firstError, 0) end
 end
 
 local function refreshSpells()
-    whileRefreshing(notifySpells)
+    notifySpells()
 end
 
 local function notifySettings(tab)
+    local failed, firstError = false, nil
+    local function deliver(key)
+        local ok, problem = tryNotify(key)
+        if not ok and not failed then failed, firstError = true, problem end
+    end
     -- Settings updates the profile dropdown itself after a selection.
-    if not tab and not selectingProfile then refreshProfileList() end
-    for key, owner in pairs(profiles.tabs) do
-        if not tab or tab == owner then
-            local last = previous[key]
-            if type(last) ~= "boolean" or retry[key] or registered[key]:GetValue() ~= last then notify(key) end
+    if not tab and selectingProfile ~= addon.character.profileID then deliver("profileID") end
+    for key, tabOwner in pairs(profiles.tabs) do
+        if not tab or tab == tabOwner then
+            local setting, last = registered[key], previous[key]
+            if setting and (type(last) ~= "boolean" or retry[key] or setting:GetValue() ~= last) then
+                deliver(key)
+            end
         end
     end
-    if tab ~= "extras" then notify("watchedSpell") end
+    if tab ~= "extras" then deliver("watchedSpell") end
+    if failed then error(firstError, 0) end
 end
 
 local function refreshSettings(tab)
-    whileRefreshing(notifySettings, tab)
-    refreshPausedNotice()
-    addon.comms.notifyBannerFailure()
+    local failed, firstError = false, nil
+    local function run(fn, ...)
+        local ok, problem = pcall(fn, ...)
+        if not ok and not failed then failed, firstError = true, problem end
+    end
+    run(notifySettings, tab)
+    run(refreshPausedNotice)
+    run(addon.comms.notifyBannerFailure)
     if not tab or tab == "extras" then
         pcall(addon.thankBuffers.onEvent, "SETTINGS")
-        addon.partyMarks.update()
+        run(addon.partyMarks.update)
     end
+    if failed then error(firstError, 0) end
 end
 
 local function set(key, value, deferMarks)
     if registered[key] then
+        local before = deferMarkerUpdate
         deferMarkerUpdate = deferMarks
-        registered[key]:SetValue(value)
-        deferMarkerUpdate = nil
+        local ok, problem = pcall(registered[key].SetValue, registered[key], value)
+        deferMarkerUpdate = before
+        if not ok then error(problem, 0) end
     elseif key == "enabled" then
         addon.character.enabled = value
         changed(key, deferMarks)
@@ -231,6 +264,7 @@ local function proxy(category, key, default, label)
             return true
         end
         if not profiles.available(key) or key == "watchedSpell" and not addon.power.canWatch() then
+            if isManaCheckbox[key] then deferRevert(key) end
             return not strings.messageDefaults[key]
         end
         local saved = strings.messageDefaults[key] and strings.cleanMessage(key, value) or value
@@ -239,9 +273,11 @@ local function proxy(category, key, default, label)
     end
     -- Forever locks a setting while it writes. An error that escapes here would keep it locked until a reload.
     local function put(value)
-        selectingProfile = key == "profileID"
+        local before = selectingProfile
+        if key == "profileID" then selectingProfile = value end
         local ok, accepted = addon.protect(write, value)
-        selectingProfile = nil
+        selectingProfile = before
+        if ok and key ~= "profileID" then liveWrite[key] = true end
         if not ok or not accepted then addon.protect(Settings.NotifyUpdate, variable) end
     end
     -- Blizzard runs its own default writes before the category event. Handle the whole reset there.
@@ -249,12 +285,18 @@ local function proxy(category, key, default, label)
         Settings.CannotDefault, get, put)
     registered[key] = setting
     previous[key] = setting:GetValue()
-    setting:SetValueChangedCallback(function()
+    setting:SetValueChangedCallback(function(_, value)
         -- Settings also sends notifications when reverting an unchanged value.
+        local live = liveWrite[key]
+        liveWrite[key] = nil
         local current = setting:GetValue()
+        if value == current then
+            pendingRevert[key], retry[key] = nil, nil
+            if isManaCheckbox[key] then sentCanWatch[key] = addon.power.canWatch() end
+        end
         if previous[key] == current then return end
         previous[key] = current
-        if not refreshing then changed(key, deferMarkerUpdate) end
+        if refreshingKey ~= key or live then changed(key, deferMarkerUpdate) end
     end)
     return setting
 end
@@ -475,10 +517,10 @@ local function actionButton(name, click, tooltip, label)
         row:Init(self)
         local width = label and 65 or (name == L.resetSettings and 250 or 125)
         row.Button:SetWidth(math.max(width, row.Button:GetFontString():GetUnboundedStringWidth() + 24))
+        row.Button:ClearAllPoints()
         if label then
             row.Text:ClearAllPoints()
             row.Text:SetPoint("LEFT", 20, 0)
-            row.Button:ClearAllPoints()
             row.Button:SetPoint("LEFT", row.Text, "RIGHT", 18, 0)
             row.Tooltip:SetPoint("BOTTOMRIGHT", row.Button, "BOTTOMLEFT", -6, 0)
             local function refresh()
@@ -529,8 +571,9 @@ local function addTabs(pages, layout, category, name)
                 tab:SetPoint("LEFT", x, 0)
                 x = x + width + 5
                 tab:SetScript("OnClick", function()
+                    if page.category == category then return end
                     if access.inCombat() then return strings.localMessage(L.marksCombat) end
-                    if page.category ~= category then Settings.OpenToCategory(page.category:GetID()) end
+                    Settings.OpenToCategory(page.category:GetID())
                 end)
                 tabs[index] = tab
             end
@@ -664,7 +707,7 @@ local function profileButtons()
         panel:SetParent(frame)
         panel:SetAllPoints(frame)
         refreshButtons()
-        callback = Settings.SetOnValueChangedCallback(registered.profileID:GetVariable(), refreshButtons)
+        callback = Settings.SetOnValueChangedCallback(registered.profileID:GetVariable(), refreshButtons, panel)
         panel:Show()
     end
     function row.Resetter()
@@ -676,8 +719,9 @@ local function profileButtons()
 end
 
 local function register()
-    if addon.settings.category then return end
+    if addon.settings.category or registrationAttempted then return end
     if access.inCombat() then return end
+    registrationAttempted = true
     local parent, main = Settings.RegisterVerticalLayoutCategory(L.title)
     local rows, pages, extras, extraLayout = {}, {}
     addTabs(pages, main, parent, L.general)

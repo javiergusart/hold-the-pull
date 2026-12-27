@@ -2,6 +2,7 @@ local _, addon = ...
 local strings, inCombat = addon.strings, addon.access.inCombat
 local L = strings.enUS
 local activeEditor
+local draftEpoch = 0
 local pendingDrafts = {}
 local staleEditorText = {}
 
@@ -33,6 +34,11 @@ end
 local function showPrefix(prefix, message)
     prefix:SetText(message:sub(1, #strings.holdPrefix - 1))
     prefix:Show()
+end
+
+local function showEditorValue(row, key, value)
+    if key == "message" then showPrefix(row.HoldPrefix, value) end
+    row.Editor:SetText(editorText(key, value))
 end
 
 local function layoutEditor(row, groupLine)
@@ -123,9 +129,10 @@ function messageControl:Init(initializer)
     self.Reset:SetTooltipFunc(function()
         Settings.InitTooltip(L.resetMessage, L.resetMessageTooltip)
     end)
-    self.committedValue = nil
-    self:SetValue(pendingDrafts[key] or self:GetSetting():GetValue())
-    self.committedValue = self:GetSetting():GetValue()
+    local current = strings.cleanMessage(key, self:GetSetting():GetValue())
+    self.committedValue = current
+    showEditorValue(self, key, pendingDrafts[key] or current)
+    staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
     layoutEditor(self, key == "message")
     self:EvaluateState()
     self.Editor:Show()
@@ -143,17 +150,13 @@ function messageControl:EvaluateState()
     self:DisplayEnabled(enabled)
 end
 
-function messageControl:SetValue(value)
+function messageControl:SetValue()
     local key = self.data.messageKey
-    -- Settings sends the text as it was requested, even when the setter cleaned or rejected it.
-    if not addon.profiles.available(key) then value = self:GetSetting():GetValue() end
-    value = strings.cleanMessage(key, value)
+    -- Always read the setting so cleaned, rejected or pre-switch notifications never show stale text.
+    local value = strings.cleanMessage(key, self:GetSetting():GetValue())
     if value == self.committedValue and hasDraft(self) then return end
     self.committedValue = value
-    if not inCombat() or activeEditor ~= self then
-        if key == "message" then showPrefix(self.HoldPrefix, value) end
-        self.Editor:SetText(editorText(key, value))
-    end
+    if not inCombat() or activeEditor ~= self then showEditorValue(self, key, value) end
     staleEditorText[self] = inCombat() and (self.Editor:GetText() or "") or nil
 end
 
@@ -164,7 +167,7 @@ end
 function messageControl:OnEditorTextChanged(userInput)
     if not userInput or activeEditor ~= self then return end
     local key = self.data.messageKey
-    if not staleEditorText[self] then pendingDrafts[key] = nil end
+    staleEditorText[self], pendingDrafts[key] = nil, nil
     if key == "message" then
         local text = self.Editor:GetText() or ""
         if strings.holdSuffix((text:gsub("^%s+", ""))) then
@@ -180,7 +183,7 @@ function messageControl:OnEditorBlur()
     activeEditor = nil
     local text = readEditorDraft(self)
     if not text then
-        if not inCombat() then self:SetValue(self:GetSetting():GetValue()) end
+        if not inCombat() then self:SetValue() end
         return
     end
     local key = self.data.messageKey
@@ -189,8 +192,9 @@ function messageControl:OnEditorBlur()
         pendingDrafts[key] = value
         staleEditorText[self] = text
     else
+        pendingDrafts[key] = nil
         local setting = self:GetSetting()
-        if value == setting:GetValue() then self:SetValue(value) else setting:SetValue(value) end
+        if value == setting:GetValue() then self:SetValue() else setting:SetValue(value) end
     end
 end
 
@@ -202,7 +206,7 @@ function messageControl:ResetMessage()
     pendingDrafts[key], staleEditorText[self] = nil, nil
     self.Editor:ClearFocus()
     local value, setting = strings.messageDefaults[key], self:GetSetting()
-    if value == setting:GetValue() then self:SetValue(value) else setting:SetValue(value) end
+    if value == setting:GetValue() then self:SetValue() else setting:SetValue(value) end
 end
 
 function messageControl:Release()
@@ -221,8 +225,9 @@ end
 function addon.discardMessageDrafts()
     local editor = activeEditor
     activeEditor = nil
-    if editor then editor.Editor:ClearFocus() end
+    draftEpoch = draftEpoch + 1
     pendingDrafts, staleEditorText = {}, {}
+    if editor then editor.Editor:ClearFocus() end
 end
 
 function addon.readPendingMessage(key)
@@ -235,16 +240,22 @@ end
 
 function addon.applyPendingMessage()
     if inCombat() then return end
+    local epoch = draftEpoch
     local editor = activeEditor
     if editor and staleEditorText[editor] and readEditorDraft(editor) then
         pendingDrafts[editor.data.messageKey] = nil
         staleEditorText[editor] = nil
     end
-    for key, draft in pairs(pendingDrafts) do
+    while epoch == draftEpoch and not inCombat() do
+        local key, draft = next(pendingDrafts)
+        if not key then break end
         pendingDrafts[key] = nil
         addon.settings.set(key, draft)
     end
-    for row in pairs(staleEditorText) do
-        row:SetValue(row:GetSetting():GetValue())
+    while epoch == draftEpoch and not inCombat() do
+        local row = next(staleEditorText)
+        if not row then break end
+        staleEditorText[row] = nil
+        row:SetValue()
     end
 end

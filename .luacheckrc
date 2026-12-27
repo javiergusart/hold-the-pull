@@ -89,7 +89,7 @@ files["HoldThePull/Settings.lua"].globals = {
 }
 files["HoldThePull/Settings.lua"].read_globals = {
     "HoldThePullDB", "EventRegistry.RegisterCallback", "GameTooltip", "StaticPopup_StandardNonEmptyTextHandler",
-    "StaticPopup_StandardEditBoxOnEscapePressed",
+    "StaticPopup_StandardEditBoxOnEscapePressed", "C_Timer.After",
     "StaticPopup_Show", "CANCEL", "Mixin", "DefaultTooltipMixin",
     "Settings", "CreateSettingsButtonInitializer", "CreateFrame", "NORMAL_FONT_COLOR", "GRAY_FONT_COLOR",
     "CreateSettingsCheckboxWithButtonInitializer", "CreateSettingsListSectionHeaderInitializer",

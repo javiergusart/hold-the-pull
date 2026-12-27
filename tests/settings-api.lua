@@ -124,6 +124,7 @@ local function install(env, world)
         local setting = { category = page, label = label, GetValue = get, controls = {} }
         setting.default, setting.callbacks = default, {}
         assert(default == nil and type(get()) == varType)
+        assert(not variables[variable], "Setting variable '" .. variable .. "' was previously registered.")
         variables[variable] = setting
         function setting.GetVariable() return variable end
         function setting.GetName() return label end
@@ -412,7 +413,7 @@ end
 
 local function createButtonRow(env, initializer)
     local function setPoint(self, point, ...) self[point] = { ... } end
-    local function clear(self) self.LEFT, self.RIGHT = nil, nil end
+    local function clear(self) self.LEFT, self.RIGHT, self.CENTER = nil, nil, nil end
     local text = { SetPoint = setPoint, ClearAllPoints = clear, RIGHT = true }
     local button = { SetPoint = setPoint, ClearAllPoints = clear }
     function text:SetWordWrap(wrap) self.wrap = wrap end
@@ -424,6 +425,9 @@ local function createButtonRow(env, initializer)
     local handles = {}
     local tooltip = { SetPoint = setPoint, Hide = noop }
     local row = { Text = text, Button = button, Tooltip = tooltip, cbrHandles = {}, evaluations = 0 }
+    function row.CreateTexture()
+        return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop, Show = noop, Hide = noop }
+    end
     function row.cbrHandles.SetOnValueChangedCallback(_, variable, callback, owner)
         handles[#handles + 1] = env.Settings.SetOnValueChangedCallback(variable, callback, owner)
     end
