@@ -28,7 +28,7 @@
 - Enable Breaks replaces Party Chat Line and Raid Chat in Raids. Messages go to your regular party or raid, or to instance chat if that's your only group. Everyone there can read them, even without the addon.
 - Raid Warning When Lead or Assist is gone. Raid leaders and assistants use raid chat like everyone else.
 - Announce When Eating or Drinking replaces the separate switches for food and drink. Between fights, Hold the Pull goes out as soon as you start a meal the addon recognizes.
-- HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea and Fizzy Energy Drink. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew, Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple and Restorative Bread.
+- HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea, Fizzy Energy Drink and Skum's Bucket. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew, Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple, Restorative Bread, Field Rations, Iron Rations, Essence Mango, Raw Sagefish and Raw Greater Sagefish.
 - Only Announce Below Mana % and Only When Low on a Key Heal are gone. You can announce a drink at any mana level.
 - Include Time to Full and Banner Countdown are gone. Chat and banners no longer show a timer or wait a second for an estimate.
 - Announce When Done tells your group when your meal ends or you move away, even if you stay seated or still need mana. If you eat and drink together, Done waits until both have finished or you move away.
@@ -43,7 +43,7 @@
 ### Editing your messages
 
 - Group Chat Line is now Break Chat Line. Food and drink share it. Edit the words after 'Hold the pull' or clear them to send 'Hold the pull.' The three default break messages haven't changed. The addon doesn't add your name to chat.
-- Each chat line sits below its announcement. To edit it, turn on Enable Breaks, choose at least one location and turn on the announcement. Between fights, click Reset beside a line to restore just that line.
+- Each chat line sits below its announcement. To edit it, turn on Enable Breaks, choose at least one location and turn on the announcement. Done and Interrupted also require Announce When Eating or Drinking. Between fights, click Reset beside a line to restore just that line.
 - Checkboxes now sit to the left of their labels so the full names fit. Chat lines stay aligned when you reopen Settings, with room for the fixed opening.
 - Scrolling during a fight keeps each draft in the right box. Edits take effect after combat. Hover over any chat-line label to see what fits in chat.
 - Switching profiles saves your edits to the profile you're leaving. New saves them before copying that profile.
@@ -91,7 +91,7 @@
 ### Thank Buffers
 
 - On Extras, turn on Enable Thank Buffers to thank players for new buffs with /thank, solo or grouped. You can now choose where it works.
-- You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips Battle Shout, buffs under 30 seconds and most buffs you get by standing nearby.
+- You won't thank everyone around you when you log in, reload or leave a dungeon. The addon skips Battle Shout, most buffs under 30 seconds and most buffs you get by standing nearby.
 - Thanks wait until you finish fighting, casting or channeling. If the addon can't identify the player or none of their new buffs are left, it skips the thank. Otherwise it tries once and waits five minutes before thanking that player again.
 
 ### Shortcuts and reset

@@ -212,7 +212,7 @@ enUS.sections = {
     { name = "Thank Buffers", tab = "extras", extra = true,
         { "thankBuffers", false, "Enable Thank Buffers",
             "Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights"
-                .. " while the buff is still active. It skips buffs under 30 seconds, Battle Shout and most buffs"
+                .. " while the buff is still active. It skips most buffs under 30 seconds, Battle Shout and most buffs"
                 .. " from standing nearby. It waits five minutes before thanking the same player again." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
