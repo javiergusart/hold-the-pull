@@ -2,6 +2,7 @@ std = "lua51"
 
 exclude_files = { "HoldThePull/Libs/*.lua" }
 
+-- List the game APIs and saved settings each file uses, so Luacheck flags any other global.
 files["HoldThePull/HoldThePull.lua"].read_globals = {
     "CreateFrame", "EventUtil.ContinueOnAddOnLoaded", "C_EventUtils.IsEventValid", "C_Timer.After",
 }
