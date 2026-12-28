@@ -2967,6 +2967,45 @@ local function loadIcons(w, version)
     setfenv(assert(loadstring(source)), w.api)()
 end
 
+test("a live LibDBIcon upgrade refreshes every sibling script without adding button keys", function()
+    local scripts = { "OnDragStart", "OnDragStop", "OnEnter", "OnLeave", "OnClick", "OnMouseDown", "OnMouseUp" }
+    for _, locked in ipairs({ false, true }) do
+        local w = new()
+        local icons = w.api.LibStub("LibDBIcon-1.0")
+        if locked then icons:Lock("HoldThePull") end
+        icons:Register("Sibling", { icon = "sibling", OnTooltipShow = function(tip) tip:AddLine("Sibling") end }, {})
+        local sibling, before = icons:GetMinimapButton("Sibling"), {}
+        for _, script in ipairs(scripts) do before[script] = assert(sibling:GetScript(script), script) end
+
+        -- A new key can skip a button depending on the order of traversal.
+        local objects, added = icons.objects, 0
+        setmetatable(objects, { __newindex = function(t, key, value)
+            added = added + 1
+            rawset(t, key, value)
+        end })
+        loadIcons(w, 1000)
+        setmetatable(objects, nil)
+        assert(icons.objects == objects)
+        local stale = 0
+        for script, original in pairs(before) do
+            local current = assert(sibling:GetScript(script), script)
+            if current == original then stale = stale + 1 end
+        end
+        assert(added == 0 and stale == 0, ("new keys = %d, stale sibling scripts = %d"):format(added, stale))
+
+        -- The drag guard must already work before ADDON_LOADED.
+        local button = icons:GetMinimapButton("HoldThePull")
+        if locked then
+            assert(not button:GetScript("OnDragStart") and not button:GetScript("OnDragStop"))
+            icons:Unlock("HoldThePull")
+        end
+        button:GetScript("OnDragStart")(button)
+        sibling:GetScript("OnEnter")(sibling)
+        assert(button:GetScript("OnUpdate") and icons.tooltip:IsOwned(sibling) and icons.tooltip:IsShown())
+        button:GetScript("OnDragStop")(button)
+    end
+end)
+
 test("a newer LibDBIcon loaded later gets the same drag guards", function()
     local w = new()
     local icons = w.api.LibStub("LibDBIcon-1.0")
@@ -11631,4 +11670,4 @@ test("combat cleanup runs once when combat ends during startup and never without
     end
 end)
 
-report("Settings and messaging scenarios", 498)
+report("Settings and messaging scenarios", 499)

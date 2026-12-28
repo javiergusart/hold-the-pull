@@ -461,16 +461,19 @@ function guardLibrary()
     libraryStart, libraryStop = nil, nil
     guardCallbacks()
     -- LibDBIcon keeps its drag scripts private, so unlock a stand-in button to collect them.
-    local standIn, start, stop = {}, nil, nil
-    icon.objects[standIn] = { SetScript = function(_, script, handler)
+    local probeKey, start, stop = {}, nil, nil
+    local standIn = { SetScript = function(_, script, handler)
         if script == "OnDragStart" and not start then
             start = handler
         elseif script == "OnDragStop" and not stop then
             stop = handler
         end
     end }
-    local ok = pcall(icon.Unlock, icon, standIn)
-    icon.objects[standIn] = nil
+    -- LibDBIcon can be iterating the original table when it calls our SetScript hook.
+    local objects = icon.objects
+    icon.objects = setmetatable({ [probeKey] = standIn }, { __index = objects, __newindex = objects })
+    local ok = pcall(icon.Unlock, icon, probeKey)
+    icon.objects = objects
     if ok and type(start) == "function" and type(stop) == "function" then
         libraryStart, libraryStop, guardedVersion = start, stop, version
         libraryStarts[start], libraryStops[stop] = true, true
