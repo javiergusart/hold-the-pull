@@ -43,7 +43,7 @@ if __name__ == "__main__":
         with Image.open(IMAGES / "hold-the-pull-icon-64.png") as source:
             icon = source.convert("RGBA")
         check_texture("icon.tga", icon)
-        check_texture("compartment-icon.tga", icon.resize((16, 16), Image.Resampling.LANCZOS))
+        check_texture("compartment-icon.tga", icon.resize((16, 16), getattr(Image, "Resampling", Image).LANCZOS))
     except (OSError, ValueError) as error:
         raise SystemExit(str(error)) from None
     print(f"Verified {len(APPROVED)} PNG hashes, 2 TGA formats and dimensions, and 2 TGA pixel matches.")

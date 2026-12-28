@@ -3,8 +3,12 @@ from pathlib import Path
 import re
 import runpy
 import subprocess
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
+
+from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -102,6 +106,24 @@ class DocumentationLinks(unittest.TestCase):
                     self.skipTest("Pinned commit unavailable locally")
                 blob = subprocess.check_output(["git", "cat-file", "blob", f"{commit}:{path}"], cwd=ROOT)
                 self.assertEqual(sha256(blob).hexdigest(), approved[name])
+
+    def test_art_scripts_with_legacy_pillow(self):
+        Image.init()
+        legacy = SimpleNamespace(open=Image.open, LANCZOS=getattr(Image, "Resampling", Image).LANCZOS)
+        rendered = {}
+
+        def capture(image, path):
+            rendered[path] = image
+
+        with patch("PIL.Image", legacy), patch.object(Image.Image, "save", capture):
+            with self.subTest(script="check_assets.py"):
+                runpy.run_path(str(ROOT / "docs/art/check_assets.py"), run_name="__main__")
+            with self.subTest(script="render.py"):
+                runpy.run_path(str(ROOT / "docs/art/render.py"), run_name="__main__")
+                for name in ("icon.tga", "compartment-icon.tga"):
+                    path = ROOT / "HoldThePull/Media" / name
+                    with Image.open(path) as expected:
+                        self.assertEqual(rendered[path].tobytes(), expected.tobytes())
 
     def test_local_inline_links_resolve_from_the_document(self):
         if (ROOT / ".git").exists():
