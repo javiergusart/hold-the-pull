@@ -65,7 +65,7 @@ In ordinary fights, group chat messages and shared banners go out right away. Du
 
 - The addon skips blocked **Done** and **Interrupted** messages and shared banners. It won't send them later.
 - When the block ends, the addon retries **Hold the Pull** only if you're still eating or drinking.
-- A blocked **Out of Mana** alert goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If no eligible spell costs between 10% and 36%, it skips the alert. Drinking, pausing, dying, reloading your interface, leaving the group or starting another fight cancels the alert.
+- A blocked **Out of Mana** alert goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If it can't find a suitable spell, it skips the alert. Drinking, pausing, dying, reloading your interface, leaving the group or starting another fight cancels the alert.
 
 Changing **Mana Check Spell** or switching profiles cancels a waiting mana alert and its private notice. **Reset Active Profile**, **All Settings** and **Defaults** on **Breaks** or **Banners** do the same.
 
@@ -98,7 +98,7 @@ The addon skips most buffs under 30 seconds, Battle Shout and most buffs you get
 
 **Enable Tank & Healer Markers** starts off. Turn it on to see a square for each assigned tank and a triangle for each assigned healer. Use **Tank Marker** and **Healer Marker** to change the markers. They show assigned roles, even if a player has a different mark.
 
-In parties and raids, markers appear only on Blizzard's raid frames, just below the role icons. They follow players who join, change roles or move in the list. During a fight, markers already set up can still appear, but you can't click them. If your markers aren't set up yet, HoldThePull waits until combat ends to create them.
+In parties and raids, markers appear only on Blizzard's raid frames, just below the role icons. They follow players who join, change roles or move in the list. For party markers, turn on **Use Raid-Style Party Frames** in Edit Mode. During a fight, markers already set up can still appear, but you can't click them. If your markers aren't set up yet, HoldThePull waits until combat ends to create them.
 
 - Between fights, left-click a **party** marker to ask the game to mark that player. If the game allows it, the new mark replaces a different one. The addon can't tell whether the mark took effect. With **Keep Party Markers After Left-Click** off, the marker hides after you click. A party roster or role update can bring it back. If that happens during a fight, the marker reappears after combat.
 - Between fights, right-click a **party or raid** marker. **Hide this marker** keeps that player's marker hidden even if someone joins, leaves or changes roles. **Hide all markers** also hides markers for players who join later.
