@@ -349,7 +349,7 @@ local function toggle()
     if not markersEnabled() then return addon.strings.localMessage(L.marksZoneDisabled) end
     local frame = party or CompactPartyFrame
     if not frame or not frame:IsVisible() then return addon.strings.localMessage(L.marksCompactPartyOnly) end
-    if framesForcedShown("ArePartyFramesForcedShown") then return end
+    if framesForcedShown("ArePartyFramesForcedShown") then return addon.strings.localMessage(L.marksEditMode) end
     for _, row in pairs(partyMarkers) do
         if row.button and row.button:IsShown() then return hideAllIcons() end
     end

@@ -140,7 +140,7 @@ Manage profiles between fights. Switching profiles cancels waiting alerts and en
 - `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you resume during a meal you started while paused, HoldThePull tells your group right away. You can still edit settings while **General** shows **Paused**.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. To hide the compartment shortcut, turn off **Show in Addon Compartment**, then reload your interface.
 - Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
-- **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights with Settings and the game menu closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
+- **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights when Options and the Game Menu are closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
 
 When you resume, only you see `HoldThePull: Back on.` in chat. Private notices about blocked alerts start with `HoldThePull:` in gold, followed by salmon text. The one-time notice that Hold the Pull couldn't start group banners is all salmon.
 
@@ -184,7 +184,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **When chat reopens.** The addon retries Hold the Pull only if you're still eating or drinking. It sends Out of Mana only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert.
 - **Tank & Healer Markers.** Markers show assigned roles. Between fights, right-click a party or raid marker to hide it. Only party markers let you left-click to request a mark. The addon can't tell whether it landed.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. It skips the thank if none of that player's new buffs are left.
-- **What's New.** With **Show What's New** on, update notes appear in the open world between fights when your menus are closed. You can read them any time with `/htp whatsnew`.
+- **What's New.** With **Show What's New** on, update notes appear in the open world between fights when Options and the Game Menu are closed. You can read them any time with `/htp whatsnew`.
 - **Settings.** Characters can share a profile. Each character keeps its own profile choice, **Mana Check Spell** and **Pause** state. **Reset Active Profile** leaves those choices, your shortcuts and your **What's New** settings in place.
 
 ## What's new
@@ -203,7 +203,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 **Where to find your settings**
 
-- Look for HoldThePull in Settings. Use the tabs at the top of any page to switch between General, Breaks, Banners and Extras. General shows Paused when you pause the addon. You can still change your settings.
+- Open Options, select AddOns, then choose HoldThePull to see its settings. Use the tabs at the top of any page to switch between General, Breaks, Banners and Extras. General shows Paused when you pause the addon. You can still change your settings.
 - General has Show What's New, Show Minimap Button and Show in Addon Compartment. Breaks combines Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.
 - Where It's Active is now a separate Works In row for each feature. Dungeons, Raids and Open World all start checked. Raids means raid instances. For a raid group outdoors, choose Open World.
 - Search Settings by feature name to find its Works In row. Clear all three boxes to turn off that feature everywhere. You can still preview a banner.
@@ -270,7 +270,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Tank & Healer Markers**
 
 - Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for each assigned healer. Change either marker with Tank Marker or Healer Marker.
-- In parties and raids, markers appear only on Blizzard's raid frames. They sit just below the role icons at every frame size and follow players who join, change roles or move in the list. During a fight, you can see the markers but can't click them.
+- In parties and raids, markers appear only on Blizzard's raid frames. In a party, turn on Blizzard's Use Raid-Style Party Frames in Edit Mode. They sit just below the role icons at every frame size and follow players who join, change roles or move in the list. During a fight, you can see the markers but can't click them.
 - Between fights, left-click a party marker to request a mark. If the game allows it, the new mark replaces the old one. The marker hides after the click unless Keep Party Markers After Left-Click is on. A left-clicked party marker comes back when the party changes outside combat. If the party changes during a fight, it waits until the fight ends to reappear.
 - Between fights, right-click a party or raid marker. 'Hide this marker' keeps it hidden for that player even if someone joins, leaves or changes roles. 'Hide all markers' includes players who join later.
 - Leaving the group completely or reloading brings markers back. On Extras, find Bring Back Hidden Markers on Frames. Between fights, click Show to bring back hidden party and raid markers wherever markers are on. In a party, /htp marks hides all enabled markers or brings them back if none are showing.
@@ -288,7 +288,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Type /htp help to see your active profile and all commands, including /htp marks. You can also use /holdthepull. Read the notes any time with /htp whatsnew, even during a fight.
 - The AddOns list now mentions mana alerts and both ways to share them. The guides on GitHub and CurseForge show all four alerts and explain boss fights.
 - Between fights, choose Reset Active Profile on General and confirm to restore that profile's settings and chat lines for everyone using it. You keep your selected profile, Mana Check Spell, Pause state and account settings. Other profiles stay the same.
-- Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its choices for chat, Show to Me and Send to Group.
+- Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on General changes nothing. For HoldThePull, All Settings resets only the active profile. If you've already sent a mana alert, All Settings won't let you send another right away. On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its choices for chat, Show to Me and Send to Group.
 
 **Fixed**
 

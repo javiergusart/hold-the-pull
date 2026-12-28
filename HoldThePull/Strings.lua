@@ -84,6 +84,7 @@ local enUS = {
     marksPartyOnly = "/htp marks works only in a party. In raids, right-click a marker to hide it.",
     marksZoneDisabled = "Tank & Healer Markers are off in this zone.",
     marksCompactPartyOnly = "Party markers need Blizzard's Use Raid-Style Party Frames turned on in Edit Mode.",
+    marksEditMode = "Close Edit Mode, then try again.",
     marksCombat = "Wait until combat ends, then try again.",
     restoreMarks = "Bring Back Hidden Markers on Frames",
     restoreMarksButton = "Show",
@@ -108,14 +109,14 @@ local enUS = {
 
 local blockedNotice = "While alerts are on, you get one private chat notice if neither the chat line nor the shared"
     .. " banner goes out. Look for 'HoldThePull:' in gold. You won't get a notice if the alert is off"
-    .. " when HoldThePull checks again. Changing Mana Check Spell or switching profiles cancels a waiting"
-    .. " mana alert and its private notice. Reset Active Profile, All Settings and Defaults on Breaks"
-    .. " or Banners do the same."
+    .. " when HoldThePull checks again. Changing Mana Check Spell cancels a waiting mana alert"
+    .. " and its private notice. Switching profiles, Reset Active Profile, All Settings and Defaults"
+    .. " on Breaks or Banners cancel all waiting alerts and their notices."
 
 enUS.sections = {
     { heading = true,
         { "showWhatsNew", true, "Show What's New",
-            "Show update notes between fights in the open world when Settings and the game menu are closed."
+            "Show update notes between fights in the open world when Options and the Game Menu are closed."
                 .. " Turning this off skips the current update's notes. Type /htp whatsnew to read them any time." },
         { "minimap", true, "Show Minimap Button",
             "Left-click the minimap button for Settings or right-click to pause or resume the addon." },
@@ -125,7 +126,7 @@ enUS.sections = {
     },
     { name = "Breaks", tab = "breaks",
         { "breaksEnabled", true, "Enable Breaks",
-            "Everyone in your party or raid can read the messages you choose here."
+            "Everyone in your party or raid can read the messages you choose here. Stays off in battlegrounds."
                 .. " Banners work separately. Both stay quiet when you're solo."
                 .. " Messages go out right away in ordinary fights. During a dungeon or raid boss fight,"
                 .. " Forever can block them. " .. blockedNotice },
@@ -147,6 +148,7 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
+                .. " HoldThePull sends one alert until you drink or start a new fight."
                 .. " When chat reopens, HoldThePull sends a blocked alert only if you still lack mana"
                 .. " for your chosen spell."
                 .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
@@ -164,7 +166,8 @@ enUS.sections = {
     { name = "Banners", tab = "banners", preview = true,
         { "bannersEnabled", true, "Enable Banners",
             "A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it."
-                .. " Choose what you see and share, even with chat off. When you're solo, try Preview Banner." },
+                .. " Choose what you see and share, even with chat off. Stays off in battlegrounds."
+                .. " When you're solo, try Preview Banner." },
         { "bannerDungeons", true, "Dungeons", "Use banners in dungeons." },
         { "bannerRaids", true, "Raids", "Use banners in raid instances." },
         { "bannerOpenWorld", true, "Open World", "Use banners outside instances, even in a raid group." },
@@ -178,7 +181,8 @@ enUS.sections = {
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of Mana",
-            "See when a spell fails for lack of mana. Your saved Mana Check Spell applies even with chat off." },
+            "See when a spell fails for lack of mana. You see one banner until you drink or start a new fight."
+                .. " Your saved Mana Check Spell applies even with chat off." },
         share = { "Send to Group",
             "Share banners with group members who use HoldThePull, even with chat off."
                 .. " In ordinary fights, chat and shared banners go out right away."
@@ -192,6 +196,7 @@ enUS.sections = {
             "Share a banner when combat interrupts your break. HoldThePull skips it if sharing is blocked." },
         { "shareMana", true, "Out of Mana",
             "Share a banner when a spell fails for lack of mana."
+                .. " HoldThePull shares one until you drink or start a new fight."
                 .. " After a block, HoldThePull shares it only if you still lack mana for your chosen spell."
                 .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
                 .. " If it can't find one, it skips the alert. This works even with chat off." },
@@ -213,7 +218,8 @@ enUS.sections = {
         { "thankBuffers", false, "Enable Thank Buffers",
             "Automatically thank players for new buffs, even solo. HoldThePull uses /thank between fights"
                 .. " while the buff is still active. It skips most buffs under 30 seconds, Battle Shout and most buffs"
-                .. " from standing nearby. It waits five minutes before thanking the same player again." },
+                .. " from standing nearby. It waits five minutes before thanking the same player again."
+                .. " Stays off in battlegrounds." },
         { "thankDungeons", true, "Dungeons", "Thank players who buff you in dungeons." },
         { "thankRaids", true, "Raids", "Thank players who buff you in raid instances." },
         { "thankOpenWorld", true, "Open World", "Thank players who buff you outside instances, even in a raid group." },
@@ -222,9 +228,11 @@ enUS.sections = {
         { "tankHealerMarks", false, "Enable Tank & Healer Markers", function()
             local db = addon.profile
             return ("Use Blizzard's raid frames in parties and raids to see %s for tanks and %s for healers."
+                .. " In a party, turn on Blizzard's Use Raid-Style Party Frames in Edit Mode."
                 .. " Between fights, right-click a marker to hide it or hide all markers."
                 .. " In a party, you can also left-click to request a mark. If allowed, it replaces the old one."
-                .. " In combat, you can see the markers but can't click them.")
+                .. " In combat, you can see the markers but can't click them."
+                .. " First-time marker setup waits until combat ends. Stays off in battlegrounds.")
                 :format(_G["RAID_TARGET_" .. db.tankMarker], _G["RAID_TARGET_" .. db.healerMarker])
         end },
         { "markDungeons", true, "Dungeons", "Show tank and healer markers in dungeons." },
@@ -238,7 +246,8 @@ enUS.sections = {
                 .. " If you leave it off, HoldThePull hides the marker you clicked."
                 .. " You can still hide markers with /htp marks or by right-clicking a marker and choosing"
                 .. " \"Hide this marker\" or \"Hide all markers\". This setting doesn't affect raid markers."
-                .. " In combat, you can see the markers but can't click them." },
+                .. " In combat, you can see the markers but can't click them."
+                .. " First-time marker setup waits until combat ends." },
     },
 }
 -- ChatFrameEditBoxTemplate visibleBytes limits the outgoing line, including the fixed opening.
@@ -285,7 +294,7 @@ local function cleanMessage(key, text, source)
     local default = messageDefaults[key]
     if type(text) ~= "string" then return default end
     local editingSuffix = source == "editor"
-    if key == "message" and editingSuffix and text == "" then return "Hold the pull." end
+    if key == "message" and editingSuffix and not text:find("%S") then return "Hold the pull." end
     text = text:gsub("[%z\r\n]", "")
     if text:find("|", 1, true) then
         local previous

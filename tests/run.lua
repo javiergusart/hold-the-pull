@@ -9,6 +9,7 @@ local resetLabel = "Reset Active Profile"
 local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
 local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
+local editModeNotice = noticePrefix .. "Close Edit Mode, then try again.|r"
 local pendingPause = noticePrefix .. "Will pause after combat.|r"
 local pausedNotice = noticePrefix
     .. "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.|r"
@@ -72,9 +73,8 @@ test("the README lists the registered controls in order with their displayed def
                 shown = "Button"
             elseif row.kind == "checkbox" then
                 shown = default and "On" or "Off"
-                if setting == option.settings.announceOutOfMana then
-                    shown = shown .. " for classes that use mana"
-                elseif setting == option.settings.ownMana or setting == option.settings.shareMana then
+                if setting == option.settings.announceOutOfMana or setting == option.settings.ownMana
+                    or setting == option.settings.shareMana then
                     shown = shown .. " (Off for Warriors and Rogues)"
                 end
             elseif row.kind == "dropdown" then
@@ -1915,6 +1915,22 @@ test("edits use a comma for a new suffix and a period when cleared", function()
         assert(row.HoldPrefix.text == edit[2]:match("^Hold the pull[.,]"))
         w = reload(w)
         expectChatLines(w, edit[2], edit[1], "Ready!")
+    end
+end)
+
+test("a Break Chat Line with only spaces previews, saves and sends just the opening", function()
+    for _, spaces in ipairs({ " ", "   " }) do
+        local w = new()
+        local row = settings.createMessageRow(w.api, settings.findRow(w.option, "Break Chat Line"))
+        row.Editor:SetFocus()
+        row.Editor:TypeText(spaces)
+        local preview
+        w.api.Settings.InitTooltip = function(_, body) preview = body end
+        row.tooltipFunc()
+        assert(preview:match("\n\n(.*)$") == "Hold the pull.")
+        row.Editor:ClearFocus()
+        assert(row.HoldPrefix.text == "Hold the pull." and row.Editor:GetText() == "")
+        expectChatLines(reload(w), "Hold the pull.", "", done)
     end
 end)
 
@@ -9799,7 +9815,7 @@ function()
     party:RefreshMembers()
     assert(not w:marker(1) and not w:marker(2) and not w:marker(3))
     slash("marks")
-    expect(w.printed)
+    expect(w.printed, editModeNotice)
     w.partyPreview = false
     party:RefreshMembers()
     assert(w:marker(1) == 4 and not w:marker(2) and not w:marker(3))
@@ -9810,7 +9826,7 @@ function()
     w.partyPreview = true
     party:RefreshMembers()
     slash("marks")
-    expect(w.printed)
+    expect(w.printed, editModeNotice, editModeNotice)
     w.partyPreview = false
     party:RefreshMembers()
     assert(not w:marker(1) and not w:marker(2) and not w:marker(3))
@@ -11615,4 +11631,4 @@ test("combat cleanup runs once when combat ends during startup and never without
     end
 end)
 
-report("Settings and messaging scenarios", 497)
+report("Settings and messaging scenarios", 498)

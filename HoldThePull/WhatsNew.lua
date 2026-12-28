@@ -32,9 +32,9 @@ local function releaseNotes()
             "Change profiles between fights. Switching profiles cancels waiting alerts and ends any break"
                 .. " HoldThePull is currently announcing." },
         { "Where to find your settings",
-            "Look for HoldThePull in Settings. Use the tabs at the top of any page to switch between General,"
-                .. " Breaks, Banners and Extras. General shows Paused when you pause the addon. You can still"
-                .. " change your settings.",
+            "Open Options, select AddOns, then choose HoldThePull to see its settings. Use the tabs at the top"
+                .. " of any page to switch between General, Breaks, Banners and Extras. General shows"
+                .. " Paused when you pause the addon. You can still change your settings.",
             "General has Show What's New, Show Minimap Button and Show in Addon Compartment. Breaks combines"
                 .. " Announcements and Chat. Extras puts Thank Buffers and Tank & Healer Markers on one page.",
             "Where It's Active is now a separate Works In row for each feature. Dungeons, Raids and Open World"
@@ -167,8 +167,10 @@ local function releaseNotes()
         { "Tank & Healer Markers",
             "Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for"
                 .. " each assigned healer. Change either marker with Tank Marker or Healer Marker.",
-            "In parties and raids, markers appear only on Blizzard's raid frames. They sit just below the role"
-                .. " icons at every frame size and follow players who join, change roles or move in the list."
+            "In parties and raids, markers appear only on Blizzard's raid frames."
+                .. " In a party, turn on Blizzard's Use Raid-Style Party Frames in Edit Mode."
+                .. " They sit just below the role icons at every frame size and follow players who join,"
+                .. " change roles or move in the list."
                 .. " During a fight, you can see the markers but can't click them.",
             "Between fights, left-click a party marker to request a mark. If the game allows it, the new mark"
                 .. " replaces the old one. The marker hides after the click unless Keep Party Markers After"
@@ -206,8 +208,9 @@ local function releaseNotes()
                 .. " settings and chat lines for everyone using it. You keep your selected profile, Mana Check"
                 .. " Spell, Pause state and account settings. Other profiles stay the same.",
             "Defaults on Breaks, Banners or Extras resets only that tab's profile settings. Defaults on"
-                .. " General changes nothing. For HoldThePull, All Settings resets only the active profile. On"
-                .. " Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its"
+                .. " General changes nothing. For HoldThePull, All Settings resets only the active profile."
+                .. " If you've already sent a mana alert, All Settings won't let you send another right away."
+                .. " On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its"
                 .. " choices for chat, Show to Me and Send to Group." },
         { "Fixed",
             "Shared banners now reach other players in your group who have HoldThePull.",
