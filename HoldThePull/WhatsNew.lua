@@ -157,8 +157,9 @@ local function releaseNotes()
                 .. " If it can't find a suitable spell, it skips the alert.",
             "Drinking, pausing, dying, reloading your interface, leaving the group or"
                 .. " starting a new fight cancels a waiting mana alert.",
-            "Changing Mana Check Spell or switching profiles cancels a waiting mana alert and its private"
-                .. " notice. Reset Active Profile, All Settings and Defaults on Breaks or Banners do the same.",
+            "Changing Mana Check Spell cancels a waiting mana alert and its private notice. Switching"
+                .. " profiles, Reset Active Profile, All Settings and Defaults on Breaks or Banners cancel all"
+                .. " waiting alerts and their notices.",
             "If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull"
                 .. " checks whether the alert is still on. If it is, you get one private chat notice. The"
                 .. " notice can appear even during the block.",
@@ -171,7 +172,8 @@ local function releaseNotes()
                 .. " In a party, turn on Blizzard's Use Raid-Style Party Frames in Edit Mode."
                 .. " They sit just below the role icons at every frame size and follow players who join,"
                 .. " change roles or move in the list."
-                .. " During a fight, you can see the markers but can't click them.",
+                .. " During a fight, you can see the markers but can't click them."
+                .. " First-time marker setup waits until combat ends.",
             "Between fights, left-click a party marker to request a mark. If the game allows it, the new mark"
                 .. " replaces the old one. The marker hides after the click unless Keep Party Markers After"
                 .. " Left-Click is on. A left-clicked party marker comes back when the party changes outside"
