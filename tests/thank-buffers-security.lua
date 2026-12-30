@@ -326,6 +326,18 @@ test("Thank Buffers makes no emote attempt without a caster name", function()
     expect(w.emotes, "THANK Lin Vale")
 end)
 
+test("a missing source matches the caster GUID to focus or mouseover", function()
+    for _, unit in ipairs({ "focus", "mouseover" }) do
+        local w = world()
+        w.roster.mouseover, w.playerUnits.mouseover = { "Tao", "East" }, true
+        w.guids[unit] = casterGUID
+        w.api.C_UnitAuras.GetAuraCasterGUID = function() return casterGUID end
+        w.api.C_PlayerInfo.GUIDIsPlayer = function() return true end
+        applyBuff(w, nil, 20)
+        expect(w.emotes, "THANK " .. unit)
+    end
+end)
+
 test("a missing source shares the full-name cooldown with a readable unit", function()
     local w = world()
     local calls = mockGUIDLookups(w)
@@ -1108,6 +1120,23 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     w:advance(2)
     expect(times, 0, 301, 302, 304)
     expect(w.emotes, "THANK target", "THANK focus", "THANK party1", "THANK target")
+end)
+
+test("death clears queued thanks and ghosts skip new buffs", function()
+    local w = world()
+    w.casting = "Heal"
+    applyBuff(w, "target", 10)
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    w.dead, w.casting = false, nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    w:advance(3)
+    expect(w.emotes)
+
+    local ghost = world()
+    ghost.ghost = true
+    applyBuff(ghost, "target", 20)
+    expect(ghost.emotes)
 end)
 
 test("a delayed thank requires a surviving buff from that caster", function()
@@ -3427,4 +3456,4 @@ test("a complete scan blocked by delivery pacing still rechecks a lookup buff wh
     end
 end)
 
-report("Thank Buffers security scenarios", 136)
+report("Thank Buffers security scenarios", 138)

@@ -388,6 +388,42 @@ test("Extras defaults reset both sections only", function()
     assert(not options.breaksEnabled:GetValue() and not options.holdSound:GetValue())
 end)
 
+test("released Settings rows restore anchors and hide the profile divider", function()
+    local w = new()
+    local reset = settings.findRow(w.option, resetLabel)
+    local row = settings.createButtonRow(w.api, reset)
+    local function anchor(control, point, target, side, x, y)
+        local at = row[control][point]
+        assert(at[1] == target and at[2] == side and at[3] == x and at[4] == y, control)
+    end
+
+    local spell = settings.findRow(w.option, "Mana Check Spell")
+    row.Control = { SetPoint = row.Button.SetPoint }
+    spell:InitFrame(row)
+    spell:Resetter(row)
+    anchor("Control", "LEFT", row, "CENTER", -48, 3)
+    anchor("Tooltip", "BOTTOMRIGHT", row, "BOTTOM", -80, 0)
+
+    local first = settings.findRow(w.option, "Show What's New")
+    local function noop() end
+    function row.GetIndent() return 0 end
+    function row.CreateFontString() return { SetPoint = noop, SetText = noop, SetShown = noop, Hide = noop } end
+    row.Checkbox = { SetPoint = row.Button.SetPoint }
+    first:InitFrame(row)
+    first:Resetter(row)
+    anchor("Checkbox", "LEFT", row, "CENTER", -80, 0)
+    anchor("Button", "LEFT", row.Checkbox, "RIGHT", 5, 0)
+
+    local rule = row:CreateTexture()
+    function rule:Show() self.shown = true end
+    function rule:Hide() self.shown = false end
+    function row.CreateTexture() return rule end
+    reset:InitFrame(row)
+    assert(rule.shown)
+    reset:Resetter(row)
+    assert(not rule.shown)
+end)
+
 test("Extras places Show beside the marker label and clears the layout on reuse", function()
     local w = new()
     local restore = settings.findRow(w.option, restoreLabel)
@@ -1010,6 +1046,13 @@ test("profile refresh skips unchanged checkboxes and updates the selector on ren
     assert(options.profileID.notifications == 2)
     w:defaults(w.option.pages[2])
     assert(options.ready.notifications == 1 and not options.meals.notifications)
+end)
+
+test("profile dialogs allow use while dead", function()
+    local dialogs = new().api.StaticPopupDialogs
+    for _, action in ipairs({ "NEW", "RENAME", "DELETE", "RESET" }) do
+        assert(dialogs["HOLDTHEPULL_PROFILE_" .. action].whileDead == true, action)
+    end
 end)
 
 test("switching profiles closes any open profile dialog", function()
@@ -1881,6 +1924,12 @@ local function editChatLines(w, message, ready)
         editor:ClearFocus()
     end
 end
+
+test("chat editors strip pasted icon and name markup and preserve spacing", function()
+    local w = new()
+    editChatLines(w, "Wait |Aatlas:16:16|a here.", "Ready |Kq1|k now.")
+    expectChatLines(w, holdPrefix .. "Wait  here.", "Wait  here.", "Ready  now.")
+end)
 
 test("the Hold editor preserves deliberate suffixes across reloads", function()
     for _, text in ipairs({
@@ -3897,6 +3946,19 @@ test("out of mana retries empty login costs after two seconds without a spell ch
     assert(choices()[2].id == "Lesser Heal")
     w:manaError(insufficientMana, 2050)
     expect(w.chat, "PARTY " .. outOfMana)
+end)
+
+test("Mana Check Spell shows rank text received in combat only after combat ends", function()
+    local spell = { spellID = 2050, name = "Lesser Heal", subName = "", cost = 30 }
+    local w = manaWorld(nil, { spell })
+    local choices = settings.findRow(w.option, "Mana Check Spell").choices
+    setCombat(w, true)
+    spell.subName = "Rank 1"
+    w:event("SPELL_TEXT_UPDATE", 2050)
+    assert(#choices() == 2)
+    setCombat(w, false)
+    local entries = choices()
+    assert(#entries == 3 and entries[3].id == "2050" and entries[3].label == "Lesser Heal (Rank 1)")
 end)
 
 test("out of mana defers a spellbook change until combat ends", function()
@@ -11673,4 +11735,4 @@ test("combat cleanup runs once when combat ends during startup and never without
     end
 end)
 
-report("Settings and messaging scenarios", 499)
+report("Settings and messaging scenarios", 503)

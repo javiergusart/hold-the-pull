@@ -4086,4 +4086,15 @@ test("instance GROUP_JOINED wakes a separate INSTANCE_CHAT finish without alteri
     expect(otherInstance.markers)
 end)
 
-report("Break finish scenarios", 317)
+test("a hidden buff replacing a drink delays Done until the scan is clear", function()
+    local w = startedDrink(81)
+    w.auras, w.secretIndex = { w:drink(82) }, 1
+    w:event("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 82 }, removedAuraInstanceIDs = { 81 } })
+    w:nextFrame()
+    expect(w.chat, hold)
+    w.secretIndex = nil
+    w:buffs()
+    expect(w.chat, hold, done)
+end)
+
+report("Break finish scenarios", 318)
