@@ -209,6 +209,7 @@ local function load()
         strings.localMessage(L.newerProfiles)
         return nil
     end
+    local savedCharacter = HoldThePullCharDB
     local fresh = type(db) ~= "table" or next(db) == nil
     if fresh or db.settingsVersion ~= 130 then
         if type(db) ~= "table" then db = {} end
@@ -219,8 +220,8 @@ local function load()
     if db.profilesVersion ~= 1 and not hasSavedProfile(db.profiles) then
         local hadProfiles = db.profiles ~= nil or db.profilesVersion ~= nil
             or db.nextProfileID ~= nil or db.profileGeneration ~= nil or db.profileIDsExhausted ~= nil
-            or type(HoldThePullCharDB) == "table"
-                and (HoldThePullCharDB.profileID ~= nil or HoldThePullCharDB.profileGeneration ~= nil)
+            or type(savedCharacter) == "table"
+                and (savedCharacter.profileID ~= nil or savedCharacter.profileGeneration ~= nil)
         local values = {}
         for key in pairs(defaults) do values[key] = db[key] end
         db.profiles = { [1] = { values = values } }

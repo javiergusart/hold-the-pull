@@ -65,7 +65,7 @@ In ordinary fights, group chat messages and shared banners go out right away. Du
 
 - The addon skips blocked **Done** and **Interrupted** messages and shared banners. It won't send them later.
 - When the block ends, the addon retries **Hold the Pull** only if you're still eating or drinking.
-- A blocked **Out of Mana** alert goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If it can't find a suitable spell, it skips the alert. Drinking, pausing, dying, reloading your interface, leaving the group or starting another fight cancels the alert.
+- A blocked **Out of Mana** alert goes to the same group only if you still lack mana for your chosen spell. With **Any Spell**, the addon checks whether you still lack mana for the spell in your spellbook with a cost closest to 30% of your maximum mana, from 10% to 36%. If it can't find a suitable spell, it skips the alert. Drinking, pausing, dying, reloading your interface, leaving the group or starting another fight cancels the alert.
 
 Changing **Mana Check Spell** cancels a waiting mana alert and its private notice. Switching profiles, **Reset Active Profile**, **All Settings** and **Defaults** on **Breaks** or **Banners** cancel all waiting alerts and their notices.
 
@@ -139,7 +139,7 @@ Manage profiles between fights. Switching profiles cancels waiting alerts and en
 - `/htp help` lists the commands and shows your active profile and Pause state. `/htp test` previews the banner between fights. In combat, it asks you to try again afterward.
 - `/htp toggle` pauses or resumes alerts, banners, thanks and markers for this character. While paused, no new automatic banners appear or go out. If you announced a break in chat, your group can still get a **Done** or **Interrupted** chat message. If you resume during a meal you started while paused, HoldThePull tells your group right away. You can still edit settings while **General** shows **Paused**.
 - **Show Minimap Button** and **Show in Addon Compartment** start on. Left-click either shortcut for Settings or right-click to pause or resume. To hide the compartment shortcut, turn off **Show in Addon Compartment**, then reload your interface.
-- Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other.
+- Both clicks, `/htp` and `/htp toggle` wait until combat ends. Two toggle requests during the same fight cancel each other. Reloading your interface during combat clears any pending request to open Settings, pause, or resume.
 - **Show What's New** starts on. On a fresh install, the notes stay closed. After an update, they appear in the open world between fights when Options and the Game Menu are closed. Turning this off skips the current update. Click **View Changelog** or type `/htp whatsnew` to read the notes any time.
 
 When you resume, only you see `HoldThePull: Back on.` in chat. Private notices about blocked alerts start with `HoldThePull:` in gold, followed by salmon text. The one-time notice that Hold the Pull couldn't start group banners is all salmon.
@@ -181,7 +181,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Combat.** In ordinary fights, chat messages and shared banners go out right away. You can still see your own banners, including **Done** and **Interrupted**, even if sharing was blocked before you started your break.
 - **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** messages and shared banners. If a blocked alert is still on but never goes out, you get a private chat notice.
 - **Mana.** A spell has to fail for lack of mana to trigger an alert. Picking a **Mana Check Spell** adds a second check. You must also lack mana for that spell.
-- **When chat reopens.** The addon retries Hold the Pull only if you're still eating or drinking. It sends Out of Mana only if you still lack mana for your chosen spell. With Any Spell, it checks a spell that costs close to 30% of your maximum mana. If it can't find one, it skips the alert.
+- **When chat reopens.** The addon retries Hold the Pull only if you're still eating or drinking. It sends Out of Mana only if you still lack mana for your chosen spell. With Any Spell, it checks the spell with a cost closest to 30% of your maximum mana, from 10% to 36%. If it can't find one, it skips the alert.
 - **Tank & Healer Markers.** Markers show assigned roles. Between fights, right-click a party or raid marker to hide it. Only party markers let you left-click to request a mark. The addon can't tell whether it landed.
 - **Thank Buffers.** Solo or grouped, Hold the Pull can try to thank a player it recognizes as the source of a new buff. It skips the thank if none of that player's new buffs are left.
 - **What's New.** With **Show What's New** on, update notes appear in the open world between fights when Options and the Game Menu are closed. You can read them any time with `/htp whatsnew`.
@@ -215,7 +215,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Enable Breaks replaces Party Chat Line and Raid Chat in Raids. Messages go to your regular party or raid, or to instance chat if that's your only group. Everyone there can read them, even without the addon.
 - Raid Warning When Lead or Assist is gone. Raid leaders and assistants use raid chat like everyone else.
 - Announce When Eating or Drinking replaces the separate switches for food and drink. Between fights, Hold the Pull goes out as soon as you start a meal the addon recognizes.
-- HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea, Fizzy Energy Drink and Skum's Bucket. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew, Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple, Restorative Bread, Field Rations, Iron Rations, Essence Mango, Raw Sagefish and Raw Greater Sagefish.
+- HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea, Fizzy Energy Drink and Skum's Bucket. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew, Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple and Restorative Bread. It now recognizes Brain Food, the mana buff from Raw Sagefish and Raw Greater Sagefish. Field Rations, Iron Rations and Essence Mango already worked in English and now work in every game language.
 - Only Announce Below Mana % and Only When Low on a Key Heal are gone. You can announce a drink at any mana level.
 - Include Time to Full and Banner Countdown are gone. Chat and banners no longer show a timer or wait a second for an estimate.
 - Announce When Done tells your group when your meal ends or you move away, even if you stay seated or still need mana. If you eat and drink together, Done waits until both have finished or you move away.
@@ -261,11 +261,11 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 
 - In ordinary fights, group chat and shared banners go out right away. During dungeon and raid boss fights, WoW Forever can block them. You can still see your own banners, including Done and Interrupted, even if sharing was blocked before you started your break.
 - When the block ends, Hold the Pull goes out only if you're still on break. The addon skips blocked Done and Interrupted messages and shared banners.
-- A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. With Any Spell, the addon checks whether you still lack mana for a spell in your spellbook that costs close to 30% of your maximum mana. If it can't find a suitable spell, it skips the alert.
+- A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. With Any Spell, the addon checks whether you still lack mana for the spell in your spellbook with a cost closest to 30% of your maximum mana, from 10% to 36%. If it can't find a suitable spell, it skips the alert.
 - Drinking, pausing, dying, reloading your interface, leaving the group or starting a new fight cancels a waiting mana alert.
 - Changing Mana Check Spell cancels a waiting mana alert and its private notice. Switching profiles, Reset Active Profile, All Settings and Defaults on Breaks or Banners cancel all waiting alerts and their notices.
 - If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
-- Blocked alert notices now have a gold 'HoldThePull:' prefix and salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
+- Blocked alert notices start with a gold 'HoldThePull:' followed by salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
 
 **Tank & Healer Markers**
 
@@ -293,7 +293,6 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 **Fixed**
 
 - Shared banners now reach other players in your group who have HoldThePull.
-- A raid warning no longer delays or blocks your break message.
 
 **Feedback and bug reports**
 

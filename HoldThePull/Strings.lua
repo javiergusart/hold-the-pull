@@ -151,7 +151,8 @@ enUS.sections = {
                 .. " HoldThePull sends one alert until you drink or start a new fight."
                 .. " When chat reopens, HoldThePull sends a blocked alert only if you still lack mana"
                 .. " for your chosen spell."
-                .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
+                .. " With Any Spell, it checks the spell with a cost closest to 30% of your maximum mana,"
+                .. " from 10% to 36%."
                 .. " If it can't find one, it skips the alert. Banners work even with chat off." },
         { "outOfManaMessage", enUS.outOfManaMessage, unpack(enUS.options.outOfManaMessage) },
         { "watchedSpell", "", "Mana Check Spell",
@@ -198,7 +199,8 @@ enUS.sections = {
             "Share a banner when a spell fails for lack of mana."
                 .. " HoldThePull shares one until you drink or start a new fight."
                 .. " After a block, HoldThePull shares it only if you still lack mana for your chosen spell."
-                .. " With Any Spell, it checks a spell that costs close to 30% of your maximum mana."
+                .. " With Any Spell, it checks the spell with a cost closest to 30% of your maximum mana,"
+                .. " from 10% to 36%."
                 .. " If it can't find one, it skips the alert. This works even with chat off." },
         group = { "Show from Group",
             "See the banners your group shares with HoldThePull, even if you don't share yours." },

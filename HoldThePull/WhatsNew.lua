@@ -55,9 +55,10 @@ local function releaseNotes()
                 .. " fights, Hold the Pull goes out as soon as you start a meal the addon recognizes.",
             "HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea, Fizzy"
                 .. " Energy Drink and Skum's Bucket. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew,"
-                .. " Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple,"
-                .. " Restorative Bread, Field Rations, Iron Rations, Essence Mango, Raw Sagefish"
-                .. " and Raw Greater Sagefish.",
+                .. " Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple"
+                .. " and Restorative Bread. It now recognizes Brain Food, the mana buff from Raw Sagefish"
+                .. " and Raw Greater Sagefish. Field Rations, Iron Rations and Essence Mango already worked"
+                .. " in English and now work in every game language.",
             "Only Announce Below Mana % and Only When Low on a Key Heal are gone. You can announce a drink at"
                 .. " any mana level.",
             "Include Time to Full and Banner Countdown are gone. Chat and banners no longer show a timer or"
@@ -152,8 +153,8 @@ local function releaseNotes()
             "When the block ends, Hold the Pull goes out only if you're still on break. The addon skips"
                 .. " blocked Done and Interrupted messages and shared banners.",
             "A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell."
-                .. " With Any Spell, the addon checks whether you still lack mana for a spell in your spellbook"
-                .. " that costs close to 30% of your maximum mana."
+                .. " With Any Spell, the addon checks whether you still lack mana for the spell in your"
+                .. " spellbook with a cost closest to 30% of your maximum mana, from 10% to 36%."
                 .. " If it can't find a suitable spell, it skips the alert.",
             "Drinking, pausing, dying, reloading your interface, leaving the group or"
                 .. " starting a new fight cancels a waiting mana alert.",
@@ -163,7 +164,7 @@ local function releaseNotes()
             "If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull"
                 .. " checks whether the alert is still on. If it is, you get one private chat notice. The"
                 .. " notice can appear even during the block.",
-            "Blocked alert notices now have a gold 'HoldThePull:' prefix and salmon text. For example,"
+            "Blocked alert notices start with a gold 'HoldThePull:' followed by salmon text. For example,"
                 .. " 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'" },
         { "Tank & Healer Markers",
             "Turn on Enable Tank & Healer Markers to see a square for each assigned tank and a triangle for"
@@ -215,8 +216,7 @@ local function releaseNotes()
                 .. " On Warriors and Rogues, resets preserve the profile's Out of Mana chat line and its"
                 .. " choices for chat, Show to Me and Send to Group." },
         { "Fixed",
-            "Shared banners now reach other players in your group who have HoldThePull.",
-            "A raid warning no longer delays or blocks your break message." },
+            "Shared banners now reach other players in your group who have HoldThePull." },
         { "Feedback and bug reports",
             "Thanks for playing with Hold the Pull! I'd love to hear what works for your group and what could"
                 .. " be better. If you run into a bug, tell me what happened and what you expected.",

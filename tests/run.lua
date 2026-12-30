@@ -11358,14 +11358,17 @@ function()
         { profileGeneration = "1" },
     }
     for index, charDB in ipairs(charCases) do
-        local w = client.fromSave({ settingsVersion = 130, ready = false }, nil, nil, charDB)
-        local db = w.api.HoldThePullDB
-        assert(db.profileGeneration ~= "1" and db.profileGeneration:find("^%d+:1$") ~= nil, index)
-        assert(w.addon.character.profileID == 1)
-        assert(w.addon.profiles.create(1, "Replacement") and w.addon.character.profileID == 2)
-        assert(db.profiles[2].generation ~= "1")
-        local alt = client.fromSave(client.copySave(db), nil, nil, { profileID = 2, profileGeneration = "1" })
-        assert(alt.addon.character.profileID == 1)
+        for _, account in ipairs({ { settingsVersion = 130, ready = false }, false }) do
+            local w = client.fromSave(account and client.copySave(account) or nil, nil, nil, client.copySave(charDB))
+            local db = w.api.HoldThePullDB
+            assert(db.profileGeneration ~= "1" and db.profileGeneration:find("^%d+:1$") ~= nil, index)
+            assert(w.addon.character.profileID == 1)
+            assert(w.addon.profiles.create(1, "Replacement") and w.addon.character.profileID == 2)
+            assert(db.profiles[2].generation ~= "1")
+            local alt = client.fromSave(client.copySave(db), nil, nil,
+                { profileID = 2, profileGeneration = "1" })
+            assert(alt.addon.character.profileID == 1)
+        end
     end
     local cleanFlat = client.fromSave({ settingsVersion = 130, ready = false }, nil, nil,
         { enabled = false, watchedSpell = "" })
