@@ -1438,6 +1438,7 @@ refresh = function(event, update, roster)
     local pending = queuedWake
     deferringWake, queuedWake = wasDeferring, previousWake
     if not ok then error(err, 0) end
+    if wakeAt and not state and not pendingOwnHold and not next(suspendedFinishes) then wakeAt = nil end
     if pending and (state or pendingOwnHold or next(suspendedFinishes)) then waitUntil(pending) end
     if previous and not state then comms.dropHold(previous) end
     if delivery and not (state and state.phase == "holding" and state.delivery == delivery) then
