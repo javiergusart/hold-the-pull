@@ -256,7 +256,7 @@ local function prepareRaidIcon(member)
     -- Combined groups can show a player only in the Main Tank or Main Assist row.
     if member.frameType == "flagged" and visibleRaidRows[unit] then return end
     visibleRaidRows[unit] = member
-    if not raidMarkers[member] then
+    if not raidMarkers[member] and markerFor(unit, true) then
         raidMarkers[member] = { icon = raidLayer:CreateTexture(nil, "OVERLAY") }
     end
 end
