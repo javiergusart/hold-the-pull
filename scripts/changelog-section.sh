@@ -30,8 +30,20 @@ awk -v ver="$ver" '
         return (rest == "" || substr(rest, 1, 1) ~ /[[:space:]]/)
     }
 
+    # Beyond the list margin and the four-column code indent, more whitespace
+    # cannot affect the block type. Count columns without rebuilding the line.
+    function indentation(line, margin,    i, ch, width) {
+        width = 0
+        for (i = 1; width < margin || width < 4; i++) {
+            ch = substr(line, i, 1)
+            if (ch == " ") width++
+            else if (ch == "\t") width += 4 - width % 4
+            else break
+        }
+        return width
+    }
+
     function is_separator(line) {
-        if (line ~ /^    /) return 0
         gsub(/[ \t\r]/, "", line)
         return line ~ /^(---+|[*][*][*]+|___+)$/
     }
@@ -45,13 +57,9 @@ awk -v ver="$ver" '
         # Fences inside list items end with the item. Only a document-level
         # fence can contain a release heading in the first column.
         line = $0
-        while (match(line, /^ *\t/)) {
-            tab = RLENGTH
-            line = substr(line, 1, tab - 1) substr("    ", 1, 4 - (tab - 1) % 4) substr(line, tab + 1)
-        }
-        match(line, /^ */)
-        if (RLENGTH < list_indent) list_indent = 0
-        separator = is_separator(line)
+        indent = indentation(line, list_indent)
+        if (indent < list_indent) list_indent = 0
+        separator = indent < 4 && is_separator(line)
         if (!list_indent && !separator && match(line, /^ ? ? ?([-+*]|[0-9]+[.)]) +/)) {
             prefix = substr(line, 1, RLENGTH)
             marker = prefix

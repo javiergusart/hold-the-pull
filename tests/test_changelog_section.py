@@ -26,6 +26,7 @@ class ChangelogSectionTest(unittest.TestCase):
             ["sh", SCRIPT, version, str(changelog)],
             capture_output=True,
             text=True,
+            timeout=10,
         )
         return run
 
@@ -146,6 +147,14 @@ class ChangelogSectionTest(unittest.TestCase):
                 run = self.extract("v1.0.0", text)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, notes)
+
+    def test_tab_indentation_is_preserved_without_hiding_the_next_section(self):
+        for indent in (" \t", "\t\t", "\t" * 65536):
+            with self.subTest(columns=len(indent)):
+                notes = f"## v2\n\n- Example\n{indent}---\n  ~~~\n  example\n"
+                result = self.extract("v2", notes + "## v1\nEarlier notes.\n")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, notes)
 
     def test_unclosed_fence_keeps_example_headings_through_eof(self):
         notes = "## v1.0.0\n\n~~~markdown\n## v0.9.0\nExample notes.\n"
