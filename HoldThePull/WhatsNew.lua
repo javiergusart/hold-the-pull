@@ -144,7 +144,7 @@ local function releaseNotes()
                 .. " Previous Spell Unavailable, learn the missing spell or rank, choose another spell or"
                 .. " select Any Spell to get alerts again.",
             "Reloading your interface or switching profiles won't repeat a mana alert. You can send another"
-                .. " after you drink, start a new fight, reset your active profile or log in again. You won't"
+                .. " after you drink, start a new fight, use Reset Active Profile or log in again. You won't"
                 .. " send one while dead or a ghost." },
         { "Ordinary fights and boss fights",
             "In ordinary fights, group chat and shared banners go out right away. During dungeon and raid boss"

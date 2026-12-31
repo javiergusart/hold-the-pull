@@ -148,7 +148,8 @@ enUS.sections = {
         { "interruptedMessage", enUS.interruptedMessage, unpack(enUS.options.interruptedMessage) },
         { "announceOutOfMana", true, "Announce When Out of Mana",
             "Tell your group when a spell fails for lack of mana, even in combat."
-                .. " HoldThePull sends one alert until you drink or start a new fight."
+                .. " You can send another alert after you drink, start a new fight, use Reset Active Profile"
+                .. " or log in again."
                 .. " When chat reopens, HoldThePull sends a blocked alert only if you still lack mana"
                 .. " for your chosen spell."
                 .. " If the alert can't go out, Any Spell checks again later and lets you know if you're still low."
@@ -181,7 +182,8 @@ enUS.sections = {
         { "ownDone", true, "Done", "See a banner when your meal ends or you move away." },
         { "ownInterrupted", true, "Interrupted", "See a banner when combat interrupts your break." },
         { "ownMana", true, "Out of Mana",
-            "See when a spell fails for lack of mana. You see one banner until you drink or start a new fight."
+            "See when a spell fails for lack of mana. You can see another banner after you drink,"
+                .. " start a new fight, use Reset Active Profile or log in again."
                 .. " Your saved Mana Check Spell applies even with chat off." },
         share = { "Send to Group",
             "Share banners with group members who use HoldThePull, even with chat off."
@@ -196,7 +198,8 @@ enUS.sections = {
             "Share a banner when combat interrupts your break. HoldThePull skips it if sharing is blocked." },
         { "shareMana", true, "Out of Mana",
             "Share a banner when a spell fails for lack of mana."
-                .. " HoldThePull shares one until you drink or start a new fight."
+                .. " You can share another banner after you drink, start a new fight, use Reset Active Profile"
+                .. " or log in again."
                 .. " After a block, HoldThePull shares it only if you still lack mana for your chosen spell."
                 .. " If the alert can't go out, Any Spell checks again later and lets you know if you're still low."
                 .. " This works even with chat off." },

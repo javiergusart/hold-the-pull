@@ -68,7 +68,7 @@
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Your Mana Check Spell keeps working if you reload your interface during a fight, whether you chose a specific rank or Highest Rank.
 - Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again.
-- Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, reset your active profile or log in again. You won't send one while dead or a ghost.
+- Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, use Reset Active Profile or log in again. You won't send one while dead or a ghost.
 
 ### Ordinary fights and boss fights
 

@@ -47,7 +47,7 @@ On **Breaks**, **Mana Check Spell** applies to chat and banners. To change it, e
 - **Highest Rank** follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - **Mana Check Spell** is saved separately for each character. If your class uses mana and you see **Previous Spell Unavailable**, learn the missing spell or rank, choose another spell or select **Any Spell** to get alerts again.
 
-Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, reset your active profile or log in again. You won't send one while dead or a ghost.
+Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, use Reset Active Profile or log in again. You won't send one while dead or a ghost.
 
 ## Chat and banners
 
@@ -201,7 +201,7 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Breaks | **Done Chat Line** | `Done eating/drinking, ready.` | Edit the message your group sees when you finish a break. |
 | Breaks | **Announce When Interrupted** | On | Tell your group once if a fight starts during a break you announced in chat. If the game blocks chat, HoldThePull skips the message. |
 | Breaks | **Interrupted Chat Line** | `Break interrupted, back in the fight.` | Edit the message your group sees when combat interrupts your break. |
-| Breaks | **Announce When Out of Mana** | On (Off for Warriors and Rogues) | Tell your group when a spell fails for lack of mana, even in combat. HoldThePull sends one alert until you drink or start a new fight. When chat reopens, HoldThePull sends a blocked alert only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low. Banners work even with chat off. |
+| Breaks | **Announce When Out of Mana** | On (Off for Warriors and Rogues) | Tell your group when a spell fails for lack of mana, even in combat. You can send another alert after you drink, start a new fight, use Reset Active Profile or log in again. When chat reopens, HoldThePull sends a blocked alert only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low. Banners work even with chat off. |
 | Breaks | **Out of Mana Chat Line** | `Out of mana, need a drink.` | Edit the message your group sees when a spell fails for lack of mana. |
 | Breaks | **Mana Check Spell** | Any Spell | Any Spell uses the game's "Not enough mana" message. Pick a spell to warn only when you also lack mana for that spell. You don't have to cast the spell you picked. Highest Rank follows new ranks. Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again. To change it, enable a mana alert in at least one location for chat, Show to Me or Send to Group. |
 | Banners | **Enable Banners** | On | A banner looks like a raid warning but isn't one. Only group members with HoldThePull can see it. Choose what you see and share, even with chat off. Stays off in battlegrounds. When you're solo, try Preview Banner. |
@@ -211,11 +211,11 @@ Resetting the whole profile, **Breaks** or **Banners** cancels waiting alerts an
 | Banners / Show to Me | **Hold the Pull** | On | See a banner when you start eating or drinking. It normally lasts five seconds but clears sooner if you finish, enter combat, die or leave the group. Pausing clears it if HoldThePull hasn't told your group yet. |
 | Banners / Show to Me | **Done** | On | See a banner when your meal ends or you move away. |
 | Banners / Show to Me | **Interrupted** | On | See a banner when combat interrupts your break. |
-| Banners / Show to Me | **Out of Mana** | On (Off for Warriors and Rogues) | See when a spell fails for lack of mana. You see one banner until you drink or start a new fight. Your saved Mana Check Spell applies even with chat off. |
+| Banners / Show to Me | **Out of Mana** | On (Off for Warriors and Rogues) | See when a spell fails for lack of mana. You can see another banner after you drink, start a new fight, use Reset Active Profile or log in again. Your saved Mana Check Spell applies even with chat off. |
 | Banners / Send to Group | **Hold the Pull** | On | Share a banner when you start eating or drinking. If sharing is blocked, HoldThePull tries again only while you're still on break. |
 | Banners / Send to Group | **Done** | On | Share a banner when your meal ends or you move away. HoldThePull skips it if sharing is blocked. |
 | Banners / Send to Group | **Interrupted** | On | Share a banner when combat interrupts your break. HoldThePull skips it if sharing is blocked. |
-| Banners / Send to Group | **Out of Mana** | On (Off for Warriors and Rogues) | Share a banner when a spell fails for lack of mana. HoldThePull shares one until you drink or start a new fight. After a block, HoldThePull shares it only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low. This works even with chat off. |
+| Banners / Send to Group | **Out of Mana** | On (Off for Warriors and Rogues) | Share a banner when a spell fails for lack of mana. You can share another banner after you drink, start a new fight, use Reset Active Profile or log in again. After a block, HoldThePull shares it only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low. This works even with chat off. |
 | Banners / Show from Group | **Hold the Pull** | On | See when a group member starts eating or drinking. A matching Done or Interrupted alert clears their break banner if it's still on screen. |
 | Banners / Show from Group | **Done** | On | See when a group member finishes a break or moves away. |
 | Banners / Show from Group | **Interrupted** | On | See when combat interrupts a group member's break. |
@@ -412,7 +412,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - Pick a spell to limit alerts to times when you also lack mana for that spell. Highest Rank follows new ranks as you learn them. Pick a specific rank to keep checking it.
 - Your Mana Check Spell keeps working if you reload your interface during a fight, whether you chose a specific rank or Highest Rank.
 - Mana Check Spell is saved separately for each character. If your class uses mana and you see Previous Spell Unavailable, learn the missing spell or rank, choose another spell or select Any Spell to get alerts again.
-- Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, reset your active profile or log in again. You won't send one while dead or a ghost.
+- Reloading your interface or switching profiles won't repeat a mana alert. You can send another after you drink, start a new fight, use Reset Active Profile or log in again. You won't send one while dead or a ghost.
 
 **Ordinary fights and boss fights**
 
