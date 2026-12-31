@@ -74,9 +74,10 @@ local function releaseNotes()
                 .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
             "If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull"
                 .. " once, even if you switch back. The party you're with when you finish gets Done."
-                .. " If you go solo mid-break and you're in a group when it ends, the addon may skip both"
-                .. " group messages when it can't tell who heard Hold the Pull."
-                .. " If it skips them, you can still see your own Done or Interrupted banner on your screen."
+                .. " If you go solo mid-break and rejoin a group before it ends, the addon may not know who"
+                .. " heard Hold the Pull. That group may miss both the new Hold the Pull and the final Done"
+                .. " or Interrupted alert in chat and on banners."
+                .. " You can still see your own Done or Interrupted banner on your screen."
                 .. " If your party becomes a raid, the raid gets the Done message and the shared Done banner.",
             "If you rejoin a party that heard Hold the Pull, it can still get Done or Interrupted in chat"
                 .. " when your break ends, even while you're paused.",
