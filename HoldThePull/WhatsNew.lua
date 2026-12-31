@@ -90,7 +90,7 @@ local function releaseNotes()
             "Raid Warning When Lead or Assist is gone. Raid leaders and assistants use raid chat like"
                 .. " everyone else.",
             "Announce When Eating or Drinking replaces the separate switches for food and drink. Between"
-                .. " fights, Hold the Pull goes out as soon as you start a meal the addon recognizes.",
+                .. " fights, Hold the Pull normally goes out when the addon recognizes your meal.",
             "HoldThePull now recognizes Alterac Spring Water, Blessed Sunfruit Juice, Green Tea, Fizzy"
                 .. " Energy Drink and Skum's Bucket. It also recognizes Blessed Sunfruit, Ketharas' Hyjal Stew,"
                 .. " Egg Nog, Windblossom Berries, the Dim Sum effect from Festival Dumplings, Refreshing Red Apple"
@@ -165,7 +165,9 @@ local function releaseNotes()
             "If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay"
                 .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
             "If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull"
-                .. " once, even if you switch back. The party you're with when you finish gets Done."
+                .. " once, even if you switch back. Your chat message and your own banner can be delayed"
+                .. " by up to one second while the addon identifies the new party."
+                .. " The party you're with when you finish gets Done."
                 .. " If you go solo mid-break and rejoin a group before it ends, the addon may not know who"
                 .. " heard Hold the Pull. That group may miss both the new Hold the Pull and the final Done"
                 .. " or Interrupted alert in chat and on banners."
