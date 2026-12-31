@@ -8871,7 +8871,7 @@ test("a missing or throwing ChatTypeInfo falls back to private chat and releases
         assert(not w.bannerFrame.OnUpdate)
 
         w.api.ChatTypeInfo = {}
-        for number = 1, 4 do w:receive("M1:b" .. number, "Lin") end
+        for number = 1, 4 do w:receive(("M1:dD1700000000abcdef%08x"):format(number), "Lin") end
         assert(#client.visibleBanners(w) == 4 and #w.printed == 1)
     end
 end)

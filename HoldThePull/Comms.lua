@@ -6,6 +6,7 @@ local finishMessage = strings.enUS.finishMessage
 local prefix = "HoldPull"
 local peerBannerGap = 10
 local maxRecentPeerHolds = 16
+local maxUntimedIDs = 4
 local maxLegacyIDs = 256
 local legacyDelayWindow = 60
 local prefixRegistered, bannerErrorShown
@@ -797,8 +798,17 @@ local function matchPacket(version, kind, id, route, sender)
     if not recent then return route, not version end
     local now, count = GetTime(), 0
     if (not kind or kind == "M") and stillRecent(recent.ids[id], now, route) then return end
-    for _, record in pairs(recent.ids) do
-        if stillRecent(record, now, route) then count = count + 1 end
+    -- Shipped clients timestamp their IDs. Allow one screen of untimed IDs per sender.
+    -- Finishes for open Holds matched above, so they can still clear the banner.
+    local untimed, untimedCount = not sentAt(id), 0
+    for seen, record in pairs(recent.ids) do
+        if stillRecent(record, now, route) then
+            count = count + 1
+            if untimed and not sentAt(seen) then
+                untimedCount = untimedCount + 1
+                if untimedCount >= maxUntimedIDs then return end
+            end
+        end
     end
     if count < maxRecentPeerHolds and not bannersFull(recent, now) then return route, not version end
 end

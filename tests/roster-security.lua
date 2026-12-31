@@ -702,6 +702,27 @@ local function numberedBreak(number)
     return ("dd%d000abcdef%08x"):format(36000 + number, number)
 end
 
+test("untimed IDs share a sender limit without blocking a finish or a timed ID", function()
+    local w = new()
+    for number = 1, 3 do w:receive("M1:b" .. number, "Lin") end
+    w:receive("D3:a1", "Lin")
+    local open = w.banners[4]
+    assert(open and not open.hidden and #w.sounds == 4)
+    w:receive("M1:b4", "Lin")
+    assert(#w.sounds == 4 and #w.printed == 0)
+    w:receive("F1:a1", "Lin")
+    assert(open.hidden and #w.sounds == 5)
+    w:receive("I2:b5", "Lin")
+    w:receive("F2:b6", "Lin")
+    assert(#w.sounds == 5)
+    w:receive("M1:b4", "Paz Other")
+    w:receive("M1:" .. numberedBreak(1), "Lin")
+    assert(#w.sounds == 7)
+    w:advance(10)
+    w:receive("M1:b4", "Lin")
+    assert(#w.sounds == 8)
+end)
+
 test("a finish over the banner limit still ends its Hold without a banner or sound", function()
     for _, finish in ipairs({ "F1:", "I1:", "queued Done" }) do
         local w = new()
@@ -3224,4 +3245,4 @@ function()
     client.expectAudibleBanners(w, hold)
 end)
 
-report("Roster security scenarios", 162)
+report("Roster security scenarios", 163)
