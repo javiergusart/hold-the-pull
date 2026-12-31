@@ -855,7 +855,7 @@ local function receive(tag, payload, channel, sender)
         local origin = version == "3" and markerOrigin(id)
         local audience = channelGroup(channel)
         if origin and audience and origin ~= channelOrigin(channel, audience) then return end
-        -- newMarkerID writes a home tag or a decimal time followed by 14 hex digits.
+        -- Without a group tag, the 14 hex digits follow server seconds in 1.3.0 or uptime in milliseconds in 1.2.2.
         -- Keep opaque legacy IDs on their original per-sender interval.
         local isBreakID = origin or (version == "3" and id:sub(1, -15):match("^[cd][dD]%d+$"))
         showPeerBanner(channel, canonical, id, standalone or isBreakID, unit, fullName, standalone)

@@ -198,6 +198,13 @@ class ChangelogSectionTest(unittest.TestCase):
         self.assertNotEqual(dup_result.returncode, 0)
         self.assertIn("Duplicate CHANGELOG section for v2", dup_result.stderr)
 
+    def test_real_changelog_extracts_all_of_v1_3_0(self):
+        lines = CHANGELOG.read_text(encoding="utf-8").splitlines()
+        run = self.extract("v1.3.0", changelog=CHANGELOG)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        expected = lines[lines.index("## v1.3.0"):lines.index("## v1.2.2")]
+        self.assertEqual(run.stdout.splitlines(), expected)
+
     def test_real_changelog_extracts_v1_0_0(self):
         run = self.extract("v1.0.0", changelog=CHANGELOG)
         self.assertEqual(run.returncode, 0, run.stderr)
