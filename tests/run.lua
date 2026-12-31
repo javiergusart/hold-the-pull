@@ -4305,8 +4305,8 @@ test("Any Spell tooltips and blocked alerts agree on retrying only when still lo
         local tooltip = assert(rows[option.settings[key]], key):GetTooltip()
         if type(tooltip) == "function" then tooltip = tooltip() end
         tooltip = tooltip:lower()
-        assert(tooltip:find("any spell.-checks again.-if.-still low"), key)
-        assert(not tooltip:find("%d%s*%%") and not tooltip:find("%d%s*percent"), key)
+        assert(tooltip:find("any spell checks again later and tells your group if you're still low", 1, true), key)
+        assert(not tooltip:find("%d"), key .. " should explain the retry without numbers")
     end
 
     local min, target, max = 10, 30, 36
