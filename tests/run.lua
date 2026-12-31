@@ -10,6 +10,9 @@ local restoreLabel = "Bring Back Hidden Markers on Frames"
 local noticePrefix = "|cffFFD100HoldThePull:|r |cffFF9C85"
 local retryNotice = noticePrefix .. "Wait until combat ends, then try again.|r"
 local editModeNotice = noticePrefix .. "Close Edit Mode, then try again.|r"
+local marksPartyOnlyNotice = noticePrefix
+    .. "/htp marks works only in a party. In raids, right-click a marker to hide it."
+    .. " To bring hidden markers back between fights, click Show on Extras.|r"
 local pendingPause = noticePrefix .. "Will pause after combat.|r"
 local pausedNotice = noticePrefix
     .. "Paused. If you announced a break in chat, your group can still get a Done or Interrupted chat message.|r"
@@ -7214,8 +7217,7 @@ test("party marks tell players to enable the feature before using /htp marks", f
     party.group = nil
     party:set("enabled", true)
     party.api.SlashCmdList.HTP("marks")
-    assert(party.printed[2] == noticePrefix
-        .. "/htp marks works only in a party. In raids, right-click a marker to hide it.|r")
+    assert(party.printed[2] == marksPartyOnlyNotice)
     party.group = "PARTY"
     party:event("GROUP_ROSTER_UPDATE")
     assert(icons.player.shown and icons.party1.shown and icons.party2.shown)
@@ -8261,7 +8263,7 @@ test("raid hides follow the player and Settings brings all markers back while /h
     w:event("GROUP_ROSTER_UPDATE")
     assert(not w:marker(first) and not w:marker(second))
     w.api.SlashCmdList.HTP("marks")
-    expect(w.printed, noticePrefix .. "/htp marks works only in a party. In raids, right-click a marker to hide it.|r")
+    expect(w.printed, marksPartyOnlyNotice)
     assert(not w:marker(first) and not w:marker(second))
     local restore = settings.findRow(w.option, restoreLabel).buttonClick
     setCombat(w, true)
