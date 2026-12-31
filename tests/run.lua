@@ -4296,6 +4296,54 @@ test("Any Spell ignores spells outside 10% to 36% of maximum mana when chat open
     end
 end)
 
+test("Any Spell tooltips and blocked alerts agree on retrying only when still low", function()
+    local option, rows = new().option, {}
+    for _, row in ipairs(option.rows) do
+        if row.setting then rows[row.setting] = row end
+    end
+    for _, key in ipairs({ "announceOutOfMana", "shareMana" }) do
+        local tooltip = assert(rows[option.settings[key]], key):GetTooltip()
+        if type(tooltip) == "function" then tooltip = tooltip() end
+        tooltip = tooltip:lower()
+        assert(tooltip:find("any spell.-checks again.-if.-still low"), key)
+        assert(not tooltip:find("%d%s*%%") and not tooltip:find("%d%s*percent"), key)
+    end
+
+    local min, target, max = 10, 30, 36
+    local below, above = target - 1, target + 1
+    for _, case in ipairs({
+        { send = false, spells = { { min - 1, insufficientMana } } },
+        { send = true, spells = { { min, insufficientMana } } },
+        { send = true, spells = { { max, insufficientMana } } },
+        { send = false, spells = { { max + 1, insufficientMana } } },
+        { send = true, spells = { { below, affordable }, { target, insufficientMana }, { above, affordable } } },
+        { send = false, spells = { { below, insufficientMana }, { target, affordable }, { above, insufficientMana } } },
+        { send = true, spells = { { target, unavailable }, { below, insufficientMana } } },
+        { send = true, spells = { { above, affordable }, { below, insufficientMana } } },
+    }) do
+        local book, states = {}, {}
+        for id, spell in ipairs(case.spells) do
+            local cost, state = unpack(spell)
+            book[id] = { spellID = id, name = "Spell " .. cost, cost = cost }
+            states[id] = state
+        end
+        local w = manaWorld({ announceOutOfMana = true }, book)
+        w.mana, w.manaMax = secret, 100
+        setChatRestriction(w, 2)
+        w:manaError(insufficientMana)
+        expect(w.chat)
+        expect(w.markers)
+        expect(w.warnings, "Mira is out of mana.")
+
+        w.api.C_Spell.IsSpellUsable = function(id) return unpack(states[id]) end
+        setChatRestriction(w, 0)
+        expect(w.chat, case.send and "PARTY " .. outOfMana or nil)
+        assert(#w.markers == (case.send and 1 or 0))
+        if case.send then assert(w.markers[1]:match("^PARTY M1:%x+$")) end
+        expect(w.warnings, "Mira is out of mana.")
+    end
+end)
+
 test("blocked mana sharing rechecks the picked spell without repeating chat or the local banner", function()
     for _, state in ipairs({ insufficientMana, affordable }) do
         local w = manaWorld({ announceOutOfMana = true, watchedSpell = "Lesser Heal" })
@@ -11737,4 +11785,4 @@ test("combat cleanup runs once when combat ends during startup and never without
     end
 end)
 
-report("Settings and messaging scenarios", 503)
+report("Settings and messaging scenarios", 504)
