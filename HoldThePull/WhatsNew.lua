@@ -165,8 +165,8 @@ local function releaseNotes()
             "If you finish after leaving a group, rejoining won't send a late Done. Interrupted won't replay"
                 .. " after death, a group change or a reload. Turning an alert back on won't replay a missed finish.",
             "If you switch parties mid-break and the game identifies both parties, each hears Hold the Pull"
-                .. " once, even if you switch back. Your chat message and your own banner can be delayed"
-                .. " by up to one second while the addon identifies the new party."
+                .. " once, even if you switch back. The addon can take up to one second to identify"
+                .. " the new party before it posts in chat, shows your banner or shares it with the group."
                 .. " The party you're with when you finish gets Done."
                 .. " If you go solo mid-break and rejoin a group before it ends, the addon may not know who"
                 .. " heard Hold the Pull. That group may miss both the new Hold the Pull and the final Done"

@@ -1874,6 +1874,8 @@ test("a banner that can't be drawn goes to private chat and gives its slot back"
     expect(w.chat, "PARTY Hold the pull, eating/drinking.")
     local id = assert(w.markers[1]:match("^PARTY D3:(%x+):0$"))
     expect(w.printed, line:format(holdText("Mira")))
+    w.addon.banner.show("Mana", nil, "A|B")
+    expect(w.printed, line:format(holdText("Mira")), line:format("A||B is out of mana."))
     peer:receive("D3:" .. id .. ":0", "Lin")
     peer:receive("F1:" .. id, "Lin")
     peer:nextFrame()
