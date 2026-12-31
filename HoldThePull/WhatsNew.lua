@@ -153,9 +153,7 @@ local function releaseNotes()
             "When the block ends, Hold the Pull goes out only if you're still on break. The addon skips"
                 .. " blocked Done and Interrupted messages and shared banners.",
             "A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell."
-                .. " With Any Spell, the addon checks whether you still lack mana for the spell in your"
-                .. " spellbook with a cost closest to 30% of your maximum mana, from 10% to 36%."
-                .. " If it can't find a suitable spell, it skips the alert.",
+                .. " If the alert can't go out, Any Spell checks again later and lets you know if you're still low.",
             "Drinking, pausing, dying, reloading your interface, leaving the group or"
                 .. " starting a new fight cancels a waiting mana alert.",
             "Changing Mana Check Spell cancels a waiting mana alert and its private notice. Switching"
