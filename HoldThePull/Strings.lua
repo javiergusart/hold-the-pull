@@ -340,7 +340,7 @@ local warnings = {
 }
 
 local function warningMessage(name, kind)
-    return warnings[kind]:format((name:gsub("|", "")))
+    return warnings[kind]:format((name:gsub("|", "||")))
 end
 
 local function visibleChatLine(message)

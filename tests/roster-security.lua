@@ -32,7 +32,12 @@ local function rosterTextCases()
     for _, unicode in ipairs({ "Élodie", "山田", "𐐷" }) do
         for _, pipes in ipairs({ "", "|", "||" }) do
             local tail = punctuation[random(#punctuation)]
-            cases[#cases + 1] = { pipes .. unicode .. pipes .. tail .. pipes, unicode .. tail }
+            local escaped = pipes .. pipes
+            cases[#cases + 1] = {
+                pipes .. unicode .. pipes .. tail .. pipes,
+                escaped .. unicode .. escaped .. tail .. escaped,
+                unicode .. tail,
+            }
         end
     end
     return cases
@@ -41,8 +46,9 @@ end
 test("roster text from a peer", function()
     for _, group in ipairs({ "PARTY", "RAID", "INSTANCE_CHAT", "overlap" }) do
         for _, namesCase in ipairs(rosterTextCases()) do
-            local raw, plain = unpack(namesCase)
-            local sender, display = raw .. " Suárez", plain .. " Suárez"
+            local raw, escaped, plain = unpack(namesCase)
+            local sender, display = raw .. " Suárez", escaped .. " Suárez"
+            local stripped = plain .. " Suárez"
             local w = new(nil, function(world)
                 if group == "overlap" then
                     local inGroup = world.api.IsInGroup
@@ -54,12 +60,12 @@ test("roster text from a peer", function()
                 end
                 if group == "overlap" or group == "INSTANCE_CHAT" then world.zone = "party" end
             end)
-            if sender ~= display then w:receive("D3:a1", display) end
+            if sender ~= stripped then w:receive("D3:a1", stripped) end
             expect(w.warnings)
             w:receive("D3:a1", sender)
             expect(w.warnings, holdText(display))
             w:advance(10)
-            if sender ~= display then w:receive("F1:a1", display) end
+            if sender ~= stripped then w:receive("F1:a1", stripped) end
             expect(w.warnings, holdText(display))
             w:receive("F1:a1", sender)
             expect(w.warnings, holdText(display), doneText(display))
@@ -70,7 +76,7 @@ end)
 for _, locked in ipairs({ false, true }) do
     test("roster text own with chat " .. (locked and "locked" or "open"), function()
         for _, namesCase in ipairs(rosterTextCases()) do
-            local raw, plain = unpack(namesCase)
+            local raw, escaped = unpack(namesCase)
             local w = new(nil, function(world)
                 world.regionalNames = true
                 world.roster.player = { raw, "Suárez" }
@@ -78,18 +84,18 @@ for _, locked in ipairs({ false, true }) do
             w.locked = locked
             w:buffs(w:drink())
             if locked then
-                expect(w.warnings, holdText(plain))
+                expect(w.warnings, holdText(escaped))
                 expect(w.chat)
                 w.locked = false
                 w:event("ADDON_RESTRICTION_STATE_CHANGED")
             end
-            expect(w.warnings, holdText(plain))
+            expect(w.warnings, holdText(escaped))
             expect(w.chat, "PARTY " .. client.hold)
             w:nextFrame()
             w:buffs()
             expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
             w:advance(1)
-            expect(w.warnings, holdText(plain), doneText(plain))
+            expect(w.warnings, holdText(escaped), doneText(escaped))
             expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
         end
     end)
@@ -98,14 +104,14 @@ end
 for _, entry in ipairs({ "slash", "settings" }) do
     test("roster text preview " .. entry, function()
         for _, namesCase in ipairs(rosterTextCases()) do
-            local raw, plain = unpack(namesCase)
+            local raw, escaped = unpack(namesCase)
             local w = new(nil, function(world) world.roster.player = { "Ren", raw } end)
             if entry == "slash" then
                 w.api.SlashCmdList.HTP("test")
             else
                 settings.findRow(w.option, "Preview Banner").buttonClick()
             end
-            expect(w.warnings, holdText("Ren " .. plain))
+            expect(w.warnings, holdText("Ren " .. escaped))
             expect(w.chat)
             expect(w.markers)
         end
