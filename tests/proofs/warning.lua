@@ -280,7 +280,7 @@ local function finishAtExpiry()
     for _, order in ipairs({ "LWR", "LRW", "WLR", "WRL", "RLW", "RWL" }) do
         local w = new()
         w:buffs(w:drink(1, 2))
-        w.locked = client.secret
+        w.deferDone = true
         w:advance(2)
         w:buffs()
         w:event("PLAYER_LOGOUT")

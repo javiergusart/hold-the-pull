@@ -686,7 +686,7 @@ local function breakClient(home, homeID, count, name, other, previous)
         if previous then
             world.reloading, world.inFinder, world.zone = true, true, "party"
             world.now, world.serverNow = previous.now, previous.serverNow
-            world.locked = previous.locked
+            world.deferDone = previous.deferDone
         end
     end)
     w:event("GROUP_JOINED", 1, homeID)
@@ -773,7 +773,7 @@ local function splitBreak(random, home, result, audience, order)
     sender:advance(gap)
     peer:advance(gap)
 
-    sender.locked = client.secret
+    sender.deferDone = true
     sender:event("PLAYER_STARTED_MOVING")
     expectLocalBanner(done)
     local sent, chat = { attempt }, { home .. " " .. client.hold }
@@ -805,7 +805,7 @@ local function splitBreak(random, home, result, audience, order)
     if instanceReplaced then enterFinder(peer, instanceID .. "-next") end
     if homeReplaced then peer:event("GROUP_JOINED", 1, homeID .. "-next") end
 
-    sender.locked = false
+    sender.deferDone = false
     local finishLine = "INSTANCE_CHAT " .. instanceDone
     if audience == "same instance" or homeReplaced then
         sent[#sent + 1], expectedAttempts[#expectedAttempts + 1] = finishLine, finishLine

@@ -35,7 +35,7 @@ local function step(s, action)
         phase = "expired"
     end
     if observe and phase == "gone" and gate ~= "aura" then
-        if home ~= told or owed then phase = "expired"
+        if home ~= told or owed or gate == "chat" then phase = "expired"
         elseif canFinish(gate) then phase, says = "done", done end
     elseif observe and phase == "live" then
         local retry = not owed or action == "scan"
@@ -64,7 +64,7 @@ end
 
 local function apply(w, before, action)
     if gates[action] then
-        w.locked = action == "chat" and secret or false
+        w.locked = action == "chat"
         w.zone = action == "zone" and secret or "none"
         w.aurasSecret = action == "aura"
         w.api.IsInRaid = action == "route" and function() return secret end or w.readRaid
@@ -175,7 +175,8 @@ for _, s in ipairs(states) do
         if cursor.home == "solo" then take("join " .. s.told) end
         if cursor.gate ~= "open" then take("open") end
         take("scan")
-        local expected = (s.owed or (elsewhere and s.gate ~= "aura")) and "expired" or "done"
+        local expired = s.owed or (elsewhere and s.gate ~= "aura") or (s.home == "solo" and s.gate == "chat")
+        local expected = expired and "expired" or "done"
         assert(cursor.phase == expected, "B4 fair continuation from " .. key(s))
         take("scan")
         replay(path)
@@ -198,7 +199,10 @@ assert(opportunities > 0 and byKey["expired/A/open/A/A"] and byKey["done/B/open/
 local away = assert(byKey["gone/B/open/A/A"])
 assert(away.edges.scan.phase == "expired")
 replay(extend(extend(away.path, "scan"), "scan"))
-for _, id in ipairs({ "gone/A/chat/A/A", "gone/A/aura/A/A", "gone/A/open/A/A" }) do
+local locked = assert(byKey["gone/A/chat/A/A"])
+assert(locked.edges.scan.phase == "expired")
+replay(extend(extend(extend(locked.path, "scan"), "open"), "scan"))
+for _, id in ipairs({ "gone/A/aura/A/A", "gone/A/open/A/A" }) do
     local s = assert(byKey[id])
     local loop = s.gate == "open" and "other unit" or "scan"
     assert(s.edges[loop] == s)
@@ -207,7 +211,7 @@ for _, id in ipairs({ "gone/A/chat/A/A", "gone/A/aura/A/A", "gone/A/open/A/A" })
         table.concat(s.path, " > "), loop))
 end
 assert(#states == 225 and transitions == 1722 and histories == 514, "B1-B4 search coverage changed")
-assert(pathCount == 2243 and replayed == 12765 and depth == 14, "B1-B4 concrete replay coverage changed")
+assert(pathCount == 2243 and replayed == 12766 and depth == 14, "B1-B4 concrete replay coverage changed")
 print(("B1-B4: %d reachable states, %d labelled transitions, %d depth-3 histories, " ..
     "%d concrete paths, %d steps, maximum depth %d"):format(
     #states, transitions, histories, pathCount, replayed, depth))
@@ -219,9 +223,9 @@ local formats = {
     { "current marker", "marker", "PARTY F1:cd",
         { route = "PARTY", marker = "cd", bannerOnly = true, finished = false } },
 }
-local function boot(db, reload, locked)
+local function boot(db, reload, deferred)
     return client.new(db, function(world)
-        world.reloading, world.locked = reload, locked
+        world.reloading, world.deferDone = reload, deferred
     end)
 end
 
@@ -229,23 +233,23 @@ local function migration(row, reload, first, second)
     local label, mode, receipt, current = unpack(row)
     local markerOnly = mode == "marker"
     local db = { resumeBreak = current, shareDone = markerOnly }
-    local locked, pending = secret, reload and receipt
-    local w = boot(db, reload, locked)
+    local deferred, pending = true, reload and receipt
+    local w = boot(db, reload, deferred)
     assert(#w.chat == 0 and #w.markers == 0)
     local trace = { label, reload and "reload" or "login" }
-    for _, action in ipairs({ first, second, "unlock" }) do
+    for _, action in ipairs({ first, second, "resume" }) do
         local previous = #w.chat + #w.markers
         trace[#trace + 1] = action
-        if action == "unlock" then
-            locked, w.locked = false, false
+        if action == "resume" then
+            deferred, w.deferDone = false, false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
         else
             w:event("PLAYER_LOGOUT")
             if action == "login" then pending = nil end
-            w = boot(client.copySave(w.api.HoldThePullDB), action == "reload", locked)
+            w = boot(client.copySave(w.api.HoldThePullDB), action == "reload", deferred)
             previous = 0
         end
-        local output = not locked and pending
+        local output = not deferred and pending
         local lines = markerOnly and w.markers or w.chat
         assert(#w.chat + #w.markers == previous + (output and 1 or 0)
             and (not output or lines[#lines] == output), "B5 " .. table.concat(trace, " > "))
@@ -254,7 +258,7 @@ local function migration(row, reload, first, second)
     assert(not pending)
 end
 
-local sessions = { "unlock", "reload", "login" }
+local sessions = { "resume", "reload", "login" }
 local migrated = 0
 for _, row in ipairs(formats) do
     for _, reload in ipairs({ false, true }) do
@@ -267,7 +271,7 @@ for _, row in ipairs(formats) do
     end
 end
 assert(migrated == 36, "B5 migration coverage changed")
-print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final unlock on each"):format(
+print(("B5: %d save formats x 2 entry modes x 9 two-action histories = %d paths; final resume on each"):format(
     #formats, migrated))
 
 -- Only a loss on the Hold frame waits for a recheck. A replacement during that

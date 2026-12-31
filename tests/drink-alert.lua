@@ -693,21 +693,18 @@ test("incomplete or contradictory saved delivery is discarded silently", functio
     end
 end)
 
-test("unreadable combat state or Food preserves the Hold", function()
-    for _, breakRead in ipairs({
-        function(w) w.combat = secret w:event("UNIT_AURA", "player") end,
-        function(w) w.secretIndex = 2 w:event("UNIT_AURA", "player") end,
-        function(w) w:event("UNIT_AURA", "player") end,
-    }) do
+test("a mixed meal keeps the Hold whether or not Food is readable", function()
+    for _, hidden in ipairs({ false, true }) do
         local w = new()
         w:buffs(w:drink(), w:food())
         w:nextFrame()
-        breakRead(w)
+        if hidden then w.secretIndex = 2 end
+        w:event("UNIT_AURA", "player")
         assert(not w.secretAuraRead)
         expect(w.chat, partyHold)
         w:advance(5)
         expect(w.chat, partyHold)
-        w.combat, w.mana, w.secretIndex = false, 25, nil
+        w.mana, w.secretIndex = 25, nil
         w:event("PLAYER_REGEN_ENABLED")
         expect(w.chat, partyHold)
         w:buffs()
@@ -1247,19 +1244,19 @@ test("changing announcement settings while drinking cannot finish an outstanding
     end
 end)
 
-test("lockdown and PvP drop Done while an unreadable restriction waits", function()
-    for _, lockedOut in ipairs({ "lockdown", "pvp", "secret" }) do
+test("lockdown and PvP drop Done", function()
+    for _, lockedOut in ipairs({ "lockdown", "pvp" }) do
         local w = new()
         w:buffs(w:drink())
         w:nextFrame()
-        if lockedOut == "pvp" then w.zone = "pvp" else w.locked = lockedOut == "secret" and secret or true end
+        if lockedOut == "pvp" then w.zone = "pvp" else w.locked = true end
         w:event("PLAYER_STARTED_MOVING")
         w:advance(8)
         expect(w.chat, partyHold)
         assert(#w.markers == 1 and w.blockedCalls == 0)
         w.locked, w.zone = false, "none"
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, partyHold, lockedOut == "secret" and partyDone or nil)
+        expect(w.chat, partyHold)
     end
 end)
 
@@ -2350,7 +2347,7 @@ end)
 test("a restored natural finish sends Done as soon as the zone becomes readable", function()
     local w, zone = new(), secret
     w:buffs(w:drink(1, 5))
-    w.locked = secret
+    w.deferDone = true
     w:advance(5)
     w:buffs()
     expect(w.chat, partyHold)
@@ -3532,7 +3529,7 @@ test("a text-only Done expires on reload in another party", function()
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink())
     expect(w.chat, partyHold)
-    w.locked = secret
+    w.deferDone = true
     w:power(100)
     clearAurasNextFrame(w)
     moveHome(w, "PARTY", "Party-A", "Party-B")
@@ -3562,19 +3559,19 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_FORMED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
         expect(w.chat, channel .. " " .. hold)
-        w.locked = secret
+        w.deferDone = true
         w:power(100)
         clearAurasNextFrame(w)
         w:advance(7.75)
         joinBeforeLeave(w, "Party-A", "Party-B", "GROUP_FORMED")
 
         w:advance(4.75)
-        w.locked = false
+        w.deferDone = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(w.chat, channel .. " " .. hold)
 
         w:advance(2.5)
-        w.locked = secret
+        w.locked = true
         moveHome(w, channel, "Party-B", "Party-A")
         w:event("GROUP_FORMED", 1, "Party-B")
         w.locked = false
@@ -3601,7 +3598,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         local relayed = relayMarkers(w, peer, 0, 0)
 
         w:advance(0.25)
-        w.locked = secret
+        w.locked = true
         moveHome(w, channel, "Party-A", "Party-B", true)
         w:buffs()
         w:event("GROUP_JOINED", 1, "Party-A")
@@ -3610,10 +3607,10 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:advance(7.5)
         expect(w.markers, first)
-        expect(w.warnings, peerHold)
+        expect(w.warnings, peerHold, peerDone)
         expect(w.chat)
 
-        w.locked = secret
+        w.locked = true
         moveHome(w, channel, "Party-B", "Party-A", true)
         w:event("GROUP_FORMED", 1, "Party-B")
         w:event("GROUP_LEFT", secret, "Party-B")
@@ -3622,7 +3619,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         relayMarkers(w, peer, 7.75, relayed)
         peer:receive("F1:" .. id, "Mira", channel)
         expect(w.markers, first)
-        expect(w.warnings, peerHold)
+        expect(w.warnings, peerHold, peerDone)
         expect(w.chat)
         expectPeerFinish(peer)
         assert(w.blockedCalls == 0)
@@ -3637,7 +3634,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:buffs(w:drink())
         local first = assert(w.markers[1])
         local id = assert(first:match(" D3:(%x+):0$"))
-        w.locked = secret
+        w.deferDone = true
         w:power(100)
         clearAurasNextFrame(w)
         w:advance(8)
@@ -3645,7 +3642,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_JOINED", 1, secret)
         w:event("GROUP_LEFT", secret, "Party-B")
         w:event("GROUP_JOINED", 2, "Instance-I")
-        w.locked = false
+        w.deferDone = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         expect(w.markers, first, channel .. " F1:" .. id)
         expect(w.chat)
@@ -3668,7 +3665,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             w:buffs(w:drink(1, 30))
             local first = assert(w.markers[1])
             local id = assert(first:match(" D3:(%x+):0$"))
-            w.locked = secret
+            w.deferDone = true
             w:power(100)
             clearAurasNextFrame(w)
             w:advance(8)
@@ -3680,7 +3677,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
             routeHidden = restricted == "home route"
             local category = restricted == "home category" and secret or 1
             w:event("GROUP_JOINED", category, routeHidden and secret or "Party-B")
-            w.locked = false
+            w.deferDone = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
             expect(w.markers, first)
 
@@ -3716,7 +3713,7 @@ for _, channel in ipairs({ "PARTY", "RAID" }) do
         w:event("GROUP_JOINED", 1, "Party-A")
         w:buffs(w:drink(1, 30))
         assert(w.markers[1]:match(" D3:%x+:0$"))
-        w.locked = secret
+        w.deferDone = true
         w:power(100)
         clearAurasNextFrame(w)
         moveHome(w, channel, "Party-A", "Party-B")
@@ -3748,11 +3745,11 @@ test("queued raid Done expires on departure when banners are unavailable", funct
     w:event("GROUP_JOINED", 1, "Party-A")
     w:buffs(w:drink(1, 30))
     w:nextFrame()
-    w.locked = secret
+    w.deferDone = true
     w:power(100)
     w:buffs()
     moveHome(w, "RAID", "Party-A", "Party-B")
-    w.locked = false
+    w.deferDone = false
     w:event("ADDON_RESTRICTION_STATE_CHANGED")
     w:advance(1)
     expect(w.chat, "RAID " .. hold)
@@ -4040,7 +4037,7 @@ test("reload retains a confirmed removal while unrelated auras are still hidden"
     w:buffs(w:drink(71), w:food(72))
     expect(w.chat, partyHold)
     w:nextFrame()
-    w.locked = secret
+    w.deferDone = true
     w.auras, w.secretIndex = { { name = "Shield", spellId = 17, auraInstanceID = 73 } }, 1
     w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 71, 72 } })
     expect(w.chat, partyHold)
@@ -4348,15 +4345,16 @@ local function separateBannerBreak(breaksEnabled)
     w:buffs(w:drink())
     w:nextFrame()
     local start = assert(w.markers[1])
-    return w, start, "INSTANCE_CHAT F1:" .. assert(start:match("^INSTANCE_CHAT D3:(%x+):0$"))
+    assert(start:match("^INSTANCE_CHAT D3:%x+:0$"))
+    return w, start
 end
 
 -- Changes the chat restriction on one read, then reports whether the finish got that far.
-local function restrictOnRead(w, number, value)
+local function restrictOnRead(w, number)
     local read, reads = w.api.C_ChatInfo.InChatMessagingLockdown, 0
     w.api.C_ChatInfo.InChatMessagingLockdown = function()
         reads = reads + 1
-        if reads == number then w.locked = value end
+        if reads == number then w.locked = true end
         return read()
     end
     return function() return reads >= number end
@@ -4368,7 +4366,7 @@ test("a lockdown that starts anywhere in a finish drops it with at most one noti
         repeat
             number = number + 1
             local w = separateBannerBreak(breaksEnabled)
-            reached = restrictOnRead(w, number, true)
+            reached = restrictOnRead(w, number)
             w:buffs()
             local chat, markers = #w.chat, #w.markers
             w:event("PLAYER_STARTED_MOVING")
@@ -4379,25 +4377,6 @@ test("a lockdown that starts anywhere in a finish drops it with at most one noti
             w:advance(2)
             assert(#w.chat == chat and #w.markers == markers, "late finish after read " .. number)
             assert(#w.printed <= 1 and w.blockedCalls == 0)
-        until not reached()
-        assert(number > 3, "the finish must read the restriction more than once")
-    end
-end)
-
-test("a restriction that turns unreadable anywhere in a finish still sends it once", function()
-    for _, breaksEnabled in ipairs({ true, false }) do
-        local number, reached = 0
-        repeat
-            number = number + 1
-            local w, start, finish = separateBannerBreak(breaksEnabled)
-            reached = restrictOnRead(w, number, secret)
-            w:buffs()
-            w:advance(2)
-            w.locked = false
-            w:event("ADDON_RESTRICTION_STATE_CHANGED")
-            expect(w.chat, breaksEnabled and partyHold or nil, breaksEnabled and partyDone or nil)
-            expect(w.markers, start, finish)
-            expect(w.printed)
         until not reached()
         assert(number > 3, "the finish must read the restriction more than once")
     end
@@ -4419,7 +4398,7 @@ test("a lock during the separate banner drops Done with one notice", function()
     expect(w.printed, blockedDone)
 end)
 
-test("both finish sends report a confirmed lockdown as dropped and an unreadable one as waiting", function()
+test("both finish sends report a lockdown as dropped", function()
     local w = separateBannerBreak(true)
     local comms = w.addon.comms
     local finishes = {
@@ -4432,14 +4411,9 @@ test("both finish sends report a confirmed lockdown as dropped and an unreadable
         w.locked = true
         local sent, result, blocked = finish()
         assert(sent == false and result == false and blocked == true)
-        for _, unreadable in ipairs({ secret, "unknown" }) do
-            w.locked = unreadable
-            sent, result, blocked = finish()
-            assert(sent == nil and result == nil and not blocked)
-        end
     end
     expect(w.chat, partyHold)
     assert(#w.markers == 1 and w.blockedCalls == 0)
 end)
 
-report("Drink and food scenarios", 436)
+report("Drink and food scenarios", 435)

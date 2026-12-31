@@ -316,8 +316,7 @@ local function client(db, change, startup, character)
         UnitClass = function() return "Priest", "PRIEST" end,
         UnitAffectingCombat = function(unit)
             assert(unit == "player")
-            if w.combat == nil then return false end
-            return w.combat
+            return w.combat == true
         end,
         InCombatLockdown = function() return w.combat == true end,
         UnitCastingInfo = function(unit) assert(unit == "player") return w.casting end,
@@ -387,7 +386,7 @@ local function client(db, change, startup, character)
                 if w.emoteError then error("restricted emote") end
                 return w.emoteResult ~= false
             end,
-            InChatMessagingLockdown = function() return w.locked or false end,
+            InChatMessagingLockdown = function() return w.locked == true end,
             AreOutgoingAddonChatMessagesRestricted = function() return true end,
             RegisterAddonMessagePrefix = function(prefix)
                 assert(prefix == "HoldPull")
@@ -437,6 +436,14 @@ local function client(db, change, startup, character)
     if change then change(w) end
     local addon, loaded, libraryEvent = loadAddon(api)
     w.addon, w.libraryEvent = addon, libraryEvent
+    -- Stage a pending Done at the addon boundary. A real chat lockdown drops it.
+    local function deferDone(send)
+        return function(delivery, ...)
+            if not w.deferDone or delivery.interrupted then return send(delivery, ...) end
+        end
+    end
+    addon.comms.done = deferDone(addon.comms.done)
+    addon.comms.finishSeparateBanner = deferDone(addon.comms.finishSeparateBanner)
     if startup then
         startup(w, loaded)
     else

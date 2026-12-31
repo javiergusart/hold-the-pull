@@ -4881,7 +4881,7 @@ local function instanceBreak(phase, groupID)
     expect(w.chat, "INSTANCE_CHAT " .. hold)
     w:nextFrame()
     if phase == "pending" then
-        w.locked = secret
+        w.deferDone = true
         w:buffs()
     end
     return w
@@ -4923,7 +4923,7 @@ for _, phase in ipairs({ "active", "pending" }) do
             w:event("GROUP_ROSTER_UPDATE")
             w:buffs()
             instanceParty(w)
-            w.locked = false
+            w.deferDone = false
             w:event("GROUP_ROSTER_UPDATE")
             expect(w.chat, first)
             w:event("GROUP_LEFT", 2, "A")
@@ -4954,7 +4954,7 @@ for _, phase in ipairs({ "active", "pending" }) do
                     w:event("GROUP_ROSTER_UPDATE")
                     expect(w.chat, "INSTANCE_CHAT " .. hold)
                 end
-                w.locked = false
+                w.deferDone = false
                 instanceParty(w)
                 w:event("GROUP_ROSTER_UPDATE")
                 w:advance(4)
@@ -4970,7 +4970,7 @@ for _, phase in ipairs({ "active", "pending" }) do
         w:event("GROUP_LEFT", 2, "A")
         w:buffs()
         instanceParty(w)
-        w.locked = false
+        w.deferDone = false
         w:event("GROUP_JOINED", 2, "B")
         w:event("GROUP_ROSTER_UPDATE")
         expect(w.chat, first)
@@ -4993,7 +4993,7 @@ for _, phase in ipairs({ "active", "pending" }) do
             w:buffs(w:drink(1, 30))
             expect(w.chat, "INSTANCE_CHAT " .. hold)
             if phase == "pending" then
-                w.locked = secret
+                w.deferDone = true
                 w:nextFrame()
                 w:buffs()
             end
@@ -5057,11 +5057,11 @@ for _, path in ipairs({ "live", "after reload" }) do
         w:buffs(w:drink(auraID, 30))
         expect(w.chat, unpack(lines))
         w:nextFrame()
-        w.locked = secret
+        w.deferDone = true
         w:buffs()
         w.group = nil
         w:event("GROUP_LEFT", 2, instance)
-        w.group, w.zone, w.locked = "PARTY", "none", false
+        w.group, w.zone, w.deferDone = "PARTY", "none", false
         w:event("GROUP_JOINED", 1, "Home-H")
         w:event("GROUP_ROSTER_UPDATE")
         expect(w.chat, unpack(lines))
@@ -5133,11 +5133,11 @@ for _, home in ipairs({ "PARTY", "RAID" }) do
             w:nextFrame()
 
             if startup == "late roster" then
-                w.locked = secret
+                w.deferDone = true
                 w:buffs()
                 expect(w.chat, unpack(expected))
             end
-            w.group, w.zone, w.locked = "INSTANCE_CHAT", "party", false
+            w.group, w.zone, w.deferDone = "INSTANCE_CHAT", "party", false
             if startup ~= "late roster" then
                 w:event("GROUP_ROSTER_UPDATE")
                 expect(w.chat, unpack(expected))
@@ -6264,27 +6264,24 @@ test("Done expires when group text and banners are off after a mixed Hold", func
     assert(#w.markers == 1)
 end)
 
-for _, locked in ipairs({ true, secret }) do
-    local state = locked == true and "locked" or "unreadable"
-    test("ordinary Done distinguishes a chat route that is " .. state, function()
-        local w = new()
-        w:buffs(w:drink())
-        local first = w.markers[1]
-        local id = assert(first:match("^PARTY D3:(%x+):0$"))
-        w.locked = locked
-        w:nextFrame()
-        w:buffs()
-        expect(w.chat, "PARTY " .. hold)
-        expect(w.markers, first)
-        assert(w.blockedCalls == 0)
+test("ordinary Done drops both chat and banner during lockdown", function()
+    local w = new()
+    w:buffs(w:drink())
+    local first = w.markers[1]
+    assert(first:match("^PARTY D3:%x+:0$"))
+    w.locked = true
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.markers, first)
+    assert(w.blockedCalls == 0)
 
-        w.locked = false
-        w:event("ADDON_RESTRICTION_STATE_CHANGED")
-        expect(w.chat, "PARTY " .. hold, locked == secret and w.group .. " " .. done or nil)
-        expect(w.markers, first, locked == secret and "PARTY F1:" .. id or nil)
-        assert(w.blockedCalls == 0)
-    end)
-end
+    w.locked = false
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    expect(w.chat, "PARTY " .. hold)
+    expect(w.markers, first)
+    assert(w.blockedCalls == 0)
+end)
 
 for _, channel in ipairs({ "PARTY", "RAID" }) do
     test(channel .. " keeps ordinary chat when an addon send fails", function()
@@ -11785,4 +11782,4 @@ test("combat cleanup runs once when combat ends during startup and never without
     end
 end)
 
-report("Settings and messaging scenarios", 504)
+report("Settings and messaging scenarios", 503)

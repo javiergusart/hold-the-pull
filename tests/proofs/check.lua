@@ -297,7 +297,7 @@ prove("E1 nil-safe event dispatch and unit filtering", function(check)
         local w = client.new()
         if named then w:event("GROUP_JOINED", 1, "A") end
         w:buffs(w:drink(1))
-        w.locked = secret
+        w.deferDone = true
         if finished then
             w:nextFrame()
             w:buffs()
@@ -521,7 +521,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         return w, markerOnly and w.markers or w.chat
     end
     local function deferFinish(w)
-        w.locked = secret
+        w.deferDone = true
         endBreak(w)
     end
     local function leaveHome(w, home)
@@ -611,7 +611,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
     local orders = { "named solo", "leave then join", "join then leave", "unreadable solo raid status" }
     local reloadOrders = { "none", "before solo", "during solo", "start solo" }
     cases({ routes, routes, booleans, orders, booleans, reloadOrders },
-        function(home, replacement, markerOnly, order, unlockEarly, reload)
+        function(home, replacement, markerOnly, order, resumeEarly, reload)
         local w, delivered = sender(reload ~= "start solo" and home or nil, markerOnly)
         w.group = home
         w:buffs(w:drink(1))
@@ -621,7 +621,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         if reload == "before solo" or reload == "during solo" then
             w:event("PLAYER_LOGOUT")
             w = client.new(w.api.HoldThePullDB, function(world)
-                world.locked, world.reloading = secret, true
+                world.deferDone, world.reloading = true, true
                 if reload == "during solo" then world.group = nil else world.group = home end
             end)
             delivered = markerOnly and w.markers or w.chat
@@ -640,15 +640,15 @@ prove("C4 pending Done expires when leaving its group", function(check)
         if not delayed then w:event("GROUP_LEFT", 1, "A") end
         w.group = replacement
         w:event("GROUP_JOINED", 1, "B")
-        if unlockEarly then
-            w.locked = false
+        if resumeEarly then
+            w.deferDone = false
             w:event("ADDON_RESTRICTION_STATE_CHANGED")
         end
         check(#delivered == beforeDone)
         if delayed then w:event("GROUP_LEFT", 1, "A") end
         check(#delivered == beforeDone)
         leaveHome(w, "B")
-        w.group, w.locked = home, false
+        w.group, w.deferDone = home, false
         w:event("GROUP_JOINED", 1, "A")
         check(#delivered == beforeDone)
         w:event("GROUP_ROSTER_UPDATE")
@@ -680,7 +680,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         assert(delivered[1])
         deferFinish(w)
         soloRoster(w)
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         w:event("GROUP_ROSTER_UPDATE")
         check(#delivered == 1)
@@ -740,7 +740,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         assert(delivered[1])
         deferFinish(w)
         soloRoster(w)
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
         check(#delivered == 2)
@@ -793,7 +793,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w:buffs(w:drink(1))
         deferFinish(w)
         soloRoster(w)
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
         endBreak(w)
@@ -816,7 +816,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
     cases({ routes, booleans, booleans, booleans, arrivals }, function(route, markerOnly, explicitlyLeftB, solo, stale)
         local w, delivered = sender(route, markerOnly)
         local function enter(home)
-            w.group, w.locked = route, false
+            w.group, w.deferDone = route, false
             local prefix = route == "PARTY" and "party" or "raid"
             w.roster[prefix .. "2"] = { home }
             w:event("GROUP_JOINED", 1, home)
@@ -850,7 +850,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w:buffs(w:drink(1))
         deferFinish(w)
         soloRoster(w)
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("GROUP_JOINED", 1, "C")
         w:buffs(w:drink(2))
         local doneC = expectedDone(route, markerOnly, delivered[2])
@@ -885,12 +885,12 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w:buffs(w:drink(1))
         deferFinish(w)
         leaveHome(w, "B")
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:buffs(w:drink(2))
         check(#delivered == 2, "an unnamed home can Hold after a solo gap")
         deferFinish(w)
         soloRoster(w)
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("GROUP_JOINED", 1, "B")
         check(#delivered == 2, "the return never revives a finish")
         w:event("GROUP_LEFT", 1, "C")
@@ -910,7 +910,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
         w.group = nil
         if soloFirst then w:event("GROUP_ROSTER_UPDATE") end
         w:event("GROUP_LEFT", 1, "A")
-        w.group, w.locked = route, false
+        w.group, w.deferDone = route, false
         w:event("GROUP_JOINED", 1, "B")
         w:buffs(w:drink(2))
         check(#delivered == 2 and isHold(route, markerOnly, delivered[2]), "second Hold delivered")
@@ -920,7 +920,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
             for _ = 1, reload == "two reloads" and 2 or 1 do
                 w:event("PLAYER_LOGOUT")
                 w = client.new(w.api.HoldThePullDB, function(world)
-                    world.group, world.reloading, world.locked = route, true, secret
+                    world.group, world.reloading, world.deferDone = route, true, true
                 end)
                 delivered = markerOnly and w.markers or w.chat
             end
@@ -928,7 +928,7 @@ prove("C4 pending Done expires when leaving its group", function(check)
             if reload == "confirm current" then w:event("GROUP_JOINED", 1, "B") end
         end
         w:event("GROUP_JOINED", 1, "A")
-        w.locked = false
+        w.deferDone = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
         check(#delivered == beforeReturn, "an early join alone cannot finish a previous home")
         w:event("GROUP_LEFT", 1, "B")
@@ -940,11 +940,11 @@ prove("C4 pending Done expires when leaving its group", function(check)
     cases({ routes, booleans }, function(route, markerOnly)
         local w, delivered = sender(route, markerOnly)
         local function visit(id)
-            w.group, w.locked = route, false
+            w.group, w.deferDone = route, false
             w:event("GROUP_JOINED", 1, id)
         end
         local function leave(id)
-            w.group, w.locked = nil, secret
+            w.group, w.deferDone = nil, true
             w:event("GROUP_ROSTER_UPDATE")
             w:event("GROUP_LEFT", 1, id)
         end

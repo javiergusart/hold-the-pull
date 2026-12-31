@@ -38,8 +38,8 @@ return function(test, property, client, immediate, namedHome)
         w.roster.raid2 = w.roster.party1
     end
 
-    local function finishWithUnreadableLock(w, draw)
-        w.locked = client.secret
+    local function deferFinish(w, draw)
+        w.deferDone = true
         local signal = draw(3)
         if signal == 1 then w:event("PLAYER_STARTED_MOVING")
         elseif signal == 2 then w:power(100) end
@@ -97,29 +97,29 @@ return function(test, property, client, immediate, namedHome)
         w:buffs(w:drink(draw(100000), 30 + draw(20)))
         local id = assert(w.markers[1]:match(" D3:(%x+):0$"))
         w:advance(draw(12) / 32)
-        finishWithUnreadableLock(w, draw)
+        deferFinish(w, draw)
         w:advance(7.75 - w.now)
         w.peer = b
-        local function reload(lockedOnLogin)
+        local function reload(deferOnLogin)
             w:event("PLAYER_LOGOUT")
             local saved = client.copySave(w.api.HoldThePullDB)
             local fresh = player(healer, secondPartner or partner, saved, function(reloaded)
                 reloaded.serverNow, reloaded.reloading = w.serverNow, true
-                reloaded.locked = lockedOnLogin and client.secret
+                reloaded.deferDone = deferOnLogin
                 reloaded.mana = w.mana
             end)
             expect(fresh.chat)
             expect(fresh.markers)
-            fresh.peer, fresh.locked = b, client.secret
+            fresh.peer, fresh.deferDone = b, true
             connect(fresh)
             return fresh
         end
         return w, a, b, id, reload
     end
 
-    local function unlock(w, at)
+    local function resumeDone(w, at)
         w:advance(1000000 + at - w.serverNow)
-        w.locked = false
+        w.deferDone = false
         w:event("ADDON_RESTRICTION_STATE_CHANGED")
     end
 
@@ -129,7 +129,7 @@ return function(test, property, client, immediate, namedHome)
         w:event("GROUP_ROSTER_UPDATE")
         w.group = channel
         w:event("GROUP_JOINED", 1, id)
-        unlock(w, 12.5)
+        resumeDone(w, 12.5)
         w:advance(0.125)
         w:power(25)
         w:buffs(w:drink(2, 30))
@@ -146,7 +146,7 @@ return function(test, property, client, immediate, namedHome)
     end
 
     for _, channel in ipairs({ "PARTY", "RAID" }) do
-        for _, schedule in ipairs({ "early unlock in A", "unlock after B leaves", "delayed A while in B",
+        for _, schedule in ipairs({ "early resume in A", "resume after B leaves", "delayed A while in B",
             "fresh B confirmation", "copied save with fresh B confirmation" }) do
             for _, transport in ipairs({ "chat", "marker" }) do
                 property(("MEAL-HOME %s %s %s timely Done"):format(channel, schedule, transport), function(draw)
@@ -155,7 +155,7 @@ return function(test, property, client, immediate, namedHome)
                     local copied = schedule == "copied save with fresh B confirmation"
                     local confirmed = copied or schedule == "fresh B confirmation"
                     local inB = confirmed or schedule == "delayed A while in B"
-                    local lateUnlock = schedule == "unlock after B leaves"
+                    local lateResume = schedule == "resume after B leaves"
                     setPartner(w, "Paz")
                     afterSolo(w, channel, client.secret)
                     local idB = assert(w.markers[2]:match(" D3:(%x+):0$"))
@@ -163,7 +163,7 @@ return function(test, property, client, immediate, namedHome)
                     w:advance(0.625)
                     w:event("GROUP_FORMED", 1, "B")
                     w:advance(0.625)
-                    finishWithUnreadableLock(w, draw)
+                    deferFinish(w, draw)
                     if copied then w = reload(true) end
                     w:advance(0.25)
                     if confirmed then w:event("GROUP_JOINED", 1, "B") end
@@ -174,7 +174,7 @@ return function(test, property, client, immediate, namedHome)
                     w:advance(0.125)
                     if confirmed then w:event("GROUP_JOINED", 1, "B") end
                     w:advance(0.125)
-                    if not lateUnlock then unlock(w, 14.5) end
+                    if not lateResume then resumeDone(w, 14.5) end
                     w:advance(0.125)
                     if schedule == "delayed A while in B" then w:event("GROUP_JOINED", 1, "B") end
                     w:advance(0.375)
@@ -182,7 +182,7 @@ return function(test, property, client, immediate, namedHome)
                     setPartner(w, partner)
                     w:event("GROUP_LEFT", 1, "B")
                     if inB then w:event("GROUP_JOINED", 1, "A") end
-                    if lateUnlock then unlock(w, 15) end
+                    if lateResume then resumeDone(w, 15) end
                     w:advance(2)
                     w:event("GROUP_ROSTER_UPDATE")
                     w:advance(3)
@@ -221,7 +221,7 @@ return function(test, property, client, immediate, namedHome)
                 end
                 w:advance(0.625)
                 if raidHold then w:set("breaksEnabled", false) end
-                finishWithUnreadableLock(w, draw)
+                deferFinish(w, draw)
                 if mode == "copied save" or mode == "copied before name" then
                     w = reload(false)
                     if mode == "copied save" then w:event("GROUP_JOINED", 1, "B") end
@@ -240,7 +240,7 @@ return function(test, property, client, immediate, namedHome)
                     w.group = channel
                     w:event("GROUP_JOINED", 1, "A")
                 end
-                unlock(w, 15)
+                resumeDone(w, 15)
                 expect(a.doneTimes)
                 expectBreak(a, channel, nil, text)
                 w:advance(2)
@@ -265,16 +265,16 @@ return function(test, property, client, immediate, namedHome)
             { "stays quiet when B leaves after A forms", "GROUP_FORMED" },
             { "skips the old Done when B reconfirms", "GROUP_JOINED", false, true },
         }) do
-            local name, event, locked, renewedB = unpack(scenario)
+            local name, event, deferred, renewedB = unpack(scenario)
             property("MEAL-HOME " .. channel .. " " .. name, function(draw)
                 local w, a, b = visit(channel, draw)
                 w:event("GROUP_JOINED", 1, "B")
                 w:event("GROUP_LEFT", 1, "A")
-                unlock(w, 12.5)
+                resumeDone(w, 12.5)
                 assert(#w.markers == 1)
                 expect(b.warnings)
                 w:advance(2.5)
-                if locked then w.locked, w.peer = client.secret, a end
+                if deferred then w.deferDone, w.peer = true, a end
                 w:event(event, 1, "A")
                 expect(a.warnings, banner)
                 expect(b.warnings)
@@ -290,7 +290,7 @@ return function(test, property, client, immediate, namedHome)
                     w.peer = a
                     w:event("GROUP_LEFT", 1, "B")
                 end
-                if locked then unlock(w, 15) end
+                if deferred then resumeDone(w, 15) end
                 assert(#w.markers == 1, "A received a stale finish")
                 expect(a.warnings, banner)
                 expect(a.sounds, 8959)
@@ -326,11 +326,11 @@ return function(test, property, client, immediate, namedHome)
                 assert(w.markers[3] == channel .. " F1:" .. idB)
                 client.expectAudibleBanners(b, banner, doneBanner)
                 w:advance(1.125)
-                w.locked, w.peer = client.secret, a
+                w.deferDone, w.peer = true, a
                 w:event("GROUP_LEFT", 1, "B")
                 w:event("GROUP_JOINED", 1, "A")
                 w:event(event, 1, "B")
-                unlock(w, 15)
+                resumeDone(w, 15)
                 expect(a.finishes)
                 expect(a.warnings, banner)
                 expect(a.sounds, 8959)
