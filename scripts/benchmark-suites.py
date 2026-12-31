@@ -3,7 +3,6 @@
 import argparse
 import os
 from pathlib import Path
-import re
 from statistics import median
 import subprocess
 from time import perf_counter
@@ -17,22 +16,6 @@ class EventSample(NamedTuple):
     events: int
     verified_work: str
     us_per_event: float
-
-
-def commands(tree, workload):
-    if workload == "full":
-        return [["scripts/check.sh"]]
-    help_text = subprocess.check_output(["scripts/check.sh", "--help"], cwd=tree, text=True)
-    if "--lua ENGINE" in help_text:
-        return [["scripts/check.sh", "--lua", workload]]
-    # Before --lua, each revision listed its suites and proofs in two shell loops.
-    script = (tree / "scripts/check.sh").read_text()
-    suites = re.search(r"^\s*for suite in ([\w -]+); do$", script, re.MULTILINE)
-    proofs = re.search(r"^\s*for proof in ([\w./ -]+); do$", script, re.MULTILINE)
-    if not suites or not proofs:
-        raise SystemExit(f"Cannot identify the legacy Lua workload in {tree}/scripts/check.sh")
-    files = [f"tests/{name}.lua" for name in suites[1].split()] + proofs[1].split()
-    return [[workload, path] for path in files]
 
 
 def run_command(tree, command, *, env=None):
@@ -57,10 +40,9 @@ def format_timings(values, *, include_range=False):
     return f"{summary}\t{samples}"
 
 
-def measure_suite(tree, steps):
+def measure_suite(tree, command):
     start = perf_counter()
-    for command in steps:
-        run_command(tree, command)
+    run_command(tree, command)
     return perf_counter() - start
 
 
@@ -139,8 +121,11 @@ def main():
 
     print("workload\tcheckout\tmedian_seconds\tsamples_seconds", flush=True)
     for workload in args.workload or (*ENGINES, "full"):
-        steps = {tree: commands(tree, workload) for tree in args.trees}
-        runs = sample_runs(args.trees, args.samples, lambda tree: measure_suite(tree, steps[tree]))
+        command = ["scripts/check.sh"]
+        if workload != "full":
+            # Each checkout must support check.sh --lua.
+            command.extend(["--lua", workload])
+        runs = sample_runs(args.trees, args.samples, lambda tree: measure_suite(tree, command))
         for tree, results in runs:
             print(f"{workload}\t{tree}\t{format_timings(results)}", flush=True)
 

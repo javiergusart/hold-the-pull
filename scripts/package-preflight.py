@@ -109,10 +109,9 @@ def verify_zip(archive, source, commit, version):
     if not load_entries:
         raise ValueError("Source TOC has no load entries")
 
-    payload_files = ["LICENSE", "Libs/LICENSE.txt", "Libs/NOTICES.txt", "Media/icon.tga"]
-    if b'"compartment-icon"' in git("cat-file", "blob", f"{commit}:{source_path('Minimap.lua')}", cwd=source):
-        payload_files.append("Media/compartment-icon.tga")
-    payload_files.extend(load_entries)
+    payload_files = [
+        "LICENSE", "Libs/LICENSE.txt", "Libs/NOTICES.txt", "Media/icon.tga", "Media/compartment-icon.tga", *load_entries,
+    ]
     shipped_files = (TOC, *payload_files)
     if len(set(shipped_files)) != len(shipped_files):
         raise ValueError("Duplicate paths in the expected ZIP manifest")

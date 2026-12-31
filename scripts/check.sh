@@ -5,7 +5,8 @@ usage() {
     printf '%s\n' \
         'Usage: scripts/check.sh [--lua lua5.1|luajit | --proofs | --help]' \
         '  No arguments  Run the Lua suites on both interpreters, Luacheck, the warning-model' \
-        '                and invariant checks on Lua 5.1, the Python tests and the art check.' \
+        '                and invariant checks on Lua 5.1, the Python tests, the art check' \
+        '                and a two-event smoke check (lua5.1 scripts/benchmark-events.lua 2).' \
         '  --lua ENGINE  Run all Lua suites and proofs with one interpreter.' \
         '  --proofs      Run the warning-model and invariant checks on Lua 5.1.' \
         '  --help        Show this help.' \
@@ -35,11 +36,11 @@ require_nonempty_file() {
 }
 
 run_lint() {
-    for file in HoldThePull/*.lua tests/*.lua tests/proofs/*.lua; do
+    for file in HoldThePull/*.lua scripts/*.lua tests/*.lua tests/proofs/*.lua; do
         require_nonempty_file "$file"
     done
 
-    expected_files=34
+    expected_files=38
     lint_status=0
     lint_report=$(luacheck --no-color --formatter default .) || lint_status=$?
     printf '%s\n' "$lint_report"
@@ -62,9 +63,12 @@ run_suites() {
 }
 
 run_proofs() {
-    for proof in tests/proofs/warning.lua tests/proofs/check.lua tests/proofs/break-machine.lua; do
-        require_nonempty_file "$proof"
-        "$1" "$proof"
+    engine=$1
+    shift
+    [ "$#" -gt 0 ] || set -- warning check break-machine party-marks
+    for proof do
+        require_nonempty_file "tests/proofs/$proof.lua"
+        "$engine" "tests/proofs/$proof.lua"
     done
 }
 
@@ -81,15 +85,19 @@ case "$#:${1-}" in
         done
         require_python_module PIL Pillow
         require_python_module yaml PyYAML
-        run_proofs lua5.1 &
+        # Wait for background output so the failure appears last.
+        trap 'status=$?; wait; [ "$status" -eq 0 ] || printf "\nscripts/check.sh: FAILED (exit %s)\n" "$status" >&2' EXIT
+        # The invariant check takes the longest, so it runs beside the other proofs.
+        run_proofs lua5.1 check &
+        invariant_pid=$!
+        run_proofs lua5.1 warning break-machine party-marks &
         proof_pid=$!
-        trap 'wait "$proof_pid" || :' EXIT
-        for lua in lua5.1 luajit; do
-            run_suites "$lua"
-        done
-        trap - EXIT
-        wait "$proof_pid"
-        run_lint
+        run_suites lua5.1 &
+        lua_pid=$!
+        run_suites luajit &
+        jit_pid=$!
+        run_lint &
+        lint_pid=$!
         for check in \
             tests/test_package_preflight.py \
             tests/test_publish_config.py \
@@ -101,6 +109,13 @@ case "$#:${1-}" in
             require_nonempty_file "$check"
             python3 -B "$check"
         done
+        wait "$lua_pid"
+        wait "$jit_pid"
+        wait "$invariant_pid"
+        wait "$proof_pid"
+        wait "$lint_pid"
+        lua5.1 scripts/benchmark-events.lua 2
+        printf '\nscripts/check.sh: all checks passed\n'
         ;;
     1:--proofs)
         require_command lua5.1

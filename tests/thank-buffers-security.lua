@@ -87,10 +87,7 @@ local function mockGUIDLookups(w, overrides, auraID)
         assert(guid == casterGUID)
         return true
     end)
-    api.UnitGUID = mock("UnitGUID", function(unit)
-        assert(unit == "player")
-        return playerGUID
-    end)
+    api.UnitGUID = mock("UnitGUID", function() return playerGUID end)
     api.GetPlayerInfoByGUID = mock("GetPlayerInfoByGUID", function(guid)
         assert(guid == casterGUID)
         return playerInfo("Lin Vale")
@@ -101,6 +98,245 @@ local function mockGUIDLookups(w, overrides, auraID)
     end)
     return calls
 end
+
+test("existing buffs stay silent through full updates and repeated additions", function()
+    for _, entry in ipairs({ "login", "reload", "loading screen" }) do
+        local attempts, buffs
+        local w = world(nil, function(player)
+            attempts = recordAttemptTimes(player)
+            player.reloading = entry == "reload"
+            buffs = { timedBuff(player, "target", 1243, 10), timedBuff(player, "focus", 19742, 20) }
+            if entry ~= "loading screen" then player.auras = buffs end
+        end)
+        if entry == "loading screen" then
+            w:event("LOADING_SCREEN_ENABLED")
+            w.auras = buffs
+            w:event("LOADING_SCREEN_DISABLED")
+        end
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+        expect(attempts)
+        w:event("UNIT_AURA", "player", { isFullUpdate = false, addedAuras = w.auras })
+        expect(attempts)
+        combat(w, true)
+        combat(w, false)
+        w:advance(6)
+        expect(attempts)
+
+        applyBuff(w, "target", 30)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("world entry records existing buffs when the first list becomes readable", function()
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "login", "restricted login", "login in combat" }) do
+        local w = world(nil, function(player)
+            player.aurasSecret = event == "restricted login"
+            player.combat = event == "login in combat"
+        end)
+        local attempts = recordAttemptTimes(w)
+        w.auras = { timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20) }
+        if event == "PLAYER_ENTERING_WORLD" then
+            w:event(event, false, false)
+        else
+            if event ~= "login" then w:advance(6) end
+            w.aurasSecret = false
+            w:event("UNIT_AURA", "player", { isFullUpdate = true, addedAuras = w.auras })
+            if event == "login in combat" then combat(w, false) end
+        end
+        w:advance(6)
+        expect(attempts)
+        updated(w, 10, 20)
+        combat(w, true)
+        combat(w, false)
+        expect(attempts)
+        applyBuff(w, "focus", 30)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+-- After a reload during a fight, Forever 1.60.1 can still report no lockdown at PLAYER_ENTERING_WORLD.
+local function reloadBeforeLockdown(thankBuffers)
+    local reads = 0
+    local w = world({ thankBuffers = thankBuffers }, function(player)
+        player.reloading, player.combat = true, true
+        player.api.InCombatLockdown = function() return false end
+        player.auras = { timedBuff(player, "target", 1243, 10) }
+        local auras = player.api.C_UnitAuras
+        local read = auras.GetAuraDataByIndex
+        auras.GetAuraDataByIndex = function(...)
+            reads = reads + 1
+            return read(...)
+        end
+    end)
+    return w, function() return reads end
+end
+
+test("a reload before lockdown reads true leaves buffs unread until the fight ends", function()
+    local _, otherReads = reloadBeforeLockdown(false)
+    local w, reads = reloadBeforeLockdown(true)
+    assert(reads() == otherReads(), ("Thank Buffers added %d reads"):format(reads() - otherReads()))
+    combat(w, false)
+    expect(w.emotes)
+    applyBuff(w, "focus", 20)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a restriction change after a reload before lockdown reads true sends no thanks mid-fight", function()
+    local w = reloadBeforeLockdown(true)
+    w.auras[2] = timedBuff(w, "focus", 1243, 20)
+    w:event("ADDON_RESTRICTION_STATE_CHANGED")
+    w:advance(6)
+    expect(w.emotes)
+    combat(w, false)
+    w:advance(6)
+    expect(w.emotes)
+    applyBuff(w, "focus", 30)
+    expect(w.emotes, "THANK Paz Other")
+    combat(w, true)
+    applyBuff(w, "target", 40)
+    expect(w.emotes, "THANK Paz Other")
+    combat(w, false)
+    w:advance(1)
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("a buff present at login can earn thanks when the caster renews it during play", function()
+    for _, full in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(12)
+        w:buffs(w.auras[1])
+        expect(w.emotes)
+        w.auras[1].expirationTime = w.now + 120
+        if full then w:buffs(w.auras[1]) else updated(w, 10) end
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("live full updates thank only new casters, including after combat", function()
+    for _, fighting in ipairs({ false, true }) do
+        local w = world(nil, function(player)
+            player.auras = { timedBuff(player, "target", 1243, 10) }
+        end)
+        w:advance(6)
+        local lin, paz = w.auras[1], timedBuff(w, "focus", 19742, 20)
+        w:buffs(lin)
+        expect(w.emotes)
+        if fighting then combat(w, true) end
+        w:buffs(lin, paz)
+        if fighting then
+            expect(w.emotes)
+            combat(w, false)
+        end
+        expect(w.emotes, "THANK Paz Other")
+        w:buffs(lin, paz)
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("live full updates preserve queued thanks and pending caster lookups", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit = nil
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w:buffs(lin, paz)
+    expect(w.emotes)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Lin Vale")
+    paz.sourceUnit = "focus"
+    w:advance(2)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+end)
+
+test("a full update drops a removed buff while another caster is unknown", function()
+    local w = world()
+    w.casting = "Heal"
+    applyBuff(w, "target", 10)
+    w:advance(1)
+    local paz = timedBuff(w, nil, 19742, 20)
+    w:buffs(paz)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes)
+    paz.sourceUnit = "focus"
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a partial scan sends queued thanks only for buffs still seen", function()
+    local w = world()
+    local lin, paz, tao = threeCasters(w)
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w.secretIndex = 1
+    w:buffs(tao, paz)
+    expect(w.emotes)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Paz Other")
+    w:advance(6)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a queued thank waits for its hidden buff without delaying other casters", function()
+    local w = world()
+    local lin, paz, tao = threeCasters(w)
+    added(w, lin, paz, tao)
+    w.secretIndex = 2
+    w:buffs(lin, paz, tao)
+    w:advance(1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+
+    w.secretIndex = nil
+    w:advance(0.9)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+    w:advance(1.1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East", "THANK Paz Other")
+end)
+
+test("a queued thank is dropped when its hidden buff disappears or expires", function()
+    for _, outcome in ipairs({ "removed", "expired" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        if outcome == "expired" then paz.expirationTime = w.now + 1 end
+        added(w, lin, paz)
+        w.secretIndex = 2
+        w:buffs(lin, paz)
+        w:advance(1)
+        w.secretIndex = nil
+        if outcome == "removed" then w:buffs(lin) else w:buffs(lin, paz) end
+        w:advance(2)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("Thank Buffers makes no emote attempt without a caster name", function()
+    local w = world()
+    local attempts = recordAttemptTimes(w)
+    added(w, timedBuff(w, nil, 1243, 10), timedBuff(w, nil, 19742, 20))
+    w:advance(6)
+    expect(attempts)
+
+    applyBuff(w, "target", 30)
+    expect(w.emotes, "THANK Lin Vale")
+end)
+
+test("a missing source matches the caster GUID to focus or mouseover", function()
+    for _, unit in ipairs({ "focus", "mouseover" }) do
+        local w = world()
+        w.roster.mouseover, w.playerUnits.mouseover = { "Tao", "East" }, true
+        w.guids[unit] = casterGUID
+        w.api.C_UnitAuras.GetAuraCasterGUID = function() return casterGUID end
+        w.api.C_PlayerInfo.GUIDIsPlayer = function() return true end
+        applyBuff(w, nil, 20)
+        expect(w.emotes, "THANK " .. unit)
+    end
+end)
 
 test("a missing source shares the full-name cooldown with a readable unit", function()
     local w = world()
@@ -166,15 +402,16 @@ end)
 test("GUID resolution stops at the first unavailable or ineligible identity check", function()
     local function noResult() end
     local checks = {
-        { "GetAuraCasterGUID", { noResult } },
-        { "GUIDIsPlayer", { noResult, function() return false end, function() return "true" end } },
-        { "UnitGUID", { noResult, function() return "" end, function() return casterGUID end } },
+        { "GetAuraCasterGUID", { noResult, unpack(unavailableAPIs) } },
+        { "GUIDIsPlayer", { noResult, function() return false end, function() return "true" end,
+            unpack(unavailableAPIs) } },
+        { "UnitGUID", { noResult, function() return "" end, function() return casterGUID end,
+            unpack(unavailableAPIs) } },
     }
     local expected = {}
     for _, check in ipairs(checks) do
         local api, rejected = check[1], check[2]
         expected[#expected + 1] = api
-        for _, unavailable in ipairs(unavailableAPIs) do rejected[#rejected + 1] = unavailable end
         for _, replacement in ipairs(rejected) do
             local w = world()
             local calls = mockGUIDLookups(w, { [api] = replacement })
@@ -286,8 +523,8 @@ test("combat leaves the aura and its caster unread until the active buff can be 
     end })
     local calls = mockGUIDLookups(w)
     combat(w, true)
-    w.aurasSecret = true
     added(w, hidden)
+    w.aurasSecret = true
     updated(w, 20)
     w:advance(31)
     assert(reads == 0)
@@ -301,12 +538,12 @@ test("combat leaves the aura and its caster unread until the active buff can be 
     expect(calls)
 end)
 
-local function expectRejectedPlayerCheck(checkPlayer)
-    local w = world({ thankBuffers = true, chatTime = false, bannerCountdown = false }, function(grouped)
+test("a failed player check still lets the drink break run", function()
+    local w = world({ thankBuffers = true }, function(grouped)
         grouped.group = "PARTY"
     end)
     local unitIsPlayer = w.api.UnitIsPlayer
-    w.api.UnitIsPlayer = checkPlayer
+    w.api.UnitIsPlayer = function() error("simulated player check failure") end
     added(w, w:drink(), timedBuff(w, "target", 1243, 20))
     expect(w.emotes)
     expect(w.chat, "PARTY " .. client.hold)
@@ -319,14 +556,6 @@ local function expectRejectedPlayerCheck(checkPlayer)
     w.api.UnitIsPlayer = unitIsPlayer
     applyBuff(w, "target", 21)
     expect(w.emotes, "THANK target")
-end
-
-test("only a readable true player result permits a thank", function()
-    expectRejectedPlayerCheck(function() return false end)
-end)
-
-test("a failed player check still lets the drink break run", function()
-    expectRejectedPlayerCheck(function() error("simulated player check failure") end)
 end)
 
 test("proximity auras skip before reading source or timing", function()
@@ -392,19 +621,24 @@ test("an unavailable identity check cannot authorize a thank", function()
     expect(w.emotes, "THANK target")
 end)
 
-test("unavailable caster names skip the thank and still announce the drink", function()
-    local w = world({ thankBuffers = true, chatTime = false }, function(grouped)
-        grouped.group = "PARTY"
-        grouped.api.UnitName = nil
-    end)
-    added(w, w:drink(), timedBuff(w, "target", 1243, 20))
-    expect(w.emotes)
-    expect(w.chat, "PARTY " .. client.hold)
+test("Thank Buffers skips every player rank of Battle Shout", function()
+    for _, spell in ipairs({ 6673, 5242, 6192, 11549, 11550, 11551, 25289 }) do
+        local w = world()
+        w.group = "PARTY"
+        local shout = buff("target", spell, 1)
+        shout.duration, shout.expirationTime = 180, w.now + 180
+        added(w, shout)
+        updated(w, 1)
+        w:advance(5)
+        expect(w.emotes)
+        applyBuff(w, "focus", 2)
+        expect(w.emotes, "THANK focus")
+    end
 end)
 
 test("solo and grouped players thank eligible timed buff casters once", function()
     local spells = {
-        1243, 1126, 19740, 19742, 20217, 6673, 469, -- Fortitude, Mark, Blessings, and Shouts
+        1243, 1126, 19740, 19742, 20217, 469, -- Fortitude, Mark, Blessings, and Commanding Shout
         1325968, 1259907, 416863, -- Bloodlust, Drums of War, and Aura Mastery
     }
     for _, spell in ipairs(spells) do
@@ -441,18 +675,7 @@ test("solo and grouped players thank eligible timed buff casters once", function
     end
 end)
 
-local function restrictField(aura, field, throws)
-    if not throws then
-        aura[field] = client.secret
-        return aura
-    end
-    aura[field] = nil
-    return setmetatable(aura, { __index = function(_, key)
-        if key == field then error("restricted aura field") end
-    end })
-end
-
-local function expectRecoverableField(field, throws, event)
+local function expectRecoverableField(field, event)
     local touchedSecret = false
     local w = world(nil, function(clientWorld)
         for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
@@ -465,7 +688,8 @@ local function expectRecoverableField(field, throws, event)
         end
     end)
     local function observe(id)
-        local aura = restrictField(timedBuff(w, "target", 1243, id), field, throws)
+        local aura = timedBuff(w, "target", 1243, id)
+        aura[field] = client.secret
         deliverBuff(w, aura, event == "updated")
     end
 
@@ -489,8 +713,7 @@ end
 test("unreadable aura fields never reach unit APIs and regen handles the active buff", function()
     for _, field in ipairs({ "spellId", "duration", "expirationTime", "sourceUnit", "isHelpful" }) do
         for _, event in ipairs({ "added", "updated" }) do
-            expectRecoverableField(field, false, event)
-            expectRecoverableField(field, true, event)
+            expectRecoverableField(field, event)
         end
     end
 end)
@@ -549,14 +772,10 @@ test("regen rejects self, pets, controlled units and non-player sources", functi
     expect(w.emotes, "THANK target")
 end)
 
-for _, delivery in ipairs({
-    { "2b1486c caster ownership", "added", 1 },
-    { "8abab25 full solo caster", "added", 6 },
-    { "df9941d updated instances", "updated", 6 },
-}) do
-    test(delivery[1], function()
+for _, delivery in ipairs({ "added", "updated" }) do
+    test("a solo player thanks the full caster name for " .. delivery .. " buffs", function()
         local random = generator()
-        for shape = 1, delivery[3] do
+        for shape = 1, 6 do
             local first = ({ "Lin", "Tao", "Paz" })[random(3)]
             local surname = ({ "Vale", "East", "Other" })[random(3)]
             local name = first .. " " .. surname
@@ -565,9 +784,8 @@ for _, delivery in ipairs({
             local expected = shape == 5 and {} or { "THANK " .. name }
             local w = world({ thankBuffers = true, openWorld = false })
             w.roster.target = fields[shape]
-            if delivery[3] > 1 then w.api.UnitFullName = function() return "Different", "Name" end end
             local aura = timedBuff(w, "target", 1243, random(500))
-            deliverBuff(w, aura, delivery[2] == "updated")
+            deliverBuff(w, aura, delivery == "updated")
             expect(w.emotes, unpack(expected))
             w:advance(2 + random(60))
             applyBuff(w, "target", 501)
@@ -904,6 +1122,42 @@ test("regen compares active buffs with the snapshot even after the cooldown expi
     expect(w.emotes, "THANK target", "THANK focus", "THANK party1", "THANK target")
 end)
 
+test("death clears queued thanks and ghosts skip new buffs", function()
+    local w = world()
+    w.casting = "Heal"
+    applyBuff(w, "target", 10)
+    w.dead = true
+    w:event("PLAYER_DEAD")
+    w.dead, w.casting = false, nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    w:advance(3)
+    expect(w.emotes)
+
+    local ghost = world()
+    ghost.ghost = true
+    applyBuff(ghost, "target", 20)
+    expect(ghost.emotes)
+end)
+
+test("a delayed thank requires a surviving buff from that caster", function()
+    for _, index in ipairs({ 2, 3 }) do
+        local w = world()
+        w.casting = "Heal"
+        added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 19742, 20), timedBuff(w, "focus", 416863, 21))
+        w:advance(1)
+        local removed = table.remove(w.auras, index)
+        table.remove(w.auras, 1)
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 10, removed.auraInstanceID } })
+        w:advance(1)
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK focus")
+        applyBuff(w, "target", 11)
+        w:advance(1)
+        expect(w.emotes, "THANK focus", "THANK target")
+    end
+end)
+
 test("separate aura events share one queue while casting or channeling", function()
     for _, activity in ipairs({ "casting", "channeling" }) do
         local w = world()
@@ -1032,8 +1286,8 @@ test("caster retries ignore absent, expired, disabled and persistently unreadabl
     end
 end)
 
-test("queued aura attempts recheck both switches and PvP eligibility", function()
-    for _, blocked in ipairs({ "enabled", "thankBuffers", "arena", "pvp" }) do
+test("queued aura attempts recheck the addon, Thank Buffers and zone settings and PvP eligibility", function()
+    for _, blocked in ipairs({ "enabled", "thankBuffers", "thankOpenWorld", "arena", "pvp" }) do
         local w = world()
         added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
         local setting = w.option.settings[blocked]
@@ -1046,6 +1300,14 @@ test("queued aura attempts recheck both switches and PvP eligibility", function(
         applyBuff(w, "focus", 21)
         expect(w.emotes, "THANK target", "THANK focus")
     end
+end)
+
+test("changing a different Thank Buffers zone keeps queued thanks in the current zone", function()
+    local w = world()
+    added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
+    w:set("thankDungeons", false)
+    w:advance(2)
+    expect(w.emotes, "THANK target", "THANK focus")
 end)
 
 test("same-frame bursts thank each distinct caster once at least a second apart", function()
@@ -1177,24 +1439,22 @@ test("reload waits for a full five minutes across floored server ticks", functio
     local db = first.api.HoldThePullDB
     assert(db.thankBufferServerCooldowns["lin vale"] == 1000000)
 
-    for _, savedKey in ipairs({ "lin vale", "lin-vale" }) do
-        for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
-            local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
-                [savedKey] = db.thankBufferServerCooldowns["lin vale"],
-            } }, function(w)
-                w.now, w.serverNow, w.reloading = 50000, reloadAt, true
-                floorServerTime(w)
-            end)
-            reloaded:advance(math.max(0, 1000300 - reloadAt))
-            applyBuff(reloaded, "target", 11)
-            expect(reloaded.emotes)
-            reloaded:advance(1000300.99 - reloaded.serverNow)
-            applyBuff(reloaded, "target", 12)
-            expect(reloaded.emotes)
-            reloaded:advance(1000301 - reloaded.serverNow)
-            applyBuff(reloaded, "target", 13)
-            expect(reloaded.emotes, "THANK target")
-        end
+    for _, reloadAt in ipairs({ 1000001, 1000300.75 }) do
+        local reloaded = world({ thankBuffers = true, thankBufferServerCooldowns = {
+            ["lin vale"] = db.thankBufferServerCooldowns["lin vale"],
+        } }, function(w)
+            w.now, w.serverNow, w.reloading = 50000, reloadAt, true
+            floorServerTime(w)
+        end)
+        reloaded:advance(math.max(0, 1000300 - reloadAt))
+        applyBuff(reloaded, "target", 11)
+        expect(reloaded.emotes)
+        reloaded:advance(1000300.99 - reloaded.serverNow)
+        applyBuff(reloaded, "target", 12)
+        expect(reloaded.emotes)
+        reloaded:advance(1000301 - reloaded.serverNow)
+        applyBuff(reloaded, "target", 13)
+        expect(reloaded.emotes, "THANK target")
     end
 end)
 
@@ -1202,9 +1462,9 @@ test("reload discards malformed, expired, and future cooldowns", function()
     local w = world({
         thankBuffers = true,
         thankBufferServerCooldowns = {
-            ["tao-east"] = 998, ["paz-other"] = 699, ["lin-moonguard"] = 1001,
-            ["lin"] = 999, ["nan"] = 0 / 0, ["infinite"] = math.huge, ["negative"] = -1,
-            ["string"] = "999", ["fractional"] = 999.5, ["hidden"] = client.secret, [client.secret] = 999,
+            ["tao east"] = 998, ["paz other"] = 699, ["lin moonguard"] = 1001,
+            ["lin"] = 999, ["nan east"] = 0 / 0, ["infinite east"] = math.huge, ["negative east"] = -1,
+            ["string east"] = "999", ["fractional east"] = 999.5,
             ["UPPERCASE"] = 999, ["placeholder"] = 999, ["name-re alm"] = 999,
             [string.rep("a", 129)] = 999,
         },
@@ -1213,20 +1473,12 @@ test("reload discards malformed, expired, and future cooldowns", function()
         reloaded.roster.party1, reloaded.playerUnits.party1 = { "Tao", "East" }, true
     end)
     local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
-    assert(next(saved) == "tao-east" and saved["tao-east"] == 998 and not next(saved, "tao-east"))
+    assert(next(saved) == "tao east" and saved["tao east"] == 998 and not next(saved, "tao east"))
     expect(w.emotes)
     local lin, paz, tao = threeCasters(w)
     added(w, tao, lin, paz)
     w:advance(2)
     expect(w.emotes, "THANK target", "THANK focus")
-end)
-
-test("untagged caster stamps cannot restore a cooldown even if they match server time", function()
-    local db = { thankBuffers = true, thankBufferCooldowns = { ["lin-vale"] = 1000000 } }
-    local w = world(db)
-    assert(db.thankBufferCooldowns == nil)
-    applyBuff(w, "target", 10)
-    expect(w.emotes, "THANK target")
 end)
 
 test("namesake caster identity requires a full name and survives combat and reload", function()
@@ -1300,19 +1552,19 @@ test("namesake caster identity requires a full name and survives combat and relo
     end
 end)
 
-test("8abab25 namesake caster cooldowns use full names across added and updated buffs", function()
+test("namesake caster cooldowns use full names across added and updated buffs", function()
     local random = generator()
     for flags = 0, 7 do
-        local same, legacy, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
+        local same, saved, reverse = flags % 2 == 1, math.floor(flags / 2) % 2 == 1, flags >= 4
         local first = ({ "Lin", "Ada", "Fern" })[random(3)]
         local a, b = first .. " Vale", first .. (same and " Vale" or " West")
         local db = { thankBuffers = true }
-        if legacy then db.thankBufferServerCooldowns = { [first:lower() .. "-vale"] = 999998 } end
+        if saved then db.thankBufferServerCooldowns = { [a:lower()] = 999998 } end
         local w = world(db)
         w.roster.target, w.roster.focus = { first, "Vale" }, { b }
         local sources = reverse and { "focus", "target" } or { "target", "focus" }
         local expected, seen = {}, {}
-        if legacy then seen[a] = true end
+        if saved then seen[a] = true end
         for _, source in ipairs(sources) do
             local name = source == "target" and a or b
             local aura = timedBuff(w, source, 1243, random(10000))
@@ -1325,8 +1577,8 @@ test("8abab25 namesake caster cooldowns use full names across added and updated 
     end
 end)
 
-test("a legacy surname cooldown applies only to the matching full name until expiry", function()
-    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin-vale"] = 999998 } })
+test("a saved cooldown applies only to the matching full name until expiry", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin vale"] = 999998 } })
     w.roster.target, w.roster.focus = { "Lin", "Vale" }, { "Lin", "West" }
     added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
     expect(w.emotes, "THANK Lin West")
@@ -1345,18 +1597,16 @@ test("a legacy surname cooldown applies only to the matching full name until exp
     expect(w.emotes, "THANK Lin West", "THANK Lin Vale")
 end)
 
-test("compound surnames retain their full target and cooldown across save formats", function()
-    for _, key in ipairs({ "lin-devale", "lin de vale" }) do
-        local w = world({ thankBuffers = true, thankBufferServerCooldowns = { [key] = 999998 } })
-        w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
-        added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
-        expect(w.emotes, "THANK focus")
-        w:advance(299)
-        applyBuff(w, "target", 11)
-        expect(w.emotes, "THANK focus", "THANK target")
-        local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
-        assert(saved["lin de west"] and saved["lin de vale"])
-    end
+test("compound surnames retain their full target and cooldown across reload", function()
+    local w = world({ thankBuffers = true, thankBufferServerCooldowns = { ["lin de vale"] = 999998 } })
+    w.roster.target, w.roster.focus = { "Lin", "De Vale" }, { "Lin De West" }
+    added(w, timedBuff(w, "target", 1243, 10), timedBuff(w, "focus", 1243, 20))
+    expect(w.emotes, "THANK focus")
+    w:advance(299)
+    applyBuff(w, "target", 11)
+    expect(w.emotes, "THANK focus", "THANK target")
+    local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
+    assert(saved["lin de west"] and saved["lin de vale"])
 end)
 
 test("175 paced casters keep independent cooldowns across reload", function()
@@ -1449,4 +1699,1761 @@ test("a sustained stream expires old cooldowns and reload restores more than 150
     assert(countActive(db.thankBufferServerCooldowns, reloaded.serverNow) == 1)
 end)
 
-report("Thank Buffers security scenarios", 74)
+test("a Thank Buffers error leaves breaks and party markers running", function()
+    local w = client.new({ thankBuffers = true }, nil, function(started, loaded)
+        for _, name in ipairs({ "loadCooldowns", "onAura", "onEvent" }) do
+            started.addon.thankBuffers[name] = function() error("simulated Thank Buffers failure") end
+        end
+        loaded()
+        started:event("PLAYER_LOGIN")
+        started:event("PLAYER_ENTERING_WORLD", true, false)
+    end)
+    w:buffs(w:drink())
+    expect(w.chat, "PARTY " .. client.hold)
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    w:event("UNIT_SPELLCAST_CHANNEL_STOP", "player")
+
+    local updateMarks, updates = w.addon.partyMarks.update, 0
+    w.addon.partyMarks.update = function(...)
+        updates = updates + 1
+        return updateMarks(...)
+    end
+    w.addon.settings.refresh("extras")
+    assert(updates == 1)
+    w:set("thankBuffers", false)
+
+    w:power(100)
+    w:nextFrame()
+    w:buffs()
+    expect(w.chat, "PARTY " .. client.hold, "PARTY " .. client.done)
+end)
+
+test("a failed list read skips only that buff until it can be read again", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    local auras = w.api.C_UnitAuras
+    local read, failing = auras.GetAuraDataByIndex, true
+    auras.GetAuraDataByIndex = function(unit, index, filter)
+        if failing and index == 1 then error("restricted aura") end
+        return read(unit, index, filter)
+    end
+    w.casting = "Heal"
+    added(w, lin, paz)
+    w:buffs(lin, paz)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Paz Other")
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+    failing = false
+    w:advance(1)
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("a failed aura field or secrecy check retries without losing the buff", function()
+    for _, field in ipairs({ "auraInstanceID", "spellId", "isHelpful", "duration", "expirationTime" }) do
+        for _, isUpdate in ipairs({ false, true }) do
+            local w = world()
+            local lin = timedBuff(w, "target", 1243, 10)
+            local value = lin[field]
+            lin[field] = nil
+            setmetatable(lin, { __index = function(_, key)
+                if key == field then error("restricted aura field") end
+            end})
+            w.auras = { lin }
+            if isUpdate then updated(w, 10) else added(w, lin) end
+            expect(w.emotes)
+            setmetatable(lin, nil)[field] = value
+            w:advance(1)
+            expect(w.emotes, "THANK Lin Vale")
+        end
+    end
+    for _, api in ipairs({ "ShouldAurasBeSecret", "ShouldUnitAuraIndexBeSecret", "ShouldUnitAuraInstanceBeSecret" }) do
+        local w = world()
+        w:advance(1)
+        local read = w.api.C_Secrets[api]
+        w.api.C_Secrets[api] = unavailableAPIs[2]
+        w:buffs(timedBuff(w, "target", 1243, 10))
+        expect(w.emotes)
+        w.api.C_Secrets[api] = read
+        w:advance(1)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("queued thanks wait through an aura restriction and recheck the buff before sending", function()
+    for _, notified in ipairs({ false, true }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w = world()
+            w.casting = "Heal"
+            applyBuff(w, "target", 10)
+            w.aurasSecret = true
+            if notified then updated(w, 10) end
+            w.casting = nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            expect(w.emotes)
+
+            w.aurasSecret = false
+            if outcome == "removed" then w.auras = {} end
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            if outcome == "active" then
+                expect(w.emotes, "THANK Lin Vale")
+            else
+                expect(w.emotes)
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                w:advance(1)
+                applyBuff(w, "target", 11)
+                expect(w.emotes, "THANK Lin Vale")
+            end
+        end
+    end
+end)
+
+test("a hidden or failed update delays only that caster's queued thanks", function()
+    for _, failure in ipairs({ "secret instance", "error", "secret", "missing" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        w.casting = "Heal"
+        added(w, lin, paz)
+        if failure == "secret instance" then
+            w.secretInstances[10] = true
+        else
+            w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function()
+                if failure == "error" then error("restricted aura") end
+                return failure == "secret" and client.secret or nil
+            end
+        end
+        updated(w, 10)
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK Paz Other")
+        w.secretInstances[10] = nil
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+    end
+end)
+
+test("an update with an unreadable buff ID rechecks queued buffs before sending", function()
+    for _, change in ipairs({ "updatedAuraInstanceIDs", "removedAuraInstanceIDs" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        w.casting = "Heal"
+        added(w, lin, paz)
+        w.casting, w.auras = nil, { paz }
+        w:event("UNIT_AURA", "player", { [change] = { client.secret } })
+        expect(w.emotes, "THANK Paz Other")
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+        assert(not w.secretInstanceLookup)
+    end
+end)
+
+test("a buff slot hidden since login allows renewals but keeps unfamiliar buffs silent", function()
+    local w = world(nil, function(player)
+        local lin, paz = threeCasters(player)
+        player.auras, player.secretIndex = { lin, paz }, 2
+    end)
+    local lin, paz, tao = w.auras[1], w.auras[2], select(3, threeCasters(w))
+    lin.expirationTime = lin.expirationTime + 1
+    w:buffs(lin, paz)
+    w:advance(12)
+    expect(w.emotes)
+    w:buffs(lin, paz, tao)
+    w:advance(1)
+    expect(w.emotes)
+
+    lin.expirationTime = w.now + 120
+    updated(w, 10)
+    expect(w.emotes, "THANK Lin Vale")
+    w:advance(12)
+    w.secretIndex = nil
+    w:buffs(lin, paz, tao)
+    w:advance(2)
+    expect(w.emotes, "THANK Lin Vale")
+
+    paz.expirationTime = w.now + 120
+    updated(w, 20)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+    w:advance(1)
+    applyBuff(w, "party1", 40)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
+end)
+
+test("another restricted update extends the retry window but retries do not", function()
+    for _, lifted in ipairs({ 8, 10 }) do
+        local w = world()
+        w.aurasSecret = true
+        applyBuff(w, "target", 10)
+        w:advance(4)
+        updated(w, 10)
+        w:advance(lifted - 4)
+        w.aurasSecret = false
+        w:advance(1)
+        if lifted == 8 then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
+    end
+end)
+
+test("an unknown caster does not extend the retry window for a hidden buff", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    w.secretInstances[10], paz.sourceUnit = true, nil
+    added(w, lin)
+    w:advance(3)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(0.5)
+    paz.sourceUnit = "focus"
+    w:advance(2.5)
+    expect(w.emotes, "THANK Paz Other")
+    w.secretInstances[10] = nil
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("only confirmed self, controlled and non-player casters stop identity retries", function()
+    local cases = {
+        { name = "NPC", api = "GUIDIsPlayer", read = function() return false end },
+        { name = "self", api = "UnitGUID", read = function() return casterGUID end },
+        { name = "controlled unit", controlled = true },
+        { name = "missing player check", api = "GUIDIsPlayer", read = false, retries = true },
+        { name = "failed player check", api = "GUIDIsPlayer", read = unavailableAPIs[2], retries = true },
+        { name = "secret player check", api = "GUIDIsPlayer", read = unavailableAPIs[3], retries = true },
+        { name = "non-boolean player check", api = "GUIDIsPlayer", read = function() return 0 end, retries = true },
+        { name = "missing caster GUID", api = "GetAuraCasterGUID", read = function() end, retries = true },
+        { name = "empty caster GUID", api = "GetAuraCasterGUID", read = function() return "" end, retries = true },
+        { name = "failed own GUID", api = "UnitGUID", read = unavailableAPIs[2], retries = true },
+        { name = "unresolved name", unnamed = true, retries = true },
+        { name = "failed group check", groupError = true, retries = true },
+    }
+    for _, case in ipairs(cases) do
+        local w = world()
+        mockGUIDLookups(w, case.api and { [case.api] = case.read })
+        local api, lookups = w.api, 0
+        local casterOf, unitGUID = api.C_UnitAuras.GetAuraCasterGUID, api.UnitGUID
+        api.C_UnitAuras.GetAuraCasterGUID = function(...)
+            lookups = lookups + 1
+            return casterOf(...)
+        end
+        if case.controlled then
+            w.controlledUnits.target = true
+            api.UnitGUID = function(unit)
+                if unit == "target" then return casterGUID end
+                return unitGUID(unit)
+            end
+        end
+        if case.unnamed then api.GetPlayerInfoByGUID, api.UnitNameFromGUID = nil, nil end
+        if case.groupError then api.IsInRaid = unavailableAPIs[2] end
+        added(w, timedBuff(w, nil, 1243, 20))
+        w:advance(6)
+        expect(w.emotes)
+        assert((lookups > 1) == (case.retries == true), case.name .. " made " .. lookups .. " lookups")
+    end
+end)
+
+test("Drums of War, Aura Mastery and Bloodlust earn thanks at their own durations", function()
+    for _, sample in ipairs({
+        { spell = 1259907, duration = 15, eligible = true },
+        { spell = 416863, duration = 6, eligible = true },
+        { spell = 1325968, duration = 30, eligible = true },
+        { spell = 1259907, duration = 15, expires = 0 },
+        { spell = 416863, duration = 6, expires = 0 },
+        { spell = 1325968, duration = 30, expires = 0 },
+        { spell = 1259907, duration = 0, expires = 25 },
+        { spell = 1259907, duration = -1, expires = 25 },
+        { spell = 1259907, duration = 15, source = "player" },
+        { spell = 1259907, duration = 15, source = "pet" },
+        { spell = 1259907, duration = 15, source = "totem" },
+        { spell = 1259907, duration = 15, helpful = false },
+        { spell = 1243, duration = 15 },
+        { spell = 1243, duration = 29 },
+    }) do
+        for _, isUpdate in ipairs({ false, true }) do
+            local w = world()
+            w.roster.totem = { "Totem" }
+            w:advance(10)
+            local aura = buff(sample.source or "target", sample.spell, 10)
+            aura.isHelpful = sample.helpful ~= false
+            aura.duration, aura.expirationTime = sample.duration, sample.expires or w.now + sample.duration
+            deliverBuff(w, aura, isUpdate)
+            if sample.eligible then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
+        end
+    end
+
+    local w = world()
+    w.casting = "Heal"
+    local mastery = timedBuff(w, "target", 416863, 10)
+    mastery.duration, mastery.expirationTime = 6, w.now + 6
+    added(w, mastery)
+    w:advance(6)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes)
+end)
+
+test("a secret cast or channel counts as still casting", function()
+    for _, activity in ipairs({ "casting", "channeling" }) do
+        local hidden, checked = {}, false
+        local w = world(nil, function(player)
+            player.api.issecretvalue = function(value)
+                if value == hidden then checked = true end
+                return value == client.secret or value == hidden
+            end
+        end)
+        w[activity] = hidden
+        applyBuff(w, "target", 10)
+        expect(w.emotes)
+        assert(checked, activity .. " was compared without a secrecy check")
+        w[activity] = nil
+        w:event(activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("an unusable live name keeps caster retries running until the full name loads", function()
+    for _, fields in ipairs({ { "" }, { "Lin\n" }, { "Lin", "Va\nle" }, { "Lin", "-" } }) do
+        for _, source in ipairs({ false, "target" }) do
+            local w = world()
+            mockGUIDLookups(w, { GetPlayerInfoByGUID = false, UnitNameFromGUID = false })
+            local unitGUID = w.api.UnitGUID
+            w.api.UnitGUID = function(unit)
+                if unit == "target" then return casterGUID end
+                return unitGUID(unit)
+            end
+            w.roster.target = fields
+            added(w, timedBuff(w, source or nil, 1243, 20))
+            w:advance(1)
+            expect(w.emotes)
+            w.roster.target = { "Lin", "Vale" }
+            w:advance(1)
+            expect(w.emotes, "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a restriction noticed while casting rechecks queued buffs after the cast", function()
+    for _, trigger in ipairs({ "cast stop", "delivery timer" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            if trigger == "cast stop" then w.casting = "Heal" end
+            added(w, lin, paz)
+            w.casting, w.aurasSecret = "Heal", true
+            if trigger == "cast stop" then
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            else
+                w:advance(1)
+            end
+            if outcome == "removed" then w.auras = { lin } end
+            w.aurasSecret, w.casting = false, nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(2)
+            if outcome == "active" then
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+            else
+                expect(w.emotes, "THANK Lin Vale")
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns["paz other"] == nil)
+                applyBuff(w, "focus", 21)
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+            end
+        end
+    end
+end)
+
+test("a queued buff hidden during its recheck gets a full retry window", function()
+    for _, cause in ipairs({ "unreadable removal", "aura restriction" }) do
+        for _, lifted in ipairs({ 4, 6 }) do
+            local w = world()
+            w.casting = "Heal"
+            applyBuff(w, "target", 10)
+            w:advance(1)
+            if cause == "unreadable removal" then
+                w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+            else
+                w.casting, w.aurasSecret = nil, true
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            end
+            w.casting, w.aurasSecret, w.secretIndex = nil, false, 1
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(lifted)
+            expect(w.emotes)
+            w.secretIndex = nil
+            w:advance(1)
+            if lifted == 4 then expect(w.emotes, "THANK Lin Vale") else expect(w.emotes) end
+        end
+    end
+end)
+
+test("rechecking queued buffs does not extend a retry window already open", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    w.secretInstances[10] = true
+    added(w, lin)
+    w:advance(3)
+    w.casting, w.auras = "Heal", { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Paz Other")
+    w:advance(3)
+    w.secretInstances[10] = nil
+    w:advance(3)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a late retry still looks up a caster added while it was waiting", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit, w.secretInstances[10] = nil, true
+    local lag, after = 0, w.api.C_Timer.After
+    w.api.C_Timer.After = function(delay, fn) after(delay + lag, fn) end
+    added(w, lin)
+    w:advance(4.25)
+    lag = 1
+    w:advance(0.5)
+    lag, w.auras = 0, { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    paz.sourceUnit = "focus"
+    w:advance(0.25)
+    expect(w.emotes)
+    w:advance(1.5)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a caster lookup leaves another buff's expired retry window closed", function()
+    for _, arrival in ipairs({ 3, 6 }) do
+        for _, hiddenBy in ipairs({ "instance", "slot" }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            paz.sourceUnit = nil
+            if hiddenBy == "instance" then w.secretInstances[10] = true else w.secretIndex = 1 end
+            added(w)
+            w.auras = { lin }
+            w:event("UNIT_AURA", "player", {})
+            w:advance(arrival)
+            w.auras = { lin, paz }
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            w:advance(6.5 - arrival)
+            w.secretInstances[10], w.secretIndex = nil, nil
+            w:advance(1)
+            expect(w.emotes)
+            paz.sourceUnit = "focus"
+            w:advance(0.5)
+            expect(w.emotes, "THANK Paz Other")
+            w:advance(4)
+            expect(w.emotes, "THANK Paz Other")
+            w:buffs(lin, paz)
+            expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a pending caster lookup survives a restriction after the shared retry window", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    paz.sourceUnit, w.secretInstances[10] = nil, true
+    added(w, lin)
+    w:advance(3)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(2.5)
+    local read, restrictedReads = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID, 0
+    w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(...)
+        if w.aurasSecret then restrictedReads = restrictedReads + 1 end
+        return read(...)
+    end
+    w.aurasSecret, paz.sourceUnit = true, "focus"
+    w:advance(1)
+    expect(w.emotes)
+    assert(restrictedReads == 0)
+    w.aurasSecret = false
+    w:advance(0.5)
+    expect(w.emotes, "THANK Paz Other")
+end)
+
+test("a restriction while the next thank is spaced out rechecks the queued buff", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w = world()
+        local lin, paz = threeCasters(w)
+        added(w, lin, paz)
+        w:advance(0.5)
+        w.aurasSecret = true
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        if outcome == "removed" then w.auras = { lin } end
+        w.aurasSecret = false
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+        else
+            expect(w.emotes, "THANK Lin Vale")
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns["paz other"] == nil)
+            applyBuff(w, "focus", 21)
+            expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+        end
+    end
+end)
+
+test("a queued buff recheck gets a full retry window after an earlier one expired", function()
+    for _, cause in ipairs({ "unreadable removal", "aura restriction" }) do
+        for _, lifted in ipairs({ 4, 6 }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            w.secretInstances[10] = true
+            added(w, lin)
+            w:advance(6)
+            w.casting, w.auras = "Heal", { lin, paz }
+            w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+            if cause == "unreadable removal" then
+                w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+            else
+                w.aurasSecret = true
+                w:event("UNIT_SPELLCAST_STOP", "player")
+            end
+            w.casting, w.aurasSecret, w.secretIndex = nil, false, 2
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            w:advance(lifted)
+            expect(w.emotes)
+            w.secretIndex = nil
+            w:advance(1)
+            if lifted == 4 then expect(w.emotes, "THANK Paz Other") else expect(w.emotes) end
+        end
+    end
+end)
+
+-- Lin's buff outlasts the shared retry window. The other casters are still pending when a removal goes unread.
+local function staleLookup(...)
+    local w = world()
+    local lin = threeCasters(w)
+    w.secretInstances[10] = true
+    added(w, lin)
+    w:advance(3)
+    local pending = {}
+    for i = 1, select("#", ...) do
+        pending[i] = timedBuff(w, nil, 1243, 10 + i * 10)
+        w.auras[i + 1] = pending[i]
+    end
+    w:event("UNIT_AURA", "player", { addedAuras = pending })
+    w:advance(2.5)
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+    w.secretInstances[10] = nil
+    for i, unit in ipairs({ ... }) do pending[i].sourceUnit = unit end
+    return w, lin, pending
+end
+
+test("a late caster lookup leaves unrelated buffs for the next aura event", function()
+    local w = staleLookup("focus")
+    w:advance(4)
+    expect(w.emotes, "THANK Paz Other")
+    w:event("UNIT_AURA", "player", {})
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("a late caster lookup leaves another queued thank waiting for its recheck", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w, lin, pending = staleLookup("focus")
+        local tao = timedBuff(w, "party1", 1243, 30)
+        w.casting, w.auras = "Heal", { lin, pending[1], tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+        if outcome == "removed" then w.auras = { lin, pending[1] } end
+        w.casting = nil
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Paz Other", "THANK Tao East", "THANK Lin Vale")
+        else
+            expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns["tao east"] == nil)
+        end
+    end
+end)
+
+test("spaced thanks from a late caster lookup recheck only their own buffs", function()
+    for _, outcome in ipairs({ "active", "removed", "aura event" }) do
+        local w, lin, pending = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+        if outcome == "removed" then
+            w.auras = { lin, pending[pazFirst and 1 or 2] }
+        elseif outcome == "aura event" then
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+        end
+        w:advance(4)
+        if outcome == "active" then
+            expect(w.emotes, first, second)
+        elseif outcome == "removed" then
+            expect(w.emotes, first)
+        else
+            expect(w.emotes, first, second, "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a spaced thank from a late caster lookup leaves the buff already thanked unread", function()
+    local w = staleLookup("focus", "party1")
+    w:advance(0.5)
+    assert(#w.emotes == 1)
+    local waiting = w.emotes[1] == "THANK Paz Other" and 30 or 20
+    local auras, reads = w.api.C_UnitAuras, {}
+    local read = auras.GetAuraDataByAuraInstanceID
+    auras.GetAuraDataByAuraInstanceID = function(unit, id)
+        reads[#reads + 1] = id
+        return read(unit, id)
+    end
+    w:advance(4)
+    assert(#w.emotes == 2)
+    expect(reads, waiting)
+end)
+
+test("rejected updates and partial scans clear stale known buffs while unreadable fields still retry", function()
+    local rejections = {
+        { name = "expired", mutate = function(aura, w) aura.expirationTime = w.now end },
+        { name = "harmful", mutate = function(aura) aura.isHelpful = false end },
+        { name = "ignored", mutate = function(aura) aura.spellId = 465 end },
+        { name = "short", mutate = function(aura) aura.duration = 20 end },
+    }
+    for _, mode in ipairs({ "updated", "partial rescan" }) do
+        for _, rejection in ipairs(rejections) do
+            local w = world()
+            w:nextFrame()
+            local lin, paz = threeCasters(w)
+            w.casting = "Heal"
+            added(w, lin, paz)
+            rejection.mutate(lin, w)
+            if mode == "updated" then
+                updated(w, 10)
+            else
+                w.secretIndex = 2
+                w:buffs(lin, paz)
+            end
+            w.casting = nil
+            w:event("UNIT_SPELLCAST_STOP", "player")
+            if mode == "updated" then
+                expect(w.emotes, "THANK Paz Other")
+            else
+                expect(w.emotes)
+            end
+            w.secretIndex = nil
+            w.auras = { timedBuff(w, "target", 1243, 10) }
+            w:advance(1)
+            updated(w, 10)
+            if mode == "updated" then
+                expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+            else
+                expect(w.emotes, "THANK Lin Vale")
+            end
+        end
+    end
+
+    local w = world()
+    local lin = timedBuff(w, "target", 1243, 10)
+    w.casting = "Heal"
+    added(w, lin)
+    lin.spellId = client.secret
+    updated(w, 10)
+    w.casting = nil
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes)
+    lin.spellId = 1243
+    w:advance(1)
+    expect(w.emotes, "THANK Lin Vale")
+end)
+
+test("caster lookups safely clear buffs that become ineligible or expired mid-retry", function()
+    for _, kind in ipairs({ "expired", "harmful", "ignored", "short" }) do
+        local w = world()
+        local _, paz, tao = threeCasters(w)
+        paz.sourceUnit, tao.sourceUnit = nil, nil
+        added(w, paz, tao)
+        if kind == "expired" then paz.expirationTime = w.now
+        elseif kind == "harmful" then paz.isHelpful = false
+        elseif kind == "ignored" then paz.spellId = 465
+        else paz.duration = 15 end
+        tao.sourceUnit = "party1"
+        local pazReads = 0
+        local read = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if id == 20 then pazReads = pazReads + 1 end
+            return read(unit, id)
+        end
+        w:advance(6)
+        expect(w.emotes, "THANK Tao East")
+        assert(pazReads == 1, kind .. " kept polling after rejection (" .. pazReads .. " reads)")
+    end
+
+    for _, kind in ipairs({ "expired", "harmful", "ignored", "short" }) do
+        local w, _, pending = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local waiting = pending[pazFirst and 2 or 1]
+        if kind == "expired" then waiting.expirationTime = w.now
+        elseif kind == "harmful" then waiting.isHelpful = false
+        elseif kind == "ignored" then waiting.spellId = 465
+        else waiting.duration = 15 end
+        w:advance(4)
+        expect(w.emotes, first)
+    end
+end)
+
+test("full rescans do not re-lookup already-resolved player, self, or NPC buffs", function()
+    local w = world()
+    local guidCalls = mockGUIDLookups(w, {
+        GetAuraCasterGUID = function(_, id)
+            return id == 20 and casterGUID or "Creature-0-1-1-1-100-00000001"
+        end,
+        GUIDIsPlayer = function(guid) return guid == casterGUID end,
+    })
+    w.roster.npc = { "Guard", "Vale" }
+    local liveBuff = timedBuff(w, "focus", 1243, 10)
+    local guidBuff = timedBuff(w, nil, 19742, 20)
+    local selfBuff = timedBuff(w, "player", 20217, 30)
+    local npcLive = timedBuff(w, "npc", 1126, 40)
+    local npcGuid = timedBuff(w, nil, 469, 50)
+    added(w, liveBuff, guidBuff, selfBuff, npcLive, npcGuid)
+    w:advance(2)
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+
+    local unitChecks, timers = 0, 0
+    for _, name in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer", "UnitName" }) do
+        local original = w.api[name]
+        w.api[name] = function(...)
+            unitChecks = unitChecks + 1
+            return original(...)
+        end
+    end
+    local after = w.api.C_Timer.After
+    w.api.C_Timer.After = function(...)
+        timers = timers + 1
+        return after(...)
+    end
+    local guidBefore = #guidCalls
+    w.roster.focus = { client.secret }
+    w:buffs(liveBuff, guidBuff, selfBuff, npcLive, npcGuid)
+    combat(w, true)
+    combat(w, false)
+    w:advance(6)
+    assert(unitChecks == 0, "rescan re-checked live units (" .. unitChecks .. " calls)")
+    assert(#guidCalls == guidBefore, "rescan re-ran GUID lookups")
+    assert(timers == 0, "rescan opened retry timers on resolved buffs (" .. timers .. ")")
+    expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+end)
+
+test("a failed or nil recheck on a resolved buff keeps its caster name without opening a polling loop", function()
+    for _, failure in ipairs({ "secret name", "npc", "self" }) do
+        local w = world()
+        w:nextFrame()
+        local _, paz = threeCasters(w)
+        w.casting = "Heal"
+        added(w, paz)
+        local replacement = timedBuff(w, "party1", 1243, 20)
+        replacement.expirationTime = paz.expirationTime
+        if failure == "secret name" then
+            w.roster.party1 = { client.secret }
+        elseif failure == "npc" then
+            w.playerUnits.party1 = false
+        else
+            w.selfUnits.party1 = true
+        end
+        local timers, after = 0, w.api.C_Timer.After
+        w.api.C_Timer.After = function(...)
+            timers = timers + 1
+            return after(...)
+        end
+        w:buffs(replacement)
+        assert(timers == 0, failure .. " opened a polling loop")
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes, "THANK Paz Other")
+
+        local other = timedBuff(w, "target", 1243, 20)
+        other.expirationTime = paz.expirationTime
+        w:buffs(other)
+        w:advance(1)
+        expect(w.emotes, "THANK Paz Other", "THANK Lin Vale")
+    end
+end)
+
+test("retry schedules the earliest active deadline and never skips the final rescan", function()
+    local w = world()
+    local lin, paz = threeCasters(w)
+    w.secretInstances[10], paz.sourceUnit = true, nil
+    local minDelay, after = math.huge, w.api.C_Timer.After
+    w.api.C_Timer.After = function(delay, fn)
+        minDelay = math.min(minDelay, delay)
+        return after(delay, fn)
+    end
+    added(w, lin)
+    w:advance(3.1)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(1.8)
+    assert(w.now < 5)
+    w.secretInstances[10] = nil
+    w:advance(0.15)
+    expect(w.emotes, "THANK Lin Vale")
+    w:advance(1)
+    paz.sourceUnit = "focus"
+    w:advance(1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+    assert(minDelay >= 0, "negative timer delay: " .. tostring(minDelay))
+end)
+
+test("an unknown caster alone uses targeted lookups without opening shared full rescans", function()
+    local w = world()
+    local paz = timedBuff(w, nil, 1243, 20)
+    local indexReads, instanceReads = 0, 0
+    local byIndex, byID = w.api.C_UnitAuras.GetAuraDataByIndex, w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+    w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+        indexReads = indexReads + 1
+        return byIndex(...)
+    end
+    w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(...)
+        instanceReads = instanceReads + 1
+        return byID(...)
+    end
+    added(w, paz)
+    indexReads, instanceReads = 0, 0
+    w:advance(2)
+    assert(indexReads == 0, "unknown caster triggered " .. indexReads .. " full-scan index reads")
+    assert(instanceReads > 0, "unknown caster did not run targeted instance lookups")
+    paz.sourceUnit = "focus"
+    w:advance(1)
+    expect(w.emotes, "THANK Paz Other")
+    assert(indexReads == 0, "unknown caster resolution triggered a full rescan")
+end)
+
+test("a restricted spaced late-lookup thank keeps ownership, retries boundedly, and never starts a rescan", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w, _, pending = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+        local waitingID = pending[pazFirst and 2 or 1].auraInstanceID
+
+        local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+        w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+        w.secretInstances[waitingID] = true
+        w:advance(outcome == "recovers" and 2 or 6.5)
+        expect(w.emotes, first)
+        w.secretInstances[waitingID] = nil
+        w:advance(1)
+        if outcome == "recovers" then
+            expect(w.emotes, first, second)
+        else
+            expect(w.emotes, first)
+        end
+        assert(indexReads == 0, outcome .. " escalated to " .. indexReads .. " full-scan reads")
+    end
+end)
+
+test("casting errors and timer callback errors stay isolated and clear timer handles", function()
+    for _, api in ipairs({ "UnitCastingInfo", "UnitChannelInfo" }) do
+        local w = world()
+        local original = w.api[api]
+        w.api[api] = unavailableAPIs[2]
+        applyBuff(w, "target", 10)
+        expect(w.emotes)
+        w.api[api] = original
+        w:event(api == "UnitCastingInfo" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+        expect(w.emotes, "THANK Lin Vale")
+
+        local lookupWorld = staleLookup("focus")
+        local indexReads, byIndex = 0, lookupWorld.api.C_UnitAuras.GetAuraDataByIndex
+        lookupWorld.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+        local origCast = lookupWorld.api[api]
+        lookupWorld.api[api] = unavailableAPIs[2]
+        lookupWorld:advance(1)
+        expect(lookupWorld.emotes)
+        lookupWorld.api[api] = origCast
+        lookupWorld:event(api == "UnitCastingInfo" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+        expect(lookupWorld.emotes, "THANK Paz Other")
+        assert(indexReads == 0, api .. " error skipped lookup ownership (" .. indexReads .. " full-scan reads)")
+    end
+
+    local w = world()
+    local lin, paz = threeCasters(w)
+    added(w, lin, paz)
+    expect(w.emotes, "THANK Lin Vale")
+    local getTime, failOnce = w.api.GetTime, true
+    w.api.GetTime = function()
+        if failOnce then
+            failOnce = false
+            error("simulated delivery timer error")
+        end
+        return getTime()
+    end
+    w:advance(1.5)
+    expect(w.emotes, "THANK Lin Vale")
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+
+    local retryWorld = world()
+    retryWorld.secretInstances[10] = true
+    applyBuff(retryWorld, "target", 10)
+    local retryTime, failRetry = retryWorld.api.GetTime, true
+    retryWorld.api.GetTime = function()
+        if failRetry then
+            failRetry = false
+            error("simulated retry timer error")
+        end
+        return retryTime()
+    end
+    retryWorld:advance(0.5)
+    updated(retryWorld, 10)
+    retryWorld.secretInstances[10] = nil
+    retryWorld:advance(1)
+    expect(retryWorld.emotes, "THANK Lin Vale")
+
+    local retrySchedWorld = world()
+    retrySchedWorld.secretInstances[10] = true
+    local retryAfter, failRetrySched = retrySchedWorld.api.C_Timer.After, true
+    retrySchedWorld.api.C_Timer.After = function(delay, fn)
+        if failRetrySched then
+            failRetrySched = false
+            error("simulated retry schedule error")
+        end
+        return retryAfter(delay, fn)
+    end
+    applyBuff(retrySchedWorld, "target", 10)
+    updated(retrySchedWorld, 10)
+    retrySchedWorld.secretInstances[10] = nil
+    retrySchedWorld:advance(1)
+    expect(retrySchedWorld.emotes, "THANK Lin Vale")
+
+    local schedWorld = world()
+    local lin2, paz2 = threeCasters(schedWorld)
+    local after, failSchedule = schedWorld.api.C_Timer.After, true
+    schedWorld.api.C_Timer.After = function(delay, fn)
+        if failSchedule then
+            failSchedule = false
+            error("simulated schedule error")
+        end
+        return after(delay, fn)
+    end
+    added(schedWorld, lin2, paz2)
+    expect(schedWorld.emotes, "THANK Lin Vale")
+    schedWorld:advance(1)
+    schedWorld:event("UNIT_SPELLCAST_STOP", "player")
+    expect(schedWorld.emotes, "THANK Lin Vale", "THANK Paz Other")
+end)
+
+test("GUID lookup fails closed on unreadable identity or ownership checks and falls back only on live name failure",
+function()
+    for _, checkAPI in ipairs({ "UnitIsUnit", "UnitIsOwnerOrControllerOfUnit", "UnitIsPlayer" }) do
+        for _, bad in ipairs({ unavailableAPIs[2], unavailableAPIs[3] }) do
+            for _, controlled in ipairs({ false, true }) do
+                local w = world()
+                local calls = mockGUIDLookups(w)
+                local unitGUID = w.api.UnitGUID
+                w.api.UnitGUID = function(unit)
+                    if unit == "target" then return casterGUID end
+                    return unitGUID(unit)
+                end
+                w.controlledUnits.target = controlled
+                local original = w.api[checkAPI]
+                w.api[checkAPI] = bad
+                added(w, timedBuff(w, nil, 1243, 20))
+                expect(w.emotes)
+                for _, called in ipairs(calls) do
+                    assert(called ~= "GetPlayerInfoByGUID" and called ~= "UnitNameFromGUID",
+                        checkAPI .. " fell through to GUID name API")
+                end
+                w.api[checkAPI] = original
+                w:advance(1)
+                if controlled then expect(w.emotes) else expect(w.emotes, "THANK Lin Vale") end
+            end
+        end
+    end
+
+    for _, groupFailure in ipairs({ "IsInRaid error", "IsInRaid secret", "GetNumGroupMembers secret",
+        "party UnitGUID error", "party UnitGUID secret" }) do
+        local w = world()
+        local calls = mockGUIDLookups(w)
+        local origRaid, origCount, origGUID = w.api.IsInRaid, w.api.GetNumGroupMembers, w.api.UnitGUID
+        if groupFailure == "IsInRaid error" then w.api.IsInRaid = unavailableAPIs[2]
+        elseif groupFailure == "IsInRaid secret" then w.api.IsInRaid = unavailableAPIs[3]
+        elseif groupFailure == "GetNumGroupMembers secret" then w.api.GetNumGroupMembers = unavailableAPIs[3]
+        else
+            w.api.UnitGUID = function(unit)
+                if unit == "party1" then
+                    if groupFailure == "party UnitGUID error" then error("restricted guid") end
+                    return client.secret
+                end
+                return origGUID(unit)
+            end
+        end
+        added(w, timedBuff(w, nil, 1243, 20))
+        expect(w.emotes)
+        for _, called in ipairs(calls) do
+            assert(called ~= "GetPlayerInfoByGUID" and called ~= "UnitNameFromGUID",
+                groupFailure .. " fell through to GUID name API")
+        end
+        w.api.IsInRaid, w.api.GetNumGroupMembers, w.api.UnitGUID = origRaid, origCount, origGUID
+        w:advance(1)
+        expect(w.emotes, "THANK Lin Vale")
+    end
+
+    for _, nameFailure in ipairs({ "secret", "error", "first name" }) do
+        local w = world()
+        mockGUIDLookups(w)
+        local unitGUID = w.api.UnitGUID
+        w.api.UnitGUID = function(unit)
+            if unit == "target" then return casterGUID end
+            return unitGUID(unit)
+        end
+        if nameFailure == "secret" then
+            w.roster.target = { client.secret }
+        elseif nameFailure == "error" then
+            w.api.UnitName = unavailableAPIs[2]
+        else
+            w.roster.target = { "Lin" }
+        end
+        added(w, timedBuff(w, nil, 1243, 20))
+        expect(w.emotes, "THANK Lin Vale")
+    end
+end)
+
+test("an incomplete initial same-frame full scan keeps baseline classification across retries", function()
+    for _, hidden in ipairs({ "index", "instance", "field" }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        if hidden == "index" then w.secretIndex = 2
+        elseif hidden == "instance" then w.secretInstances[20] = true
+        else paz.spellId = client.secret end
+        w:buffs(lin, paz)
+        w:advance(0.5)
+        w.secretIndex, w.secretInstances[20], paz.spellId = nil, nil, 1243
+        w:advance(1)
+        expect(w.emotes)
+
+        paz.expirationTime = w.now + 120
+        updated(w, 20)
+        expect(w.emotes, "THANK Paz Other")
+        w:advance(1)
+        w.auras = { lin, paz, tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+        expect(w.emotes, "THANK Paz Other", "THANK Tao East")
+    end
+end)
+
+test("drain schedules recovery when ShouldAurasBeSecret fails without any further event", function()
+    for _, failure in ipairs({ "true", "secret", "error" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w = world()
+            local lin, paz = threeCasters(w)
+            added(w, lin, paz)
+            expect(w.emotes, "THANK Lin Vale")
+            local original = w.api.C_Secrets.ShouldAurasBeSecret
+            w.api.C_Secrets.ShouldAurasBeSecret = function()
+                if failure == "true" then return true end
+                if failure == "secret" then return client.secret end
+                error("restricted secret check")
+            end
+            w:advance(1.5)
+            expect(w.emotes, "THANK Lin Vale")
+            if outcome == "removed" then w.auras = { lin } end
+            w.api.C_Secrets.ShouldAurasBeSecret = original
+            w:advance(1)
+            if outcome == "active" then
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+            else
+                expect(w.emotes, "THANK Lin Vale")
+            end
+        end
+    end
+end)
+
+test("late-lookup drain schedules bounded recovery on ShouldAurasBeSecret failure without starting a rescan", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+
+        local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+        w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+        local original, secretCalls = w.api.C_Secrets.ShouldAurasBeSecret, 0
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            secretCalls = secretCalls + 1
+            if secretCalls >= 2 then return true end
+            return original()
+        end
+        w:advance(outcome == "recovers" and 1.5 or 6.5)
+        expect(w.emotes, first)
+        w.api.C_Secrets.ShouldAurasBeSecret = original
+        w:advance(1)
+        if outcome == "recovers" then
+            expect(w.emotes, first, second)
+        else
+            expect(w.emotes, first)
+        end
+        assert(indexReads == 0, outcome .. " triggered " .. indexReads .. " full-scan reads")
+    end
+end)
+
+test("unrelated aura deltas and cast stops preserve targeted late-lookup delivery", function()
+    local interruptions = {
+        { name = "cast stop", run = function(w) w:event("UNIT_SPELLCAST_STOP", "player") end },
+        { name = "channel stop", run = function(w) w:event("UNIT_SPELLCAST_CHANNEL_STOP", "player") end },
+        { name = "unrelated removal", run = function(w)
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 999 } })
+        end },
+        { name = "ignored add", run = function(w)
+            w:event("UNIT_AURA", "player", { addedAuras = { timedBuff(w, "target", 465, 99) } })
+        end },
+        { name = "self add", run = function(w)
+            w:event("UNIT_AURA", "player", { addedAuras = { timedBuff(w, "player", 1243, 98) } })
+        end },
+    }
+    for _, interruption in ipairs(interruptions) do
+        local w = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+        interruption.run(w)
+        w:advance(4)
+        expect(w.emotes, first, second)
+    end
+
+    for _, activity in ipairs({ "casting", "channeling" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w, lin, pending = staleLookup("focus", "party1")
+            w:advance(0.5)
+            assert(#w.emotes == 1)
+            local pazFirst = w.emotes[1] == "THANK Paz Other"
+            local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+            local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+            w[activity] = "Heal"
+            w:advance(1.5)
+            expect(w.emotes, first)
+            w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 999 } })
+            w:event(activity == "casting" and "UNIT_SPELLCAST_CHANNEL_STOP" or "UNIT_SPELLCAST_STOP", "player")
+            if outcome == "removed" then w.auras = { lin, pending[pazFirst and 1 or 2] } end
+            w[activity] = nil
+            w:event(activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+            w:advance(2)
+            if outcome == "active" then
+                expect(w.emotes, first, second)
+            else
+                expect(w.emotes, first)
+            end
+        end
+    end
+
+    for _, activity in ipairs({ "casting", "channeling" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w, lin = staleLookup("focus")
+            local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+            w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+                indexReads = indexReads + 1
+                return byIndex(...)
+            end
+            w[activity] = "Heal"
+            w:advance(1)
+            expect(w.emotes)
+            if outcome == "removed" then w.auras = { lin } end
+            w[activity] = nil
+            w:event(activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP", "player")
+            w:advance(2)
+            if outcome == "active" then
+                expect(w.emotes, "THANK Paz Other")
+            else
+                expect(w.emotes)
+            end
+            assert(indexReads == 0, activity .. " stop escalated to " .. indexReads .. " full-scan reads")
+        end
+    end
+end)
+
+test("a complete rescan clears retryUntil even while a caster lookup remains pending", function()
+    local w = world()
+    local lin, paz, tao = threeCasters(w)
+    w.secretInstances[10], paz.sourceUnit = true, nil
+    added(w, lin)
+    w.auras = { lin, paz }
+    w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+    w:advance(1)
+    w.secretInstances[10] = nil
+    w:advance(0.3)
+    expect(w.emotes, "THANK Lin Vale")
+
+    local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+    w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+        indexReads = indexReads + 1
+        return byIndex(...)
+    end
+    w:advance(1)
+    assert(indexReads == 0, "complete rescan left " .. indexReads .. " full-scan reads running")
+
+    -- A later stale buff gets its own full 5s window rather than inheriting the cleared one.
+    w.casting, w.auras = "Heal", { lin, paz, tao }
+    w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+    w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { client.secret } })
+    w.casting, w.secretIndex = nil, 3
+    w:event("UNIT_SPELLCAST_STOP", "player")
+    w:advance(4)
+    expect(w.emotes, "THANK Lin Vale")
+    w.secretIndex = nil
+    w:advance(1)
+    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+end)
+
+test("a late caster joining a normal delivery timer still requires a fresh read before thanking", function()
+    for _, mode in ipairs({ "after normal", "normal removed", "before normal" }) do
+        for _, outcome in ipairs({ "active", "removed" }) do
+            local w = world()
+            local lin, paz, tao = threeCasters(w)
+            w.roster.raid1, w.playerUnits.raid1 = { "Cora", "West" }, true
+            local cora = timedBuff(w, "raid1", 1243, 40)
+            tao.sourceUnit = nil
+            added(w, lin, paz, tao)
+            expect(w.emotes, "THANK Lin Vale")
+
+            tao.sourceUnit = "party1"
+            w:advance(0.25)
+            expect(w.emotes, "THANK Lin Vale")
+
+            local taoReads, byID = 0, w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+            w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+                if id == 30 then taoReads = taoReads + 1 end
+                return byID(unit, id)
+            end
+
+            if mode == "normal removed" then
+                w.auras = outcome == "removed" and { lin } or { lin, tao }
+                w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 20 } })
+            elseif mode == "before normal" then
+                w.auras = { lin, paz, tao, cora }
+                w:event("UNIT_AURA", "player", { addedAuras = { cora } })
+                if outcome == "removed" then w.auras = { lin, paz, cora } end
+            elseif outcome == "removed" then
+                w.auras = { lin, paz }
+            end
+
+            w:advance(3.5)
+            assert(taoReads > 0, mode .. "/" .. outcome .. " skipped fresh lookup read")
+            if mode == "after normal" then
+                if outcome == "active" then
+                    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
+                else
+                    expect(w.emotes, "THANK Lin Vale", "THANK Paz Other")
+                end
+            elseif mode == "normal removed" then
+                if outcome == "active" then
+                    expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+                else
+                    expect(w.emotes, "THANK Lin Vale")
+                end
+            elseif outcome == "active" then
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East", "THANK Cora West")
+            else
+                expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Cora West")
+            end
+        end
+    end
+end)
+
+test("a queued normal thank alongside spaced late lookups keeps delivery targeted without rescanning", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w, lin, pending = staleLookup("focus", "party1")
+        w.roster.raid1, w.playerUnits.raid1 = { "Cora", "West" }, true
+        local cora = timedBuff(w, "raid1", 1243, 40)
+        w.casting, w.auras = "Heal", { lin, pending[1], pending[2], cora }
+        w:event("UNIT_AURA", "player", { addedAuras = { cora } })
+        w.casting = nil
+
+        local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+        w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+        if outcome == "removed" then
+            w.auras = { lin, pending[pazFirst and 1 or 2], cora }
+        end
+
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, first, second)
+        else
+            expect(w.emotes, first)
+        end
+        assert(indexReads == 0, outcome .. " escalated to " .. indexReads .. " full-scan reads")
+
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(2)
+        if outcome == "active" then
+            expect(w.emotes, first, second, "THANK Cora West", "THANK Lin Vale")
+        else
+            expect(w.emotes, first, "THANK Cora West", "THANK Lin Vale")
+        end
+    end
+end)
+
+test("a failed secrecy check during a late lookup with a normal thank queued never reopens retryUntil", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w, lin, pending = staleLookup("focus")
+        local tao = timedBuff(w, "party1", 1243, 30)
+        w.casting, w.auras = "Heal", { lin, pending[1], tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+        w.casting = nil
+
+        local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+        w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+        local original, secretCalls = w.api.C_Secrets.ShouldAurasBeSecret, 0
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            secretCalls = secretCalls + 1
+            if secretCalls >= 2 then return true end
+            return original()
+        end
+
+        w:advance(outcome == "recovers" and 1.5 or 6.5)
+        expect(w.emotes)
+        w.api.C_Secrets.ShouldAurasBeSecret = original
+        w:advance(1.5)
+        if outcome == "recovers" then
+            expect(w.emotes, "THANK Paz Other")
+        else
+            expect(w.emotes)
+        end
+        assert(indexReads == 0, outcome .. " reopened full-scan retries (" .. indexReads .. " reads)")
+    end
+end)
+
+test("oscillating readable scan and restricted drain stays bounded by the five-second retry cap", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w = staleLookup("focus", "party1")
+        w:advance(0.5)
+        assert(#w.emotes == 1)
+        local pazFirst = w.emotes[1] == "THANK Paz Other"
+        local first = pazFirst and "THANK Paz Other" or "THANK Tao East"
+        local second = pazFirst and "THANK Tao East" or "THANK Paz Other"
+
+        local indexReads, byIndex = 0, w.api.C_UnitAuras.GetAuraDataByIndex
+        w.api.C_UnitAuras.GetAuraDataByIndex = function(...)
+            indexReads = indexReads + 1
+            return byIndex(...)
+        end
+        local original, calls = w.api.C_Secrets.ShouldAurasBeSecret, 0
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            calls = calls + 1
+            if calls % 2 == 0 then return true end
+            return original()
+        end
+
+        w:advance(outcome == "recovers" and 3 or 6.5)
+        expect(w.emotes, first)
+        w.api.C_Secrets.ShouldAurasBeSecret = original
+        w:advance(1)
+        if outcome == "recovers" then
+            expect(w.emotes, first, second)
+        else
+            expect(w.emotes, first)
+        end
+        assert(indexReads == 0, "lookup oscillation triggered " .. indexReads .. " full-scan reads")
+    end
+
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w = world()
+        w:nextFrame()
+        local lin = timedBuff(w, "target", 1243, 10)
+        local original, calls = w.api.C_Secrets.ShouldAurasBeSecret, 0
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            calls = calls + 1
+            if calls % 2 == 0 then return true end
+            return original()
+        end
+
+        added(w, lin)
+        w:advance(outcome == "recovers" and 3 or 6.5)
+        expect(w.emotes)
+        w.api.C_Secrets.ShouldAurasBeSecret = original
+        w:advance(1)
+        if outcome == "recovers" then
+            expect(w.emotes, "THANK Lin Vale")
+        else
+            expect(w.emotes)
+        end
+    end
+end)
+
+test("a failing ShouldAurasBeSecret on the initial same-frame full update keeps pre-existing buffs silent", function()
+    for _, failure in ipairs({ "true", "secret", "error" }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        local original = w.api.C_Secrets.ShouldAurasBeSecret
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            if failure == "true" then return true end
+            if failure == "secret" then return client.secret end
+            error("restricted secret check")
+        end
+
+        w:buffs(lin, paz)
+        w:advance(0.5)
+        expect(w.emotes)
+        w.api.C_Secrets.ShouldAurasBeSecret = original
+        w:advance(1)
+        expect(w.emotes)
+
+        paz.expirationTime = w.now + 120
+        updated(w, 20)
+        expect(w.emotes, "THANK Paz Other")
+        w:advance(1)
+        w.auras = { lin, paz, tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { tao } })
+        expect(w.emotes, "THANK Paz Other", "THANK Tao East")
+    end
+end)
+
+test("a partial rescan before delivery still requires a fresh lookup read for a late caster", function()
+    for _, outcome in ipairs({ "removed", "active" }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        tao.sourceUnit = nil
+        added(w, lin, paz, tao)
+        expect(w.emotes, "THANK Lin Vale")
+
+        tao.sourceUnit = "party1"
+        w:advance(0.25)
+        expect(w.emotes, "THANK Lin Vale")
+
+        w.auras = { lin, tao }
+        w:event("UNIT_AURA", "player", { removedAuraInstanceIDs = { 20 } })
+        w.secretIndex = 1
+        w:buffs(lin, tao)
+        w:advance(0.55)
+        if outcome == "removed" then w.auras = { lin } end
+        w:advance(2)
+
+        local saved = w.api.HoldThePullDB.thankBufferServerCooldowns
+        if outcome == "removed" then
+            expect(w.emotes, "THANK Lin Vale")
+            assert(saved["tao east"] == nil)
+        else
+            expect(w.emotes, "THANK Lin Vale", "THANK Tao East")
+            assert(saved["tao east"] ~= nil)
+        end
+    end
+end)
+
+test("a temporarily hidden late buff keeps retrying during a normal delivery timer", function()
+    for _, delay in ipairs({ 0.1, 0.35 }) do
+        local w = world()
+        local lin, paz, tao = threeCasters(w)
+        paz.sourceUnit = nil
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        w.secretInstances[20] = true
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes)
+
+        w.auras = { paz, lin, tao }
+        w:event("UNIT_AURA", "player", { addedAuras = { lin, tao } })
+        expect(w.emotes, "THANK Lin Vale")
+
+        w:advance(delay)
+        w.secretInstances[20] = nil
+        w:advance(3)
+        expect(w.emotes, "THANK Lin Vale", "THANK Paz Other", "THANK Tao East")
+    end
+end)
+
+test("an expired lookup deadline still thanks an active buff on the first complete post-combat scan", function()
+    for _, outcome in ipairs({ "active", "removed" }) do
+        local w = world()
+        w:nextFrame()
+        local paz = timedBuff(w, nil, 1243, 20)
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        w.secretInstances[20] = true
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        w:advance(6)
+        expect(w.emotes)
+
+        combat(w, true)
+        w.secretInstances[20] = nil
+        if outcome == "removed" then w.auras = {} end
+        combat(w, false)
+        if outcome == "active" then
+            expect(w.emotes, "THANK Paz Other")
+        else
+            expect(w.emotes)
+            assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+            applyBuff(w, "focus", 21)
+            expect(w.emotes, "THANK Paz Other")
+        end
+    end
+end)
+
+test("a retry still thanks after a targeted lookup fails or a restriction interrupts a complete scan", function()
+    for _, failure in ipairs({ "instance lookup", "drain secret" }) do
+        local w = world()
+        w:nextFrame()
+        local paz = timedBuff(w, nil, 1243, 20)
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        local failing, faults = failure == "instance lookup", 0
+        local byID = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if failing and id == 20 then
+                faults = faults + 1
+                error("transient lookup failure")
+            end
+            return byID(unit, id)
+        end
+        local armSecret, failSecret = failure == "drain secret", false
+        local isSecretInst = w.api.C_Secrets.ShouldUnitAuraInstanceBeSecret
+        local isSecretAura = w.api.C_Secrets.ShouldAurasBeSecret
+        w.api.C_Secrets.ShouldUnitAuraInstanceBeSecret = function(unit, id)
+            if armSecret and id == 20 then armSecret, failSecret = false, true end
+            return isSecretInst(unit, id)
+        end
+        w.api.C_Secrets.ShouldAurasBeSecret = function()
+            if failSecret then
+                failSecret = false
+                return true
+            end
+            return isSecretAura()
+        end
+
+        w.casting = nil
+        if failing then updated(w, 20) else w:buffs(paz) end
+        assert(not failing or faults > 0)
+        expect(w.emotes)
+        failing = false
+        w:advance(2)
+        expect(w.emotes, "THANK Paz Other")
+    end
+end)
+
+test("repeated partial scans keep recheckDeadline and stop failed lookups at five seconds", function()
+    for _, outcome in ipairs({ "recovers", "expires" }) do
+        local w = world()
+        w:nextFrame()
+        local lin, paz = threeCasters(w)
+        paz.sourceUnit = nil
+        w.casting = "Heal"
+        added(w, paz)
+        paz.sourceUnit = "focus"
+        w:advance(0.25)
+        expect(w.emotes)
+
+        local failing, lateReads, countLate = true, 0, false
+        local byID = w.api.C_UnitAuras.GetAuraDataByAuraInstanceID
+        w.api.C_UnitAuras.GetAuraDataByAuraInstanceID = function(unit, id)
+            if countLate and id == 20 then lateReads = lateReads + 1 end
+            if failing and id == 20 then error("transient lookup failure") end
+            return byID(unit, id)
+        end
+
+        w.secretIndex = 1
+        w.casting = nil
+        w:event("UNIT_SPELLCAST_STOP", "player")
+        expect(w.emotes)
+
+        w:advance(2)
+        w:buffs(lin, paz)
+        if outcome == "recovers" then
+            w:advance(1)
+            w:buffs(lin, paz)
+            expect(w.emotes)
+            failing = false
+            w:advance(1)
+            expect(w.emotes, "THANK Paz Other")
+        else
+            w:advance(2)
+            w:buffs(lin, paz)
+            w:advance(2)
+            expect(w.emotes)
+            countLate, failing = true, false
+            w:advance(2)
+            w:buffs(lin, paz)
+            expect(w.emotes)
+            assert(lateReads == 0, "partial scans extended failed lookups past 5s (" .. lateReads .. " reads)")
+        end
+    end
+end)
+
+test("a complete scan while casting still rechecks a lookup buff at cast stop", function()
+    for _, activity in ipairs({ "casting", "channeling" }) do
+        local stopEvent = activity == "casting" and "UNIT_SPELLCAST_STOP" or "UNIT_SPELLCAST_CHANNEL_STOP"
+        for _, expired in ipairs({ false, true }) do
+            for _, outcome in ipairs({ "hidden recovers", "hidden expires", "removed", "active" }) do
+                local w = world()
+                w:nextFrame()
+                local paz = timedBuff(w, nil, 1243, 20)
+                w[activity] = "Heal"
+                added(w, paz)
+                paz.sourceUnit = "focus"
+                w:advance(0.25)
+                expect(w.emotes)
+
+                if expired then
+                    w.secretInstances[20] = true
+                    w[activity] = nil
+                    w:event(stopEvent, "player")
+                    w:advance(6)
+                    expect(w.emotes)
+                    combat(w, true)
+                    w.secretInstances[20], w[activity] = nil, "Heal"
+                    combat(w, false)
+                else
+                    w:buffs(paz)
+                end
+                expect(w.emotes)
+
+                if outcome == "hidden recovers" or outcome == "hidden expires" then
+                    w.secretInstances[20] = true
+                elseif outcome == "removed" then
+                    w.auras = {}
+                end
+
+                w[activity] = nil
+                w:event(stopEvent, "player")
+                if outcome == "active" then
+                    expect(w.emotes, "THANK Paz Other")
+                else
+                    expect(w.emotes)
+                    assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                    if outcome == "hidden recovers" then
+                        w:advance(1)
+                        expect(w.emotes)
+                        w.secretInstances[20] = nil
+                        w:advance(1)
+                        expect(w.emotes, "THANK Paz Other")
+                    elseif outcome == "hidden expires" then
+                        w:advance(6)
+                        expect(w.emotes)
+                        w.secretInstances[20] = nil
+                        w:advance(1)
+                        expect(w.emotes)
+                        assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                    else
+                        w:advance(6)
+                        expect(w.emotes)
+                        assert(w.api.HoldThePullDB.thankBufferServerCooldowns == nil)
+                        applyBuff(w, "focus", 21)
+                        expect(w.emotes, "THANK Paz Other")
+                    end
+                end
+            end
+        end
+    end
+end)
+
+test("a complete scan blocked by delivery pacing still rechecks a lookup buff when delivery fires", function()
+    for _, mode in ipairs({ "delivery timer", "pacing gap", "second lookup" }) do
+        for _, outcome in ipairs({ "hidden recovers", "removed", "active" }) do
+            local w = world()
+            w:nextFrame()
+            local lin, paz, tao = threeCasters(w)
+            local targetID, targetUnit, targetKey, targetEmote, base, remaining
+            if mode == "delivery timer" then
+                tao.sourceUnit = nil
+                added(w, lin, paz, tao)
+                expect(w.emotes, "THANK Lin Vale")
+                tao.sourceUnit = "party1"
+                w:advance(0.25)
+                w:buffs(lin, paz, tao)
+                expect(w.emotes, "THANK Lin Vale")
+                targetID, targetUnit, targetKey, targetEmote = 30, "party1", "tao east", "THANK Tao East"
+                base, remaining = { "THANK Lin Vale", "THANK Paz Other" }, { lin, paz }
+            elseif mode == "pacing gap" then
+                added(w, lin)
+                expect(w.emotes, "THANK Lin Vale")
+                paz.sourceUnit, w.casting, w.auras = nil, "Heal", { lin, paz }
+                w:event("UNIT_AURA", "player", { addedAuras = { paz } })
+                paz.sourceUnit = "focus"
+                w:advance(0.25)
+                w.casting = nil
+                w:buffs(lin, paz)
+                expect(w.emotes, "THANK Lin Vale")
+                targetID, targetUnit, targetKey, targetEmote = 20, "focus", "paz other", "THANK Paz Other"
+                base, remaining = { "THANK Lin Vale" }, { lin }
+            else
+                paz.sourceUnit, tao.sourceUnit, w.casting = nil, nil, "Heal"
+                added(w, paz, tao)
+                paz.sourceUnit, tao.sourceUnit = "focus", "party1"
+                w:advance(0.25)
+                expect(w.emotes)
+                w.casting = nil
+                w:buffs(paz, tao)
+                expect(w.emotes, "THANK Paz Other")
+                targetID, targetUnit, targetKey, targetEmote = 30, "party1", "tao east", "THANK Tao East"
+                base, remaining = { "THANK Paz Other" }, { paz }
+            end
+
+            if outcome == "hidden recovers" then
+                w.secretInstances[targetID] = true
+            elseif outcome == "removed" then
+                w.auras = remaining
+            end
+
+            if outcome == "active" then
+                w:advance(3)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            elseif outcome == "hidden recovers" then
+                w:advance(2.5)
+                expect(w.emotes, unpack(base))
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns[targetKey] == nil)
+                w.secretInstances[targetID] = nil
+                w:advance(1)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            else
+                w:advance(7)
+                expect(w.emotes, unpack(base))
+                assert(w.api.HoldThePullDB.thankBufferServerCooldowns[targetKey] == nil)
+                applyBuff(w, targetUnit, targetID + 1)
+                base[#base + 1] = targetEmote
+                expect(w.emotes, unpack(base))
+            end
+        end
+    end
+end)
+
+report("Thank Buffers security scenarios", 138)

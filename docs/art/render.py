@@ -13,4 +13,4 @@ if __name__ == "__main__":
     with Image.open(ROOT / "docs/images/hold-the-pull-icon-64.png") as source:
         icon = source.convert("RGBA")
     icon.save(MEDIA / "icon.tga")
-    icon.resize((16, 16), Image.Resampling.LANCZOS).save(MEDIA / "compartment-icon.tga")
+    icon.resize((16, 16), getattr(Image, "Resampling", Image).LANCZOS).save(MEDIA / "compartment-icon.tga")

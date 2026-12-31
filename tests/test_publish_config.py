@@ -13,7 +13,8 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/release.yml"
 class PublishConfigTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        steps = yaml.safe_load(WORKFLOW.read_text())["jobs"]["publish-curseforge"]["steps"]
+        cls.workflow = yaml.safe_load(WORKFLOW.read_text())
+        steps = cls.workflow["jobs"]["publish-curseforge"]["steps"]
         cls.script = next(step["run"] for step in steps if step.get("id") == "publish_config")
 
     def run_script(self, **config):
@@ -34,6 +35,13 @@ class PublishConfigTest(unittest.TestCase):
                 text=True,
             )
             return run, output.read_text()
+
+    def test_only_release_can_write_contents(self):
+        default = self.workflow["permissions"]
+        self.assertEqual(default, {"contents": "read"})
+        overrides = {name: job["permissions"] for name, job in self.workflow["jobs"].items()
+                     if job.get("permissions", default) != default}
+        self.assertEqual(overrides, {"release": {"contents": "write"}})
 
     def test_writes_project_id(self):
         run, output = self.run_script()
