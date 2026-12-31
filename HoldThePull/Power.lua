@@ -4,8 +4,7 @@ local isSecret = addon.isSecret
 local manaClasses = {
     PALADIN = true, HUNTER = true, PRIEST = true, SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
 }
--- A mana event rescans buffs during a meal, so listen to one event instead of three.
-local manaEvents = { UNIT_POWER_UPDATE = true }
+local manaEvents = { UNIT_POWER_UPDATE = true, UNIT_POWER_FREQUENT = true, UNIT_MAXPOWER = true }
 local eligible
 
 local function canWatch()

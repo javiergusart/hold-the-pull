@@ -2785,17 +2785,21 @@ local function countAuraReads(w)
     return count
 end
 
-test("SEATED one mana change reads the buffs once during a drink", function()
-    local w = party()
-    w:buffs(w:drink(81, 30))
-    w:nextFrame()
-    local count = countAuraReads(w)
-    -- The game can fire all three for one change.
+test("SEATED each player mana event checks the drink once", function()
     for _, event in ipairs({ "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT", "UNIT_MAXPOWER" }) do
-        if w.frame:IsEventRegistered(event) then w:power(60, event) end
+        local w = party()
+        w:buffs(w:drink(81, 30))
+        w:nextFrame()
+        local count = countAuraReads(w)
+        w:power(60, event)
+        client.assert(count.reads == 2, event .. " expected Drink and the end of the list, got " .. count.reads)
+        expect(w.chat, hold)
+        w.auras = {}
+        w:event(event, "player", "RAGE")
+        expect(w.chat, hold)
+        w:power(70, event)
+        expect(w.chat, hold, done)
     end
-    client.assert(count.reads == 2, "expected the Drink and the end of the list, got " .. count.reads)
-    expect(w.chat, hold)
 end)
 
 test("MEAL-COMBAT idle buff updates wait for the fight to end", function()
