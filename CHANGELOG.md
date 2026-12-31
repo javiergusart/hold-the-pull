@@ -77,7 +77,7 @@
 - A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low.
 - Drinking, pausing, dying, reloading your interface, leaving the group or starting a new fight cancels a waiting mana alert.
 - Changing Mana Check Spell cancels a waiting mana alert and its private notice. Switching profiles, Reset Active Profile, All Settings and Defaults on Breaks or Banners cancel all waiting alerts and their notices.
-- If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
+- If HoldThePull detects a block and neither the chat line nor the shared banner goes out, you get one private notice. The alert must still be on when HoldThePull checks. The notice can appear even during the block.
 - Blocked alert notices start with a gold 'HoldThePull:' followed by salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
 
 ### Tank & Healer Markers

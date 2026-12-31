@@ -69,7 +69,7 @@ In ordinary fights, group chat messages and shared banners go out right away. Du
 
 Changing **Mana Check Spell** cancels a waiting mana alert and its private notice. Switching profiles, **Reset Active Profile**, **All Settings** and **Defaults** on **Breaks** or **Banners** cancel all waiting alerts and their notices.
 
-If a blocked alert never goes out in chat or as a shared banner, you get one private notice. The alert must still be on when HoldThePull checks. The notice starts with `HoldThePull:` in gold and can appear even while Forever blocks group messages.
+If HoldThePull detects a block and neither the chat line nor the shared banner goes out, you get one private notice. The alert must still be on when HoldThePull checks. The notice starts with `HoldThePull:` in gold and can appear even while Forever blocks group messages.
 
 `HoldThePull: Your Out of mana alert was blocked and didn't go out.`
 
@@ -179,7 +179,7 @@ For a manual install, extract the Forever release ZIP into your game's `Interfac
 - **Group chat.** Everyone in your group can read your messages, even without Hold the Pull. The addon can't confirm delivery.
 - **Banners.** Only players with Hold the Pull see these alerts. They look like raid warnings. Each player chooses which banners to see, share and hear.
 - **Combat.** In ordinary fights, chat messages and shared banners go out right away. You can still see your own banners, including **Done** and **Interrupted**, even if sharing was blocked before you started your break.
-- **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** messages and shared banners. If a blocked alert is still on but never goes out, you get a private chat notice.
+- **Dungeon and raid bosses.** Forever can block group chat and shared banners during a dungeon or raid boss fight. Hold the Pull skips blocked **Done** and **Interrupted** messages and shared banners. If HoldThePull detects a block and neither the chat line nor the shared banner goes out, you get one private notice. The alert must still be on when HoldThePull checks.
 - **Mana.** A spell has to fail for lack of mana to trigger an alert. Picking a **Mana Check Spell** adds a second check. You must also lack mana for that spell.
 - **When chat reopens.** The addon retries Hold the Pull only if you're still eating or drinking. It sends Out of Mana only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low.
 - **Tank & Healer Markers.** Markers show assigned roles. Between fights, right-click a party or raid marker to hide it. Only party markers let you left-click to request a mark. The addon can't tell whether it landed.
@@ -264,7 +264,7 @@ Version 1.3.0 · This is a big update! Thanks for your patience while I worked o
 - A blocked Out of Mana alert goes to the same group only if you still lack mana for your chosen spell. If the alert can't go out, Any Spell checks again later and lets you know if you're still low.
 - Drinking, pausing, dying, reloading your interface, leaving the group or starting a new fight cancels a waiting mana alert.
 - Changing Mana Check Spell cancels a waiting mana alert and its private notice. Switching profiles, Reset Active Profile, All Settings and Defaults on Breaks or Banners cancel all waiting alerts and their notices.
-- If Forever blocks an alert and neither the chat line nor the shared banner goes out, HoldThePull checks whether the alert is still on. If it is, you get one private chat notice. The notice can appear even during the block.
+- If HoldThePull detects a block and neither the chat line nor the shared banner goes out, you get one private notice. The alert must still be on when HoldThePull checks. The notice can appear even during the block.
 - Blocked alert notices start with a gold 'HoldThePull:' followed by salmon text. For example, 'HoldThePull: Your Out of mana alert was blocked and didn't go out.'
 
 **Tank & Healer Markers**
